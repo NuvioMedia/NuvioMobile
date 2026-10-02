@@ -80,6 +80,7 @@ internal fun PlayerDestination(
         stream = launch.stream,
         sourceFromLinkCache = launch.sourceFromLinkCache,
         sourceAutoSelected = launch.sourceAutoSelected,
+        autoLaunchExternal = launch.autoLaunchExternal,
         onBack = onBack,
         onOpenInExternalPlayer = { request ->
             val playerLaunch = PlayerLaunch(
@@ -106,6 +107,7 @@ internal fun PlayerDestination(
                 parentMetaType = launch.parentMetaType,
                 initialPositionMs = request.resumePositionMs,
                 subtitleExtras = launch.subtitleExtras,
+                autoLaunchExternal = launch.autoLaunchExternal,
             )
             onExternalPlayerLaunch(playerLaunch, request.contentEndSeconds)
             val intentResult = ExternalPlayerPlatform.buildIntent(
