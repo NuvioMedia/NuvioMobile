@@ -2548,4 +2548,6 @@
     <string name="settings_playback_remember_audio_delay">Recordar el retraso de audio por dispositivo</string>
     <string name="settings_playback_remember_audio_delay_description">Restaura el retraso de audio ajustado en el reproductor cada vez que vuelve a sonar la misma salida, como la bocina del teléfono, los audífonos con cable o cada dispositivo Bluetooth</string>
     <string name="subtitle_outline_width">Grosor del contorno</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Renderer libmpv moderno con procesamiento de mayor calidad.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Renderer de compatibilidad para dispositivos con problemas con GPU next.</string>
 </resources>

@@ -2597,4 +2597,6 @@
     <string name="library_watched_filter_watched">Pozreté</string>
     <string name="library_watched_filter_unwatched">Nepozreté</string>
     <string name="subtitle_outline_width">Šírka obrysu</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Moderný renderer libmpv s kvalitnejším spracovaním.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Kompatibilný renderer pre zariadenia s problémami s GPU next.</string>
 </resources>
