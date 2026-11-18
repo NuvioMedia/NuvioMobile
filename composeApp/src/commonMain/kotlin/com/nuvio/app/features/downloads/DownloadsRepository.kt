@@ -284,6 +284,14 @@ object DownloadsRepository {
             .forEach(::pauseDownload)
     }
 
+    fun resumePausedDownloads() {
+        ensureLoaded()
+        _uiState.value.items
+            .filter { it.status == DownloadStatus.Paused }
+            .map { it.id }
+            .forEach { resumeDownload(it) }
+    }
+
     /**
      * Continues a paused or failed download from its partial file. A paused season-queue episode
      * resumed while another queue episode downloads waits for its turn instead (see
