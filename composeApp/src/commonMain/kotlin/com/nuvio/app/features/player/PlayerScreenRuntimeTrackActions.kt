@@ -226,7 +226,12 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
             else -> null
         }
         val currentRank = targetRank(currentSelectedLang)
-        if (addonSubtitles.none { targetRank(it.language) < currentRank }) return
+        val bestAddonRank = addonSubtitles
+            .filter { !subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(it) }
+            .minOfOrNull { targetRank(it.language) } ?: Int.MAX_VALUE
+        if (bestAddonRank >= currentRank) return
+        // Wait for the full addon list unless it already holds a primary-language subtitle.
+        if (isLoadingAddonSubtitles && bestAddonRank > 0) return
     }
 
     val selectedAudioTrack = audioTracks.firstOrNull { track -> track.index == selectedAudioIndex }
@@ -357,6 +362,7 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
     }
     if (addonMatch != null) {
         preferredSubtitleSelectionApplied = true
+        if (addonMatch.selectionKey == selectedAddonSubtitleId) return
         selectedAddonSubtitleId = addonMatch.selectionKey
         selectedSubtitleIndex = -1
         useCustomSubtitles = true
