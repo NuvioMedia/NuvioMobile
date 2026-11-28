@@ -7,6 +7,7 @@ import com.nuvio.app.features.downloads.DownloadsPlatformDownloader
 import com.nuvio.app.features.downloads.DownloadsStorage
 import com.nuvio.app.features.downloads.SeasonDownloadQueue
 import com.nuvio.app.features.player.PlayerSettingsStorage
+import com.nuvio.app.features.player.PlayerTrackPreferenceStorage
 
 /**
  * Nuvio Plus: a new profile takes the smallest free index, so it can get the index of a deleted
@@ -27,5 +28,6 @@ internal object ProfileDeletedDataCleanup {
         DownloadsStorage.removePayload(profileIndex)
         SeasonDownloadQueue.forgetProfile(profileIndex)
         PlayerSettingsStorage.removeSubtitleAppearance(profileIndex)
+        PlayerTrackPreferenceStorage.clearDeviceSubtitles(profileIndex)
     }
 }

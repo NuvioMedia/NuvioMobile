@@ -41,6 +41,7 @@ import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.hasLikelyExpiringPlaybackCredentials
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.watching.application.WatchingState
 import kotlinx.coroutines.CancellationException
@@ -238,9 +239,31 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
     }
 
-    LaunchedEffect(playbackSession.videoId) {
-        subtitleDelayMs = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(playbackSession.videoId) ?: 0
+    LaunchedEffect(localSubtitleTarget) {
+        val target = localSubtitleTarget
+        deviceSubtitleRestoreTarget = null
+        deviceSubtitles = emptyList()
+        restoredDeviceSubtitle = null
+        subtitleDelayMs = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) ?: 0
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
+        if (ProfileRepository.activeProfileId != target.profileId) {
+            deviceSubtitleRestoreTarget = target
+            return@LaunchedEffect
+        }
+        val stored = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
+        val url = stored?.addonSubtitleUrl
+        val restored = if (url != null && DeviceSubtitleStorage.validate(target, url)) {
+            PickedLocalSubtitle(url, stored.subtitleName.orEmpty()).toAddonSubtitle(getString(Res.string.subtitle_device_source))
+                .copy(language = stored.subtitleLanguage.orEmpty())
+        } else null
+        if (localSubtitleTarget != target || ProfileRepository.activeProfileId != target.profileId ||
+            deviceSubtitleRestoreTarget == target) return@LaunchedEffect
+        if (restored == null && stored != null) PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.videoId, null)
+        restoredDeviceSubtitle = restored
+        deviceSubtitles = listOfNotNull(restored)
+        deviceSubtitleRestoreTarget = target
+        trackPreferenceRestoreApplied = false
+        if (playerController != null && !playbackSnapshot.isLoading) refreshTracks()
     }
 
     LaunchedEffect(playerController, subtitleDelayMs) {
