@@ -252,7 +252,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
         val stored = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
         val url = stored?.addonSubtitleUrl
-        val restored = if (url != null && DeviceSubtitleStorage.validate(target, url)) {
+        val restored = if (stored != null && url != null && DeviceSubtitleStorage.validate(target, url)) {
             PickedLocalSubtitle(url, stored.subtitleName.orEmpty()).toAddonSubtitle(getString(Res.string.subtitle_device_source))
                 .copy(language = stored.subtitleLanguage.orEmpty())
         } else null
