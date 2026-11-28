@@ -94,7 +94,9 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
     // A pending carry-over describes the selection playing right now; it wins over the stored
     // preference (same ordering as NuvioTV).
     if (pendingEngineSwitchTrackPreference?.sourceIdentity == activePlaybackIdentity) return true
-    if (deviceSubtitleRestoreTarget != localSubtitleTarget) return false
+    // Existing track restoration must not wait for a device lookup unless a saved device track exists.
+    if (deviceSubtitleRestoreTarget != localSubtitleTarget &&
+        PlayerTrackPreferenceStorage.loadDeviceSubtitle(playbackSession.videoId) != null) return false
     val preference = PlayerTrackPreferenceStorage.load(parentMetaId)
     val device = restoredDeviceSubtitle
     if (device != null && !isUserExplicitSubtitleSelection) {
