@@ -59,14 +59,14 @@ class UsenetCommonToolsTest {
 
     @Test fun `links resolve against the endpoint as RFC 3986 does`() {
         val base = httpUrlOrNull("https://indexer.test/api/v1?apikey=k&t=search")!!
-        assertEquals("https://other.test/get?id=1", base.resolve("https://other.test/get?id=1").toString())
-        assertEquals("https://indexer.test/getnzb/1.nzb?i=2", base.resolve("/getnzb/1.nzb?i=2").toString())
-        assertEquals("https://indexer.test/api/getnzb?id=3", base.resolve("getnzb?id=3").toString())
-        assertEquals("https://indexer.test/getnzb", base.resolve("../getnzb").toString())
-        assertEquals("https://cdn.test/x.nzb", base.resolve("//cdn.test/x.nzb").toString())
-        assertEquals("https://indexer.test/api/v1?id=4", base.resolve("?id=4").toString())
-        assertNull(base.resolve("ftp://indexer.test/x.nzb"))
-        assertNull(base.resolve("javascript:alert(1)"))
+        assertEquals("https://other.test/get?id=1", base.resolveLink("https://other.test/get?id=1"))
+        assertEquals("https://indexer.test/getnzb/1.nzb?i=2", base.resolveLink("/getnzb/1.nzb?i=2"))
+        assertEquals("https://indexer.test/api/getnzb?id=3", base.resolveLink("getnzb?id=3"))
+        assertEquals("https://indexer.test/getnzb", base.resolveLink("../getnzb"))
+        assertEquals("https://cdn.test/x.nzb", base.resolveLink("//cdn.test/x.nzb"))
+        assertEquals("https://indexer.test/api/v1?id=4", base.resolveLink("?id=4"))
+        assertNull(base.resolveLink("ftp://indexer.test/x.nzb"))
+        assertNull(base.resolveLink("javascript:alert(1)"))
     }
 
     @Test fun `only http urls with valid hosts are accepted`() {

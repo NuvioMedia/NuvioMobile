@@ -182,10 +182,10 @@ internal object NewznabProtocol {
             val enclosure = enclosures.firstOrNull { it.attribute("type").contains("nzb", ignoreCase = true) }
             val download = enclosure?.attribute("url")?.takeIf { it.isNotBlank() }
                 ?: text("link").takeIf { it.isNotBlank() && enclosures.isEmpty() } ?: return@mapNotNull null
-            val url = endpoint.resolve(download) ?: return@mapNotNull null
+            val url = endpoint.resolveLink(download) ?: return@mapNotNull null
             val title = text("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val published = listOfNotNull(attributes["usenetdate"], text("pubDate")).firstNotNullOfOrNull(NewznabDates::parse) ?: 0
-            UsenetRelease(title, url.toString(),
+            UsenetRelease(title, url,
                 (attributes["size"]?.toLongOrNull() ?: enclosure?.attribute("length")?.toLongOrNull() ?: 0).coerceAtLeast(0),
                 published, indexer.id, indexer.name, attributes["password"]?.lowercase() in setOf("1", "2", "true", "yes"))
         }
