@@ -1,5 +1,7 @@
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.player.preferredSubtitleTargetsForSettings
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
@@ -164,6 +166,11 @@ object DownloadsRepository {
         }
 
         val preferences = DownloadPreferences.current()
+        PlayerSettingsRepository.ensureLoaded()
+        val subtitlePolicy = DownloadSubtitlePolicy(
+            languages = if (preferences.allSubtitleLanguages) null else
+                preferredSubtitleTargetsForSettings(PlayerSettingsRepository.uiState.value).take(2),
+        )
         val now = DownloadsClock.nowEpochMs()
         val logicalKey = buildLogicalKey(
             parentMetaId = parentMetaId,
@@ -232,6 +239,7 @@ object DownloadsRepository {
             updatedAtEpochMs = now,
             targetFolderUri = preferences.folderUri,
             wifiOnly = preferences.wifiOnly,
+            subtitlePolicy = subtitlePolicy,
         )
 
         currentItems.add(0, item)

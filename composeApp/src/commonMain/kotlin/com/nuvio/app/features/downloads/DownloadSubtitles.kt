@@ -3,6 +3,8 @@ package com.nuvio.app.features.downloads
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.player.PlayerSubtitleCueParser
 import com.nuvio.app.features.player.loadAddonSubtitles
+import com.nuvio.app.features.player.languageMatchesPreference
+import com.nuvio.app.features.player.normalizeLanguageCode
 import com.nuvio.app.features.streams.StreamSubtitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -26,15 +28,18 @@ internal object DownloadSubtitles {
         val saved = manifest.tracks.filter { storage.localFileUri(it.fileName) != null }.toMutableList()
         if (manifest.complete && saved.size == manifest.tracks.size) return@withContext
         var nextFileIndex = (saved.maxOfOrNull { it.fileName.substringBefore('.').toIntOrNull() ?: -1 } ?: -1) + 1
-        val addonSubtitles = loadAddonSubtitles(item.subtitleRequests).map {
+        val policy = item.subtitlePolicy
+        val addonSubtitles = (if (policy?.languages?.isEmpty() == true ||
+            (policy != null && saved.size >= MAX_SUBTITLES)) emptyList() else loadAddonSubtitles(item.subtitleRequests)).map {
             StreamSubtitle(url = it.url, language = it.language, name = it.display)
         }
-        val pending = (item.sourceSubtitles + addonSubtitles)
+        val candidates = (item.sourceSubtitles + addonSubtitles)
             .distinctBy { it.url }
             .filter { subtitle ->
                 (subtitle.url.startsWith("https://", true) || subtitle.url.startsWith("http://", true)) &&
                     saved.none { it.sourceUrl == subtitle.url }
             }
+        val pending = selectDownloadSubtitles(candidates, policy, saved.map { it.language })
         for (batch in pending.chunked(4)) {
             val fetched = coroutineScope {
                 batch.map { subtitle ->
@@ -51,17 +56,24 @@ internal object DownloadSubtitles {
                     }
                 }.awaitAll()
             }
-            for ((subtitle, body) in fetched) {
-                currentCoroutineContext().ensureActive()
-                if (body == null) continue
-                val extension = PlayerSubtitleCueParser.fileExtension(body, subtitle.url)
-                val fileName = "${nextFileIndex++}.$extension"
-                try {
-                    storage.write(fileName, body)
-                    saved += DownloadedSubtitle(subtitle.url, fileName, subtitle.language, subtitle.name)
-                    storage.write("manifest.json", json.encodeToString(SubtitleManifest(tracks = saved.toList())))
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
+            val beforeBatch = saved.size
+            try {
+                for ((subtitle, body) in fetched) {
+                    currentCoroutineContext().ensureActive()
+                    if (body == null) continue
+                    val extension = PlayerSubtitleCueParser.fileExtension(body, subtitle.url)
+                    val fileName = "${nextFileIndex++}.$extension"
+                    try {
+                        storage.write(fileName, body)
+                        saved += DownloadedSubtitle(subtitle.url, fileName, subtitle.language, subtitle.name)
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                    }
+                }
+            } finally {
+                if (saved.size != beforeBatch) {
+                    // Atomic on Android; persist progress once per batch, including cancellation.
+                    runCatching { storage.write("manifest.json", json.encodeToString(SubtitleManifest(tracks = saved.toList()))) }
                 }
             }
         }
@@ -85,6 +97,37 @@ internal object DownloadSubtitles {
         runCatching {
             storage.read("manifest.json")?.let { json.decodeFromString<SubtitleManifest>(it) }
         }.getOrNull() ?: SubtitleManifest()
+}
+ 
+private const val MAX_SUBTITLES_PER_LANGUAGE = 5
+private const val MAX_SUBTITLES = 10
+
+/** Direct stream subtitles precede add-on results, whose ordering is preserved. */
+internal fun selectDownloadSubtitles(
+    candidates: List<StreamSubtitle>,
+    policy: DownloadSubtitlePolicy?,
+    savedLanguages: List<String> = emptyList(),
+): List<StreamSubtitle> {
+    if (policy == null) return candidates // Legacy queued downloads retain their original policy.
+    fun bucket(language: String): String? {
+        val normalized = normalizeLanguageCode(language) ?: return null
+        val targets = policy.languages
+        if (targets == null) return normalized.substringBefore('-')
+        return targets.firstOrNull { languageMatchesPreference(normalized, it) }
+            ?.let { normalizeLanguageCode(it)?.substringBefore('-') }
+    }
+    val counts = mutableMapOf<String, Int>()
+    savedLanguages.forEach { language -> bucket(language)?.let { counts[it] = (counts[it] ?: 0) + 1 } }
+    val result = mutableListOf<StreamSubtitle>()
+    for (candidate in candidates) {
+        if (result.size + savedLanguages.size >= MAX_SUBTITLES) break
+        val key = bucket(candidate.language) ?: continue
+        val count = counts[key] ?: 0
+        if (count >= MAX_SUBTITLES_PER_LANGUAGE) continue
+        counts[key] = count + 1
+        result += candidate
+    }
+    return result
 }
 
 @Serializable

@@ -392,6 +392,26 @@ internal fun LazyListScope.downloadsSettingsContent(
                         onCheckedChange = null,
                     )
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.toggleable(
+                        value = preferences.allSubtitleLanguages,
+                        role = Role.Switch,
+                        onValueChange = DownloadPreferences::setAllSubtitleLanguages,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(Res.string.downloads_settings_subtitles_all), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(Res.string.downloads_settings_subtitles_all_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = preferences.allSubtitleLanguages, onCheckedChange = null)
+                }
             }
         }
     }

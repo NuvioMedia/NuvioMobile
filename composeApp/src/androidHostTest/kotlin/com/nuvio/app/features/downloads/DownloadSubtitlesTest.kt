@@ -209,5 +209,21 @@ class DownloadSubtitlesTest {
         assertTrue(decodedLegacy.sourceSubtitles.isEmpty())
     }
 
+    @Test
+    fun subtitlePolicyFiltersAndCapsWithSavedTracks() {
+        val candidates = listOf("ara", "eng", "fra").flatMap { language ->
+            (1..8).map { i -> StreamSubtitle("https://example.test/$language/$i.srt", language) }
+        }
+        val preferred = DownloadSubtitlePolicy(listOf("ar", "en"))
+        val selected = selectDownloadSubtitles(candidates, preferred)
+        assertEquals(10, selected.size)
+        assertEquals(5, selected.count { it.language == "ara" })
+        assertEquals(5, selected.count { it.language == "eng" })
+        assertEquals(7, selectDownloadSubtitles(candidates, preferred, listOf("ar", "ar", "en")).size)
+        assertTrue(selectDownloadSubtitles(candidates, DownloadSubtitlePolicy(emptyList())).isEmpty())
+        assertEquals(10, selectDownloadSubtitles(candidates, DownloadSubtitlePolicy()).size)
+        assertEquals(candidates, selectDownloadSubtitles(candidates, null))
+    }
+
     private val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
 }

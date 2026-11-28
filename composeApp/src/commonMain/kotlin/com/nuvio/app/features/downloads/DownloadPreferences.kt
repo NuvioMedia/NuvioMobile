@@ -17,6 +17,8 @@ data class DownloadPreferencesState(
     /** Readable folder name for the settings row. */
     val folderLabel: String? = null,
     val wifiOnly: Boolean = false,
+    /** All languages, still subject to the per-item subtitle limit. */
+    val allSubtitleLanguages: Boolean = false,
 )
 
 object DownloadPreferences {
@@ -46,6 +48,10 @@ object DownloadPreferences {
 
     fun setWifiOnly(enabled: Boolean) {
         update { it.copy(wifiOnly = enabled) }
+    }
+
+    fun setAllSubtitleLanguages(enabled: Boolean) {
+        update { it.copy(allSubtitleLanguages = enabled) }
     }
 
     private fun update(transform: (DownloadPreferencesState) -> DownloadPreferencesState) {
