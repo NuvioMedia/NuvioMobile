@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import java.io.File
 import java.net.InetAddress
-import java.net.ServerSocket
+import okhttp3.OkHttpClient
+import okhttp3.tls.HeldCertificate
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.MockResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +40,7 @@ class PlusAppUpdaterControllerTest {
     private lateinit var scope: CoroutineScope
     private lateinit var preferences: UpdatePreferences
     private val installedBuild = 20
+    private var downloadTransport: (suspend (String, String, (Long, Long?) -> Unit) -> Result<String>) = AndroidAppUpdaterPlatform::downloadApk
 
     @BeforeTest
     fun initialize() {
@@ -43,6 +48,7 @@ class PlusAppUpdaterControllerTest {
         context.getSharedPreferences("nuvio_updater", Context.MODE_PRIVATE).edit().clear().commit()
         context.applicationInfo.flags = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE.inv()
         AndroidAppUpdaterPlatform.initialize(context)
+        downloadTransport = AndroidAppUpdaterPlatform::downloadApk
         preferences = UpdatePreferences("1.0.0")
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     }
@@ -129,7 +135,16 @@ class PlusAppUpdaterControllerTest {
         val priorParts = cache.listFiles().orEmpty().filter { it.extension == "part" }.toSet()
         destination.writeBytes(previous)
         try {
-            ServerSocket(0, 2, InetAddress.getByName("127.0.0.1")).use { server ->
+            val certificate = HeldCertificate.Builder().addSubjectAlternativeName("127.0.0.1").build()
+            val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+            val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+            val client = OkHttpClient.Builder()
+                .sslSocketFactory(clientTls.sslSocketFactory(), clientTls.trustManager).build()
+            downloadTransport = { url, name, progress ->
+                AndroidAppUpdaterPlatform.downloadApkWithClient(url, name, progress, client)
+            }
+            serverTls.sslContext().serverSocketFactory
+                .createServerSocket(0, 2, InetAddress.getByName("127.0.0.1")).use { server ->
                 server.soTimeout = 10_000
                 val responses = async(Dispatchers.IO) {
                     for (bytesToSend in listOf(complete.size / 2, complete.size)) {
@@ -148,7 +163,7 @@ class PlusAppUpdaterControllerTest {
                 }
                 val asset = update("custom-21").copy(
                     assetName = destination.name,
-                    assetUrl = "http://127.0.0.1:${server.localPort}/asset.apk",
+                    assetUrl = "https://127.0.0.1:${server.localPort}/asset.apk",
                     assetSizeBytes = complete.size.toLong(),
                 )
                 val controller = controller { Result.success(asset) }
@@ -181,8 +196,39 @@ class PlusAppUpdaterControllerTest {
         }
     }
 
+    @Test
+    fun cleartextAndHttpsDowngradeAreRejected() = runBlocking {
+        val target = File(RuntimeEnvironment.getApplication().cacheDir, "updates/https-fixture.apk")
+        target.delete()
+        MockWebServer().use { insecure ->
+            insecure.enqueue(MockResponse().setBody("not an APK"))
+            val rejected = AndroidAppUpdaterPlatform.downloadApk(insecure.url("/asset.apk").toString(), target.name) { _, _ -> }
+            assertTrue(rejected.isFailure)
+            assertEquals(0, insecure.requestCount)
+            assertFalse(target.exists())
+
+            val cert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
+            val serverTls = HandshakeCertificates.Builder().heldCertificate(cert).build()
+            val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+            val client = OkHttpClient.Builder()
+                .sslSocketFactory(clientTls.sslSocketFactory(), clientTls.trustManager).build()
+            MockWebServer().use { secure ->
+                secure.useHttps(serverTls.sslSocketFactory(), false)
+                secure.enqueue(MockResponse().setResponseCode(302)
+                    .addHeader("Location", insecure.url("/asset.apk").toString()))
+                val result = AndroidAppUpdaterPlatform.downloadApkWithClient(
+                    secure.url("/asset.apk").toString(), target.name, { _, _ -> }, client,
+                )
+                assertTrue(result.isFailure)
+                assertEquals(1, secure.requestCount)
+                assertEquals(0, insecure.requestCount)
+                assertFalse(target.exists())
+            }
+        }
+    }
+
     private fun controller(fetch: suspend (UpdateChannel) -> Result<AppUpdate>) =
-        AppUpdaterController(scope, preferences, fetch, UpdateVersionPolicy.plus(installedBuild))
+        AppUpdaterController(scope, preferences, fetch, UpdateVersionPolicy.plus(installedBuild), downloadTransport)
 
     private fun update(tag: String) = AppUpdate(
         tag = tag,

@@ -40,7 +40,7 @@ object AndroidAppUpdaterPlatform {
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
-        .followSslRedirects(true)
+        .followSslRedirects(false)
         .build()
 
     private var appContext: Context? = null
@@ -79,8 +79,18 @@ object AndroidAppUpdaterPlatform {
         assetUrl: String,
         assetName: String,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+    ): Result<String> = downloadApkWithClient(assetUrl, assetName, onProgress, httpClient)
+
+    // Testable transport; the HTTPS policy is enforced even with an injected TLS trust store.
+    internal suspend fun downloadApkWithClient(
+        assetUrl: String,
+        assetName: String,
+        onProgress: (Long, Long?) -> Unit,
+        client: OkHttpClient,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            val request = Request.Builder().url(assetUrl).build()
+            require(request.url.isHttps) { getString(Res.string.updates_download_failed) }
             val context = requireContext()
             val safeName = assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val destination = File(File(context.cacheDir, "updates"), safeName)
@@ -88,11 +98,8 @@ object AndroidAppUpdaterPlatform {
             directory.mkdirs()
             val partial = File.createTempFile("update-", ".part", directory)
             try {
-                val request = Request.Builder()
-                    .url(assetUrl)
-                    .build()
-
-                httpClient.newCall(request).execute().use { response ->
+                val secureClient = if (client.followSslRedirects) client.newBuilder().followSslRedirects(false).build() else client
+                secureClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         error(runBlocking { getString(Res.string.updates_download_failed_http, response.code) })
                     }
