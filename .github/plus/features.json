@@ -162,10 +162,12 @@
         "iosMain/kotlin/com/nuvio/app/features/downloads/DownloadFolderPicker.ios.kt",
         "iosMain/kotlin/com/nuvio/app/features/downloads/DownloadsStorage.ios.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt",
-        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeTrackActions.kt"
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeTrackActions.kt",
+        "commonMain/composeResources/values/plus_download_subtitle_strings.xml",
+        "commonMain/composeResources/values-ar/plus_download_subtitle_strings.xml"
       ],
       "depends": [],
-      "data": "download records (targetFolderUri, wifiOnly), download_preferences, transfer store documentUri",
+      "data": "download records (targetFolderUri, wifiOnly), download_preferences, transfer store documentUri; subtitlePolicy snapshot and allSubtitleLanguages",
       "tests": [
         "PlusDownloadsMigrationTest",
         "DownloadSubtitlesTest",
@@ -189,7 +191,8 @@
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/PlusWifiOnlySchedulingTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransferTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/ProfileDownloadsIsolationTest.kt",
-        "androidApp/src/debug/kotlin/com/nuvio/android/BackgroundDownloadTestActivity.kt"
+        "androidApp/src/debug/kotlin/com/nuvio/android/BackgroundDownloadTestActivity.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/downloads/DownloadSubtitlesTest.kt"
       ]
     },
     {
