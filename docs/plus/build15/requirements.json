@@ -3146,6 +3146,13 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177730474,
+          "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
+          "result": "PASS",
+          "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
         }
       ],
       "untested": [],
@@ -3468,6 +3475,13 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177730474,
+          "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
+          "result": "PASS",
+          "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
         }
       ],
       "untested": [],
@@ -3637,6 +3651,13 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177730474,
+          "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
+          "result": "PASS",
+          "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
         }
       ],
       "untested": [],
