@@ -38,6 +38,9 @@ internal object PlayerPlaybackNetworking {
 
     private val playbackHostnameVerifier = HostnameVerifier { _, _ -> true }
 
+    private const val FALLBACK_USER_AGENT = "NuvioPlayer/1.0"
+    private val UA_REJECTION_CODES = setOf(428, 403)
+
     private val sslContext: SSLContext by lazy {
         SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustAllManager), SecureRandom())
@@ -55,6 +58,7 @@ internal object PlayerPlaybackNetworking {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            .addInterceptor(::retryWithFallbackUserAgentOnRejection)
             .addInterceptor(NetworkErrorInterceptor())
             .addInterceptor(SentryNetworkBreadcrumbInterceptor())
             .build()
@@ -125,6 +129,29 @@ internal object PlayerPlaybackNetworking {
         range: String? = null,
     ): HttpURLConnection {
         val mergedHeaders = withDefaultUserAgent(headers)
+        val connection = newConnection(url, mergedHeaders, method, connectTimeoutMs, readTimeoutMs, range)
+        val rejected = runCatching { connection.responseCode }.getOrNull() in UA_REJECTION_CODES &&
+            mergedHeaders.headerValue("User-Agent")?.startsWith("Mozilla/", ignoreCase = true) == true
+        if (!rejected) return connection
+        connection.disconnect()
+        return newConnection(
+            url = url,
+            mergedHeaders = mergedHeaders + ("User-Agent" to FALLBACK_USER_AGENT),
+            method = method,
+            connectTimeoutMs = connectTimeoutMs,
+            readTimeoutMs = readTimeoutMs,
+            range = range,
+        )
+    }
+
+    private fun newConnection(
+        url: String,
+        mergedHeaders: Map<String, String>,
+        method: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        range: String?,
+    ): HttpURLConnection {
         return (URL(url).openConnection() as HttpURLConnection).apply {
             if (this is HttpsURLConnection) {
                 sslSocketFactory = sslContext.socketFactory
@@ -142,6 +169,22 @@ internal object PlayerPlaybackNetworking {
             }
             range?.let { setRequestProperty("Range", it) }
         }
+    }
+
+    internal fun retryWithFallbackUserAgentOnRejection(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        val response = chain.proceed(request)
+        val userAgent = request.header("User-Agent")
+        val looksLikeBrowser = userAgent?.startsWith("Mozilla/", ignoreCase = true) == true
+        if (response.code !in UA_REJECTION_CODES || !looksLikeBrowser) {
+            return response
+        }
+        response.close()
+        return chain.proceed(
+            request.newBuilder()
+                .header("User-Agent", FALLBACK_USER_AGENT)
+                .build()
+        )
     }
 
     private fun sanitizeHeaders(headers: Map<String, String>): Map<String, String> =
