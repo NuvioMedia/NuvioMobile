@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -125,7 +126,10 @@ class PlusAppUpdaterControllerTest {
         assertEquals(AppUpdaterUiState(updateChannel = UpdateChannel.BETA), controller.uiState.value)
     }
 
+    // Host JVM TLS must not use Android Conscrypt's reflective access to JDK internals.
+    // The local certificate, hostname verification and real HTTPS transport remain enforced.
     @Test
+    @ConscryptMode(ConscryptMode.Mode.OFF)
     fun interruptedApkDownloadKeepsThePreviousFileAndRetriesFromTheServer() = runBlocking {
         val cache = File(RuntimeEnvironment.getApplication().cacheDir, "updates").apply { mkdirs() }
         val destination = File(cache, "retry-fixture.apk")
@@ -184,6 +188,7 @@ class PlusAppUpdaterControllerTest {
     }
 
     @Test
+    @ConscryptMode(ConscryptMode.Mode.OFF)
     fun cleartextAndHttpsDowngradeAreRejected() = runBlocking {
         val target = File(RuntimeEnvironment.getApplication().cacheDir, "updates/https-fixture.apk")
         target.delete()
