@@ -98,7 +98,7 @@ internal object DownloadSubtitles {
             storage.read("manifest.json")?.let { json.decodeFromString<SubtitleManifest>(it) }
         }.getOrNull() ?: SubtitleManifest()
 }
- 
+
 private const val MAX_SUBTITLES_PER_LANGUAGE = 5
 private const val MAX_SUBTITLES = 10
 
@@ -110,8 +110,8 @@ internal fun selectDownloadSubtitles(
 ): List<StreamSubtitle> {
     if (policy == null) return candidates // Legacy queued downloads retain their original policy.
     fun bucket(language: String): String? {
-        val normalized = normalizeLanguageCode(language) ?: return null
         val targets = policy.languages
+        val normalized = normalizeLanguageCode(language) ?: return if (targets == null) "unknown" else null
         if (targets == null) return normalized.substringBefore('-')
         return targets.firstOrNull { languageMatchesPreference(normalized, it) }
             ?.let { normalizeLanguageCode(it)?.substringBefore('-') }

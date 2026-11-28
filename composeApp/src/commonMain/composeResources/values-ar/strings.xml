@@ -2623,6 +2623,4 @@
     <string name="updates_archive_other_signer">التحديث الذي نُزّل موقّع بمفتاح مختلف ولا يمكنه استبدال هذا التطبيق.</string>
     <string name="updates_archive_unsigned">التحديث الذي نُزّل لا يحمل توقيعًا يمكن قراءته، لذلك لم يُثبَّت.</string>
     <string name="updates_archive_installed_unreadable">تعذّر على التطبيق قراءة توقيعه، لذلك لم يُثبَّت التحديث. ثبّته من صفحة الإصدار بدلًا من ذلك.</string>
-    <string name="downloads_settings_subtitles_all">جميع لغات الترجمة</string>
-    <string name="downloads_settings_subtitles_all_description">عند الإيقاف، تُستخدم لغة الترجمة المفضلة والثانوية من إعدادات التشغيل. الحد 5 لكل لغة و10 لكل تنزيل جديد.</string>
 </resources>
