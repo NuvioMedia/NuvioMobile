@@ -10,7 +10,7 @@ BASE = ROOT / "composeApp/src/commonMain/composeResources"
 LOCALE_XML = ROOT / "composeApp/src/androidMain/res/xml/locale_config.xml"
 APP_LANGUAGE = ROOT / "composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AppLanguage.kt"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-FORMAT = re.compile(r"%(?:\d+\$)?[-#+ 0,(]*\d*(?:\.\d+)?[sdfcxX]")
+FORMAT = re.compile(r"%(?:\d+\$[-#+ 0,(]*|[-#+0(]*)\d*(?:\.\d+)?[sdfcxX]")
 
 
 def arguments(text):
@@ -93,6 +93,9 @@ class AllLocaleResources(unittest.TestCase):
         self.assertNotEqual(arguments("%1$s"), arguments("%1$s %2$d"))
         self.assertNotEqual(arguments("%1$d"), arguments("%1$s"))
         self.assertEqual(arguments("100%% %1$s"), arguments("%1$s"))
+        self.assertFalse(arguments("100%, additional support"))
+        self.assertFalse(arguments("100% dodatkowe wsparcie"))
+        self.assertEqual(arguments("%1$,d"), collections.Counter({"%1$,d": 1}))
 
 
 if __name__ == "__main__":

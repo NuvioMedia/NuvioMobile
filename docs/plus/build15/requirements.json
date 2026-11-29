@@ -3153,6 +3153,13 @@
           "commit": "43cb29b76f6c9c842ac9124b42c2df5134a1b7d3",
           "result": "PASS",
           "what": "Build 19 PR #150: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46217674314,
+          "commit": "3dc4e94e5bf0021ccdaaff46ed09d7001c30c7a3",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed after Tamil consolidation and localization registry changes; subsequent Norwegian format resource registration requires a fresh PortKit run."
         }
       ],
       "untested": [],
@@ -3482,6 +3489,13 @@
           "commit": "43cb29b76f6c9c842ac9124b42c2df5134a1b7d3",
           "result": "PASS",
           "what": "Build 19 PR #150: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46217674314,
+          "commit": "3dc4e94e5bf0021ccdaaff46ed09d7001c30c7a3",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed after Tamil consolidation and localization registry changes; subsequent Norwegian format resource registration requires a fresh PortKit run."
         }
       ],
       "untested": [],
@@ -3658,6 +3672,13 @@
           "commit": "43cb29b76f6c9c842ac9124b42c2df5134a1b7d3",
           "result": "PASS",
           "what": "Build 19 PR #150: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46217674314,
+          "commit": "3dc4e94e5bf0021ccdaaff46ed09d7001c30c7a3",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed after Tamil consolidation and localization registry changes; subsequent Norwegian format resource registration requires a fresh PortKit run."
         }
       ],
       "untested": [],

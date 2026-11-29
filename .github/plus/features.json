@@ -380,7 +380,8 @@
         "commonMain/composeResources/values-he/strings.xml",
         "commonMain/composeResources/values-sk/strings.xml",
         "commonMain/composeResources/values-in/strings.xml",
-        "commonMain/composeResources/values-ta/strings.xml"
+        "commonMain/composeResources/values-ta/strings.xml",
+        "commonMain/composeResources/values-nb/strings.xml"
       ],
       "depends": [],
       "data": "none",
