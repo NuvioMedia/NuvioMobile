@@ -588,7 +588,7 @@
     <string name="settings_licenses_attributions_section_ui">BIBLIOTHÈQUES D’INTERFACE</string>
     <string name="settings_licenses_attributions_haze_title">Haze 1.7.2</string>
     <string name="settings_licenses_attributions_haze_body">Utilisée pour les effets de flou d’arrière-plan. Créée par Chris Banes.</string>
-    <string name="settings_licenses_attributions_haze_license">Distribué sous la licence Apache, version 2.0.</string>
+    <string name="settings_licenses_attributions_haze_license">Distribuée sous la licence Apache, version 2.0.</string>
     <string name="settings_licenses_attributions_nuvio_title">Nuvio Mobile</string>
     <string name="settings_licenses_attributions_nuvio_body">Le code source et les termes de la licence sont disponibles dans le dépôt du projet.</string>
     <string name="settings_licenses_attributions_nuvio_license">Distribué sous la licence GNU General Public License v3.0.</string>
