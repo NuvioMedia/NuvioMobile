@@ -378,7 +378,9 @@
         "commonMain/composeResources/values-pl/strings.xml",
         "commonMain/composeResources/values-bg/strings.xml",
         "commonMain/composeResources/values-he/strings.xml",
-        "commonMain/composeResources/values-sk/strings.xml"
+        "commonMain/composeResources/values-sk/strings.xml",
+        "commonMain/composeResources/values-in/strings.xml",
+        "commonMain/composeResources/values-ta/strings.xml"
       ],
       "depends": [],
       "data": "none",
@@ -387,11 +389,46 @@
         "PlusReferenceScreenshotsEnglishPhoneTest",
         "PlusReferenceScreenshotsArabicPhoneTest",
         "PlusReferenceScreenshotsEnglishTabletTest",
-        "PlusReferenceScreenshotsArabicTabletTest"
+        "PlusReferenceScreenshotsArabicTabletTest",
+        "CI: all locale resource names, format arguments, system language registration, Indonesian alias parity"
       ],
       "keywords": [],
       "test_files": [
         "androidHostTest/kotlin/com/nuvio/app/plus/screenshots/PlusReferenceScreenshotsTest.kt"
+      ],
+      "removed_files": [
+        "commonMain/composeResources/values-ta/autosync_strings.xml",
+        "commonMain/composeResources/values-ta/autosync_toast_strings.xml",
+        "commonMain/composeResources/values-ta/strings_main_001.xml",
+        "commonMain/composeResources/values-ta/strings_main_002.xml",
+        "commonMain/composeResources/values-ta/strings_main_003.xml",
+        "commonMain/composeResources/values-ta/strings_main_004.xml",
+        "commonMain/composeResources/values-ta/strings_main_005.xml",
+        "commonMain/composeResources/values-ta/strings_main_006.xml",
+        "commonMain/composeResources/values-ta/strings_main_007.xml",
+        "commonMain/composeResources/values-ta/strings_main_008.xml",
+        "commonMain/composeResources/values-ta/strings_main_009.xml",
+        "commonMain/composeResources/values-ta/strings_main_010.xml",
+        "commonMain/composeResources/values-ta/strings_main_011.xml",
+        "commonMain/composeResources/values-ta/strings_main_012.xml",
+        "commonMain/composeResources/values-ta/strings_main_013.xml",
+        "commonMain/composeResources/values-ta/strings_main_014.xml",
+        "commonMain/composeResources/values-ta/strings_main_015.xml",
+        "commonMain/composeResources/values-ta/strings_main_016.xml",
+        "commonMain/composeResources/values-ta/strings_main_017.xml",
+        "commonMain/composeResources/values-ta/strings_main_018.xml",
+        "commonMain/composeResources/values-ta/strings_main_019.xml",
+        "commonMain/composeResources/values-ta/strings_main_020.xml",
+        "commonMain/composeResources/values-ta/strings_main_021.xml",
+        "commonMain/composeResources/values-ta/strings_main_022.xml",
+        "commonMain/composeResources/values-ta/strings_main_023.xml",
+        "commonMain/composeResources/values-ta/strings_main_024.xml",
+        "commonMain/composeResources/values-ta/strings_main_025.xml",
+        "commonMain/composeResources/values-ta/strings_main_026.xml",
+        "commonMain/composeResources/values-ta/strings_mdblist.xml",
+        "commonMain/composeResources/values-ta/strings_party.xml",
+        "commonMain/composeResources/values-ta/strings_pip.xml",
+        "commonMain/composeResources/values-ta/strings_servers.xml"
       ]
     },
     {
