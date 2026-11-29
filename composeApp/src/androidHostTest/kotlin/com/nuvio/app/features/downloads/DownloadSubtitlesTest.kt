@@ -277,6 +277,11 @@ class DownloadSubtitlesTest {
                 subtitlePolicy = DownloadSubtitlePolicy()), uri)
             assertTrue(DownloadSubtitles.localSubtitles(uri).isEmpty())
             assertEquals(30, server.requestCount)
+            val requested = (1..30).map {
+                server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS)?.path.orEmpty()
+            }
+            assertTrue(requested.all { it.isNotBlank() })
+            assertTrue(requested.groupingBy { it.split('/')[1] }.eachCount().values.all { it <= 15 })
         }
     }
 

@@ -48,9 +48,16 @@ internal object DownloadSubtitles {
         var storageFailed = false
         while (remaining.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
+            // Reserve the remaining per-language attempt budget within this batch too.
+            // Without reservations, a batch could cross the cap by up to three requests.
+            val reserved = attempts.toMutableMap()
             val eligible = if (policy == null) remaining else remaining.filter {
                 val bucket = subtitleLanguageBucket(it.language, policy)
-                bucket != null && (attempts[bucket] ?: 0) < MAX_ATTEMPTS_PER_LANGUAGE
+                if (bucket == null || (reserved[bucket] ?: 0) >= MAX_ATTEMPTS_PER_LANGUAGE) false
+                else {
+                    reserved[bucket] = (reserved[bucket] ?: 0) + 1
+                    true
+                }
             }
             val capacity = if (policy == null) 4 else minOf(4, MAX_SUBTITLE_ATTEMPTS - attempted)
             if (capacity <= 0) break
@@ -181,7 +188,8 @@ internal fun rankDownloadSubtitles(
             }) return 1
         return 0
     }
-    return candidates.sortedByDescending(::score)
+    // Compute metadata score once per candidate rather than at every sort comparison.
+    return candidates.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }
 }
 
 private fun subtitleMatchStem(value: String): String =
