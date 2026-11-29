@@ -18,6 +18,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.isSuccess
+import io.ktor.util.appendIfNameAbsent
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.network_empty_response_body
@@ -84,7 +85,8 @@ private val addonHttpClient = HttpClient(Darwin) {
     defaultRequest {
         // Ktor otherwise sends its own `ktor-client` User-Agent; add-ons use
         // the Nuvio identity to decide which stream variants a client can play.
-        header(HttpHeaders.UserAgent, appUserAgent)
+        // appendIfNameAbsent keeps a request's own User-Agent instead of sending both values.
+        headers.appendIfNameAbsent(HttpHeaders.UserAgent, appUserAgent)
     }
 }
 
