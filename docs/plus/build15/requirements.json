@@ -3153,6 +3153,13 @@
           "commit": "f7243c5becd75f00316ce955f74dac4d5dd86e84",
           "result": "PASS",
           "what": "Build 19 PR #152: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46198953789,
+          "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
+          "result": "PASS",
+          "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
         }
       ],
       "untested": [],
@@ -3482,6 +3489,13 @@
           "commit": "f7243c5becd75f00316ce955f74dac4d5dd86e84",
           "result": "PASS",
           "what": "Build 19 PR #152: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46198953789,
+          "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
+          "result": "PASS",
+          "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
         }
       ],
       "untested": [],
@@ -3658,6 +3672,13 @@
           "commit": "f7243c5becd75f00316ce955f74dac4d5dd86e84",
           "result": "PASS",
           "what": "Build 19 PR #152: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46198953789,
+          "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
+          "result": "PASS",
+          "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
         }
       ],
       "untested": [],
