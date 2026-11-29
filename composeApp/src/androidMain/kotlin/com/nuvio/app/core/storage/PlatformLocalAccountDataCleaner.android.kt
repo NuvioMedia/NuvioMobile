@@ -6,6 +6,7 @@ internal actual object PlatformLocalAccountDataCleaner {
     private val preferenceNames = listOf(
         "episode_shuffle",
         "nuvio_addons",
+        "nuvio_addon_request_settings",
         "nuvio_library",
         "nuvio_library_display_settings",
         "nuvio_home_catalog_settings",
