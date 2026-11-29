@@ -3054,6 +3054,13 @@
           "commit": "4e81efa7612a544ab0430628202c8541df785dbe",
           "result": "PASS",
           "what": "PR #105 after the Android updater staging change: release-note regression suite, Nuvio Plus host tests and on-device update checks for signature, package and version passed. Published Build 16 notes remain untested."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46199086263,
+          "commit": "0361686e4ebb20fa129875fb3923b1c08c26bc5f",
+          "result": "PASS",
+          "what": "PR #154 Nuvio Plus checks passed on 0361686e: HTTPS-only APK downloads, HTTPS-to-HTTP redirect rejection, and interrupted download recovery verified with MockWebServer TLS tests."
         }
       ],
       "untested": [
