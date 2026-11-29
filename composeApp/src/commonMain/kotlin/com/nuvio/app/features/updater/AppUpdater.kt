@@ -50,6 +50,7 @@ class AppUpdaterController internal constructor(
     private val preferences: UpdatePreferences = UpdatePreferences.shared,
     private val fetchUpdate: suspend (UpdateChannel) -> Result<AppUpdate> = AppUpdaterRepository::getLatestChannelUpdate,
     private val versionPolicy: UpdateVersionPolicy = UpdateVersionPolicy.forThisBuild(),
+    private val downloadApk: suspend (String, String, (Long, Long?) -> Unit) -> Result<String> = AppUpdaterPlatform::downloadApk,
 ) {
     private val _uiState = MutableStateFlow(AppUpdaterUiState(updateChannel = preferences.channel.value))
     val uiState: StateFlow<AppUpdaterUiState> = _uiState.asStateFlow()
@@ -211,10 +212,7 @@ class AppUpdaterController internal constructor(
                 )
             }
 
-            val result = AppUpdaterPlatform.downloadApk(
-                assetUrl = update.assetUrl,
-                assetName = update.assetName,
-            ) { downloadedBytes, totalBytes ->
+            val result = downloadApk(update.assetUrl, update.assetName) { downloadedBytes, totalBytes ->
                 downloadContext.ensureActive()
                 val progress = if (totalBytes != null && totalBytes > 0L) {
                     (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
