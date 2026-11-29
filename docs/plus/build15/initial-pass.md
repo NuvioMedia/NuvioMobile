@@ -26,7 +26,7 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 
 | Area | Files | Hits | Result |
 |---|---|---|---|
-| androidApp module | 10 | cleartext-url 6, exported-component 10 | B15-AND-01 |
+| androidApp module | 10 | cleartext-url 7, exported-component 10 | B15-AND-01 |
 | app shell (composeApp, other packages) | 67 | catch-throwable 1, cleartext-url 28 | B15-NUV-01 |
 | baseline profile | 3 | catch-throwable 1 | B15-NUV-01 |
 | core/auth | 10 | catch-throwable 5 | B15-NUV-01 |

@@ -2178,6 +2178,13 @@
           "file": "docs/plus/build15/security.md",
           "result": "PASS",
           "what": "security.md, 'Deep links and add-on confirmation'"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46220832625,
+          "commit": "768b9549f0286d24a7714e39029ef6ce4520d9cf",
+          "result": "PASS",
+          "what": "PR #155 Nuvio Plus checks passed on 768b9549 after removing leaked mpv manifest attributes and refreshing initial-pass.md."
         }
       ],
       "untested": [
