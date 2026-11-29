@@ -138,7 +138,7 @@
     },
     {
       "stage": "P6",
-      "status": "BLOCKED",
+      "status": "PASS",
       "commit_sha": null,
       "requirements": [
         "P6-01",
@@ -166,7 +166,7 @@
         "on": "2026-11-26",
         "ref": "Owner in chat, 2026-11-25: 'اذا اتقنت ونجح بالفحص ادمج واعتمد دائما', confirmed 'Yes, gates too' - standing approval of a phase gate once every mandatory requirement of it is VERIFIED or ACCEPTED."
       },
-      "notes": "Temporarily BLOCKED on PR #152 pending fresh Nuvio Plus checks CI run to re-verify P6-04 after persistent device subtitle storage changes."
+      "notes": "P6-01..18 VERIFIED: attack surface, persistent device subtitle store (P6-04), signing isolation, branch protection, upgrade matrix with the real key; repeated by the release run."
     },
     {
       "stage": "P7",

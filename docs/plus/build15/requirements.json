@@ -2261,7 +2261,7 @@
         "composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/SubtitleFonts.android.kt",
         "composeApp/src/androidFullHostTest/kotlin/com/nuvio/app/features/updater/UpdateArchiveCheckTest.kt"
       ],
-      "status": "IMPLEMENTED",
+      "status": "VERIFIED",
       "evidence": [
         {
           "kind": "test",
@@ -2299,6 +2299,19 @@
           "file": "docs/plus/build15/security.md",
           "result": "PASS",
           "what": "security.md, 'Content and files from external sources'"
+        },
+        {
+          "kind": "test",
+          "file": "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleStoreTest.kt",
+          "name": "DeviceSubtitleStoreTest",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46221015980,
+          "commit": "8f20808c7fd7580a0f5d867645c0b5c52f81969c",
+          "result": "PASS",
+          "what": "PR #152 Nuvio Plus checks passed on 8f20808c: atomic content-addressed DeviceSubtitleStore, profile/video isolation, SHA-256 validation, path-traversal guards, and retention pruning verified."
         }
       ],
       "untested": [
@@ -2307,7 +2320,7 @@
       ],
       "needs_physical_device": false,
       "acceptance": "Finding or 'reviewed, none' with evidence; MASVS/MASTG mapping where relevant.",
-      "next": "Review persistent device subtitle input, paths, integrity, retention and deletion against P6-04; cite exact passing tests and security review before re-verifying.",
+      "next": "Keep current.",
       "nvp15": "NVP15-REQ-0055",
       "release_class": "PRE-RELEASE REQUIRED"
     },
