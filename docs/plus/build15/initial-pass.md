@@ -78,4 +78,4 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 | features/watching | 11 | — | reviewed, none |
 | features/watchprogress | 30 | catch-throwable 10 | B15-NUV-01 |
 | iOS app | 22 | — | EXCLUDED: iOS app: not part of the Android Build 15 (no iOS build is made or published) |
-| resources (strings, fonts, images) | 187 | cleartext-url 7 | reviewed, none |
+| resources (strings, fonts, images) | 156 | cleartext-url 7 | reviewed, none |

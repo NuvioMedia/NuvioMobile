@@ -3146,6 +3146,27 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177761949,
+          "commit": "43cb29b76f6c9c842ac9124b42c2df5134a1b7d3",
+          "result": "PASS",
+          "what": "Build 19 PR #150: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46217674314,
+          "commit": "3dc4e94e5bf0021ccdaaff46ed09d7001c30c7a3",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed after Tamil consolidation and localization registry changes; subsequent Norwegian format resource registration requires a fresh PortKit run."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46218743448,
+          "commit": "6c8470b65195ca59ff0c3cb5e4382812e4cf8adb",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed on 6c8470b6 after Norwegian format resource registration and updated feature records."
         }
       ],
       "untested": [],
@@ -3468,6 +3489,27 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177761949,
+          "commit": "43cb29b76f6c9c842ac9124b42c2df5134a1b7d3",
+          "result": "PASS",
+          "what": "Build 19 PR #150: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46217674314,
+          "commit": "3dc4e94e5bf0021ccdaaff46ed09d7001c30c7a3",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed after Tamil consolidation and localization registry changes; subsequent Norwegian format resource registration requires a fresh PortKit run."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46218743448,
+          "commit": "6c8470b65195ca59ff0c3cb5e4382812e4cf8adb",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed on 6c8470b6 after Norwegian format resource registration and updated feature records."
         }
       ],
       "untested": [],
@@ -3637,6 +3679,27 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177761949,
+          "commit": "43cb29b76f6c9c842ac9124b42c2df5134a1b7d3",
+          "result": "PASS",
+          "what": "Build 19 PR #150: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46217674314,
+          "commit": "3dc4e94e5bf0021ccdaaff46ed09d7001c30c7a3",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed after Tamil consolidation and localization registry changes; subsequent Norwegian format resource registration requires a fresh PortKit run."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46218743448,
+          "commit": "6c8470b65195ca59ff0c3cb5e4382812e4cf8adb",
+          "result": "PASS",
+          "what": "PR #150 PortKit transfer tests passed on 6c8470b6 after Norwegian format resource registration and updated feature records."
         }
       ],
       "untested": [],
