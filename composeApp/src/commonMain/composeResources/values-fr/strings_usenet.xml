@@ -204,7 +204,7 @@
     <string name="usenet_ranking_section_profile">Profil</string>
     <string name="usenet_ranking_name">Nom du profil</string>
     <string name="usenet_ranking_languages">Langues préférées</string>
-    <string name="usenet_ranking_languages_hint">Codes séparés par des virgules, dans l’ordre&#160;: en, ja, nl, de, fr, es, it, pt, ko, zh, hi, ru, uk, ar, pl, tr, multi, dual. Les tags de langue sont déduites des noms de release&#160;; les releases sans tag restent éligibles.</string>
+    <string name="usenet_ranking_languages_hint">Codes séparés par des virgules, dans l’ordre&#160;: en, ja, nl, de, fr, es, it, pt, ko, zh, hi, ru, uk, ar, pl, tr, multi, dual. Les tags de langue sont déduits des noms de release&#160;; les releases sans tag restent éligibles.</string>
     <string name="usenet_ranking_movie_size">Taille de film préférée (Go)</string>
     <string name="usenet_ranking_episode_size">Taille d’épisode préférée (Go)</string>
     <string name="usenet_ranking_size_hint">Il s’agit d’une préférence, pas d’un filtre. Les releases plus volumineuses restent plus bas. 0 signifie aucune préférence. Les packs de saison utilisent la taille par épisode lorsqu’elle est connue&#160;; les tailles inconnues restent éligibles.</string>
