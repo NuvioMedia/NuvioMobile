@@ -24,6 +24,9 @@ enum class DownloadStatus {
 data class DownloadSubtitlePolicy(
     /** Null means any language; an empty list means no preferred subtitles. */
     val languages: List<String>? = null,
+    /** Stream metadata, not a generated local download name. Optional for old records. */
+    val videoFileName: String? = null,
+    val videoHash: String? = null,
 )
 
 @Serializable
