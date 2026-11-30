@@ -63,6 +63,8 @@ internal fun Modifier.playerSurfaceDragGestures(
     playbackGesturesEnabled: Boolean,
     sideGestureSystemEdgeExclusionPx: Float,
     horizontalSeekSystemEdgeExclusionPx: Float = 0f,
+    systemTopPx: Float = 0f,
+    systemBottomPx: Float = 0f,
     playerControlsLockedState: State<Boolean>,
     touchGesturesEnabledState: State<Boolean>,
     isHoldToSpeedGestureActiveState: State<Boolean>,
@@ -85,6 +87,8 @@ internal fun Modifier.playerSurfaceDragGestures(
         layoutSize,
         sideGestureSystemEdgeExclusionPx,
         horizontalSeekSystemEdgeExclusionPx,
+        systemTopPx,
+        systemBottomPx,
         playbackGesturesEnabled,
         subtitleGestures,
         videoController,
@@ -118,8 +122,11 @@ internal fun Modifier.playerSurfaceDragGestures(
                 down.position.x < width / 2f -> PlayerSideGesture.Brightness
                 else -> PlayerSideGesture.Volume
             }
-            val systemEdge = isInSideGestureSystemEdge || isInBackGestureEdge
             val startsOnCaption = subtitleBounds?.contains(down.position, 24.dp.toPx()) == true
+            // The broad side-control exclusion includes the normal subtitle baseline on phones.
+            // A rendered caption there remains draggable up to the actual system gesture inset.
+            val systemEdge = isInBackGestureEdge || down.position.y < systemTopPx ||
+                down.position.y >= height - systemBottomPx || (isInSideGestureSystemEdge && !startsOnCaption)
             val subtitleGesturesActive = startsOnCaption && subtitleGestures?.enabled?.value == true
             val initialVideoScale = videoController?.videoZoomScale() ?: 1f
 

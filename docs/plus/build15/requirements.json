@@ -290,6 +290,13 @@
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "performance-compare.yml, Build 14 against the head, 10 values each in alternating blocks on Android 14 and 9 emulators: every metric within noise and within limits",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "The comparison workflow ran against published custom-19 and the candidate on Android 9 and 14. Both jobs passed. The previously approved historical baseline remains in baseline.json.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -473,6 +480,13 @@
           "run": 45109812604,
           "commit": "9cdcdcc2197916318102831342a905baa12d0655",
           "what": "Reviewed the styled subtitle refresh on pause transitions and completed seeks. Device jobs passed on API 28, 34 and 36. The recurrence risk remains open (RISK-0014).",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46478554479,
+          "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
+          "what": "Reviewed MPV secondary cue rendering, track attachment after engine switching, and measured placement. All device suites passed on API 28/34/36. Only the API 34 job was retried after SDK image extraction failed before instrumentation.",
           "result": "PASS"
         }
       ],
@@ -1688,6 +1702,13 @@
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "Cold start median 319.5→324.5 ms (Android 14), 369→373 ms (Android 9); warm start 60→62, 62→59 ms; all within noise",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Median cold start in ms: 548.5 to 522.5 on API 28, 296.5 to 297 on API 34. Warm start: 73.5 to 74.5 and 52 to 50. Differences within noise.",
+          "result": "PASS"
         }
       ],
       "untested": [
@@ -1723,6 +1744,13 @@
           "run": 45012337983,
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "Median touch-to-frame time during 8 swipes (framestats, frames that handled input): 16.9→16.8 ms on Android 14 (one 60 Hz frame), 5.3→5.3 ms on Android 9; within noise, limit +15 %",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Median input-to-frame in ms: 7.3 to 6.9 on API 28, 16.8 to 16.8 on API 34. Both within noise.",
           "result": "PASS"
         }
       ],
@@ -1760,6 +1788,13 @@
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "Scroll jank 7.14→7.08 % (Android 14), 10.51→10.41 % (Android 9); frame p90 16→16 ms, 18.5→19 ms; within noise, limits +25 % and +15 %",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Scroll p90 in ms: 15 to 19.5 on API 28, 16 to 16 on API 34. Jank percent: 9.965 to 10.12 and 6.72 to 6.72. Differences within noise.",
+          "result": "PASS"
         }
       ],
       "untested": [
@@ -1796,6 +1831,13 @@
           "run": 45012337983,
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "Memory (PSS) median 58,712→59,026 kB (Android 14), 62,004→62,882 kB (Android 9); within noise",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Median PSS in kB: 64,192 to 62,869 on API 28 and 57,262 to 57,241 on API 34. Both within noise.",
           "result": "PASS"
         }
       ],
@@ -2001,6 +2043,13 @@
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "APK x86_64: Build 14 61,848,043 bytes, head 61,884,907 (+36,864, +0.1 %); limit +5 %",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Build 19 x86_64 APK 59,992,700 bytes. Candidate test-key APK 60,021,663 bytes. Increase of 28,963 bytes within the APK limit.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -2031,6 +2080,13 @@
           "run": 45012337983,
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "Fixed emulators (Android 14 and 9, x86_64 google_apis), fixed scenarios (cold/warm start, memory, 8 swipes), 10 values per build in alternating blocks, noise margin twice the larger standard deviation and at least 5 %",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Used fixed API 28/34 emulators and alternating measurements on published Build 19 and the candidate. Each dynamic metric has ten samples per build and per device in the artifacts.",
           "result": "PASS"
         }
       ],
@@ -2065,6 +2121,13 @@
           "run": 45012337983,
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "Limits applied to start, memory, APK, scroll jank, scroll frame p90 and touch-to-frame time; none exceeded",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Applied the versioned thresholds and noise margins to both API levels. Neither comparison failed a limit.",
           "result": "PASS"
         }
       ],
@@ -2319,6 +2382,13 @@
           "commit": "8f20808c7fd7580a0f5d867645c0b5c52f81969c",
           "result": "PASS",
           "what": "PR #152 Nuvio Plus checks passed on 8f20808c: atomic content-addressed DeviceSubtitleStore, profile/video isolation, SHA-256 validation, path-traversal guards, and retention pruning verified."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46478554479,
+          "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
+          "what": "Device suites exercised opening, disabling, removal, replacement and timing of local subtitle files on both engines. The separate host report of integrated run 46478554528 records zero failures or skips for 2442 tests, including DeviceSubtitleStoreTest path ownership, profile deletion and digest validation.",
+          "result": "PASS"
         }
       ],
       "untested": [
@@ -2553,6 +2623,13 @@
           "commit": "f3e7c486d391fdf974b55065ea0317942ab7f508",
           "result": "PASS",
           "what": "PR #132 head (device test and update check bounded, Android 16 emulator 4 cores): Nuvio Plus checks passed, including the workflow policy suite (permissions, signing secret isolation, validation-only runs never publish)."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Reviewed performance-compare.yml: workflow contents:read, artifact job actions:read. The Build 19 comparison validated a numeric baseline input and downloaded the published baseline and test artifact on these permissions.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -2669,6 +2746,13 @@
           "commit": "f3e7c486d391fdf974b55065ea0317942ab7f508",
           "result": "PASS",
           "what": "PR #132 head (device test and update check bounded, Android 16 emulator 4 cores): Nuvio Plus checks passed, including the workflow policy suite (permissions, signing secret isolation, validation-only runs never publish)."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "The comparison job reads a published APK and a pull-request test-key APK. It does not enter the protected signing environment or use a release private key. Both emulator jobs completed with this separation.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -3406,6 +3490,13 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46478554197,
+          "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
+          "what": "PortKit validated the compatibility contract and support levels, transferred the portable feature set into upstream and fork A, and built and tested both targets.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -3475,6 +3566,13 @@
           "commit": "b1566c1484237e3b9ad0879cd9e0bce4a2785e5f",
           "result": "PASS",
           "what": "PR #147 (content languages for continue watching and downloads; shared-file policy for LibraryDownloadsContent.kt, registry and reports regenerated): PortKit transfer tests passed; verified portable features transferred into upstream 1.0.1 and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46478554197,
+          "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
+          "what": "PortKit validated the compatibility contract and support levels, transferred the portable feature set into upstream and fork A, and built and tested both targets.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -4137,6 +4235,13 @@
           "run": 45012337983,
           "commit": "44accd1e8780bceaa04890a8f3bbb53945361611",
           "what": "performance-compare.yml, Build 14 against the head, 10 values each in alternating blocks on Android 14 and 9 emulators: performance report in the run summary, every change within noise",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46476000104,
+          "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
+          "what": "Published Build 19 before/after comparison passed on both Android 9 and Android 14 emulators. Samples, variance and median differences are in performance-28 and performance-34.",
           "result": "PASS"
         }
       ],

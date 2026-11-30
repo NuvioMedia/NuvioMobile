@@ -36,7 +36,7 @@ class SubtitlePinchGestureTest {
     private val updates = mutableListOf<Pair<Float, Float>>()
     private val ends = mutableListOf<Unit>()
 
-    private fun setContent(hasCaption: Boolean = true) {
+    private fun setContent(hasCaption: Boolean = true, sideExclusion: Float = 0f, systemBottom: Float = 0f) {
         val callbacks = PlayerSubtitleGestureCallbacks(
             enabled = mutableStateOf(true),
             begin = mutableStateOf({ begins += Unit }),
@@ -61,7 +61,8 @@ class SubtitlePinchGestureTest {
                         gestureController = null,
                         layoutSize = IntSize(480, 270),
                         playbackGesturesEnabled = true,
-                        sideGestureSystemEdgeExclusionPx = 0f,
+                        sideGestureSystemEdgeExclusionPx = sideExclusion,
+                        systemBottomPx = systemBottom,
                         playerControlsLockedState = off,
                         touchGesturesEnabledState = on,
                         isHoldToSpeedGestureActiveState = off,
@@ -81,6 +82,26 @@ class SubtitlePinchGestureTest {
                     ),
             )
         }
+    }
+
+    @Test
+    fun aLowCaptionAcceptsDragsAboveTheSystemNavigationInset() {
+        setContent(sideExclusion = 150f, systemBottom = 8f)
+        compose.onNodeWithTag("surface").performTouchInput {
+            down(0, Offset(center.x, bottom - 26f))
+            repeat(20) { moveBy(0, Offset(0f, -5f)) }
+            up(0)
+        }
+        compose.runOnIdle {
+            assertTrue(updates.any { it.second > 0 })
+            assertEquals(1, ends.size)
+        }
+        compose.onNodeWithTag("surface").performTouchInput {
+            down(0, Offset(center.x, bottom - 3f))
+            repeat(20) { moveBy(0, Offset(0f, -5f)) }
+            up(0)
+        }
+        compose.runOnIdle { assertEquals(1, begins.size) }
     }
 
     @Test

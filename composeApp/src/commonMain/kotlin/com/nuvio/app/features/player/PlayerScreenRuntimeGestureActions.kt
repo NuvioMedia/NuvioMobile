@@ -382,8 +382,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
 
 @Composable
 internal fun PlayerScreenRuntime.rememberSubtitleGestureCallbacks(): PlayerSubtitleGestureCallbacks {
-    val hasVisibleSubtitles = selectedSubtitleIndex >= 0 || selectedAddonSubtitleId != null
-    val enabled = rememberUpdatedState(hasVisibleSubtitles && !playerControlsLocked)
+    val enabled = rememberUpdatedState(!playerControlsLocked)
     val begin = rememberUpdatedState(::beginSubtitleGesture)
     val update = rememberUpdatedState(::updateSubtitleGesture)
     val end = rememberUpdatedState(::endSubtitleGesture)
