@@ -16,7 +16,8 @@
         "commonMain/kotlin/com/nuvio/app/features/player/SubtitleStylePanel.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.android.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.kt",
-        "iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt"
+        "iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/SubtitleCuePresenter.kt"
       ],
       "depends": [
         "player-engines"
@@ -39,7 +40,8 @@
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleAppearanceTest.kt",
         "androidApp/src/androidTest/kotlin/com/nuvio/android/DeviceSubtitleStatesTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleLineDirectionTest.kt",
-        "androidHostTest/kotlin/com/nuvio/app/features/player/ProfileSubtitleSettingsIsolationTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/player/ProfileSubtitleSettingsIsolationTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/SubtitleCuePresenterTest.kt"
       ]
     },
     {
@@ -48,7 +50,8 @@
       "since": "Build 1",
       "files": [
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt",
-        "commonMain/kotlin/com/nuvio/app/features/player/PlayerModels.kt"
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerModels.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt"
       ],
       "depends": [],
       "data": "none",
@@ -82,7 +85,11 @@
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerOverlays.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenSupport.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt",
-        "commonMain/kotlin/com/nuvio/app/features/player/SubtitleGestureSession.kt"
+        "commonMain/kotlin/com/nuvio/app/features/player/SubtitleGestureSession.kt",
+        "commonMain/composeResources/values-ar/player_gestures.xml",
+        "commonMain/composeResources/values/player_gestures.xml",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerPlatformEffects.kt",
+        "commonMain/kotlin/com/nuvio/app/features/settings/PlaybackInterfaceSettings.kt"
       ],
       "depends": [
         "subtitle-style"
@@ -213,7 +220,8 @@
         "androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt",
         "commonMain/kotlin/com/nuvio/app/features/downloads/SeasonQueueStorage.kt",
         "commonMain/kotlin/com/nuvio/app/features/profiles/ProfileDeletedDataCleanup.kt",
-        "commonMain/kotlin/com/nuvio/app/features/profiles/ProfileRepository.kt"
+        "commonMain/kotlin/com/nuvio/app/features/profiles/ProfileRepository.kt",
+        "iosMain/kotlin/com/nuvio/app/features/downloads/DownloadSubtitleStorage.ios.kt"
       ],
       "depends": [
         "download-location",
@@ -357,7 +365,11 @@
       "since": "Build 5",
       "files": [
         ".github/plus/prepare-build.sh",
-        "composeApp/src/commonMain/kotlin/com/nuvio/app/core/network/SupabaseEndpointConfig.kt"
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/core/network/SupabaseEndpointConfig.kt",
+        "commonMain/kotlin/com/nuvio/app/core/network/ServerConfiguration.kt",
+        "commonMain/kotlin/com/nuvio/app/core/network/SupabaseProvider.kt",
+        "commonMain/kotlin/com/nuvio/app/features/auth/ServerConnectionController.kt",
+        "commonMain/kotlin/com/nuvio/app/features/auth/ServerConnectionDialogs.kt"
       ],
       "depends": [],
       "data": "account session; synced settings (see subtitle-style outline repair)",

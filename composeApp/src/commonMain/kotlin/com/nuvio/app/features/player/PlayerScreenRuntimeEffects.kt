@@ -244,14 +244,15 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         deviceSubtitleRestoreTarget = null
         deviceSubtitles = emptyList()
         restoredDeviceSubtitle = null
-        val initialDelay = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) ?: 0
+        val initialDelay = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
+            ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) ?: 0
         subtitleDelayMs = initialDelay
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
         if (ProfileRepository.activeProfileId != target.profileId) {
             deviceSubtitleRestoreTarget = target
             return@LaunchedEffect
         }
-        val stored = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
+        val stored = target.devicePreference()
         val url = stored?.addonSubtitleUrl
         val restored = if (stored != null && url != null && DeviceSubtitleStorage.validate(target, url)) {
             PickedLocalSubtitle(url, stored.subtitleName.orEmpty()).toAddonSubtitle(getString(Res.string.subtitle_device_source))
@@ -259,7 +260,13 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         } else null
         if (localSubtitleTarget != target || ProfileRepository.activeProfileId != target.profileId ||
             deviceSubtitleRestoreTarget == target) return@LaunchedEffect
+        if (restored != null && stored != null) {
+            PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.preferenceKey, stored)
+            PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.videoId, null)
+            PlayerTrackPreferenceStorage.saveSubtitleDelayMs(target.preferenceKey, subtitleDelayMs)
+        }
         if (restored == null && stored != null) {
+            PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.preferenceKey, null)
             PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.videoId, null)
             if (subtitleDelayMs == initialDelay && initialDelay != 0) {
                 setSubtitleDelay(0)

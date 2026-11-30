@@ -8,7 +8,9 @@ internal data class PickedLocalSubtitle(
     val fileName: String,
 )
 
-internal data class LocalSubtitleTarget(val profileId: Int, val parentMetaId: String, val videoId: String)
+internal data class LocalSubtitleTarget(val profileId: Int, val parentMetaId: String, val videoId: String) {
+    val preferenceKey: String get() = "work/${parentMetaId.length}/$parentMetaId/$videoId"
+}
 
 internal expect object DeviceSubtitleStorage {
     suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean

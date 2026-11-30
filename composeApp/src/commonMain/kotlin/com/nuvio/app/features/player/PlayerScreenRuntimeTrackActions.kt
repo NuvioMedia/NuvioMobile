@@ -109,7 +109,7 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
     if (pendingEngineSwitchTrackPreference?.sourceIdentity == activePlaybackIdentity) return true
     // Existing track restoration must not wait for a device lookup unless a saved device track exists.
     if (deviceSubtitleRestoreTarget != localSubtitleTarget &&
-        PlayerTrackPreferenceStorage.loadDeviceSubtitle(playbackSession.videoId) != null) return false
+        localSubtitleTarget.devicePreference() != null) return false
     val preference = PlayerTrackPreferenceStorage.load(parentMetaId)
     val device = restoredDeviceSubtitle
     if (device != null && !isUserExplicitSubtitleSelection) {

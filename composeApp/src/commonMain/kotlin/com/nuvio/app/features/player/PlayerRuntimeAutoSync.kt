@@ -40,7 +40,7 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
         )
         subtitleDelayMs = appliedDelayMs
         PlayerTrackPreferenceStorage.saveSubtitleDelayMs(
-            playbackSession.videoId,
+            localSubtitleTarget.preferenceKey,
             appliedDelayMs,
         )
     }

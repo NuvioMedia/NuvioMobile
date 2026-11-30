@@ -32,3 +32,8 @@ internal expect object PlayerTrackPreferenceStorage {
     fun loadAudioDelayMs(audioOutputKey: String): Int?
     fun saveAudioDelayMs(audioOutputKey: String, delayMs: Int)
 }
+
+/** A legacy URL still needs the store's full directory and digest validation before use. */
+internal fun LocalSubtitleTarget.devicePreference() =
+    PlayerTrackPreferenceStorage.loadDeviceSubtitle(preferenceKey)
+        ?: PlayerTrackPreferenceStorage.loadDeviceSubtitle(videoId)

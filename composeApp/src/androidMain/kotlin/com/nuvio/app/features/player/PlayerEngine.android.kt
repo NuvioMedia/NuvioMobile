@@ -2295,6 +2295,7 @@ private class NuvioLibmpvView(
 
     private fun extractLibmpvTracks(context: Context, type: String): List<LibmpvTrack> {
         val nodes = mpv.getPropertyNode("track-list")?.asArray()?.toList().orEmpty()
+        val primaryId = if (type == "sub") mpv.getPropertyInt("sid") else null
         return nodes
             .filter { node -> node.nodeString("type") == type }
             .mapIndexedNotNull { index, node ->
@@ -2309,7 +2310,7 @@ private class NuvioLibmpvView(
                     id = id,
                     label = label,
                     language = language,
-                    isSelected = if (type == "sub") id.toString() == mpv.getPropertyString("sid") else node.nodeBoolean("selected") ?: false,
+                    isSelected = if (type == "sub") id == primaryId else node.nodeBoolean("selected") ?: false,
                     isForced = inferForcedSubtitleTrack(
                         label = label,
                         language = language,

@@ -37,7 +37,7 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 | core/diagnostics | 2 | — | reviewed, none |
 | core/format | 6 | — | reviewed, none |
 | core/i18n | 2 | run-blocking 1 | B15-NUV-02 |
-| core/network | 16 | catch-throwable 1, cleartext-url 2 | B15-NUV-01 |
+| core/network | 16 | catch-throwable 1, cleartext-url 3 | B15-NUV-01 |
 | core/poster | 8 | — | reviewed, none |
 | core/storage | 4 | — | reviewed, none |
 | core/sync | 14 | catch-throwable 6 | B15-NUV-01 |
@@ -78,4 +78,4 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 | features/watching | 11 | — | reviewed, none |
 | features/watchprogress | 30 | catch-throwable 10 | B15-NUV-01 |
 | iOS app | 22 | — | EXCLUDED: iOS app: not part of the Android Build 15 (no iOS build is made or published) |
-| resources (strings, fonts, images) | 158 | cleartext-url 7 | reviewed, none |
+| resources (strings, fonts, images) | 160 | cleartext-url 7 | reviewed, none |

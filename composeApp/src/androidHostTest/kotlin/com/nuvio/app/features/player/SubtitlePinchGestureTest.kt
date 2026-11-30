@@ -36,7 +36,7 @@ class SubtitlePinchGestureTest {
     private val updates = mutableListOf<Pair<Float, Float>>()
     private val ends = mutableListOf<Unit>()
 
-    private fun setContent() {
+    private fun setContent(hasCaption: Boolean = true) {
         val callbacks = PlayerSubtitleGestureCallbacks(
             enabled = mutableStateOf(true),
             begin = mutableStateOf({ begins += Unit }),
@@ -76,10 +76,27 @@ class SubtitlePinchGestureTest {
                         commitHorizontalSeekState = onCommitSeek,
                         subtitleGestures = callbacks,
                         subtitleBounds = SubtitleTouchBounds().apply {
-                            caption = androidx.compose.ui.geometry.Rect(0f, 0f, 2000f, 2000f)
+                            if (hasCaption) caption = androidx.compose.ui.geometry.Rect(0f, 0f, 2000f, 2000f)
                         },
                     ),
             )
+        }
+    }
+
+    @Test
+    fun aGapBetweenCuesNeverStartsSubtitleGestures() {
+        setContent(hasCaption = false)
+        compose.onNodeWithTag("surface").performTouchInput {
+            down(0, center - Offset(60f, 0f))
+            down(1, center + Offset(60f, 0f))
+            repeat(10) { moveBy(1, Offset(5f, 0f)) }
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle {
+            assertTrue(begins.isEmpty())
+            assertTrue(updates.isEmpty())
+            assertTrue(ends.isEmpty())
         }
     }
 

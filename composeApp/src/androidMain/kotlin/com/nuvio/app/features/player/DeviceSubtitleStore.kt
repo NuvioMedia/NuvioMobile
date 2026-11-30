@@ -26,7 +26,7 @@ internal class DeviceSubtitleStore(filesDir: File) {
     fun generation(profileId: Int): Long = profileGenerations[profileId] ?: 0L
 
     @Synchronized
-    fun save(target: LocalSubtitleTarget, text: String, extension: String, generation: Long = generation(target.profileId)): String {
+    fun save(target: LocalSubtitleTarget, text: String, extension: String, generation: Long = generation(target.profileId), retainedUrl: String? = null): String {
         check(generation == generation(target.profileId)) { "Subtitle import expired" }
         require(target.parentMetaId.isNotBlank() && target.videoId.isNotBlank())
         require(extension in LocalSubtitleExtensions)
@@ -44,6 +44,13 @@ internal class DeviceSubtitleStore(filesDir: File) {
             atomic.failWrite(output)
             throw error
         }
+        // Restrict cleanup to this private video directory. Keep the previously selected copy
+        // until the UI has committed its replacement. Other videos and SAF files are untouched.
+        val previous = retainedUrl?.let { runCatching { File(URI(it)).canonicalFile }.getOrNull() }
+        directory.listFiles().orEmpty().filter {
+            it.isFile && it != file && it != previous && it.extension in LocalSubtitleExtensions &&
+                it.nameWithoutExtension.matches(Regex("[0-9a-f]{64}"))
+        }.sortedByDescending(File::lastModified).drop(6).forEach { it.delete() }
         return Uri.fromFile(file).toString()
     }
 
@@ -82,7 +89,8 @@ internal class DeviceSubtitleStore(filesDir: File) {
 internal actual object DeviceSubtitleStorage {
     @Volatile private var store: DeviceSubtitleStore? = null
 
-    fun initialize(context: Context) { store = DeviceSubtitleStore(context.filesDir) }
+    @Synchronized
+    fun initialize(context: Context) { if (store == null) store = DeviceSubtitleStore(context.filesDir) }
 
     fun requireStore(): DeviceSubtitleStore = checkNotNull(store)
 

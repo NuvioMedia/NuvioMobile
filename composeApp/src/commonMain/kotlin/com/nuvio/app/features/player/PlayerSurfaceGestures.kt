@@ -46,7 +46,7 @@ internal fun Modifier.playerSurfaceTapGestures(
     }
 
 /**
- * Subtitle gestures: a vertical swipe in the middle of the screen or a two-finger drag moves the
+ * Subtitle gestures: a vertical swipe starting on a visible caption or a two-finger drag moves the
  * subtitles, a pinch resizes them. [update] receives the totals since [begin]: the pinch zoom
  * factor and the upward movement as a fraction of the player height.
  */

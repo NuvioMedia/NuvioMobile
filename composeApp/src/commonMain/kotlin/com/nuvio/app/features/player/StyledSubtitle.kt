@@ -58,9 +58,12 @@ internal fun StyledSubtitleOverlay(text: String, style: SubtitleStyleState, modi
         Box(
             Modifier.fillMaxSize().padding(
                 start = 16.dp * scale, end = 16.dp * scale,
-                bottom = maxHeight * (0.0533f + style.bottomOffset.coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX) / 1000f),
+                top = maxHeight * 0.0533f, bottom = maxHeight * 0.0533f,
             ),
-            contentAlignment = Alignment.BottomCenter,
+            contentAlignment = androidx.compose.ui.BiasAlignment(
+                horizontalBias = 0f,
+                verticalBias = 1f - 2f * style.bottomOffset.coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX) / 1000f,
+            ),
         ) {
             StyledSubtitleText(text, style, scale = scale, fontFamily = fontFamily, touchBounds = bounds)
         }

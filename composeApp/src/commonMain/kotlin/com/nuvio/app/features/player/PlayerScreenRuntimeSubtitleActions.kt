@@ -65,7 +65,7 @@ internal fun PlayerScreenRuntime.setSubtitleDelay(delayMs: Int) {
     (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay() // AutoSync hook
     val clamped = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
     subtitleDelayMs = clamped
-    PlayerTrackPreferenceStorage.saveSubtitleDelayMs(playbackSession.videoId, clamped)
+    PlayerTrackPreferenceStorage.saveSubtitleDelayMs(localSubtitleTarget.preferenceKey, clamped)
     playerController?.setSubtitleDelayMs(clamped)
 }
 
@@ -129,6 +129,7 @@ internal val PlayerScreenRuntime.localSubtitleTarget: LocalSubtitleTarget
 
 internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
     if (ProfileRepository.activeProfileId != profileId) return
+    PlayerTrackPreferenceStorage.saveDeviceSubtitle(localSubtitleTarget.preferenceKey, null)
     PlayerTrackPreferenceStorage.saveDeviceSubtitle(playbackSession.videoId, null)
     restoredDeviceSubtitle = null
     deviceSubtitleRestoreTarget = localSubtitleTarget
@@ -137,7 +138,7 @@ internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
 /** Adds a subtitle file picked from the device to the list and switches to it. */
 internal fun PlayerScreenRuntime.attachDeviceSubtitle(subtitle: AddonSubtitle) {
     val previous = deviceSubtitles.takeIf { deviceSubtitleRestoreTarget == localSubtitleTarget }.orEmpty()
-    deviceSubtitles = listOf(subtitle) + previous.filterNot { it.url == subtitle.url }
+    deviceSubtitles = listOf(subtitle) + previous.filterNot { it.url == subtitle.url }.take(6)
     selectDeviceSubtitle(subtitle)
 }
 
@@ -145,7 +146,7 @@ internal fun PlayerScreenRuntime.attachDeviceSubtitle(subtitle: AddonSubtitle) {
 internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle, persist: Boolean = true) {
     if (persist && ProfileRepository.activeProfileId == profileId) {
         PlayerTrackPreferenceStorage.saveDeviceSubtitle(
-            playbackSession.videoId,
+            localSubtitleTarget.preferenceKey,
             PersistedPlayerTrackPreference(
                 subtitleType = PersistedSubtitleSelectionType.DEVICE,
                 subtitleLanguage = subtitle.language,
