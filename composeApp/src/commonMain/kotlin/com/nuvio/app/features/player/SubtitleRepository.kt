@@ -114,22 +114,17 @@ object SubtitleRepository {
         }
 
         _loadingProgress.value = SubtitleLoadingProgress(total = requests.size)
-        val loaded = MutableStateFlow<Map<Int, List<AddonSubtitle>>>(emptyMap())
-        loadAddonSubtitles(requests) { request, subtitles ->
-            val index = requests.indexOfFirst { it === request }
-            loaded.update { it + (index to subtitles) }
-            _addonSubtitles.update {
-                val results = loaded.value
-                requests.indices.asSequence()
-                    .takeWhile { it in results }
-                    .flatMap { results.getValue(it).asSequence() }
-                    .toList()
+        val addonOrder = requests.map { it.addonName }.distinct().withIndex().associate { (index, name) -> name to index }
+        val ordered = loadAddonSubtitles(requests) { request, subtitles ->
+            _addonSubtitles.update { current ->
+                (current + subtitles).sortedBy { addonOrder[it.addonName] ?: Int.MAX_VALUE }
             }
             _loadingProgress.update { progress ->
                 progress?.copy(completed = progress.completed + 1, addonName = request.addonName)
             }
         }
 
+        _addonSubtitles.value = ordered
         if (_addonSubtitles.value.isEmpty()) {
             _error.value = getString(Res.string.compose_player_no_subtitles_found)
         }
