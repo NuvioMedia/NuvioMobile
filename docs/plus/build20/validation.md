@@ -16,4 +16,19 @@ Target com.nuvio.app.plus, custom-20. Baseline custom-19 at efe63323b7a120293904
 
 [Build 19 release](https://github.com/Mohammed4421/NuvioMobile/releases/tag/custom-19) · [Build 20 pull request](https://github.com/Mohammed4421/NuvioMobile/pull/158) · [Intermediate device suite](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46464139288) · [Native packaging experiment](https://github.com/Mohammed4421/NuvioMobile/pull/153)
 
-The application unit-test job passed at bf87d251 in [run 46470691709](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46470691709). The combined run failed because the device-test APK could not compile and the PortKit matrix was out of date. Commit 85178010 corrects both and adds a transient-provider resume test. The six English and Arabic phone reference images for audio, subtitles and controls are in the plus-reference-screenshots artifact of [run 46466174553](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46466174553). These host-rendered images document the controls.
+The application unit-test report lists 2435 passes, four failures and zero skips at bf87d251 in [run 46470691709](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46470691709). The combined run failed with four PluginSync failures, a device-test APK compilation error and an outdated PortKit matrix. Commit 85178010 corrects both and adds a transient-provider resume test. The six English and Arabic phone reference images for audio, subtitles and controls are in the plus-reference-screenshots artifact of [run 46466174553](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46466174553). These host-rendered images document the controls.
+
+### Candidate 2e5a2ed9
+
+[Three physical devices](https://app-automate.browserstack.com/dashboard/v2/builds/a57b7e2e54fcbd5a3f2d765c315d38dffdfa0e7f) ran seven tests each. Import playback and portrait/landscape placement passed on all three. Pixel 8 Android 14 passed five, including the upper Arabic track. Pixel 9 and Galaxy Tab S12 Plus on Android 17 passed four each. Both Android 17 devices failed the upper-track visibility check. Both engines on all devices failed the old assertion that resetting a plain-text cue to default styling must remove it from the Compose overlay. That cue is now the gesture target even with default styling.
+
+[Emulator tests](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46473993234) measured equal plain-text cue centre fractions on Android 14 portrait (0.6939935) and Android 16 landscape (0.6875). Android 16's portrait check encountered a landscape viewport. Four of 2441 host tests failed in PluginSync with no skips. These are intermediate results.
+
+| ABI | Published Build 19 APK bytes | Build 20 test-key APK bytes | Difference |
+| --- | ---: | ---: | ---: |
+| arm64-v8a | 58591931 | 58616798 | +24867 |
+| armeabi-v7a | 56965861 | 56990728 | +24867 |
+| x86_64 | 59992700 | 60021663 | +28963 |
+| x86 | 59079229 | 59108192 | +28963 |
+
+All four candidate archives passed the 16 KiB ZIP check. Minimum ELF LOAD alignment was 16 KiB on arm64 and x86_64, and 4 KiB on 32-bit ABIs. DebugProbesKt.bin is 1728 bytes on arm64 and remains packaged. [Build artifacts](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46473993420) · [Build 19 performance comparison](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46476000104)

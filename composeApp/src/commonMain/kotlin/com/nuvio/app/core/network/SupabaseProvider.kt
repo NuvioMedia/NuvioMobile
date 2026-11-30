@@ -11,6 +11,7 @@ import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.websocket.KtorRealtimeWebsocketFactory
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.supabaseJson
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.websocket.WebSockets
@@ -33,7 +34,7 @@ object SupabaseProvider {
         }
 
     @OptIn(SupabaseInternal::class)
-    private fun createClient(): SupabaseClient {
+    private fun createClient(engine: HttpClientEngine? = null): SupabaseClient {
         val configuration = ServerConfigurationRepository.active.value
         require(configuration.isSecure) { "The account backend requires HTTPS" }
         val userAgent = "NuvioMobile/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
@@ -42,6 +43,7 @@ object SupabaseProvider {
             supabaseUrl = configuration.backendUrl,
             supabaseKey = configuration.publishableKey,
         ) {
+            httpEngine = engine
             httpConfig {
                 followRedirects = false
                 install(BackendRateLimitPlugin) {
@@ -127,10 +129,13 @@ object SupabaseProvider {
         return client
     }
 
-    suspend fun reset() {
+    suspend fun reset() = resetWithEngine(null)
+
+    /** An explicitly supplied engine is owned by the caller. */
+    internal suspend fun resetWithEngine(engine: HttpClientEngine?) {
         val previous = synchronized(clientLock) {
             cachedClient.also {
-                cachedClient = null
+                cachedClient = engine?.let(::createClient)
                 rateLimitCoordinator.clear()
             }
         }

@@ -129,7 +129,8 @@ class SubtitlePlaybackTest {
             awaitText("First caption")
             compose.runOnIdle { controller!!.pause() }
             compose.runOnIdle { controller!!.applySubtitleStyle(SubtitleStyleState.DEFAULT) }
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("First caption").fetchSemanticsNodes().isEmpty() }
+            // Default SRT has measured touch bounds too. Resetting style must preserve the paused cue.
+            compose.onNodeWithText("First caption").assertIsDisplayed()
             compose.runOnIdle {
                 controller!!.applySubtitleStyle(style)
                 controller!!.selectSubtitleTrack(controller!!.getSubtitleTracks().first { it.label.contains("Styled") }.index)

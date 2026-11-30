@@ -56,10 +56,19 @@ class DeviceSubtitleStatesTest {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val manager = checkNotNull(instrumentation.targetContext.getSystemService(DisplayManager::class.java))
             val display = checkNotNull(manager.getDisplay(Display.DEFAULT_DISPLAY))
-            val metrics = DisplayMetrics().also(display::getRealMetrics)
-            val quarterTurn = display.rotation == Surface.ROTATION_90 || display.rotation == Surface.ROTATION_270
-            val naturalLandscape = (metrics.widthPixels > metrics.heightPixels) != quarterTurn
-            instrumentation.uiAutomation.setRotation(if (landscape == naturalLandscape) Surface.ROTATION_0 else Surface.ROTATION_90)
+            fun rotateAndMeasure(rotation: Int): Boolean {
+                check(instrumentation.uiAutomation.setRotation(rotation))
+                val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
+                while (display.rotation != rotation && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    android.os.SystemClock.sleep(50)
+                }
+                check(display.rotation == rotation) { "Display did not rotate to $rotation" }
+                val metrics = DisplayMetrics().also(display::getRealMetrics)
+                return metrics.widthPixels > metrics.heightPixels
+            }
+            if (rotateAndMeasure(Surface.ROTATION_0) != landscape) {
+                check(rotateAndMeasure(Surface.ROTATION_90) == landscape)
+            }
         }
 
         override fun finished(description: Description) {
@@ -187,22 +196,28 @@ class DeviceSubtitleStatesTest {
                 screenshot.recycle()
             }
             try {
-                val width = minOf(image.width, bounds.width.toInt())
-                val top = image.height / 12
-                val height = minOf(image.height / 3, bounds.height.toInt() / 3)
-                return IntArray(width * height).also { image.getPixels(it, 0, width, 0, top, width, height) }
+                val left = image.width / 5
+                val width = image.width * 3 / 5
+                val top = 0
+                val height = minOf(image.height / 2, bounds.height.toInt() / 2)
+                return IntArray(width * height).also { image.getPixels(it, 0, width, left, top, width, height) }
             } finally {
                 image.recycle()
             }
         }
         val primaryOnly = upperPixels()
         compose.runOnIdle { controller!!.selectSecondarySubtitle(upperId) }
+        awaitText("الترجمة العربية")
+        val upper = compose.onNodeWithText("الترجمة العربية", substring = true).fetchSemanticsNode().boundsInRoot
+        val lower = compose.onNodeWithText("Primary subtitle", substring = true).fetchSemanticsNode().boundsInRoot
+        check(upper.bottom < lower.top && upper.center.y < bounds.center.y && lower.center.y > bounds.center.y)
         fun changedPixels() = upperPixels().let { pixels -> pixels.indices.count { pixels[it] != primaryOnly[it] } }
         compose.waitUntil(10_000) {
             compose.runOnIdle { controller!!.secondarySubtitleId() == upperId } && changedPixels() > 50
         }
         awaitText("Primary subtitle")
         compose.runOnIdle { controller!!.selectSecondarySubtitle(null) }
+        awaitGone("الترجمة العربية")
         compose.waitUntil(10_000) {
             compose.runOnIdle { controller!!.secondarySubtitleId() == null } && changedPixels() < 20
         }

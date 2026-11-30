@@ -39,6 +39,7 @@
         "commonTest/kotlin/com/nuvio/app/features/player/PlusSubtitleMigrationTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleAppearanceTest.kt",
         "androidApp/src/androidTest/kotlin/com/nuvio/android/DeviceSubtitleStatesTest.kt",
+        "androidApp/src/androidTest/kotlin/com/nuvio/android/SubtitlePlaybackTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleLineDirectionTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/ProfileSubtitleSettingsIsolationTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/SubtitleCuePresenterTest.kt"
@@ -107,7 +108,8 @@
       ],
       "test_files": [
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleGestureSessionTest.kt",
-        "androidHostTest/kotlin/com/nuvio/app/features/player/SubtitlePinchGestureTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/player/SubtitlePinchGestureTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerBrightnessTest.kt"
       ]
     },
     {

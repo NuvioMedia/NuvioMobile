@@ -15,8 +15,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.tls.HeldCertificate
 import okhttp3.tls.HandshakeCertificates
-import java.security.KeyStore
-import java.io.File
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttp
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -37,9 +37,7 @@ import kotlin.test.assertTrue
 class PluginSyncTest {
     private val server = MockWebServer()
     private val addonServer = MockWebServer()
-    private val trustProperties = listOf("javax.net.ssl.trustStore", "javax.net.ssl.trustStoreType", "javax.net.ssl.trustStorePassword")
-    private val previousTrust = trustProperties.associateWith(System::getProperty)
-    private lateinit var trustFile: File
+    private lateinit var engine: HttpClientEngine
     private val manifestUrl get() = addonServer.url("/plugin/manifest.json").toString()
 
     @Before
@@ -55,14 +53,10 @@ class PluginSyncTest {
             .addSubjectAlternativeName("127.0.0.1").build()
         val identity = HandshakeCertificates.Builder().heldCertificate(cert).build()
         server.useHttps(identity.sslSocketFactory(), false)
-        val trust = KeyStore.getInstance("PKCS12")
-        trust.load(null, null)
-        trust.setCertificateEntry("local-test-server", cert.certificate)
-        trustFile = File.createTempFile("plugin-sync-tls", ".p12")
-        trustFile.outputStream().use { trust.store(it, "test-only".toCharArray()) }
-        System.setProperty(trustProperties[0], trustFile.absolutePath)
-        System.setProperty(trustProperties[1], "PKCS12")
-        System.setProperty(trustProperties[2], "test-only")
+        val trusted = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+        engine = OkHttp.create {
+            config { sslSocketFactory(trusted.sslSocketFactory(), trusted.trustManager) }
+        }
         addonServer.start()
         server.start()
         assertTrue(
@@ -75,7 +69,7 @@ class PluginSyncTest {
                 ),
             ),
         )
-        SupabaseProvider.reset()
+        SupabaseProvider.resetWithEngine(engine)
     }
 
     @After
@@ -84,15 +78,9 @@ class PluginSyncTest {
         AddonRepository.clearLocalState()
         SupabaseProvider.reset()
         ServerConfigurationRepository.useOfficial()
-        try {
-            server.shutdown()
-            addonServer.shutdown()
-        } finally {
-            previousTrust.forEach { (key, prior) ->
-                if (prior == null) System.clearProperty(key) else System.setProperty(key, prior)
-            }
-            if (::trustFile.isInitialized) trustFile.delete()
-        }
+        if (::engine.isInitialized) engine.close()
+        server.shutdown()
+        addonServer.shutdown()
         Unit
     }
 
