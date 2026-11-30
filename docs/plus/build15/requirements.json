@@ -3188,6 +3188,13 @@
           "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
           "result": "PASS",
           "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253539385,
+          "commit": "ef3e2b059167cbd3a2e1882d980763b611e73171",
+          "result": "PASS",
+          "what": "PR #151: PortKit transfer tests passed on ef3e2b05 with the updated feature records, including upstream and fork fixture A."
         }
       ],
       "untested": [],
@@ -3538,6 +3545,13 @@
           "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
           "result": "PASS",
           "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253539385,
+          "commit": "ef3e2b059167cbd3a2e1882d980763b611e73171",
+          "result": "PASS",
+          "what": "PR #151: PortKit transfer tests passed on ef3e2b05 with the updated feature records, including upstream and fork fixture A."
         }
       ],
       "untested": [],
@@ -3735,6 +3749,13 @@
           "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
           "result": "PASS",
           "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253539385,
+          "commit": "ef3e2b059167cbd3a2e1882d980763b611e73171",
+          "result": "PASS",
+          "what": "PR #151: PortKit transfer tests passed on ef3e2b05 with the updated feature records, including upstream and fork fixture A."
         }
       ],
       "untested": [],
