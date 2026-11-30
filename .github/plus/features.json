@@ -370,7 +370,10 @@
         "commonMain/kotlin/com/nuvio/app/core/network/ServerConfiguration.kt",
         "commonMain/kotlin/com/nuvio/app/core/network/SupabaseProvider.kt",
         "commonMain/kotlin/com/nuvio/app/features/auth/ServerConnectionController.kt",
-        "commonMain/kotlin/com/nuvio/app/features/auth/ServerConnectionDialogs.kt"
+        "commonMain/kotlin/com/nuvio/app/features/auth/ServerConnectionDialogs.kt",
+        "commonMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.kt",
+        "iosMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.ios.kt",
+        "androidMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.android.kt"
       ],
       "depends": [],
       "data": "account session; synced settings (see subtitle-style outline repair)",
@@ -385,7 +388,8 @@
       ],
       "test_files": [
         "androidHostTest/kotlin/com/nuvio/app/features/profiles/ProfilePinOfflineTest.kt",
-        "composeApp/src/commonTest/kotlin/com/nuvio/app/core/network/SecureBackendFallbackTest.kt"
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/core/network/SecureBackendFallbackTest.kt",
+        "composeApp/src/androidFullHostTest/kotlin/com/nuvio/app/features/plugins/PluginSyncTest.kt"
       ]
     },
     {
@@ -531,9 +535,7 @@
       "title": "Playback sends credentials only to servers with a valid certificate",
       "since": "Build 15",
       "files": [
-        "composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPlaybackNetworking.kt",
-        "commonMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.kt",
-        "iosMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.ios.kt"
+        "composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPlaybackNetworking.kt"
       ],
       "depends": [],
       "data": "none",

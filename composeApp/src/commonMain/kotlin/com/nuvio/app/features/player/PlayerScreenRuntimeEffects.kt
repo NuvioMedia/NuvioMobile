@@ -244,14 +244,15 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         deviceSubtitleRestoreTarget = null
         deviceSubtitles = emptyList()
         restoredDeviceSubtitle = null
+        if (ProfileRepository.activeProfileId != target.profileId) {
+            subtitleDelayMs = 0
+            deviceSubtitleRestoreTarget = target
+            return@LaunchedEffect
+        }
         val initialDelay = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
             ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) ?: 0
         subtitleDelayMs = initialDelay
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
-        if (ProfileRepository.activeProfileId != target.profileId) {
-            deviceSubtitleRestoreTarget = target
-            return@LaunchedEffect
-        }
         val stored = target.devicePreference()
         val url = stored?.addonSubtitleUrl
         val restored = if (stored != null && url != null && DeviceSubtitleStorage.validate(target, url)) {

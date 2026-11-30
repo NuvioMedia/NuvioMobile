@@ -38,7 +38,7 @@ if [[ "${new_cert}" != "${old_cert}" ]]; then
   status=1
 fi
 if (( status == 0 )); then
-  echo "- Update over ${previous_tag}: same package and signing certificate (SHA-256 ${new_cert::16}…), version code ${old_code} → ${new_code}." >> checks.md
+  echo "- Test-key APK compatibility with ${previous_tag}: same package and test certificate (SHA-256 ${new_cert::16}…), version code ${old_code} → ${new_code}." >> checks.md
   echo "::notice::Update over ${previous_tag}: same package and signature, version code ${old_code} → ${new_code}."
 fi
 exit "${status}"

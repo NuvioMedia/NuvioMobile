@@ -24,7 +24,11 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
     controller: PlayerEngineController,
 ) {
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
+    val target = localSubtitleTarget
     controller.setAutoSyncAppliedListener { subtitleUrl, delayMs ->
+        if (localSubtitleTarget != target || playerController !== controller ||
+            com.nuvio.app.features.profiles.ProfileRepository.activeProfileId != target.profileId
+        ) return@setAutoSyncAppliedListener
         val appliedSubtitle = addonSubtitles.firstOrNull { it.url == subtitleUrl }
         selectedAddonSubtitleId = appliedSubtitle?.selectionKey ?: subtitleUrl
         selectedSubtitleIndex = -1
@@ -49,7 +53,7 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
 @Composable
 internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
     val activeController = playerController
-    DisposableEffect(activeController) {
+    DisposableEffect(activeController, localSubtitleTarget) {
         // Runs once playerController is set, which Nuvio only does for the live playback key.
         activeController?.let { configureAutoSyncController(it) }
         onDispose { activeController?.setAutoSyncAppliedListener(null) }

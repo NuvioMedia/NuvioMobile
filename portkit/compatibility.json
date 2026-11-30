@@ -156,6 +156,13 @@
         "content-languages"
       ],
       "policy": "transfer together; planning refuses one owner alone"
+    },
+    "composeApp/src/androidMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.android.kt": {
+      "owners": [
+        "device-subtitles",
+        "account-and-sync"
+      ],
+      "policy": "transfer together; planning refuses one owner alone"
     }
   },
   "target_contract": {

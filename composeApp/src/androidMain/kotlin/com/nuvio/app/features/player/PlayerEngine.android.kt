@@ -1750,8 +1750,8 @@ private class NuvioLibmpvView(
     private var fileLoaded = false
     @Volatile
     private var latestAudioTracks: List<LibmpvTrack> = emptyList()
-    @Volatile
     private var secondaryTrackId by mutableStateOf<String?>(null)
+    @Volatile
     private var latestSubtitleTracks: List<LibmpvTrack> = emptyList()
 
     var subtitleText by mutableStateOf("")

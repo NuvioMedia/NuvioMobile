@@ -13,6 +13,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.tls.HeldCertificate
+import okhttp3.tls.HandshakeCertificates
+import java.security.KeyStore
+import java.io.File
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -32,7 +36,11 @@ import kotlin.test.assertTrue
 @Config(sdk = [34])
 class PluginSyncTest {
     private val server = MockWebServer()
-    private val manifestUrl get() = server.url("/plugin/manifest.json").toString()
+    private val addonServer = MockWebServer()
+    private val trustProperties = listOf("javax.net.ssl.trustStore", "javax.net.ssl.trustStoreType", "javax.net.ssl.trustStorePassword")
+    private val previousTrust = trustProperties.associateWith(System::getProperty)
+    private lateinit var trustFile: File
+    private val manifestUrl get() = addonServer.url("/plugin/manifest.json").toString()
 
     @Before
     fun setUp(): Unit = runBlocking {
@@ -43,6 +51,19 @@ class PluginSyncTest {
         ServerConfigurationStorage.initialize(context)
         PluginRepository.clearLocalState()
         AddonRepository.clearLocalState()
+        val cert = HeldCertificate.Builder().addSubjectAlternativeName("localhost")
+            .addSubjectAlternativeName("127.0.0.1").build()
+        val identity = HandshakeCertificates.Builder().heldCertificate(cert).build()
+        server.useHttps(identity.sslSocketFactory(), false)
+        val trust = KeyStore.getInstance("PKCS12")
+        trust.load(null, null)
+        trust.setCertificateEntry("local-test-server", cert.certificate)
+        trustFile = File.createTempFile("plugin-sync-tls", ".p12")
+        trustFile.outputStream().use { trust.store(it, "test-only".toCharArray()) }
+        System.setProperty(trustProperties[0], trustFile.absolutePath)
+        System.setProperty(trustProperties[1], "PKCS12")
+        System.setProperty(trustProperties[2], "test-only")
+        addonServer.start()
         server.start()
         assertTrue(
             ServerConfigurationRepository.saveCustom(
@@ -63,7 +84,16 @@ class PluginSyncTest {
         AddonRepository.clearLocalState()
         SupabaseProvider.reset()
         ServerConfigurationRepository.useOfficial()
-        server.shutdown()
+        try {
+            server.shutdown()
+            addonServer.shutdown()
+        } finally {
+            previousTrust.forEach { (key, prior) ->
+                if (prior == null) System.clearProperty(key) else System.setProperty(key, prior)
+            }
+            if (::trustFile.isInitialized) trustFile.delete()
+        }
+        Unit
     }
 
     @Test
@@ -91,7 +121,7 @@ class PluginSyncTest {
 
     @Test
     fun nonemptyRemoteRemovesOnlyDeletedPluginsWithoutUploading(): Unit = runBlocking {
-        val retainedUrl = server.url("/retained/manifest.json").toString()
+        val retainedUrl = addonServer.url("/retained/manifest.json").toString()
         seedPlugins(listOf(manifestUrl, retainedUrl))
         respond("""[{"url":"$retainedUrl"}]""")
 
@@ -119,9 +149,9 @@ class PluginSyncTest {
     fun automaticRefreshDoesNotUploadPlugins(): Unit = runBlocking {
         seedPlugins()
         respond(
-            """{"name":"Refreshed plugin","version":"1","scrapers":[{"id":"scraper","name":"Scraper","version":"1","filename":"scraper.js"}]}""",
+            """{"name":"Refreshed plugin","version":"1","scrapers":[{"id":"scraper","name":"Scraper","version":"1","filename":"scraper.js"}]}""", addonServer,
         )
-        respond("module.exports = {}")
+        respond("module.exports = {}", addonServer)
 
         PluginRepository.refreshAll()
         withTimeout(5_000) {
@@ -130,7 +160,7 @@ class PluginSyncTest {
 
         assertEquals("Refreshed plugin", PluginRepository.uiState.value.repositories.single().name)
         repeat(2) {
-            assertEquals("GET", assertNotNull(server.takeRequest(5, TimeUnit.SECONDS)).method)
+            assertEquals("GET", assertNotNull(addonServer.takeRequest(5, TimeUnit.SECONDS)).method)
         }
         assertNull(server.takeRequest(750, TimeUnit.MILLISECONDS))
     }
@@ -202,8 +232,8 @@ class PluginSyncTest {
         PluginStorage.saveState(1, Json.encodeToString(state.toStoredPluginsState()))
     }
 
-    private fun respond(body: String) {
-        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(body))
+    private fun respond(body: String, target: MockWebServer = server) {
+        target.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(body))
     }
 
     private fun assertPullsOnly(table: String, count: Int = 1) {
