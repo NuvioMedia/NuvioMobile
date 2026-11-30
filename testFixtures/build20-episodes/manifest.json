@@ -1,0 +1,23 @@
+{
+  "id": "org.nuvio.qa.episodes",
+  "name": "Build 20 episode test",
+  "version": "1.0.0",
+  "types": [
+    "series"
+  ],
+  "resources": [
+    "catalog",
+    "meta",
+    "stream"
+  ],
+  "idPrefixes": [
+    "nuvioqa20"
+  ],
+  "catalogs": [
+    {
+      "type": "series",
+      "id": "episodes",
+      "name": "Device subtitle test"
+    }
+  ]
+}

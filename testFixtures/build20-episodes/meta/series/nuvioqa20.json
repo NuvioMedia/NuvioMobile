@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "id": "nuvioqa20",
+    "type": "series",
+    "name": "Build 20 QA series",
+    "description": "Two episodes for checking imported subtitle and delay isolation.",
+    "videos": [
+      {
+        "id": "nuvioqa20e1",
+        "title": "Episode 1",
+        "season": 1,
+        "episode": 1,
+        "released": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "id": "nuvioqa20e2",
+        "title": "Episode 2",
+        "season": 1,
+        "episode": 2,
+        "released": "2026-01-01T00:00:00.000Z"
+      }
+    ]
+  }
+}
