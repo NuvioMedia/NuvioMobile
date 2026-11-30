@@ -5,9 +5,7 @@ import android.content.SharedPreferences
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.app.core.network.IPv4FirstDns
 import com.nuvio.app.core.network.NetworkErrorInterceptor
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -102,8 +100,7 @@ internal object AddonHttpClientProvider {
 
     fun forRequest(request: Request, followRedirects: Boolean = true): OkHttpClient {
         // These API requests can carry a token in a custom header, query or POST body.
-        val accountService = request.url.host in setOf("api.trakt.tv", "api.simkl.com", "api.torbox.app",
-            "api.real-debrid.com", "www.premiumize.me")
+        val accountService = request.url.host in accountApiHosts
         require(!accountService || request.url.isHttps) { "This account service requires HTTPS" }
         return if (accountService || !followRedirects) client.newBuilder()
             .followRedirects(false).followSslRedirects(false).build() else client

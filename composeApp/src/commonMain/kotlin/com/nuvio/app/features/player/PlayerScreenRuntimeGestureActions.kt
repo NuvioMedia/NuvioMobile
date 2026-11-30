@@ -337,7 +337,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
             revealLockedOverlay()
             return@rememberUpdatedState
         }
-        if (!playerSettingsUiState.touchGesturesEnabled) {
+        if (!playerSettingsUiState.touchGesturesEnabled || !PlayerGestureOption.Seek.enabled(playerSettingsUiState.gestureOptions)) {
             controlsVisible = !controlsVisible
             return@rememberUpdatedState
         }

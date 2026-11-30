@@ -17,6 +17,10 @@ data class RawHttpResponse(
     val bodyBytes: ByteArray = body.encodeToByteArray(),
 )
 
+internal val accountApiHosts = setOf(
+    "api.trakt.tv", "api.simkl.com", "api.torbox.app", "api.real-debrid.com", "www.premiumize.me",
+)
+
 /** Default safety limit for generic and plugin-provided HTTP responses. */
 internal const val DefaultRawHttpResponseMaxBytes = 1024 * 1024
 

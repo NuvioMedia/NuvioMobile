@@ -111,6 +111,23 @@ class DownloadSubtitlesTest {
     }
 
     @Test
+    fun oversizedSubtitleAndAbandonedTrackAreExcluded(): Unit = runBlocking {
+        val video = File(temporary.newFolder(), "movie.mkv")
+        val directory = File(video.path + ".subtitles").apply { mkdirs() }
+        val orphan = File(directory, "22.srt").apply { writeText(srt) }
+        val other = File(directory, "notes.txt").apply { writeText("keep") }
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(srt + "a".repeat(2 * 1024 * 1024)))
+            DownloadSubtitles.prepare(downloadItem().copy(sourceSubtitles = listOf(
+                StreamSubtitle(server.url("/large.srt").toString(), "en"),
+            )), video.toURI().toString())
+        }
+        assertTrue(DownloadSubtitles.localSubtitles(video.toURI().toString()).isEmpty())
+        assertFalse(orphan.exists())
+        assertTrue(other.isFile)
+    }
+
+    @Test
     fun unavailableAndInvalidSubtitlesDoNotFailTheVideo(): Unit = runBlocking {
         MockWebServer().use { server ->
             server.dispatcher = object : Dispatcher() {

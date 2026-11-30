@@ -46,6 +46,15 @@ class DeviceSubtitleStoreTest {
         assertTrue(store.validate(target, store.save(target, "new", "srt")))
     }
 
+    @Test fun repeatedImportsKeepTheSelectedFileAndBoundAbandonedCopies() {
+        val store = DeviceSubtitleStore(temp.newFolder())
+        val target = LocalSubtitleTarget(1, "work", "episode")
+        val selected = store.save(target, "selected", "srt")
+        repeat(24) { store.save(target, "candidate $it", "srt", retainedUrl = selected) }
+        assertTrue(store.validate(target, selected))
+        assertTrue(File(URI(selected)).parentFile!!.listFiles()!!.size <= 8)
+    }
+
     @Test fun pruningKeepsProtectedWorksAndOtherProfiles() {
         val store = DeviceSubtitleStore(temp.newFolder())
         val old = LocalSubtitleTarget(1, "old", "old")

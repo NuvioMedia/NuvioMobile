@@ -49,6 +49,8 @@ internal object CatalogContentLanguages {
     private class Pending(val mutex: Mutex = Mutex(), var users: Int = 0)
     private val lock = SynchronizedObject()
     private var requests = Requests()
+    private val revision = androidx.compose.runtime.mutableLongStateOf(0L)
+    val generation: Long get() = revision.longValue
     private val permits = Semaphore(CONCURRENT_REQUESTS)
 
     data class Localized(
@@ -61,12 +63,19 @@ internal object CatalogContentLanguages {
 
     private val nothing = Localized()
 
-    fun clear() = synchronized(lock) { requests = Requests() }
+    fun clear() = synchronized(lock) {
+        requests = Requests()
+        revision.longValue++
+    }
 
     fun cached(item: MetaPreview, settings: TmdbSettings): MetaPreview? =
         cacheKey(item, settings)?.let { key -> synchronized(lock) { requests.results[key] } }?.let { item.withLocalized(it, settings.contentLanguages) }
 
-    suspend fun localize(item: MetaPreview, settings: TmdbSettings): MetaPreview {
+    suspend fun localize(
+        item: MetaPreview,
+        settings: TmdbSettings,
+        lookup: suspend (MetaPreview, TmdbSettings) -> Localized? = ::lookUp,
+    ): MetaPreview {
         val key = cacheKey(item, settings) ?: return item
         val (batch, pending) = synchronized(lock) {
             val batch = requests
@@ -79,7 +88,7 @@ internal object CatalogContentLanguages {
                 batch.results[key] ?: if (batch.retryAfter[key]?.hasNotPassedNow() == true) null else {
                     permits.withPermit {
                         if (synchronized(lock) { requests !== batch }) return@withPermit null
-                        lookUp(item, settings).also { result ->
+                        lookup(item, settings).also { result ->
                             if (result == null) batch.retryAfter[key] = TimeSource.Monotonic.markNow() + 15.seconds
                             else batch.results[key] = result
                         }
@@ -219,9 +228,11 @@ fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
         TmdbSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     if (settings.contentLanguages.isDefault) return item
-    val initial = remember(item, settings) { CatalogContentLanguages.cached(item, settings) ?: item }
-    val localized by produceState(initialValue = initial, item, settings) {
-        value = CatalogContentLanguages.localize(item, settings)
+    return androidx.compose.runtime.key(item, settings, CatalogContentLanguages.generation) {
+        val initial = remember { CatalogContentLanguages.cached(item, settings) ?: item }
+        val localized by produceState(initialValue = initial) {
+            value = CatalogContentLanguages.localize(item, settings)
+        }
+        localized
     }
-    return localized
 }

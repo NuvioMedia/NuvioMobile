@@ -129,7 +129,8 @@
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerTrackPreferenceStorage.android.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/PlayerTrackPreferenceStorage.ios.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt",
-        "androidMain/kotlin/com/nuvio/app/features/player/DeviceSubtitleStore.kt"
+        "androidMain/kotlin/com/nuvio/app/features/player/DeviceSubtitleStore.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerRuntimeAutoSync.kt"
       ],
       "depends": [
         "player-engines"
@@ -530,7 +531,9 @@
       "title": "Playback sends credentials only to servers with a valid certificate",
       "since": "Build 15",
       "files": [
-        "composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPlaybackNetworking.kt"
+        "composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerPlaybackNetworking.kt",
+        "commonMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.kt",
+        "iosMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.ios.kt"
       ],
       "depends": [],
       "data": "none",

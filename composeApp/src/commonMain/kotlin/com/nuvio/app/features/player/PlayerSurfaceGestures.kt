@@ -115,9 +115,8 @@ internal fun Modifier.playerSurfaceDragGestures(
                 (down.position.x <= backGestureEdgePx || down.position.x >= width - backGestureEdgePx)
             val region = when {
                 isInSideGestureSystemEdge -> null
-                down.position.x < width * PlayerLeftGestureBoundary -> PlayerSideGesture.Brightness
-                down.position.x > width * PlayerRightGestureBoundary -> PlayerSideGesture.Volume
-                else -> null
+                down.position.x < width / 2f -> PlayerSideGesture.Brightness
+                else -> PlayerSideGesture.Volume
             }
             val systemEdge = isInSideGestureSystemEdge || isInBackGestureEdge
             val startsOnCaption = subtitleBounds?.contains(down.position, 24.dp.toPx()) == true
@@ -141,6 +140,7 @@ internal fun Modifier.playerSurfaceDragGestures(
             var verticalGestureActivationDy = 0f
             val horizontalSeekBaselineMs = currentPositionMsState.value
             var horizontalSeekPreviewMs = horizontalSeekBaselineMs
+            var secondPointer: androidx.compose.ui.input.pointer.PointerId? = null
             var subtitlePinchStartSpread = 0f
             var subtitlePinchStartCentroidY = 0f
             var subtitleZoom = 1f
@@ -153,6 +153,13 @@ internal fun Modifier.playerSurfaceDragGestures(
 
             while (true) {
                 val event = awaitPointerEvent()
+                if (playerControlsLockedState.value || !touchGesturesEnabledState.value) {
+                    if (gestureMode == PlayerGestureMode.SubtitleMove || gestureMode == PlayerGestureMode.SubtitleTransform) {
+                        subtitleGestures?.end?.value?.invoke()
+                    }
+                    clearLiveGestureFeedbackState.value()
+                    return@awaitEachGesture
+                }
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) break
 
@@ -161,9 +168,14 @@ internal fun Modifier.playerSurfaceDragGestures(
                 totalDy += delta.y
 
                 val pressedPointers = event.changes.filter { it.pressed }
+                if (secondPointer != null && (pressedPointers.size != 2 || pressedPointers.none { it.id == secondPointer })) {
+                    subtitleTransformEnded = true
+                }
                 if (gestureMode == null && !systemEdge && pressedPointers.size >= 2) {
                     // A second finger turns the gesture into a subtitle pinch/drag.
                     deactivateHoldToSpeedState.value()
+                    if (pressedPointers.size != 2) return@awaitEachGesture
+                    secondPointer = pressedPointers.first { it.id != down.id }.id
                     subtitlePinchStartSpread = pointerSpread(pressedPointers)
                     subtitlePinchStartCentroidY = pointerCentroidY(pressedPointers)
                     if (startsOnCaption && (!subtitleGesturesActive || !PlayerGestureOption.ResizeCaption.enabled(gestureOptions)) ||
@@ -299,13 +311,13 @@ internal fun Modifier.playerSurfaceDragGestures(
                                 // Small dead zones keep a pinch from also nudging the position and
                                 // a two-finger drag from also resizing. Crossing one restarts from
                                 // there, so the size or position follows on smoothly, not with a jump.
-                                if (!subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
+                                if (!subtitlePanActive && !subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
                                     subtitleZoomActive = true
                                     subtitlePinchStartSpread = spread
                                 }
                                 if (subtitleZoomActive) subtitleZoom = spread / subtitlePinchStartSpread
                             }
-                            if (PlayerGestureOption.MoveCaption.enabled(gestureOptions) && !subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > viewConfiguration.touchSlop * 2f) {
+                            if (PlayerGestureOption.MoveCaption.enabled(gestureOptions) && !subtitleZoomActive && !subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > viewConfiguration.touchSlop * 2f) {
                                 subtitlePanActive = true
                                 subtitlePinchStartCentroidY = centroidY
                             }

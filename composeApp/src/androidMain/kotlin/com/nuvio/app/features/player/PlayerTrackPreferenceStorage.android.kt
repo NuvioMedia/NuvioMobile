@@ -98,7 +98,7 @@ internal actual object PlayerTrackPreferenceStorage {
     actual fun clearDeviceSubtitles(profileId: Int) {
         val prefs = preferences ?: return
         prefs.edit().apply {
-            prefs.all.keys.filter { it.startsWith("device_subtitle_") && it.endsWith("_$profileId") }
+            prefs.all.keys.filter { (it.startsWith("device_subtitle_") || it.startsWith("$subtitleDelayMsKey|")) && it.endsWith("_$profileId") }
                 .forEach { remove(it) }
         }.apply()
         DeviceSubtitleStorage.removeProfile(profileId)

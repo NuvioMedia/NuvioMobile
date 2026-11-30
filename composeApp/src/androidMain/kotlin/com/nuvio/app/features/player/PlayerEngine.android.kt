@@ -1751,6 +1751,7 @@ private class NuvioLibmpvView(
     @Volatile
     private var latestAudioTracks: List<LibmpvTrack> = emptyList()
     @Volatile
+    private var secondaryTrackId by mutableStateOf<String?>(null)
     private var latestSubtitleTracks: List<LibmpvTrack> = emptyList()
 
     var subtitleText by mutableStateOf("")
@@ -1856,6 +1857,7 @@ private class NuvioLibmpvView(
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
         mpv.setPropertyString("secondary-sid", "no")
+        post { secondaryTrackId = null }
         fileLoaded = false
         mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
         currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
@@ -2101,7 +2103,7 @@ private class NuvioLibmpvView(
                 }
             }
 
-            override fun secondarySubtitleId() = mpv.getPropertyString("secondary-sid")?.takeIf { it.toIntOrNull() != null }
+            override fun secondarySubtitleId() = secondaryTrackId
 
             override fun selectSecondarySubtitle(id: String?) {
                 executeMpv {
@@ -2110,6 +2112,8 @@ private class NuvioLibmpvView(
                     mpv.setPropertyString("secondary-sid", if (available && distinct) id ?: "no" else "no")
                     mpv.setPropertyDouble("secondary-sub-pos", 0.0)
                     mpv.setPropertyBoolean("secondary-sub-visibility", true)
+                    val selected = mpv.getPropertyInt("secondary-sid")?.takeIf { it > 0 }?.toString()
+                    post { secondaryTrackId = selected }
                 }
             }
 
@@ -2121,6 +2125,7 @@ private class NuvioLibmpvView(
                         executeMpv {
                             if (mpv.getPropertyString("secondary-sid") == track.id.toString()) {
                                 mpv.setPropertyString("secondary-sid", "no")
+                                post { secondaryTrackId = null }
                             }
                             mpv.setPropertyInt("sid", track.id)
                         }
@@ -2700,7 +2705,7 @@ private fun PlayerView.applySubtitleStyle(style: SubtitleStyleState, pipVideoHei
     subtitleView?.apply {
         val baseBottomPaddingFraction = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f
         val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, SUBTITLE_BOTTOM_OFFSET_MAX / 1000f)
-        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.7f)
+        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 1f)
         applySubtitleBrightnessLayer(style.brightnessFactor)
 
         setApplyEmbeddedStyles(false)

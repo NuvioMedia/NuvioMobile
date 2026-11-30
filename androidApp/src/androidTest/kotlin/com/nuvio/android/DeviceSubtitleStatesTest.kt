@@ -4,10 +4,13 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,8 +35,7 @@ import java.io.File
  *     delay it keeps; here the test does);
  *  3. the cached copy disappears (cache cleared, file removed) and the user picks it again: the
  *     video keeps playing without an error and without the subtitle.
- * Leaving the player forgets a device subtitle by design (it is not saved per title); that is a
- * screen-level behaviour, not checked here.
+ * These engine tests use a temporary file. Persistence across process death needs the full player and picker.
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceSubtitleStatesTest {
@@ -41,6 +43,68 @@ class DeviceSubtitleStatesTest {
 
     @Test fun exoPlayerHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.ExoPlayer)
     @Test fun libmpvHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.Libmpv)
+
+    @Test fun renderedCaptionPositionMatchesAcrossEngines() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = File(instrumentation.targetContext.cacheDir, "placement").apply { mkdirs() }
+        val video = File(directory, "video.mp4")
+        val captions = File(directory, "captions.srt")
+        for (file in listOf(video, captions)) {
+            instrumentation.context.assets.open("subtitles/${file.name}").use { input ->
+                file.outputStream().use(input::copyTo)
+            }
+        }
+        val engine = mutableStateOf(AndroidPlaybackEngine.ExoPlayer)
+        var controller: PlayerEngineController? = null
+        var snapshot = PlayerPlaybackSnapshot()
+        compose.setContent {
+            key(engine.value) {
+                NuvioTheme {
+                    PlatformPlayerSurface(
+                        sourceUrl = Uri.fromFile(video).toString(),
+                        modifier = Modifier.fillMaxSize().background(Color.Black),
+                        playbackEngine = engine.value, playWhenReady = false,
+                        onControllerReady = { controller = it },
+                        onSnapshot = { snapshot = it },
+                    )
+                }
+            }
+        }
+        val positions = mutableListOf<Float>()
+        for (target in listOf(AndroidPlaybackEngine.ExoPlayer, AndroidPlaybackEngine.Libmpv)) {
+            if (target != engine.value) compose.runOnIdle {
+                snapshot = PlayerPlaybackSnapshot()
+                controller = null
+                engine.value = target
+            }
+            compose.waitUntil(30_000) { compose.runOnIdle { controller?.playbackEngine == target && snapshot.durationMs > 0 } }
+            compose.runOnIdle {
+                controller!!.applySubtitleStyle(SubtitleStyleState.DEFAULT.copy(
+                    bottomOffset = 270, appearance = SubtitleAppearance(fontId = "serif"),
+                ))
+                controller!!.setSubtitleUri(Uri.fromFile(captions).toString())
+                controller!!.seekTo(2_500)
+                controller!!.play()
+            }
+            awaitText("First caption")
+            compose.runOnIdle { controller!!.pause() }
+            val caption = compose.onNodeWithText("First caption", substring = true).fetchSemanticsNode().boundsInRoot
+            val viewport = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            positions += (caption.center.y - viewport.top) / viewport.height
+            val reports = File(instrumentation.targetContext.getExternalFilesDir(null), "subtitle-tests").apply { mkdirs() }
+            val bitmap = instrumentation.uiAutomation.takeScreenshot()
+            try {
+                File(reports, "placement-${target.name}.png").outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        val difference = kotlin.math.abs(positions[0] - positions[1])
+        android.util.Log.i("NuvioMeasure", "MEASURE caption_position=$positions difference=$difference")
+        check(difference < 0.02f) { "Rendered cue centres differ by $difference of viewport height: $positions" }
+    }
 
     private fun exercise(engine: AndroidPlaybackEngine) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

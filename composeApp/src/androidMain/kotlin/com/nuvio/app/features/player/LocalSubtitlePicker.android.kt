@@ -79,7 +79,7 @@ internal actual fun rememberLocalSubtitlePicker(
                     val store = DeviceSubtitleStorage.requireStore()
                     val url = store.save(pickedTarget, text, extension, generation, retainedUrl)
                     // Cleanup is deliberately skipped when the watch history or download snapshot is incomplete.
-                    retained?.let { store.prune(pickedTarget.profileId, it) }
+                    retained?.let { store.prune(pickedTarget.profileId, it, generation) }
                     PickedLocalSubtitle(url = url, fileName = displayName)
                 }
             }

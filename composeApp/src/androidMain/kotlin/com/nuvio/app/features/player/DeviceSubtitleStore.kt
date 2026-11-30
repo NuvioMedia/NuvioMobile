@@ -69,7 +69,8 @@ internal class DeviceSubtitleStore(filesDir: File) {
 
     /** Only called with a complete retained-work snapshot; all downloads and the current work are kept. */
     @Synchronized
-    fun prune(profileId: Int, retainedWorks: Set<String>) {
+    fun prune(profileId: Int, retainedWorks: Set<String>, generation: Long = generation(profileId)) {
+        if (generation != generation(profileId)) return
         val keep = retainedWorks.mapTo(mutableSetOf()) { digest(it.encodeToByteArray()) }
         profileDirectory(profileId).listFiles().orEmpty().filter {
             it.isDirectory && it.name.matches(Regex("[0-9a-f]{64}")) && it.name !in keep

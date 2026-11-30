@@ -317,21 +317,17 @@ fun SubtitleModal(
 
                     if (secondaryController != null) {
                         val tracks = secondaryController.getSubtitleTracks()
-                        var secondaryId by remember(secondaryController, visible, selectedSubtitleIndex) {
-                            mutableStateOf(secondaryController.secondarySubtitleId())
-                        }
+                        val secondaryId = secondaryController.secondarySubtitleId()
                         SubtitleRail(title = stringResource(Res.string.secondary_subtitle_mpv), width = 240.dp) {
                             LazyColumn(modifier = Modifier.heightIn(max = railMaxHeight)) {
                                 item {
                                     SubtitleTextAction(stringResource(Res.string.compose_player_none), onClick = {
                                         secondaryController.selectSecondarySubtitle(null)
-                                        secondaryId = null
                                     })
                                 }
                                 items(tracks.filterNot { it.isSelected }, key = { it.id }) { track ->
                                     SubtitleTextAction(track.label, enabled = secondaryId != track.id, onClick = {
                                         secondaryController.selectSecondarySubtitle(track.id)
-                                        secondaryId = secondaryController.secondarySubtitleId()
                                     })
                                 }
                             }
