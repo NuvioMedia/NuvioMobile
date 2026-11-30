@@ -42,3 +42,13 @@ A separate [Pixel 8 Appium session](https://app-automate.browserstack.com/dashbo
 A [separate Appium session on Pixel 8](https://app-automate.browserstack.com/dashboard/v2/sessions/0abe7df33b927d12acef67e53ac013a3401504c4) exercised the episode fixture. ExoPlayer restored the external Arabic cue and +0.200 s after terminating the application. MPV retained both after the switch. Episode 2 had no imported cue or record and zero delay. Returning to episode 1 restored the file and +0.200 s, including after another process termination in MPV and a switch back to ExoPlayer.
 
 The physical gesture check also found that the 72 dp exclusion for side controls intercepted a low caption. The follow-up preserves mandatory system navigation insets and allows caption gestures above them.
+
+### Candidate cd8df0c4
+
+The [host test report](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46481738778) recorded 2443 passes with no failures or skips. The [physical suite](https://app-automate.browserstack.com/dashboard/v2/builds/f60d457c64ff8082e26edd6d7725384582d50392) passed 7/7 on each of the same three devices.
+
+In a [Pixel 8 gesture session](https://app-automate.browserstack.com/dashboard/v2/sessions/0b4f9a5ec15763940f550ac64fca624b038484cc), the imported Arabic cue started at y=919–1004 px. Dragging it upward moved its text node to y=782–867 px. Pinching it increased the text node height from 85 to 164 px. After locking the player, repeating the drag and pinch left it at y=717–881 px. The unlock control restored access to the player. With subtitles off, pinching the video removed the 480 black side-bar pixels measured on a 2400-pixel scanline through the 16:9 fixture.
+
+The Build 19 comparison on x86_64 Android 14 measured median cold launch 296.5 to 297 ms and PSS 57,262 to 57,241 kB. Android 9 measured 548.5 to 522.5 ms and 64,192 to 62,869 kB. These observations from candidate 2e5a2ed9 were within the measured noise. The production signing key, lineage and protected upgrade still require validation on the approved release commit.
+
+The cd8df0c4 test-key APKs passed ZIP alignment for all four ABIs. arm64 measured 58,620,894 bytes (Build 19: 58,591,931). x86_64 measured 60,021,663 bytes (Build 19: 59,992,700). These APKs support candidate testing. Production identity and upgrade require the protected v3 signing workflow. Predictive Back remains opted out in the manifest. The physical journey exercised existing Back navigation through the picker, player, episode and source screens. Predictive Back animations, physical HDR10/Dolby Vision fidelity, and launcher icon migration have no new device evidence.

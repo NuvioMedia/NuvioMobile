@@ -3327,6 +3327,13 @@
           "commit": "06f1d0334185b22951cd784a46eb874e9827134b",
           "result": "PASS",
           "what": "Build 19 integration of #151, #152 and #156: PortKit passed plan checks, transferred the verified features to upstream and fork A, built them and ran their tests against the combined feature records."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46481737896,
+          "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
+          "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -3733,6 +3740,13 @@
           "commit": "06f1d0334185b22951cd784a46eb874e9827134b",
           "result": "PASS",
           "what": "Build 19 integration of #151, #152 and #156: PortKit passed plan checks, transferred the verified features to upstream and fork A, built them and ran their tests against the combined feature records."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46481737896,
+          "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
+          "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
+          "result": "PASS"
         }
       ],
       "untested": [],
@@ -3972,6 +3986,13 @@
           "commit": "06f1d0334185b22951cd784a46eb874e9827134b",
           "result": "PASS",
           "what": "Build 19 integration of #151, #152 and #156: PortKit passed plan checks, transferred the verified features to upstream and fork A, built them and ran their tests against the combined feature records."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46481737896,
+          "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
+          "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
+          "result": "PASS"
         }
       ],
       "untested": [],
