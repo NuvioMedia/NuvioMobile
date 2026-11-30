@@ -57,6 +57,7 @@ class DeviceSubtitleStatesTest {
         val engine = mutableStateOf(AndroidPlaybackEngine.ExoPlayer)
         var controller: PlayerEngineController? = null
         var snapshot = PlayerPlaybackSnapshot()
+        var playbackError: String? = null
         compose.setContent {
             key(engine.value) {
                 NuvioTheme {
@@ -66,6 +67,7 @@ class DeviceSubtitleStatesTest {
                         playbackEngine = engine.value, playWhenReady = false,
                         onControllerReady = { controller = it },
                         onSnapshot = { snapshot = it },
+                        onError = { playbackError = it },
                     )
                 }
             }
@@ -77,7 +79,7 @@ class DeviceSubtitleStatesTest {
                 controller = null
                 engine.value = target
             }
-            compose.waitUntil(30_000) { compose.runOnIdle { controller?.playbackEngine == target && snapshot.durationMs > 0 } }
+            compose.waitUntil(30_000) { compose.runOnIdle { check(playbackError == null) { "$target: $playbackError" }; controller?.playbackEngine == target && snapshot.durationMs > 0 } }
             compose.runOnIdle {
                 controller!!.applySubtitleStyle(SubtitleStyleState.DEFAULT.copy(
                     bottomOffset = 270, appearance = SubtitleAppearance(fontId = "serif"),
@@ -86,7 +88,7 @@ class DeviceSubtitleStatesTest {
                 controller!!.seekTo(2_500)
                 controller!!.play()
             }
-            awaitText("First caption")
+            awaitText("First caption") { check(playbackError == null) { "$target: $playbackError" } }
             compose.runOnIdle { controller!!.pause() }
             val caption = compose.onNodeWithText("First caption", substring = true).fetchSemanticsNode().boundsInRoot
             val viewport = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -183,8 +185,11 @@ class DeviceSubtitleStatesTest {
         }
     }
 
-    private fun awaitText(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitText(text: String, checkPlayback: () -> Unit = {}) =
+        compose.waitUntil(15_000) {
+            compose.runOnIdle { checkPlayback() }
+            compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
 
     private fun awaitGone(text: String) =
         compose.waitUntil(15_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }

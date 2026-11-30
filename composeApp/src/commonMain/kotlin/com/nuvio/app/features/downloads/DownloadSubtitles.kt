@@ -12,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,8 +32,11 @@ internal object DownloadSubtitles {
         if (manifest.complete && saved.size == manifest.tracks.size) return@withContext
         var nextFileIndex = (saved.maxOfOrNull { it.fileName.substringBefore('.').toIntOrNull() ?: -1 } ?: -1) + 1
         val policy = item.subtitlePolicy
+        val retryOnResume = MutableStateFlow(false)
         val addonResults = if (policy?.languages?.isEmpty() == true ||
-            (policy != null && saved.size >= MAX_SUBTITLES)) emptyList() else loadAddonSubtitles(item.subtitleRequests)
+            (policy != null && saved.size >= MAX_SUBTITLES)) emptyList() else loadAddonSubtitles(
+                item.subtitleRequests.distinctBy { it.url }, onUnavailable = { retryOnResume.value = true },
+            )
         val addonSubtitles = addonResults.map {
             StreamSubtitle(url = it.url, language = it.language, name = it.display)
         }
@@ -75,17 +79,19 @@ internal object DownloadSubtitles {
                 batch.map { subtitle ->
                     async {
                         val body = try {
-                            withTimeoutOrNull(8_000L) {
-                                val response = httpRequestRaw(
+                            val response = withTimeoutOrNull(8_000L) {
+                                httpRequestRaw(
                                     method = "GET", url = subtitle.url, headers = subtitle.headers.orEmpty(),
                                     body = "", maxResponseBodyBytes = MAX_SUBTITLE_BYTES + 1,
                                 )
-                                response.body.takeIf {
-                                    response.status in 200..299 && response.bodyBytes.size <= MAX_SUBTITLE_BYTES
-                                }
-                            }?.takeIf { it.isNotBlank() && PlayerSubtitleCueParser.parse(it, subtitle.url).isNotEmpty() }
+                            }
+                            if (response == null || response.status in setOf(408, 429) || response.status in 500..599) {
+                                retryOnResume.value = true
+                            }
+                            response?.takeIf { it.status in 200..299 && it.bodyBytes.size <= MAX_SUBTITLE_BYTES }?.body?.takeIf { it.isNotBlank() && PlayerSubtitleCueParser.parse(it, subtitle.url).isNotEmpty() }
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
+                            retryOnResume.value = true
                             null
                         }
                         subtitle to body
@@ -126,7 +132,7 @@ internal object DownloadSubtitles {
         currentCoroutineContext().ensureActive()
         // Do not claim completion when a storage write failed. Video remains independently usable.
         try {
-            storage.write("manifest.json", json.encodeToString(SubtitleManifest(complete = !storageFailed, tracks = saved)))
+            storage.write("manifest.json", json.encodeToString(SubtitleManifest(complete = !storageFailed && !retryOnResume.value, tracks = saved)))
             if (!storageFailed) storage.removeOrphans(saved.mapTo(mutableSetOf()) { it.fileName })
         } catch (error: Exception) {
             if (error is CancellationException) throw error

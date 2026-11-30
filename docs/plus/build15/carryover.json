@@ -1701,6 +1701,20 @@
         "S20-02"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#158",
+      "state": "IN REVIEW",
+      "area": "Player gestures, subtitle control, external track isolation, bounded downloads and account HTTPS.",
+      "tests_run": "Application unit tests passed at bf87d251 in run 46470691709. Device tests at intermediate 2143aa70 passed in run 46464139288.",
+      "reusable": "Candidate under review.",
+      "to_complete": "Final placement, device, performance, signed upgrade and integration checks are tracked in docs/plus/build20/validation.md.",
+      "requirements": [
+        "P1-02",
+        "P6-04",
+        "S20-02"
+      ],
+      "changes_app_source": true
     }
   ]
 }

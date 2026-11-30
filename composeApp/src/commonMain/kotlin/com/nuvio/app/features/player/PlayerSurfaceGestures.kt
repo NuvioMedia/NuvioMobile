@@ -134,6 +134,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                 null
             }
 
+            var lastBrightness: Float? = null
             var totalDx = 0f
             var totalDy = 0f
             var gestureMode: PlayerGestureMode? = null
@@ -270,8 +271,10 @@ internal fun Modifier.playerSurfaceDragGestures(
                         val activeTotalDy = totalDy - verticalGestureActivationDy
                         val gestureDeltaFraction =
                             (-activeTotalDy / height) * PlayerVerticalGestureSensitivity
-                        controller?.setBrightness((initialBrightness ?: 0f) + gestureDeltaFraction)
-                            ?.let(showBrightnessFeedbackState.value)
+                        controller?.previewBrightness((initialBrightness ?: 0f) + gestureDeltaFraction)?.let { level ->
+                            lastBrightness = level
+                            showBrightnessFeedbackState.value(level)
+                        }
                     }
 
                     PlayerGestureMode.Volume -> {
@@ -339,6 +342,7 @@ internal fun Modifier.playerSurfaceDragGestures(
             if (gestureMode == PlayerGestureMode.SubtitleMove || gestureMode == PlayerGestureMode.SubtitleTransform) {
                 subtitleGestures?.end?.value?.invoke()
             }
+            lastBrightness?.let { controller?.commitBrightness(it) }
             if (gestureMode == PlayerGestureMode.HorizontalSeek && !isHoldToSpeedGestureActiveState.value) {
                 commitHorizontalSeekState.value(horizontalSeekPreviewMs)
                 clearLiveGestureFeedbackState.value()

@@ -110,6 +110,7 @@ internal fun addonSubtitleRequests(
 
 internal suspend fun loadAddonSubtitles(
     requests: List<SubtitleAddonRequest>,
+    onUnavailable: () -> Unit = {},
     onLoaded: (SubtitleAddonRequest, List<AddonSubtitle>) -> Unit = { _, _ -> },
 ): List<AddonSubtitle> = supervisorScope {
     requests.map { request ->
@@ -117,9 +118,10 @@ internal suspend fun loadAddonSubtitles(
             val subtitles = try {
                 withTimeoutOrNull(10_000L) {
                     parseAddonSubtitles(fetchAddonResponseText(request.url), request)
-                }.orEmpty()
+                } ?: emptyList<AddonSubtitle>().also { onUnavailable() }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                onUnavailable()
                 emptyList()
             }
             currentCoroutineContext().ensureActive()
