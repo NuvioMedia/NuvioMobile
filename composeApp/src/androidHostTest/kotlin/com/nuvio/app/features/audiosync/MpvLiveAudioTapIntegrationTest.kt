@@ -267,6 +267,69 @@ class MpvLiveAudioTapIntegrationTest {
     }
 
     @Test
+    fun speedMismatchFallsBackToSpotAndRepeatedEofGivesUpLiveTap() {
+        val durationMs = 45 * 60_000L
+        fun newEngine(tap: FakeLiveAudioTap, spotReader: RecordingSpotReader) = SpotAudioSyncEngine(
+            reader = spotReader,
+            recognizers = NoRecognizers(),
+            log = {},
+            onStatus = {},
+            liveTap = tap,
+        ).apply {
+            samplingMode = AudioSamplingMode.LOW
+            setSource("https://example.com/film.mkv", emptyMap())
+            startSession("https://example.com/sub.srt", syntheticCues(Random(11), durationMs))
+        }
+        fun waitFor(engine: SpotAudioSyncEngine, condition: () -> Boolean): Boolean = runBlocking {
+            withTimeoutOrNull(10_000L) {
+                while (!condition()) {
+                    engine.onPlaybackPosition(positionMs = 5_000L, durationMs = durationMs)
+                    delay(50L)
+                }
+                true
+            } ?: false
+        }
+
+        // Playback speed != 1x: the tap sends no PCM, so live audio must count as unusable.
+        val speedTap = FakeLiveAudioTap().apply { statusFlags = MpvAudioTapFlags.SPEED_MISMATCH }
+        val speedSpots = RecordingSpotReader()
+        val speedEngine = newEngine(speedTap, speedSpots)
+        try {
+            assertTrue(
+                waitFor(speedEngine) { speedEngine.isLiveAudioNonPcm && speedSpots.requests().isNotEmpty() },
+                "expected SPEED_MISMATCH to hand sync over to spot sampling",
+            )
+            assertFalse(speedEngine.isLiveAudioActive)
+        } finally {
+            speedEngine.release()
+        }
+
+        // Tap keeps being replaced (EOF): stop re-enabling after the failure limit.
+        val eofTap = FakeLiveAudioTap().apply { statusFlags = MpvAudioTapFlags.EOF }
+        val eofEngine = newEngine(eofTap, RecordingSpotReader())
+        try {
+            eofEngine.startLiveListening()
+            assertTrue(waitFor(eofEngine) { eofEngine.liveAudioGaveUp }, "expected repeated EOF to give up the live tap")
+            assertFalse(eofEngine.canUseLiveAudio)
+            val enables = eofTap.enableCount
+            repeat(10) { eofEngine.onPlaybackPosition(positionMs = 5_000L, durationMs = durationMs) }
+            assertEquals(enables, eofTap.enableCount, "no more enable() calls once live tap gave up")
+
+            // mpv briefly reporting no audio language must not count as a track switch.
+            eofEngine.audioLanguage = "en"
+            eofEngine.audioLanguage = null
+            assertEquals("en", eofEngine.audioLanguage)
+        } finally {
+            eofEngine.release()
+        }
+
+        // Tiny rate refinements don't force a subtitle reload.
+        val base = SubtitleSyncModel(listOf(SubtitleSyncSegment(0L, 1.00041, 2_000.0)))
+        val refined = SubtitleSyncModel(listOf(SubtitleSyncSegment(0L, 1.00043, 2_000.0)))
+        assertFalse(MpvSubtitleRetimerThrottle.shouldApply(base, true, refined, true, 0L))
+    }
+
+    @Test
     fun unpatchedBinaryNeverEnablesLiveTapAndRetimerThrottleHandlesScaleAndConfirmedDelta() {
         val spotReader = RecordingSpotReader()
         val unavailableTap = FakeLiveAudioTap(isSupported = false, available = false)

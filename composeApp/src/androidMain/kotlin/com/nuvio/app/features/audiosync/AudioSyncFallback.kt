@@ -264,7 +264,7 @@ internal class AudioSyncFallback private constructor(
         val liveUsable = isMpv && if (reader != null && reader.isRunning) {
             !reader.isNonPcm
         } else {
-            currentMpvTap()?.isSupported == true
+            !mpvLiveAudioGaveUp()
         }
         if (isMpv && !liveUsable && AudioSyncSettings.samplingMode.value == AudioSamplingMode.OFF) {
             SyncLog.i("libmpv live audio tap unavailable and audio sampling is off")
@@ -324,9 +324,10 @@ internal class AudioSyncFallback private constructor(
         unmatchedPlayedMs = 0L
         unmatchedReported = false
         lockConfirmed = false
-        val liveActive = startMpvLiveTapIfAvailable()
+        val liveStarting = startMpvLiveTapIfAvailable()
         startTicker()
-        val sourceDesc = if (liveActive) "live and sampled audio" else "sampled audio"
+        // The reader enables the tap in the background; its own log confirms live audio.
+        val sourceDesc = if (liveStarting) "live audio when available, else sampled audio" else "sampled audio"
         SyncLog.i("AutoSync kept the original timing of $url on mpv; syncing it to $sourceDesc")
         controller.startSession(url, cues)
     }
@@ -353,7 +354,6 @@ internal class AudioSyncFallback private constructor(
             onNonPcmDetected = { controller.spotOnly = true },
             onPcmResumed = { controller.spotOnly = false },
             onEnabled = {
-                mpvLiveTapFailures = 0
                 controller.spotOnly = false
                 SyncLog.i("libmpv continuous live audio tap enabled on Android")
             },
@@ -375,6 +375,11 @@ internal class AudioSyncFallback private constructor(
         mpvLiveReader = reader
         return true
     }
+
+    /** No live reader runs and none will be started again for this fallback. */
+    private fun mpvLiveAudioGaveUp(): Boolean =
+        mpvLiveReader?.isRunning != true &&
+            (currentMpvTap()?.isAvailable != true || mpvLiveTapFailures >= MAX_LIVE_TAP_FAILURES)
 
     private fun stopMpvLiveTap() {
         previousMpvReaderJob = mpvLiveReader?.stop() ?: previousMpvReaderJob
@@ -470,6 +475,14 @@ internal class AudioSyncFallback private constructor(
                 }
                 val isPlaying = player?.isPlaying ?: (snapshot?.isPlaying == true)
                 if (isMpv) {
+                    if (current != null && AudioSyncSettings.samplingMode.value == AudioSamplingMode.OFF &&
+                        mpvLiveAudioGaveUp()
+                    ) {
+                        SyncLog.i("libmpv live audio tap stopped for good and audio sampling is off")
+                        AutoSyncSyncedSubtitle.fail(statusRun)
+                        stop(restoreOriginalOnMpv = true)
+                        return@launch
+                    }
                     controller.externalAudioLanguage = mpvHost?.selectedAudioLanguage()
                     if (mpvLiveReader?.isRunning != true &&
                         mpvLiveTapFailures < MAX_LIVE_TAP_FAILURES &&

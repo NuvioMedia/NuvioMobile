@@ -175,7 +175,7 @@ internal class MpvSpotAudioSyncFallback(
         }
         val sampling = effectiveSamplingMode()
         engine.samplingMode = sampling
-        val liveUsable = engine.isLiveAudioTapSupported && !engine.isLiveAudioNonPcm
+        val liveUsable = engine.canUseLiveAudio
         if (!liveUsable && sampling == AudioSamplingMode.OFF) {
             log("libmpv live audio tap unavailable and audio sampling is off")
             disarm()
@@ -283,6 +283,12 @@ internal class MpvSpotAudioSyncFallback(
                 val current = target
                 if (current != null && activeUrl != current.url) {
                     stop(restoreOriginalOnMpv = false)
+                    return@launch
+                }
+                if (current != null && engine.samplingMode == AudioSamplingMode.OFF && engine.liveAudioGaveUp) {
+                    log("libmpv live audio tap stopped for good and audio sampling is off")
+                    AutoSyncSyncedSubtitle.fail(statusRun)
+                    stop(restoreOriginalOnMpv = true)
                     return@launch
                 }
                 engine.audioLanguage = host.selectedAudioLanguage()

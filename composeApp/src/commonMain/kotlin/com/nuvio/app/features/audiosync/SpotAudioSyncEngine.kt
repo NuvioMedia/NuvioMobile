@@ -219,6 +219,15 @@ internal class SpotAudioSyncEngine(
     val isLiveAudioNonPcm: Boolean
         get() = liveReader?.let { it.isRunning && it.isNonPcm } == true
 
+    /** Live PCM flows now, or a reader can still be started for it. */
+    val canUseLiveAudio: Boolean
+        get() = isLiveAudioActive || (liveReader?.isRunning != true && !liveAudioGaveUp)
+
+    /** No reader runs and none will be started again for this session. */
+    val liveAudioGaveUp: Boolean
+        get() = liveReader?.isRunning != true &&
+            (liveTap?.isAvailable != true || synchronized(liveLock) { liveTapFailures } >= MAX_LIVE_TAP_FAILURES)
+
     fun setLiveTapPaused(paused: Boolean) {
         if (hostTapPaused == paused) return
         hostTapPaused = paused
@@ -247,6 +256,8 @@ internal class SpotAudioSyncEngine(
     var audioLanguage: String? = null
         set(value) {
             val previous = field
+            // An unknown language mid-playback is mpv rebuilding its track list, not a track switch.
+            if (previous != null && languageKey(value) == null) return
             val changed = languageKey(value) != languageKey(previous)
             field = value
             if (changed) {
@@ -464,7 +475,6 @@ internal class SpotAudioSyncEngine(
                     }
                 },
                 onEnabled = {
-                    synchronized(liveLock) { liveTapFailures = 0 }
                     log("libmpv continuous live audio tap enabled")
                 },
                 onStopped = { failed ->

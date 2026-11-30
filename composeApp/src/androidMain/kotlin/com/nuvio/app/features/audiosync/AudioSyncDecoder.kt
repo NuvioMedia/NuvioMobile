@@ -44,6 +44,8 @@ internal class AudioSyncDecoder(
         class Pcm(val samples: FloatArray, val sampleRate: Int, val timeUs: Long) : Item
         data object Discontinuity : Item
         data object LiveDiscontinuity : Item
+        /** Look-ahead samples were dropped; live playback PCM is unaffected. */
+        data object CaptureDiscontinuity : Item
     }
 
     private val lock = Object()
@@ -111,7 +113,7 @@ internal class AudioSyncDecoder(
                 droppedSamples.incrementAndGet()
                 if (!dropping) {
                     dropping = true
-                    queue.addLast(Item.Discontinuity)
+                    queue.addLast(Item.CaptureDiscontinuity)
                 }
                 return false
             }
@@ -221,20 +223,24 @@ internal class AudioSyncDecoder(
                         when (item) {
                             is Item.Sample -> queuedBytes -= item.data.size
                             is Item.Pcm -> queuedBytes -= item.samples.size * 4
-                            Item.Discontinuity, Item.LiveDiscontinuity -> Unit
+                            Item.Discontinuity, Item.LiveDiscontinuity, Item.CaptureDiscontinuity -> Unit
                         }
                     }
                 }
                 workerState = when (item) {
                     is Item.Pcm -> "analysing playback PCM"
                     is Item.Sample -> "decoding compressed audio"
-                    Item.Discontinuity, Item.LiveDiscontinuity -> "resetting"
+                    Item.Discontinuity, Item.LiveDiscontinuity, Item.CaptureDiscontinuity -> "resetting"
                 }
                 when (item) {
                     is Item.Discontinuity -> {
                         flushCodec()
                         analyzer.reset()
                         liveAnalyzer.reset()
+                    }
+                    is Item.CaptureDiscontinuity -> {
+                        flushCodec()
+                        analyzer.reset()
                     }
                     is Item.LiveDiscontinuity -> {
                         liveAnalyzer.reset()

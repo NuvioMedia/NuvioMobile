@@ -213,7 +213,12 @@ internal class MpvLiveAudioReader(
                 }
                 val flags = meta.flags
                 if (read == 0) {
-                    if ((flags and MpvAudioTapFlags.EOF) != 0) break
+                    if ((flags and MpvAudioTapFlags.EOF) != 0) {
+                        // EOF means another tap replaced ours or mpv shut down; counts toward the
+                        // owner's failure limit so two consumers can't keep replacing each other.
+                        failed = started
+                        break
+                    }
                     if ((flags and MpvAudioTapFlags.NON_PCM) != 0) {
                         nonPcmActive = true
                         if (!nonPcmReported) {
@@ -229,8 +234,12 @@ internal class MpvLiveAudioReader(
                     if ((flags and MpvAudioTapFlags.SPEED_MISMATCH) != 0) {
                         if (!speedMismatchActive) {
                             speedMismatchActive = true
+                            // No live PCM at this speed: report it unusable so spot sampling takes over.
+                            nonPcmActive = true
                             clock.reset()
                             onDiscontinuity()
+                            log("libmpv audio tap paused by playback speed; falling back to spot sampling")
+                            onNonPcmDetected()
                         }
                         delay(NON_PCM_POLL_MS)
                         continue
@@ -298,6 +307,8 @@ internal class MpvLiveAudioReader(
 internal object MpvSubtitleRetimerThrottle {
     const val PROVISIONAL_REWRITE_DELTA_US = 200_000L
     const val CONFIRMED_REWRITE_DELTA_US = 100_000L
+    /** 1e-4 drifts cues by 0.36 s per hour; smaller rate refinements wait for the delay check. */
+    const val SCALE_REWRITE_DELTA = 1e-4
 
     fun shouldApply(
         previousModel: SubtitleSyncModel?,
@@ -310,7 +321,7 @@ internal object MpvSubtitleRetimerThrottle {
         if (previousModel == null || newModel == null) return true
         if (previousConfirmed != newConfirmed) return true
         if (previousModel.segments.size != newModel.segments.size) return true
-        if (previousModel.segments.last().scale != newModel.segments.last().scale) return true
+        if (abs(previousModel.segments.last().scale - newModel.segments.last().scale) > SCALE_REWRITE_DELTA) return true
         val posUs = positionMs.coerceAtLeast(0L) * 1_000L
         val deltaUs = abs(previousModel.delayUsAt(posUs) - newModel.delayUsAt(posUs))
         val threshold = if (newConfirmed) CONFIRMED_REWRITE_DELTA_US else PROVISIONAL_REWRITE_DELTA_US

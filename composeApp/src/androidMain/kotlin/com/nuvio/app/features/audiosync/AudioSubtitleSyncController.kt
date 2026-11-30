@@ -299,6 +299,8 @@ internal class AudioSubtitleSyncController(
     var externalAudioLanguage: String? = null
         set(value) {
             val previous = field
+            // An unknown language mid-playback is mpv rebuilding its track list, not a track switch.
+            if (previous != null && SubtitleCandidatePool.languageKey(value) == null) return
             val changed = SubtitleCandidatePool.languageKey(value) != SubtitleCandidatePool.languageKey(previous)
             field = value
             if (changed && (externalPlayer || spotOnly)) {
