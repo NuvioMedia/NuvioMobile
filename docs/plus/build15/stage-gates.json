@@ -166,7 +166,7 @@
         "on": "2026-11-26",
         "ref": "Owner in chat, 2026-11-25: 'اذا اتقنت ونجح بالفحص ادمج واعتمد دائما', confirmed 'Yes, gates too' - standing approval of a phase gate once every mandatory requirement of it is VERIFIED or ACCEPTED."
       },
-      "notes": "P6-01..18 VERIFIED: attack surface, signing isolation, branch protection (owner's ruleset change 2026-11-25), upgrade matrix with the real key (signed run 45642292281); repeated by the release run."
+      "notes": "P6-01..18 VERIFIED: attack surface, persistent device subtitle store (P6-04), signing isolation, branch protection, upgrade matrix with the real key; repeated by the release run."
     },
     {
       "stage": "P7",

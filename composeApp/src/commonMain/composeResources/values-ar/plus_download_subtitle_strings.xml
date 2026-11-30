@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_settings_subtitles_all">جميع لغات الترجمة</string>
+    <string name="downloads_settings_subtitles_all_description">عند الإيقاف، تُستخدم لغة الترجمة المفضلة والثانوية من إعدادات التشغيل. الحد 5 لكل لغة و10 لكل تنزيل جديد.</string>
+</resources>

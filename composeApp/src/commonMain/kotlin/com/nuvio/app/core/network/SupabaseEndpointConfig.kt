@@ -7,7 +7,8 @@ internal object SupabaseEndpointConfig {
         get() = ServerConfigurationRepository.active.value.fallbackBackendUrl.orEmpty().normalizedBaseUrl()
 
     val hasFallback: Boolean
-        get() = fallbackBaseUrl.isNotBlank() && !fallbackBaseUrl.equals(primaryBaseUrl, ignoreCase = true)
+        get() = isSecureBackendBase(primaryBaseUrl) && isSecureBackendBase(fallbackBaseUrl) &&
+            !fallbackBaseUrl.equals(primaryBaseUrl, ignoreCase = true)
 
     fun restEndpointUrls(): List<String> =
         endpointUrls("/rest/v1/")
@@ -24,9 +25,7 @@ internal object SupabaseEndpointConfig {
 
     fun fallbackUrlFor(requestUrl: String): String? {
         if (!hasFallback || primaryBaseUrl.isBlank()) return null
-        val trimmedUrl = requestUrl.trim()
-        if (!trimmedUrl.startsWith(primaryBaseUrl, ignoreCase = true)) return null
-        return fallbackBaseUrl + trimmedUrl.substring(primaryBaseUrl.length)
+        return secureBackendFallbackUrl(primaryBaseUrl, fallbackBaseUrl, requestUrl)
     }
 
     fun shouldRetryWithFallback(requestUrl: String, cause: Throwable): Boolean {
@@ -73,4 +72,26 @@ internal object SupabaseEndpointConfig {
         "network is unreachable",
         "closed",
     )
+}
+
+// Only explicitly configured TLS backends can receive a replay of a backend request.
+// A raw prefix without a path boundary can also match another host or sibling path.
+internal fun isSecureBackendBase(value: String): Boolean {
+    if (!value.startsWith("https://", ignoreCase = true)) return false
+    if (value.any { it.isWhitespace() || it == '\\' || it == '?' || it == '#' }) return false
+    val authority = value.substringAfter("://").substringBefore('/')
+    if ('@' in authority) return false
+    val parsed = runCatching { io.ktor.http.Url(value) }.getOrNull() ?: return false
+    return parsed.protocol.name == "https" && parsed.host.isNotBlank()
+}
+
+internal fun secureBackendFallbackUrl(primary: String, fallback: String, requestUrl: String): String? {
+    if (!isSecureBackendBase(primary) || !isSecureBackendBase(fallback)) return null
+    if (primary.equals(fallback, ignoreCase = true)) return null
+    val request = requestUrl.trim()
+    if (!request.startsWith(primary)) return null
+    val suffix = request.substring(primary.length)
+    if (suffix.isNotEmpty() && suffix[0] != '/' && suffix[0] != '?') return null
+    if (suffix.startsWith("//") || suffix.any { it == '\\' || it == '#' || it.isWhitespace() }) return null
+    return fallback + suffix
 }

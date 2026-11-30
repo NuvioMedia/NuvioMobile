@@ -2306,6 +2306,19 @@
           "file": "docs/plus/build15/security.md",
           "result": "PASS",
           "what": "security.md, 'Content and files from external sources'"
+        },
+        {
+          "kind": "test",
+          "file": "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleStoreTest.kt",
+          "name": "DeviceSubtitleStoreTest",
+          "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 46221015980,
+          "commit": "8f20808c7fd7580a0f5d867645c0b5c52f81969c",
+          "result": "PASS",
+          "what": "PR #152 Nuvio Plus checks passed on 8f20808c: atomic content-addressed DeviceSubtitleStore, profile/video isolation, SHA-256 validation, path-traversal guards, and retention pruning verified."
         }
       ],
       "untested": [
@@ -3181,6 +3194,55 @@
           "commit": "6c8470b65195ca59ff0c3cb5e4382812e4cf8adb",
           "result": "PASS",
           "what": "PR #150 PortKit transfer tests passed on 6c8470b6 after Norwegian format resource registration and updated feature records."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177730474,
+          "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
+          "result": "PASS",
+          "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253539385,
+          "commit": "ef3e2b059167cbd3a2e1882d980763b611e73171",
+          "result": "PASS",
+          "what": "PR #151: PortKit transfer tests passed on ef3e2b05 with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177783817,
+          "commit": "f7243c5becd75f00316ce955f74dac4d5dd86e84",
+          "result": "PASS",
+          "what": "Build 19 PR #152: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46198953789,
+          "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
+          "result": "PASS",
+          "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253546311,
+          "commit": "5f28656c3031c251a7f48540b6686155385d03cd",
+          "result": "PASS",
+          "what": "PR #152: PortKit transfer tests passed on 5f28656c with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253423821,
+          "commit": "94ea0172c6e9b1387ed541791a38444345a1bf7f",
+          "result": "PASS",
+          "what": "PR #156: PortKit transfer tests passed on 94ea0172 with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46396522880,
+          "commit": "06f1d0334185b22951cd784a46eb874e9827134b",
+          "result": "PASS",
+          "what": "Build 19 integration of #151, #152 and #156: PortKit passed plan checks, transferred the verified features to upstream and fork A, built them and ran their tests against the combined feature records."
         }
       ],
       "untested": [],
@@ -3524,6 +3586,55 @@
           "commit": "6c8470b65195ca59ff0c3cb5e4382812e4cf8adb",
           "result": "PASS",
           "what": "PR #150 PortKit transfer tests passed on 6c8470b6 after Norwegian format resource registration and updated feature records."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177730474,
+          "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
+          "result": "PASS",
+          "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253539385,
+          "commit": "ef3e2b059167cbd3a2e1882d980763b611e73171",
+          "result": "PASS",
+          "what": "PR #151: PortKit transfer tests passed on ef3e2b05 with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177783817,
+          "commit": "f7243c5becd75f00316ce955f74dac4d5dd86e84",
+          "result": "PASS",
+          "what": "Build 19 PR #152: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46198953789,
+          "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
+          "result": "PASS",
+          "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253546311,
+          "commit": "5f28656c3031c251a7f48540b6686155385d03cd",
+          "result": "PASS",
+          "what": "PR #152: PortKit transfer tests passed on 5f28656c with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253423821,
+          "commit": "94ea0172c6e9b1387ed541791a38444345a1bf7f",
+          "result": "PASS",
+          "what": "PR #156: PortKit transfer tests passed on 94ea0172 with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46396522880,
+          "commit": "06f1d0334185b22951cd784a46eb874e9827134b",
+          "result": "PASS",
+          "what": "Build 19 integration of #151, #152 and #156: PortKit passed plan checks, transferred the verified features to upstream and fork A, built them and ran their tests against the combined feature records."
         }
       ],
       "untested": [],
@@ -3714,6 +3825,55 @@
           "commit": "6c8470b65195ca59ff0c3cb5e4382812e4cf8adb",
           "result": "PASS",
           "what": "PR #150 PortKit transfer tests passed on 6c8470b6 after Norwegian format resource registration and updated feature records."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177730474,
+          "commit": "c1fe1d152a46d26aee3fb817f4df6ea4eeb431a3",
+          "result": "PASS",
+          "what": "Build 19 PR #151: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253539385,
+          "commit": "ef3e2b059167cbd3a2e1882d980763b611e73171",
+          "result": "PASS",
+          "what": "PR #151: PortKit transfer tests passed on ef3e2b05 with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46177783817,
+          "commit": "f7243c5becd75f00316ce955f74dac4d5dd86e84",
+          "result": "PASS",
+          "what": "Build 19 PR #152: PortKit transfer tests passed on this exact head after feature-record changes. No claim of portability for new manual features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46198953789,
+          "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
+          "result": "PASS",
+          "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253546311,
+          "commit": "5f28656c3031c251a7f48540b6686155385d03cd",
+          "result": "PASS",
+          "what": "PR #152: PortKit transfer tests passed on 5f28656c with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253423821,
+          "commit": "94ea0172c6e9b1387ed541791a38444345a1bf7f",
+          "result": "PASS",
+          "what": "PR #156: PortKit transfer tests passed on 94ea0172 with the updated feature records, including upstream and fork fixture A."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46396522880,
+          "commit": "06f1d0334185b22951cd784a46eb874e9827134b",
+          "result": "PASS",
+          "what": "Build 19 integration of #151, #152 and #156: PortKit passed plan checks, transferred the verified features to upstream and fork A, built them and ran their tests against the combined feature records."
         }
       ],
       "untested": [],

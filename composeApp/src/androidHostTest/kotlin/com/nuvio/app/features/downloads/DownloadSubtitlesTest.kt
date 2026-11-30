@@ -209,5 +209,91 @@ class DownloadSubtitlesTest {
         assertTrue(decodedLegacy.sourceSubtitles.isEmpty())
     }
 
+    @Test
+    fun subtitlePolicyFiltersAndCapsWithSavedTracks() {
+        val candidates = listOf("ara", "eng", "fra").flatMap { language ->
+            (1..8).map { i -> StreamSubtitle("https://example.test/$language/$i.srt", language) }
+        }
+        val preferred = DownloadSubtitlePolicy(listOf("ar", "en"))
+        val selected = selectDownloadSubtitles(candidates, preferred)
+        assertEquals(10, selected.size)
+        assertEquals(5, selected.count { it.language == "ara" })
+        assertEquals(5, selected.count { it.language == "eng" })
+        assertEquals(7, selectDownloadSubtitles(candidates, preferred, listOf("ar", "ar", "en")).size)
+        assertTrue(selectDownloadSubtitles(candidates, DownloadSubtitlePolicy(emptyList())).isEmpty())
+        assertEquals(10, selectDownloadSubtitles(candidates, DownloadSubtitlePolicy()).size)
+        assertEquals(candidates, selectDownloadSubtitles(candidates, null))
+    }
+
+    @Test
+    fun exactHashThenFilenameThenSourceOrderWithoutGuessing() {
+        val hash = "1234567890abcdef"
+        val generic = StreamSubtitle("https://example.test/first.srt", "en", "generic")
+        val nameMatch = StreamSubtitle("https://example.test/Movie.2025.en.srt", "en")
+        val hashMatch = StreamSubtitle("https://example.test/third.srt", "en")
+        val misleading = StreamSubtitle("https://example.test/x.srt?token=$hash", "en", "other")
+        val policy = DownloadSubtitlePolicy(listOf("en"), "Movie.2025.mkv", hash)
+        val candidates = listOf(generic, nameMatch, misleading, hashMatch)
+        assertEquals(listOf(hashMatch, nameMatch, generic, misleading),
+            rankDownloadSubtitles(candidates, policy, mapOf(hashMatch.url to "match-$hash")))
+        assertEquals(candidates, rankDownloadSubtitles(candidates, null))
+        assertEquals(policy, Json.decodeFromString<DownloadSubtitlePolicy>(Json.encodeToString(policy)))
+    }
+
+    @Test
+    fun brokenCandidatesAreReplacedWithoutExceedingLanguageCap(): Unit = runBlocking {
+        val uri = File(temporary.newFolder(), "movie.mkv").toURI().toString()
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if (request.path.orEmpty().startsWith("/bad")) MockResponse().setBody("<html>invalid</html>")
+                    else MockResponse().setBody(srt)
+            }
+            val candidates = (1..4).map { StreamSubtitle(server.url("/bad$it.srt").toString(), "en") } +
+                (1..8).map { StreamSubtitle(server.url("/good$it.srt").toString(), "eng") } +
+                (1..4).map { StreamSubtitle(server.url("/other$it.srt").toString(), "fr") }
+            val item = downloadItem().copy(sourceSubtitles = candidates, subtitlePolicy = DownloadSubtitlePolicy(listOf("en")))
+            DownloadSubtitles.prepare(item, uri)
+            val tracks = DownloadSubtitles.localSubtitles(uri)
+            assertEquals(5, tracks.size)
+            assertTrue(tracks.all { it.language == "eng" })
+            assertEquals(9, server.requestCount)
+            DownloadSubtitles.prepare(item, uri)
+            assertEquals(9, server.requestCount)
+        }
+    }
+
+    @Test
+    fun attemptsStayBoundedWhenEverySubtitleFails(): Unit = runBlocking {
+        val uri = File(temporary.newFolder(), "movie.mkv").toURI().toString()
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setBody("not a subtitle")
+            }
+            val candidates = listOf("en", "ar", "fr").flatMap { lang ->
+                (1..40).map { StreamSubtitle(server.url("/$lang/$it.srt").toString(), lang) }
+            }
+            DownloadSubtitles.prepare(downloadItem().copy(sourceSubtitles = candidates,
+                subtitlePolicy = DownloadSubtitlePolicy()), uri)
+            assertTrue(DownloadSubtitles.localSubtitles(uri).isEmpty())
+            assertEquals(30, server.requestCount)
+            val requested = (1..30).map {
+                server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS)?.path.orEmpty()
+            }
+            assertTrue(requested.all { it.isNotBlank() })
+            assertTrue(requested.groupingBy { it.split('/')[1] }.eachCount().values.all { it <= 15 })
+        }
+    }
+
+    @Test
+    fun invalidManifestTrackCannotEscapeSubtitleDirectory(): Unit = runBlocking {
+        val uri = File(temporary.newFolder(), "movie.mkv").toURI().toString()
+        val storage = DownloadSubtitleStorage(uri)
+        storage.write("manifest.json", """{"complete":true,"tracks":[{"sourceUrl":"https://example.test/a","fileName":"../outside.srt","language":"en"}]}""")
+        assertTrue(DownloadSubtitles.localSubtitles(uri).isEmpty())
+        DownloadSubtitles.prepare(downloadItem().copy(subtitlePolicy = DownloadSubtitlePolicy(emptyList())), uri)
+        assertTrue(DownloadSubtitles.localSubtitles(uri).isEmpty())
+    }
+
     private val srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
 }

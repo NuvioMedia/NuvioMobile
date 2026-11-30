@@ -117,12 +117,17 @@
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerAutoSyncAdapter.kt",
         "androidMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.android.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenModalHosts.kt",
-        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt"
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeUi.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerTrackPreferenceStorage.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/PlayerTrackPreferenceStorage.android.kt",
+        "iosMain/kotlin/com/nuvio/app/features/player/PlayerTrackPreferenceStorage.ios.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/DeviceSubtitleStore.kt"
       ],
       "depends": [
         "player-engines"
       ],
-      "data": "copies in cache/device-subtitles; each import removes the copies of earlier runs and keeps this run's",
+      "data": "Private filesDir/local-subtitles copies per profile, work and video; SHA-256 identity; per-video device selection in track preferences; delay uses existing per-video delay storage.",
       "tests": [
         "SubtitleAppearanceTest (language from file name)"
       ],
@@ -135,7 +140,8 @@
       "test_files": [
         "commonTest/kotlin/com/nuvio/app/features/player/LocalSubtitleFormatTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleCacheTest.kt",
-        "androidHostTest/kotlin/com/nuvio/app/features/player/LocalSubtitleSyncCuesTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/player/LocalSubtitleSyncCuesTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleStoreTest.kt"
       ]
     },
     {
@@ -162,10 +168,12 @@
         "iosMain/kotlin/com/nuvio/app/features/downloads/DownloadFolderPicker.ios.kt",
         "iosMain/kotlin/com/nuvio/app/features/downloads/DownloadsStorage.ios.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEffects.kt",
-        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeTrackActions.kt"
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeTrackActions.kt",
+        "commonMain/composeResources/values/plus_download_subtitle_strings.xml",
+        "commonMain/composeResources/values-ar/plus_download_subtitle_strings.xml"
       ],
       "depends": [],
-      "data": "download records (targetFolderUri, wifiOnly), download_preferences, transfer store documentUri",
+      "data": "download records (targetFolderUri, wifiOnly), download_preferences, transfer store documentUri; subtitlePolicy snapshot and allSubtitleLanguages",
       "tests": [
         "PlusDownloadsMigrationTest",
         "DownloadSubtitlesTest",
@@ -189,7 +197,8 @@
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/PlusWifiOnlySchedulingTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransferTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/ProfileDownloadsIsolationTest.kt",
-        "androidApp/src/debug/kotlin/com/nuvio/android/BackgroundDownloadTestActivity.kt"
+        "androidApp/src/debug/kotlin/com/nuvio/android/BackgroundDownloadTestActivity.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/downloads/DownloadSubtitlesTest.kt"
       ]
     },
     {
@@ -347,12 +356,14 @@
       "title": "Official Nuvio account server for sign-in and settings sync",
       "since": "Build 5",
       "files": [
-        ".github/plus/prepare-build.sh"
+        ".github/plus/prepare-build.sh",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/core/network/SupabaseEndpointConfig.kt"
       ],
       "depends": [],
       "data": "account session; synced settings (see subtitle-style outline repair)",
       "tests": [
-        "device matrix: sign in, sync settings"
+        "device matrix: sign in, sync settings",
+        "SecureBackendFallbackTest"
       ],
       "keywords": [
         "NUVIO_SUPABASE",
@@ -360,7 +371,8 @@
         "ProfileSettingsSync"
       ],
       "test_files": [
-        "androidHostTest/kotlin/com/nuvio/app/features/profiles/ProfilePinOfflineTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/profiles/ProfilePinOfflineTest.kt",
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/core/network/SecureBackendFallbackTest.kt"
       ]
     },
     {

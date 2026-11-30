@@ -640,7 +640,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
     )
     val deviceSubtitleSourceLabel = stringResource(Res.string.subtitle_device_source)
     val deviceSubtitleLoadFailed = stringResource(Res.string.subtitle_load_from_device_failed)
-    val pickDeviceSubtitle = rememberLocalSubtitlePicker { result ->
+    val pickDeviceSubtitle = rememberLocalSubtitlePicker(localSubtitleTarget) { result ->
         result
             .onSuccess { picked -> attachDeviceSubtitle(picked.toAddonSubtitle(deviceSubtitleSourceLabel)) }
             .onFailure { showGestureMessage(deviceSubtitleLoadFailed) }

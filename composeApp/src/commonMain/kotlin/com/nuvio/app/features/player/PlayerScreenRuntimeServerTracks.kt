@@ -78,6 +78,7 @@ internal fun PlayerScreenRuntime.selectServerAudioTrack(index: Int) {
 
 internal fun PlayerScreenRuntime.selectServerSubtitleTrack(index: Int) {
     if (serverSubtitleTracks.any { it.isSelected && it.index == index }) return
+    clearDeviceSubtitlePreference()
     isUserExplicitSubtitleSelection = true
     preferredSubtitleSelectionApplied = true
     selectedSubtitleIndex = -1

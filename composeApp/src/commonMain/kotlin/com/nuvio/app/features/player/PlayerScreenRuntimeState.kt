@@ -266,8 +266,10 @@ internal class PlayerScreenRuntime(
     var selectedSubtitleIndex by mutableStateOf(-1)
     var selectedAddonSubtitleId by mutableStateOf<String?>(null)
     var useCustomSubtitles by mutableStateOf(false)
-    /** Subtitle files the user picked from the device during this session. */
+    /** Local subtitle choices are scoped to the current video and profile. */
     var deviceSubtitles by mutableStateOf<List<AddonSubtitle>>(emptyList())
+    var deviceSubtitleRestoreTarget by mutableStateOf<LocalSubtitleTarget?>(null)
+    var restoredDeviceSubtitle by mutableStateOf<AddonSubtitle?>(null)
     var preferredAudioSelectionApplied by mutableStateOf(false)
     var appliedAudioPreferences: AppliedAudioPreferences? = null
     var preferredSubtitleSelectionApplied by mutableStateOf(false)

@@ -1,11 +1,17 @@
 package com.nuvio.app.features.player
 
-import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.app.features.autosync.SubtitleCharsetDetector
@@ -17,13 +23,24 @@ import java.io.ByteArrayOutputStream
 
 @Composable
 internal actual fun rememberLocalSubtitlePicker(
+    target: LocalSubtitleTarget,
     onResult: (Result<PickedLocalSubtitle>) -> Unit,
 ): (() -> Unit)? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val latestResult = rememberUpdatedState(onResult)
+    val latestTarget = rememberUpdatedState(target)
+    var requestedTarget by remember { mutableStateOf<LocalSubtitleTarget?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+        val pickedTarget = requestedTarget
+        requestedTarget = null
+        if (uri != null && pickedTarget != null && pickedTarget == latestTarget.value) scope.launch {
+            val history = WatchProgressRepository.uiState.value
+            val recentWorks = history.entries.sortedByDescending { it.lastUpdatedEpochMs }
+                .map { it.parentMetaId }.filter { it.isNotBlank() }.distinct().take(30)
+            val retained = if (history.hasLoadedRemoteProgress && recentWorks.size == 30 &&
+                DownloadsRepository.isLoaded && ProfileRepository.activeProfileId == pickedTarget.profileId
+            ) (recentWorks + DownloadsRepository.uiState.value.items.map { it.parentMetaId } + pickedTarget.parentMetaId).toSet() else null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val resolver = context.contentResolver
@@ -54,13 +71,22 @@ internal actual fun rememberLocalSubtitlePicker(
                     val extension = requireNotNull(localSubtitleFileExtension(displayName, text)) {
                         "This file is not a subtitle (SRT, VTT, ASS, SSA or TTML)"
                     }
-                    val target = DeviceSubtitleCache.forProcess(context.cacheDir).newFile(displayName, extension)
-                    target.writeText(text, Charsets.UTF_8)
-                    PickedLocalSubtitle(url = Uri.fromFile(target).toString(), fileName = displayName)
+                    require(PlayerSubtitleCueParser.parse(text, "subtitle.$extension").isNotEmpty()) { "Invalid subtitle" }
+                    DeviceSubtitleCache.forProcess(context.cacheDir).removeOldCopies()
+                    val store = DeviceSubtitleStorage.requireStore()
+                    val url = store.save(pickedTarget, text, extension)
+                    // Cleanup is deliberately skipped when the watch history or download snapshot is incomplete.
+                    retained?.let { store.prune(pickedTarget.profileId, it) }
+                    PickedLocalSubtitle(url = url, fileName = displayName)
                 }
             }
-            latestResult.value(result)
+            if (pickedTarget == latestTarget.value && ProfileRepository.activeProfileId == pickedTarget.profileId) {
+                latestResult.value(result)
+            }
         }
     }
-    return { launcher.launch(arrayOf("*/*")) }
+    return {
+        requestedTarget = latestTarget.value
+        launcher.launch(arrayOf("*/*"))
+    }
 }

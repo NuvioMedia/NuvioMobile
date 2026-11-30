@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_settings_subtitles_all">All subtitle languages</string>
+    <string name="downloads_settings_subtitles_all_description">Off: use preferred and secondary subtitle languages from playback settings. Up to 5 per language and 10 per new download.</string>
+</resources>

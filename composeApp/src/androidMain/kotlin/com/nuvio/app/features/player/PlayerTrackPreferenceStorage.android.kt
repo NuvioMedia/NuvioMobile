@@ -24,6 +24,7 @@ internal actual object PlayerTrackPreferenceStorage {
 
     fun initialize(context: Context) {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        DeviceSubtitleStorage.initialize(context)
     }
 
     actual fun load(contentId: String): PersistedPlayerTrackPreference? {
@@ -72,6 +73,35 @@ internal actual object PlayerTrackPreferenceStorage {
             putOptionalString(audioTrackIdKey, id, preference.audioTrackId)
             putOptionalBoolean(subtitleIsForcedKey, id, preference.subtitleIsForced)
         }?.apply()
+    }
+
+    actual fun loadDeviceSubtitle(videoId: String): PersistedPlayerTrackPreference? {
+        val id = videoId.normalizedStorageId() ?: return null
+        val url = loadString("device_subtitle_url", id) ?: return null
+        return PersistedPlayerTrackPreference(
+            subtitleType = PersistedSubtitleSelectionType.DEVICE,
+            subtitleLanguage = loadString("device_subtitle_language", id),
+            subtitleName = loadString("device_subtitle_name", id),
+            addonSubtitleUrl = url,
+        )
+    }
+
+    actual fun saveDeviceSubtitle(videoId: String, preference: PersistedPlayerTrackPreference?) {
+        val id = videoId.normalizedStorageId() ?: return
+        preferences?.edit()?.apply {
+            putOptionalString("device_subtitle_url", id, preference?.addonSubtitleUrl)
+            putOptionalString("device_subtitle_language", id, preference?.subtitleLanguage)
+            putOptionalString("device_subtitle_name", id, preference?.subtitleName)
+        }?.apply()
+    }
+
+    actual fun clearDeviceSubtitles(profileId: Int) {
+        val prefs = preferences ?: return
+        prefs.edit().apply {
+            prefs.all.keys.filter { it.startsWith("device_subtitle_") && it.endsWith("_$profileId") }
+                .forEach { remove(it) }
+        }.apply()
+        DeviceSubtitleStorage.removeProfile(profileId)
     }
 
     actual fun loadSubtitleDelayMs(videoId: String): Int? {

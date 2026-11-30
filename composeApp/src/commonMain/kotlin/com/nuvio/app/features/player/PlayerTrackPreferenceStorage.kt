@@ -17,12 +17,16 @@ data class PersistedPlayerTrackPreference(
 object PersistedSubtitleSelectionType {
     const val INTERNAL = "INTERNAL"
     const val ADDON = "ADDON"
+    const val DEVICE = "DEVICE"
     const val DISABLED = "DISABLED"
 }
 
 internal expect object PlayerTrackPreferenceStorage {
     fun load(contentId: String): PersistedPlayerTrackPreference?
     fun save(contentId: String, preference: PersistedPlayerTrackPreference)
+    fun loadDeviceSubtitle(videoId: String): PersistedPlayerTrackPreference?
+    fun saveDeviceSubtitle(videoId: String, preference: PersistedPlayerTrackPreference?)
+    fun clearDeviceSubtitles(profileId: Int)
     fun loadSubtitleDelayMs(videoId: String): Int?
     fun saveSubtitleDelayMs(videoId: String, delayMs: Int)
     fun loadAudioDelayMs(audioOutputKey: String): Int?

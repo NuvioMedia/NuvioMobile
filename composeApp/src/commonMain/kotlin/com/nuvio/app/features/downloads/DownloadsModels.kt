@@ -21,6 +21,15 @@ enum class DownloadStatus {
 }
 
 @Serializable
+data class DownloadSubtitlePolicy(
+    /** Null means any language; an empty list means no preferred subtitles. */
+    val languages: List<String>? = null,
+    /** Stream metadata, not a generated local download name. Optional for old records. */
+    val videoFileName: String? = null,
+    val videoHash: String? = null,
+)
+
+@Serializable
 data class DownloadItem(
     val id: String,
     val contentType: String,
@@ -56,6 +65,8 @@ data class DownloadItem(
     val targetFolderUri: String? = null,
     /** Wait for an unmetered (Wi-Fi) network before transferring. */
     val wifiOnly: Boolean = false,
+    /** Snapshot at enqueue time; null preserves the behavior of pre-Build-19 downloads. */
+    val subtitlePolicy: DownloadSubtitlePolicy? = null,
 ) {
     val isEpisode: Boolean
         get() = seasonNumber != null && episodeNumber != null

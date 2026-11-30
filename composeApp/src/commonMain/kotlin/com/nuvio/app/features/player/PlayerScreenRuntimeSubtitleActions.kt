@@ -4,6 +4,7 @@ import com.nuvio.app.core.i18n.localizedNoSubtitleLinesFound
 import com.nuvio.app.core.i18n.localizedSubtitleLinesLoadError
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.autosync.AutoSyncPlayerController
+import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import kotlinx.coroutines.launch
 
@@ -123,17 +124,38 @@ internal fun subtitleCuesNeedNetwork(url: String): Boolean = !url.startsWith("fi
 internal val AddonSubtitle.isDeviceSubtitle: Boolean
     get() = id.startsWith("device:")
 
+internal val PlayerScreenRuntime.localSubtitleTarget: LocalSubtitleTarget
+    get() = LocalSubtitleTarget(profileId, parentMetaId, playbackSession.videoId)
+
+internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
+    if (ProfileRepository.activeProfileId != profileId) return
+    PlayerTrackPreferenceStorage.saveDeviceSubtitle(playbackSession.videoId, null)
+    restoredDeviceSubtitle = null
+    deviceSubtitleRestoreTarget = localSubtitleTarget
+}
+
 /** Adds a subtitle file picked from the device to the list and switches to it. */
 internal fun PlayerScreenRuntime.attachDeviceSubtitle(subtitle: AddonSubtitle) {
-    deviceSubtitles = listOf(subtitle) + deviceSubtitles.filterNot { it.url == subtitle.url }
+    val previous = deviceSubtitles.takeIf { deviceSubtitleRestoreTarget == localSubtitleTarget }.orEmpty()
+    deviceSubtitles = listOf(subtitle) + previous.filterNot { it.url == subtitle.url }
     selectDeviceSubtitle(subtitle)
 }
 
-/**
- * Device files are attached directly: they are not saved as a per-title preference (the cached
- * copy is temporary) and AutoSync, which downloads over HTTP, is skipped.
- */
-internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle) {
+/** Device files are restored per video, never per series. HTTP AutoSync is skipped. */
+internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle, persist: Boolean = true) {
+    if (persist && ProfileRepository.activeProfileId == profileId) {
+        PlayerTrackPreferenceStorage.saveDeviceSubtitle(
+            playbackSession.videoId,
+            PersistedPlayerTrackPreference(
+                subtitleType = PersistedSubtitleSelectionType.DEVICE,
+                subtitleLanguage = subtitle.language,
+                subtitleName = subtitle.display,
+                addonSubtitleUrl = subtitle.url,
+            ),
+        )
+        restoredDeviceSubtitle = subtitle
+        deviceSubtitleRestoreTarget = localSubtitleTarget
+    }
     isUserExplicitSubtitleSelection = true
     selectedAddonSubtitleId = subtitle.selectionKey
     selectedSubtitleIndex = -1
