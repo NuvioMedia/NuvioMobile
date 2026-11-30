@@ -1686,6 +1686,21 @@
         "S16-07"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#149, #150, #151, #152, #154, #155, #156 and integration #157",
+      "state": "REUSE VERIFIED",
+      "area": "Build 19 content language and localization updates, download and device subtitle handling, HTTPS updater and backend fallback, manifest and player cleanup.",
+      "tests_run": "Combined application 06f1d033 passed Nuvio Plus checks (46396528085), device tests (46396532816), and PortKit transfers (46396522880). Requirements gate passed at 53994a9b (46398826922).",
+      "reusable": "Build 19 candidate on the integration branch.",
+      "to_complete": "Validate the final release commit, v3 signing lineage and release upgrade before publication. Owner phone check follows delivery of the update.",
+      "requirements": [
+        "S12-02",
+        "P6-04",
+        "P7-03",
+        "S20-02"
+      ],
+      "changes_app_source": true
     }
   ]
 }

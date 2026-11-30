@@ -1,7 +1,7 @@
 {
-  "_about": "Release scope (Build 16; Build 17 adds #142 Nuvio 1.0.1 sync and #143 size, memory and content languages; Build 18 adds #146 and #147, content languages for add-on titles, continue watching and downloads) (spec v1.1 §12, S12-02). The release run compares it with GitHub and the exact commit (.github/plus/release-scope-check.py) and refuses to publish on any mismatch: a pull request listed here not merged into the branch or not part of the commit, an excluded one merged, the branch moved past the commit, an approval test not passed on the commit, the mandatory requirement list or PortKit (portkit/portkit.py, by its SHA-256) different from the repository's.",
+  "_about": "Build 19 release scope for custom-subtitles. Includes Build 18 and the subsequent content language, localization, subtitle, updater, manifest and backend fallback changes. The release gate verifies the required merges, exclusions, commit, approval tests and PortKit digest.",
   "schema": 1,
-  "build": 18,
+  "build": 19,
   "branch": "custom-subtitles",
   "mandatory_requirements": [
     "C-01",
@@ -291,10 +291,19 @@
     142,
     143,
     146,
-    147
+    147,
+    149,
+    150,
+    151,
+    152,
+    154,
+    155,
+    156,
+    157
   ],
   "excluded_pull_requests": {
-    "2": "Nuvio 1.1.0-beta.2 trial merge: pre-release, never part of Build 15 (owner's rule 9)"
+    "2": "Nuvio 1.1.0-beta.2 trial merge: pre-release, never part of Build 15 (owner's rule 9)",
+    "153": "Native packaging study; Build 19 retains extracted native libraries."
   },
   "approval_tests": {
     "on_release_commit": [
