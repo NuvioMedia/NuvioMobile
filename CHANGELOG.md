@@ -4,7 +4,20 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.0.
 [`3cfc311`](https://github.com/NuvioMedia/NuvioMobile/commit/3cfc311b494f25213f5b95a3afdfa619b83ceb50).
 Newest first.
 
-## Next build
+## Next build — player gestures and subtitle control
+
+- Drag a visible text subtitle to move it or pinch to change its size. Separate switches control subtitle movement and size, video zoom, brightness, volume and seeking.
+- Subtitle settings include a live preview and separate portrait and landscape positions. The timing panel adjusts delay in 0.1-second steps while the video plays.
+- MPV offers an upper secondary subtitle track. The player can remember its own brightness between videos.
+- Imported subtitle records include profile, work and video identity. Offline subtitle requests have bounded response sizes and timeouts. Interrupted transfers keep previously saved tracks.
+- Identical content-language lookups share a request. Changing account or settings invalidates pending results.
+
+## Build 19 — offline subtitles and device imports
+
+- New downloads save up to five subtitles per language and ten total, using the preferred and secondary languages or the all-languages setting. Existing downloads keep their policy. Explicit hash and filename hints influence candidate order.
+- Device subtitle imports are stored privately by profile, work and video. Compatible players can restore the selected file after relaunch.
+- APK downloads reject cleartext URLs and insecure redirects. Supabase fallback retries are restricted to configured HTTPS backends.
+- Corrected translated format arguments, Bengali locale registration and application attributes inherited from the MPV library.
 
 ### Fixed
 - **Content languages:** a card whose language lookup failed (offline, timeout) is asked again

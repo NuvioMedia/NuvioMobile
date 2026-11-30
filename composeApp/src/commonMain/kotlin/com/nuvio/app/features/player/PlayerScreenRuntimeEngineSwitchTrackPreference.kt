@@ -67,7 +67,7 @@ private fun PlayerScreenRuntime.captureCurrentAudioSelectionForEngineSwitch(): A
 private fun PlayerScreenRuntime.captureCurrentSubtitleSelectionForEngineSwitch(): CapturedSubtitleSelection? {
     selectedAddonSubtitle?.let { addon ->
         return CapturedSubtitleSelection(
-            type = PersistedSubtitleSelectionType.ADDON,
+            type = if (addon.isDeviceSubtitle) PersistedSubtitleSelectionType.DEVICE else PersistedSubtitleSelectionType.ADDON,
             language = addon.language,
             name = addon.display,
             addonId = addon.id,
@@ -174,6 +174,16 @@ private fun PlayerScreenRuntime.applyCarriedOverSubtitleSelection(
             useCustomSubtitles = false
             preferredSubtitleSelectionApplied = true
             isUserExplicitSubtitleSelection = true
+            SubtitleCarryOverOutcome.Applied
+        }
+        PersistedSubtitleSelectionType.DEVICE -> {
+            if (deviceSubtitleRestoreTarget != localSubtitleTarget || playbackSnapshot.isOpening) {
+                return SubtitleCarryOverOutcome.Pending
+            }
+            val device = deviceSubtitles.firstOrNull { it.url == preference.addonSubtitleUrl }
+                ?: return SubtitleCarryOverOutcome.Skipped
+            selectDeviceSubtitle(device, persist = false)
+            controller.setSubtitleDelayMs(subtitleDelayMs)
             SubtitleCarryOverOutcome.Applied
         }
         PersistedSubtitleSelectionType.ADDON -> {

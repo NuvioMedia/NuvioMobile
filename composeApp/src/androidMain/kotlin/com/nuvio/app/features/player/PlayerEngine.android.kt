@@ -1240,6 +1240,15 @@ private fun ExoPlayerSurface(
                     )
                 }
 
+                override fun videoZoomScale() = playerViewRef?.videoSurfaceView?.scaleX ?: 1f
+
+                override fun setVideoZoomScale(scale: Float) {
+                    playerViewRef?.videoSurfaceView?.apply {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }
+
                 override fun setSubtitleDelayMs(delayMs: Int) {
                     subtitleDelayMs = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
                     exoPlayer.getAssHandlerCompat()?.let {
@@ -1445,10 +1454,10 @@ private fun LibmpvPlayerSurface(
         val errorLog = MpvErrorLog()
         val observer = object : MPV.EventObserver {
             override fun eventProperty(property: String) {
-                if (property == "sub-text" || property == "sid") view.updateStyledSubtitle()
+                if (property == "sub-text" || property == "secondary-sub-text" || property == "sid" || property == "secondary-sid") view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: Long) {
-                if (property == "sid") view.updateStyledSubtitle()
+                if (property == "sid" || property == "secondary-sid") view.updateStyledSubtitle()
                 if (property == "cache-buffering-state") {
                     dispatchSnapshot(updateKeepScreenOn = true)
                 }
@@ -1475,7 +1484,7 @@ private fun LibmpvPlayerSurface(
                 if (property == "pause" || (property == "seeking" && !value)) view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: String) {
-                if (property == "sub-text" || property == "sid") view.updateStyledSubtitle()
+                if (property == "sub-text" || property == "secondary-sub-text" || property == "sid" || property == "secondary-sid") view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: Double) {
                 if (property == "duration" || property == "time-pos" || property == "speed") {
@@ -1713,7 +1722,18 @@ private fun LibmpvPlayerSurface(
                 view.releaseMpv()
             },
         )
-        playerViewRef?.let { view -> StyledSubtitleOverlay(view.subtitleText, view.subtitleStyle) }
+        playerViewRef?.let { view ->
+            val secondaryVisible = view.secondaryText.isNotBlank()
+            val primaryStyle = if (secondaryVisible) view.subtitleStyle.copy(
+                bottomOffset = view.subtitleStyle.bottomOffset.coerceAtMost(480),
+            ) else view.subtitleStyle
+            StyledSubtitleOverlay(view.subtitleText, primaryStyle)
+            if (secondaryVisible) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalSubtitleTouchBounds provides null) {
+                    StyledSubtitleOverlay(view.secondaryText, view.subtitleStyle.copy(bottomOffset = 1000))
+                }
+            }
+        }
     }
 }
 
@@ -1741,6 +1761,7 @@ private class NuvioLibmpvView(
     private var fileLoaded = false
     @Volatile
     private var latestAudioTracks: List<LibmpvTrack> = emptyList()
+    private var secondaryTrackId by mutableStateOf<String?>(null)
     @Volatile
     private var latestSubtitleTracks: List<LibmpvTrack> = emptyList()
 
@@ -1749,22 +1770,34 @@ private class NuvioLibmpvView(
     var subtitleStyle by mutableStateOf(SubtitleStyleState.DEFAULT)
         private set
     private var appliedSubtitleStyle = SubtitleStyleState.DEFAULT
+    var secondaryText by mutableStateOf("")
+        private set
+    private var secondaryStyled = false
     private var styledSubtitleVisible = false
 
     fun updateStyledSubtitle() {
         executeMpv {
-            val styled = appliedSubtitleStyle.usesStyledOverlay && SubtitleRendering.supportsTextOverlay(
+            val styled = SubtitleRendering.supportsTextOverlay(
                 mpv.getPropertyString("current-tracks/sub/codec").orEmpty(),
             )
             if (styled != styledSubtitleVisible) {
                 mpv.setPropertyBoolean("sub-visibility", !styled)
                 styledSubtitleVisible = styled
             }
+            val upperStyled = SubtitleRendering.supportsTextOverlay(
+                mpv.getPropertyString("current-tracks/sub2/codec").orEmpty(),
+            )
+            if (upperStyled != secondaryStyled) {
+                mpv.setPropertyBoolean("secondary-sub-visibility", !upperStyled)
+                secondaryStyled = upperStyled
+            }
+            val upperText = if (upperStyled) mpv.getPropertyString("secondary-sub-text").orEmpty() else ""
             val text = if (styled) mpv.getPropertyString("sub-text").orEmpty() else ""
             val style = appliedSubtitleStyle
             post {
                 if (!released.get()) {
                     subtitleText = text
+                    secondaryText = upperText
                     subtitleStyle = style
                 }
             }
@@ -1773,6 +1806,7 @@ private class NuvioLibmpvView(
 
     override fun initOptions() {
         mpv.setOptionString("profile", "fast")
+        mpv.setOptionString("sub-use-margins", "yes")
         mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "auto" else "no")
         if (yuv420pEnabled) {
             mpv.setOptionString("vf", "format=yuv420p")
@@ -1807,6 +1841,8 @@ private class NuvioLibmpvView(
             "track-list" to MPV.mpvFormat.MPV_FORMAT_NODE,
             "sid" to MPV.mpvFormat.MPV_FORMAT_INT64,
             "sub-text" to MPV.mpvFormat.MPV_FORMAT_STRING,
+            "secondary-sid" to MPV.mpvFormat.MPV_FORMAT_INT64,
+            "secondary-sub-text" to MPV.mpvFormat.MPV_FORMAT_STRING,
         )
         props.forEach { (name, format) -> mpv.observeProperty(name, format) }
     }
@@ -1845,6 +1881,8 @@ private class NuvioLibmpvView(
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
+        mpv.setPropertyString("secondary-sid", "no")
+        post { secondaryTrackId = null }
         fileLoaded = false
         mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
         currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
@@ -2090,12 +2128,32 @@ private class NuvioLibmpvView(
                 }
             }
 
+            override fun secondarySubtitleId() = secondaryTrackId
+
+            override fun selectSecondarySubtitle(id: String?) {
+                executeMpv {
+                    val available = latestSubtitleTracks.any { it.id.toString() == id }
+                    val distinct = id != mpv.getPropertyString("sid")
+                    mpv.setPropertyString("secondary-sid", if (available && distinct) id ?: "no" else "no")
+                    mpv.setPropertyDouble("secondary-sub-pos", 0.0)
+                    updateStyledSubtitle()
+                    val selected = mpv.getPropertyInt("secondary-sid")?.takeIf { it > 0 }?.toString()
+                    post { secondaryTrackId = selected }
+                }
+            }
+
             override fun selectSubtitleTrack(index: Int) {
                 if (index < 0) {
                     executeMpv { mpv.setPropertyString("sid", "no") }
                 } else {
                     latestSubtitleTracks.getOrNull(index)?.let { track ->
-                        executeMpv { mpv.setPropertyInt("sid", track.id) }
+                        executeMpv {
+                            if (mpv.getPropertyString("secondary-sid") == track.id.toString()) {
+                                mpv.setPropertyString("secondary-sid", "no")
+                                post { secondaryTrackId = null }
+                            }
+                            mpv.setPropertyInt("sid", track.id)
+                        }
                     }
                 }
             }
@@ -2163,11 +2221,18 @@ private class NuvioLibmpvView(
                     mpv.setPropertyInt("sub-font-size", style.toMpvSubtitleFontSize())
                     mpv.setPropertyInt("sub-outline-size", style.toMpvSubtitleOutlineSize())
                     mpv.setPropertyInt("sub-border-size", style.toMpvSubtitleOutlineSize())
-                    mpv.setPropertyInt("sub-pos", (100 - style.bottomOffset / 10).coerceIn(0, 100))
+                    mpv.setPropertyDouble("sub-pos", (100.0 - style.bottomOffset / 10.0).coerceIn(0.0, 100.0))
                     mpv.setPropertyBoolean("sub-filter-sdh", style.stripSdh)
                     mpv.setPropertyBoolean("sub-filter-sdh-harder", style.stripSdh)
                     updateStyledSubtitle()
                 }
+            }
+
+            private var zoomScale = 1f
+            override fun videoZoomScale() = zoomScale
+            override fun setVideoZoomScale(scale: Float) {
+                zoomScale = scale
+                executeMpv { mpv.setPropertyDouble("video-zoom", kotlin.math.log2(scale.toDouble())) }
             }
 
             override fun setSubtitleDelayMs(delayMs: Int) {
@@ -2260,6 +2325,7 @@ private class NuvioLibmpvView(
 
     private fun extractLibmpvTracks(context: Context, type: String): List<LibmpvTrack> {
         val nodes = mpv.getPropertyNode("track-list")?.asArray()?.toList().orEmpty()
+        val primaryId = if (type == "sub") mpv.getPropertyInt("sid") else null
         return nodes
             .filter { node -> node.nodeString("type") == type }
             .mapIndexedNotNull { index, node ->
@@ -2274,7 +2340,7 @@ private class NuvioLibmpvView(
                     id = id,
                     label = label,
                     language = language,
-                    isSelected = node.nodeBoolean("selected") ?: false,
+                    isSelected = if (type == "sub") id == primaryId else node.nodeBoolean("selected") ?: false,
                     isForced = inferForcedSubtitleTrack(
                         label = label,
                         language = language,
@@ -2664,7 +2730,7 @@ private fun PlayerView.applySubtitleStyle(style: SubtitleStyleState, pipVideoHei
     subtitleView?.apply {
         val baseBottomPaddingFraction = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 2f / 3f
         val offsetFraction = (style.bottomOffset / 1000f).coerceIn(0f, SUBTITLE_BOTTOM_OFFSET_MAX / 1000f)
-        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 0.7f)
+        val bottomPaddingFraction = (baseBottomPaddingFraction + offsetFraction).coerceIn(0f, 1f)
         applySubtitleBrightnessLayer(style.brightnessFactor)
 
         setApplyEmbeddedStyles(false)

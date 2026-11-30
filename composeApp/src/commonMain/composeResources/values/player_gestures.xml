@@ -1,0 +1,11 @@
+<resources>
+    <string name="gesture_move_caption">Move subtitles</string>
+    <string name="gesture_resize_caption">Resize subtitles</string>
+    <string name="gesture_zoom_video">Zoom video</string>
+    <string name="gesture_brightness">Swipe for brightness</string>
+    <string name="gesture_volume">Swipe for volume</string>
+    <string name="gesture_seek">Swipe to seek</string>
+    <string name="gesture_remember_brightness">Remember player brightness</string>
+    <string name="secondary_subtitle_mpv">Upper subtitle (MPV)</string>
+    <string name="server_https_required">Account connections require HTTPS. Enable TLS on your server, then enter its HTTPS address.</string>
+</resources>

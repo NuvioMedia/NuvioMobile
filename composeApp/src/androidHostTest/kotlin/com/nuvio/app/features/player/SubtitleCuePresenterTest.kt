@@ -20,13 +20,14 @@ class SubtitleCuePresenterTest {
         var style = SubtitleStyleState.DEFAULT
         val presenter = SubtitleCuePresenter { style }
         val cues = listOf(Cue.Builder().setText("First caption").build())
-        assertEquals(cues, presenter.present(cues))
+        assertTrue(presenter.present(cues).isEmpty())
+        assertEquals("First caption", presenter.text)
         style = style.copy(appearance = SubtitleAppearance(fontId = "serif"))
         assertTrue(presenter.refresh().isEmpty())
         assertEquals("First caption", presenter.text)
         style = SubtitleStyleState.DEFAULT
-        assertEquals(cues, presenter.refresh())
-        assertEquals("", presenter.text)
+        assertTrue(presenter.refresh().isEmpty())
+        assertEquals("First caption", presenter.text)
         style = style.copy(appearance = SubtitleAppearance(shadowEnabled = true))
         presenter.refresh()
         presenter.present(emptyList())

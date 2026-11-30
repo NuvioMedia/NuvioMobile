@@ -40,7 +40,7 @@ class PlusSubtitleMigrationTest {
 
     @Test
     fun widerPositionRangeKeepsOldValues() {
-        assertEquals(600, SUBTITLE_BOTTOM_OFFSET_MAX)
+        assertEquals(1000, SUBTITLE_BOTTOM_OFFSET_MAX)
         assertEquals(150, 150.coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX))
     }
 }

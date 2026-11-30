@@ -76,6 +76,7 @@ internal enum class PlayerGestureMode {
     Volume,
     SubtitleMove,
     SubtitleTransform,
+    VideoZoom,
 }
 
 internal data class PlayerAccumulatedSeekState(

@@ -1,12 +1,41 @@
 package com.nuvio.app.features.tmdb
 
 import com.nuvio.app.features.home.MetaPreview
+import kotlinx.coroutines.async
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class CatalogContentLanguagesTest {
     private val prefs = ContentLanguagePreferences.EnglishTitlesArabicInfo
+
+    @Test
+    fun duplicateLookupsShareWorkAndInvalidationDropsStaleResults() = kotlinx.coroutines.test.runTest {
+        val item = MetaPreview(id = "tt123", type = "movie", name = "Original")
+        val settings = TmdbSettings(enabled = true, contentLanguages = prefs)
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val finish = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var calls = 0
+        val lookup: suspend (MetaPreview, TmdbSettings) -> CatalogContentLanguages.Localized? = { _, _ ->
+            calls++
+            started.complete(Unit)
+            finish.await()
+            CatalogContentLanguages.Localized(title = "Old")
+        }
+        CatalogContentLanguages.clear()
+        val a = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { CatalogContentLanguages.localize(item, settings, lookup) }
+        started.await()
+        val b = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { CatalogContentLanguages.localize(item, settings, lookup) }
+        CatalogContentLanguages.clear()
+        finish.complete(Unit)
+        assertEquals(item, a.await())
+        assertEquals(item, b.await())
+        assertEquals(1, calls)
+        assertNull(CatalogContentLanguages.cached(item, settings))
+        repeat(2) { CatalogContentLanguages.localize(item, settings) { _, _ -> calls++; null } }
+        assertEquals(2, calls)
+        CatalogContentLanguages.clear()
+    }
 
     @Test
     fun onlyExactIdsAreLookedUp() {

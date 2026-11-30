@@ -215,7 +215,14 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 .build()
         } else downloadHttpClient
         try {
-            DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+                }
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                // The video transfer is independent of optional subtitle providers and storage.
+            }
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
             if (transfer.item.targetFolderUri != null) {

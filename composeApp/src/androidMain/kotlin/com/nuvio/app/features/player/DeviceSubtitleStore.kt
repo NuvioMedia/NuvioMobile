@@ -19,8 +19,15 @@ internal class DeviceSubtitleStore(filesDir: File) {
     private fun videoDirectory(target: LocalSubtitleTarget) =
         File(workDirectory(target), digest(target.videoId.encodeToByteArray()))
 
+    // A document picker can outlive the profile that launched it, even if the id is reused.
+    private val profileGenerations = mutableMapOf<Int, Long>()
+
     @Synchronized
-    fun save(target: LocalSubtitleTarget, text: String, extension: String): String {
+    fun generation(profileId: Int): Long = profileGenerations[profileId] ?: 0L
+
+    @Synchronized
+    fun save(target: LocalSubtitleTarget, text: String, extension: String, generation: Long = generation(target.profileId), retainedUrl: String? = null): String {
+        check(generation == generation(target.profileId)) { "Subtitle import expired" }
         require(target.parentMetaId.isNotBlank() && target.videoId.isNotBlank())
         require(extension in LocalSubtitleExtensions)
         val bytes = text.encodeToByteArray()
@@ -37,8 +44,20 @@ internal class DeviceSubtitleStore(filesDir: File) {
             atomic.failWrite(output)
             throw error
         }
+        // Restrict cleanup to this private video directory. Keep the previously selected copy
+        // until the UI has committed its replacement. Other videos and SAF files are untouched.
+        val previous = retainedUrl?.let { runCatching { File(URI(it)).canonicalFile }.getOrNull() }
+        directory.listFiles().orEmpty().filter {
+            it.isFile && it != file && it != previous && it.extension in LocalSubtitleExtensions &&
+                it.nameWithoutExtension.matches(Regex("[0-9a-f]{64}"))
+        }.sortedByDescending(File::lastModified).drop(6).forEach { it.delete() }
         return Uri.fromFile(file).toString()
     }
+
+    // Compare only the recorded directory. A missing file can still belong to this video.
+    fun ownsUrl(target: LocalSubtitleTarget, url: String): Boolean = runCatching {
+        File(URI(url)).parentFile == videoDirectory(target)
+    }.getOrDefault(false)
 
     @Synchronized
     fun validate(target: LocalSubtitleTarget, url: String): Boolean = runCatching {
@@ -55,7 +74,8 @@ internal class DeviceSubtitleStore(filesDir: File) {
 
     /** Only called with a complete retained-work snapshot; all downloads and the current work are kept. */
     @Synchronized
-    fun prune(profileId: Int, retainedWorks: Set<String>) {
+    fun prune(profileId: Int, retainedWorks: Set<String>, generation: Long = generation(profileId)) {
+        if (generation != generation(profileId)) return
         val keep = retainedWorks.mapTo(mutableSetOf()) { digest(it.encodeToByteArray()) }
         profileDirectory(profileId).listFiles().orEmpty().filter {
             it.isDirectory && it.name.matches(Regex("[0-9a-f]{64}")) && it.name !in keep
@@ -63,7 +83,10 @@ internal class DeviceSubtitleStore(filesDir: File) {
     }
 
     @Synchronized
-    fun removeProfile(profileId: Int) { profileDirectory(profileId).deleteRecursively() }
+    fun removeProfile(profileId: Int) {
+        profileGenerations[profileId] = generation(profileId) + 1
+        profileDirectory(profileId).deleteRecursively()
+    }
 
     private fun digest(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -72,9 +95,12 @@ internal class DeviceSubtitleStore(filesDir: File) {
 internal actual object DeviceSubtitleStorage {
     @Volatile private var store: DeviceSubtitleStore? = null
 
-    fun initialize(context: Context) { store = DeviceSubtitleStore(context.filesDir) }
+    @Synchronized
+    fun initialize(context: Context) { if (store == null) store = DeviceSubtitleStore(context.filesDir) }
 
     fun requireStore(): DeviceSubtitleStore = checkNotNull(store)
+
+    actual fun ownsUrl(target: LocalSubtitleTarget, url: String): Boolean = store?.ownsUrl(target, url) == true
 
     actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean =
         withContext(Dispatchers.IO) { store?.validate(target, url) == true }

@@ -5,9 +5,7 @@ import android.content.SharedPreferences
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.app.core.network.IPv4FirstDns
 import com.nuvio.app.core.network.NetworkErrorInterceptor
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -99,6 +97,14 @@ internal object AddonHttpClientProvider {
     }
 
     fun get(): OkHttpClient = client
+
+    fun forRequest(request: Request, followRedirects: Boolean = true): OkHttpClient {
+        // These API requests can carry a token in a custom header, query or POST body.
+        val accountService = request.url.host in accountApiHosts
+        require(!accountService || request.url.isHttps) { "This account service requires HTTPS" }
+        return if (accountService || !followRedirects) client.newBuilder()
+            .followRedirects(false).followSslRedirects(false).build() else client
+    }
 }
 
 private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
@@ -221,7 +227,7 @@ private suspend fun executeTextRequest(
         builder.method(normalizedMethod, null)
     }.build()
 
-    AddonHttpClientProvider.get().newCall(request).execute().use { response ->
+    AddonHttpClientProvider.forRequest(request).newCall(request).execute().use { response ->
         val payload = readResponseBody(response.body)
         if (!response.isSuccessful) {
             error(runBlocking { getString(Res.string.network_request_failed_http, response.code) })
@@ -303,47 +309,40 @@ actual suspend fun httpRequestRaw(
             builder.method(normalizedMethod, null)
         }.build()
 
-        val client = if (followRedirects) {
-            AddonHttpClientProvider.get()
-        } else {
-            AddonHttpClientProvider.get().newBuilder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .build()
-        }
-
+        val client = AddonHttpClientProvider.forRequest(request, followRedirects)
         val call = client.newCall(request)
-        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
-            if (cause is CancellationException) {
-                call.cancel()
-            }
-        }
-        try {
-            call.execute().use { response ->
-                val contentType = response.body?.contentType()
-                val readResult = response.body?.byteStream()?.use { stream ->
-                    readAtMostBytes(stream, maxResponseBodyBytes.coerceAtLeast(0))
-                } ?: LimitedReadResult(ByteArray(0), truncated = false)
-                val charset = contentType?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-                val decoded = runCatching { String(readResult.bytes, charset) }
-                    .getOrElse { String(readResult.bytes, Charsets.UTF_8) }
-                RawHttpResponse(
-                    status = response.code,
-                    statusText = response.message,
-                    url = response.request.url.toString(),
-                    body = if (readResult.truncated) "$decoded\n...[truncated]" else decoded,
-                    bodyBytes = readResult.bytes,
-                    headers = response.headers.toMultimap().mapValues { (_, values) ->
-                        values.joinToString(",")
-                    }.mapKeys { (name, _) ->
-                        name.lowercase()
-                    },
-                )
-            }
-        } catch (error: IOException) {
-            if (call.isCanceled()) throw CancellationException("Cancelled HTTP request", error)
-            throw error
-        } finally {
-            cancelHandle?.dispose()
+        kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    continuation.resumeWith(runCatching {
+                        response.use {
+                            val contentType = response.body?.contentType()
+                            val readResult = response.body?.byteStream()?.use { stream ->
+                                readAtMostBytes(stream, maxResponseBodyBytes.coerceAtLeast(0))
+                            } ?: LimitedReadResult(ByteArray(0), truncated = false)
+                            val charset = contentType?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                            val decoded = runCatching { String(readResult.bytes, charset) }
+                                .getOrElse { String(readResult.bytes, Charsets.UTF_8) }
+                            RawHttpResponse(
+                                status = response.code,
+                                statusText = response.message,
+                                url = response.request.url.toString(),
+                                body = if (readResult.truncated) "$decoded\n...[truncated]" else decoded,
+                                bodyBytes = readResult.bytes,
+                                headers = response.headers.toMultimap().mapValues { (_, values) ->
+                                    values.joinToString(",")
+                                }.mapKeys { (name, _) ->
+                                    name.lowercase()
+                                },
+                            )
+                        }
+                    })
+                }
+            })
         }
     }

@@ -98,6 +98,27 @@ class PlayerEngineSwitchTrackPreferenceTest {
     }
 
     @Test
+    fun deviceSubtitleSwitchWaitsForTheSourceThenAttachesThePrivateFileAndDelay() {
+        val runtime = runtime()
+        val device = PickedLocalSubtitle("file:///private/fixture.srt", "fixture.ar.srt").toAddonSubtitle("Device")
+        runtime.deviceSubtitleRestoreTarget = runtime.localSubtitleTarget
+        runtime.deviceSubtitles = listOf(device)
+        runtime.selectedAddonSubtitleId = device.selectionKey
+        runtime.subtitleDelayMs = 200
+        runtime.playerController = FakeController(AndroidPlaybackEngine.ExoPlayer)
+        runtime.rememberCurrentTrackPreferenceForEngineSwitch(AndroidPlaybackEngine.Libmpv)
+        val destination = FakeController(AndroidPlaybackEngine.Libmpv)
+        runtime.playerController = destination
+        runtime.applyPendingEngineSwitchTrackPreference()
+        assertTrue(destination.externalUrls.isEmpty())
+        runtime.playbackSnapshot = PlayerPlaybackSnapshot(isLoading = false)
+        runtime.applyPendingEngineSwitchTrackPreference()
+        assertEquals(listOf(device.url), destination.externalUrls)
+        assertEquals(listOf(200), destination.subtitleDelays)
+        assertNull(runtime.pendingEngineSwitchTrackPreference)
+    }
+
+    @Test
     fun switchingEngineRestoresTheSubtitleTrackOfTheOldEngine() {
         val runtime = runtime()
         runtime.playerController = FakeController(
@@ -437,6 +458,8 @@ class PlayerEngineSwitchTrackPreferenceTest {
         var exposedAudioTracks: List<AudioTrack> = emptyList(),
         var exposedSubtitleTracks: List<SubtitleTrack> = emptyList(),
     ) : PlayerEngineController {
+        val externalUrls = mutableListOf<String>()
+        val subtitleDelays = mutableListOf<Int>()
         val audioSelections = mutableListOf<Int>()
         val subtitleSelections = mutableListOf<Int>()
 
@@ -455,7 +478,8 @@ class PlayerEngineSwitchTrackPreferenceTest {
         override fun seekBy(offsetMs: Long) = Unit
         override fun retry() = Unit
         override fun setPlaybackSpeed(speed: Float) = Unit
-        override fun setSubtitleUri(url: String) = Unit
+        override fun setSubtitleUri(url: String) { externalUrls += url }
+        override fun setSubtitleDelayMs(delayMs: Int) { subtitleDelays += delayMs }
         override fun clearExternalSubtitle() = Unit
         override fun clearExternalSubtitleAndSelect(trackIndex: Int) = Unit
     }

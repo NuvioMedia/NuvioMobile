@@ -135,7 +135,7 @@ val SubtitleColorSwatches = listOf(
 )
 
 /** Upper bound of [SubtitleStyleState.bottomOffset]. */
-const val SUBTITLE_BOTTOM_OFFSET_MAX = 600
+const val SUBTITLE_BOTTOM_OFFSET_MAX = 1000
 const val SUBTITLE_OUTLINE_WIDTH_MAX = 8
 
 /**

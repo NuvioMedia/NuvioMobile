@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,20 +36,36 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Root coordinates shared only by the current player surface and its rendered cue. */
+internal class SubtitleTouchBounds {
+    var caption: Rect? = null
+    var surfaceOrigin = Offset.Zero
+
+    fun contains(position: Offset, margin: Float): Boolean =
+        caption?.inflate(margin)?.contains(position + surfaceOrigin) == true
+}
+
+internal val LocalSubtitleTouchBounds = staticCompositionLocalOf<SubtitleTouchBounds?> { null }
+
 @Composable
 internal fun StyledSubtitleOverlay(text: String, style: SubtitleStyleState, modifier: Modifier = Modifier) {
     val fontFamily = rememberSubtitleFontFamily(style.appearance.fontId)
     if (text.isBlank()) return
+    val bounds = LocalSubtitleTouchBounds.current
+    DisposableEffect(bounds) { onDispose { bounds?.caption = null } }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val scale = (maxHeight / 360.dp).coerceAtMost(1f)
         Box(
             Modifier.fillMaxSize().padding(
-                horizontal = 16.dp * scale,
-                vertical = maxHeight * (0.0533f + style.bottomOffset.coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX) / 1000f),
+                start = 16.dp * scale, end = 16.dp * scale,
+                top = maxHeight * 0.0533f, bottom = maxHeight * 0.0533f,
             ),
-            contentAlignment = Alignment.BottomCenter,
+            contentAlignment = androidx.compose.ui.BiasAlignment(
+                horizontalBias = 0f,
+                verticalBias = 1f - 2f * style.bottomOffset.coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX) / 1000f,
+            ),
         ) {
-            StyledSubtitleText(text, style, scale = scale, fontFamily = fontFamily)
+            StyledSubtitleText(text, style, scale = scale, fontFamily = fontFamily, touchBounds = bounds)
         }
     }
 }
@@ -55,6 +76,7 @@ internal fun StyledSubtitleText(
     style: SubtitleStyleState,
     modifier: Modifier = Modifier,
     scale: Float = 1f,
+    touchBounds: SubtitleTouchBounds? = null,
     fontFamily: FontFamily = rememberSubtitleFontFamily(style.appearance.fontId),
 ) {
     val measurer = rememberTextMeasurer()
@@ -80,7 +102,14 @@ internal fun StyledSubtitleText(
         val shadowSize = with(density) { (style.appearance.shadowSize.dp * scale).toPx() }
         val brightness = style.brightnessFactor
         Canvas(
-            Modifier.fillMaxWidth().height(textHeight).semantics { this.text = AnnotatedString(text) },
+            Modifier.fillMaxWidth().height(textHeight).onGloballyPositioned { coordinates ->
+                if (touchBounds != null) {
+                    val width = layout.size.width + paddingX * 2
+                    val origin = coordinates.positionInRoot()
+                    val left = origin.x + (coordinates.size.width - width) / 2f
+                    touchBounds.caption = Rect(left, origin.y, left + width, origin.y + coordinates.size.height)
+                }
+            }.semantics { this.text = AnnotatedString(text) },
         ) {
             val boxWidth = layout.size.width + paddingX * 2
             val left = (size.width - boxWidth) / 2f

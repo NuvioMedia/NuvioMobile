@@ -163,7 +163,8 @@ internal class PlayerScreenRuntime(
     var gestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     var liveGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     /** Style when the current subtitle drag/pinch started; null when no such gesture runs. */
-    val subtitleGestureSession = SubtitleGestureSession(persist = PlayerSettingsRepository::setSubtitleStyle)
+    var gestureStartedInPortrait = false
+    val subtitleGestureSession = SubtitleGestureSession { savePlayerSubtitleStyle(it, gestureStartedInPortrait) }
     var subtitleGesturePreviewStyle by mutableStateOf<SubtitleStyleState?>(null)
     var renderedGestureFeedback by mutableStateOf<GestureFeedbackState?>(null)
     var lockedOverlayVisible by mutableStateOf(false)
@@ -235,6 +236,7 @@ internal class PlayerScreenRuntime(
     var sourceFallbackJob: Job? = null
 
     var showAudioModal by mutableStateOf(false)
+    var showQuickSubtitleDelay by mutableStateOf(false)
     var showSubtitleModal by mutableStateOf(false)
     var showVideoSettingsModal by mutableStateOf(false)
     var showStreamInfo by mutableStateOf(false)

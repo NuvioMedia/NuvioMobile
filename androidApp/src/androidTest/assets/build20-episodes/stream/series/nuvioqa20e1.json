@@ -1,0 +1,9 @@
+{
+  "streams": [
+    {
+      "name": "Build 20 fixture",
+      "title": "Play episode 1",
+      "url": "https://raw.githubusercontent.com/Mohammed4421/NuvioMobile/94cb6c164452cad1641e57345da33479da5adf5d/testFixtures/subtitles/video.mp4?episode=1"
+    }
+  ]
+}

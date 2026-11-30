@@ -1,13 +1,19 @@
 package com.nuvio.android
 
+import android.app.UiAutomation
+import android.content.pm.ActivityInfo
+import android.view.Surface
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,6 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.After
 import java.io.File
 
 /**
@@ -32,15 +39,190 @@ import java.io.File
  *     delay it keeps; here the test does);
  *  3. the cached copy disappears (cache cleared, file removed) and the user picks it again: the
  *     video keeps playing without an error and without the subtitle.
- * Leaving the player forgets a device subtitle by design (it is not saved per title); that is a
- * screen-level behaviour, not checked here.
+ * These engine tests use a temporary file. Persistence across process death needs the full player and picker.
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceSubtitleStatesTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @After fun releaseOrientation() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+    }
+
+    private fun orientPlayer(landscape: Boolean) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val requested = if (landscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        compose.activityRule.scenario.onActivity { it.requestedOrientation = requested }
+        // A tablet can have landscape as its natural rotation. Judge the live activity window,
+        // including on systems which ignore an app's requested orientation on large displays.
+        fun matches(): Boolean {
+            var matches = false
+            compose.activityRule.scenario.onActivity {
+                val view = it.window.decorView
+                matches = view.width > 0 && view.height > 0 && (view.width > view.height) == landscape
+            }
+            return matches
+        }
+        for (rotation in listOf(Surface.ROTATION_0, Surface.ROTATION_90)) {
+            if (matches()) return
+            automation.setRotation(rotation)
+            val deadline = android.os.SystemClock.elapsedRealtime() + 3_000L
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                if (matches()) return
+                android.os.SystemClock.sleep(75)
+            }
+        }
+        check(matches()) { "Could not obtain the requested player orientation (landscape=$landscape)" }
+    }
+
     @Test fun exoPlayerHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.ExoPlayer)
     @Test fun libmpvHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.Libmpv)
+
+    @Test fun landscapeCaptionPositionMatchesAcrossEngines() = compareCaptionPositions("landscape")
+    @Test fun portraitCaptionPositionMatchesAcrossEngines() = compareCaptionPositions("portrait")
+
+    private fun compareCaptionPositions(orientation: String) {
+        orientPlayer(orientation == "landscape")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = File(instrumentation.targetContext.cacheDir, "placement").apply { mkdirs() }
+        val video = File(directory, "video.mp4")
+        val captions = File(directory, "captions.srt")
+        for (file in listOf(video, captions)) {
+            instrumentation.context.assets.open("subtitles/${file.name}").use { input ->
+                file.outputStream().use(input::copyTo)
+            }
+        }
+        val engine = mutableStateOf(AndroidPlaybackEngine.ExoPlayer)
+        var controller: PlayerEngineController? = null
+        var snapshot = PlayerPlaybackSnapshot()
+        var playbackError: String? = null
+        compose.setContent {
+            key(engine.value) {
+                NuvioTheme {
+                    PlatformPlayerSurface(
+                        sourceUrl = Uri.fromFile(video).toString(),
+                        modifier = Modifier.fillMaxSize().background(Color.Black),
+                        playbackEngine = engine.value, playWhenReady = false,
+                        onControllerReady = { controller = it },
+                        onSnapshot = { snapshot = it },
+                        onError = { playbackError = it },
+                    )
+                }
+            }
+        }
+        val positions = mutableListOf<Float>()
+        for (target in listOf(AndroidPlaybackEngine.ExoPlayer, AndroidPlaybackEngine.Libmpv)) {
+            if (target != engine.value) compose.runOnIdle {
+                snapshot = PlayerPlaybackSnapshot()
+                controller = null
+                engine.value = target
+            }
+            compose.waitUntil(30_000) { compose.runOnIdle { check(playbackError == null) { "$target: $playbackError" }; controller?.playbackEngine == target && snapshot.durationMs > 0 } }
+            compose.runOnIdle {
+                controller!!.applySubtitleStyle(SubtitleStyleState.DEFAULT.copy(
+                    bottomOffset = 270, appearance = SubtitleAppearance(fontId = "serif"),
+                ))
+                controller!!.setSubtitleUri(Uri.fromFile(captions).toString())
+                controller!!.seekTo(2_500)
+                controller!!.play()
+            }
+            awaitText("First caption") { check(playbackError == null) { "$target: $playbackError" } }
+            compose.runOnIdle { controller!!.pause() }
+            val caption = compose.onNodeWithText("First caption", substring = true).fetchSemanticsNode().boundsInRoot
+            val viewport = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            check((viewport.width > viewport.height) == (orientation == "landscape")) { "Unexpected $orientation viewport: $viewport" }
+            positions += (caption.center.y - viewport.top) / viewport.height
+            val reports = File(instrumentation.targetContext.getExternalFilesDir(null), "subtitle-tests").apply { mkdirs() }
+            val bitmap = instrumentation.uiAutomation.takeScreenshot()
+            try {
+                File(reports, "placement-$orientation-${target.name}.png").outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        val difference = kotlin.math.abs(positions[0] - positions[1])
+        android.util.Log.i("NuvioMeasure", "MEASURE orientation=$orientation caption_position=$positions difference=$difference")
+        check(difference < 0.02f) { "Rendered cue centres differ by $difference of viewport height: $positions" }
+    }
+
+    @Test fun libmpvRendersIndependentUpperArabicTrack() {
+        orientPlayer(landscape = true)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = File(instrumentation.targetContext.cacheDir, "dual").apply { mkdirs() }
+        val video = File(directory, "video.mp4")
+        instrumentation.context.assets.open("subtitles/video.mp4").use { input ->
+            video.outputStream().use(input::copyTo)
+        }
+        val tracks = listOf("en" to "Primary subtitle", "ar" to "الترجمة العربية").map { (language, text) ->
+            val file = File(directory, "$language.srt")
+            file.writeText("1\n00:00:00,100 --> 00:00:18,000\n$text\n")
+            com.nuvio.app.features.streams.StreamSubtitle(Uri.fromFile(file).toString(), language, language)
+        }
+        var controller: PlayerEngineController? = null
+        var error: String? = null
+        compose.setContent {
+            NuvioTheme {
+                PlatformPlayerSurface(
+                    sourceUrl = Uri.fromFile(video).toString(), externalSubtitles = tracks,
+                    modifier = Modifier.fillMaxSize().background(Color.Black), playWhenReady = false,
+                    playbackEngine = AndroidPlaybackEngine.Libmpv,
+                    onControllerReady = { controller = it }, onSnapshot = {}, onError = { error = it },
+                )
+            }
+        }
+        compose.waitUntil(30_000) {
+            compose.runOnIdle {
+                check(error == null) { error.orEmpty() }
+                controller?.getSubtitleTracks()?.map { it.language }?.containsAll(listOf("en", "ar")) == true
+            }
+        }
+        val upperId = compose.runOnIdle {
+            val player = checkNotNull(controller)
+            val available = player.getSubtitleTracks()
+            player.selectSubtitleTrack(available.first { it.language == "en" }.index)
+            player.seekTo(2_500)
+            available.first { it.language == "ar" }.id
+        }
+        awaitText("Primary subtitle")
+        // With a paused video the top half changes only when the native upper cue is drawn.
+        val bounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        fun upperPixels(): IntArray {
+            val screenshot = instrumentation.uiAutomation.takeScreenshot()
+            val image = try {
+                screenshot.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            } finally {
+                screenshot.recycle()
+            }
+            try {
+                val left = image.width / 5
+                val width = image.width * 3 / 5
+                val top = 0
+                val height = minOf(image.height / 2, bounds.height.toInt() / 2)
+                return IntArray(width * height).also { image.getPixels(it, 0, width, left, top, width, height) }
+            } finally {
+                image.recycle()
+            }
+        }
+        val primaryOnly = upperPixels()
+        compose.runOnIdle { controller!!.selectSecondarySubtitle(upperId) }
+        awaitText("الترجمة العربية")
+        val upper = compose.onNodeWithText("الترجمة العربية", substring = true).fetchSemanticsNode().boundsInRoot
+        val lower = compose.onNodeWithText("Primary subtitle", substring = true).fetchSemanticsNode().boundsInRoot
+        check(upper.bottom < lower.top && upper.center.y < bounds.center.y && lower.center.y > bounds.center.y)
+        fun changedPixels() = upperPixels().let { pixels -> pixels.indices.count { pixels[it] != primaryOnly[it] } }
+        compose.waitUntil(10_000) {
+            compose.runOnIdle { controller!!.secondarySubtitleId() == upperId } && changedPixels() > 50
+        }
+        awaitText("Primary subtitle")
+        compose.runOnIdle { controller!!.selectSecondarySubtitle(null) }
+        awaitGone("الترجمة العربية")
+        compose.waitUntil(10_000) {
+            compose.runOnIdle { controller!!.secondarySubtitleId() == null } && changedPixels() < 20
+        }
+        awaitText("Primary subtitle")
+    }
 
     private fun exercise(engine: AndroidPlaybackEngine) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -119,8 +301,11 @@ class DeviceSubtitleStatesTest {
         }
     }
 
-    private fun awaitText(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitText(text: String, checkPlayback: () -> Unit = {}) =
+        compose.waitUntil(15_000) {
+            compose.runOnIdle { checkPlayback() }
+            compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
 
     private fun awaitGone(text: String) =
         compose.waitUntil(15_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty() }

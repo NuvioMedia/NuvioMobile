@@ -111,6 +111,23 @@ class DownloadSubtitlesTest {
     }
 
     @Test
+    fun oversizedSubtitleAndAbandonedTrackAreExcluded(): Unit = runBlocking {
+        val video = File(temporary.newFolder(), "movie.mkv")
+        val directory = File(video.path + ".subtitles").apply { mkdirs() }
+        val orphan = File(directory, "22.srt").apply { writeText(srt) }
+        val other = File(directory, "notes.txt").apply { writeText("keep") }
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(srt + "a".repeat(2 * 1024 * 1024)))
+            DownloadSubtitles.prepare(downloadItem().copy(sourceSubtitles = listOf(
+                StreamSubtitle(server.url("/large.srt").toString(), "en"),
+            )), video.toURI().toString())
+        }
+        assertTrue(DownloadSubtitles.localSubtitles(video.toURI().toString()).isEmpty())
+        assertFalse(orphan.exists())
+        assertTrue(other.isFile)
+    }
+
+    @Test
     fun unavailableAndInvalidSubtitlesDoNotFailTheVideo(): Unit = runBlocking {
         MockWebServer().use { server ->
             server.dispatcher = object : Dispatcher() {
@@ -260,6 +277,31 @@ class DownloadSubtitlesTest {
             assertEquals(9, server.requestCount)
             DownloadSubtitles.prepare(item, uri)
             assertEquals(9, server.requestCount)
+        }
+    }
+
+    @Test
+    fun temporaryProviderFailureRetriesOnlyMissingTracksOnResume(): Unit = runBlocking {
+        val uri = File(temporary.newFolder(), "movie.mkv").toURI().toString()
+        MockWebServer().use { server ->
+            var unavailable = true
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/second.srt" && unavailable) {
+                        unavailable = false
+                        return MockResponse().setResponseCode(503)
+                    }
+                    return MockResponse().setBody(srt)
+                }
+            }
+            val tracks = listOf("first", "second").map { StreamSubtitle(server.url("/$it.srt").toString(), "en") }
+            val item = downloadItem().copy(sourceSubtitles = tracks, subtitlePolicy = DownloadSubtitlePolicy(listOf("en")))
+            DownloadSubtitles.prepare(item, uri)
+            assertEquals(1, DownloadSubtitles.localSubtitles(uri).size)
+            DownloadSubtitles.prepare(item, uri)
+            assertEquals(2, DownloadSubtitles.localSubtitles(uri).size)
+            DownloadSubtitles.prepare(item, uri)
+            assertEquals(3, server.requestCount)
         }
     }
 

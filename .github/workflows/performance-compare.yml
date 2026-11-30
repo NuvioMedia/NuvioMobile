@@ -19,6 +19,10 @@ on:
       - .github/plus/performance-limits.json
   workflow_dispatch:
     inputs:
+      baseline_build:
+        description: Published stable build number used for the comparison
+        required: false
+        default: '14'
       checks_run:
         description: Id of the "Nuvio Plus checks" run whose nuvio-plus-apk artifact is measured
         required: true
@@ -32,7 +36,7 @@ permissions:
 
 jobs:
   apks:
-    name: Get the Build 14 and head APKs
+    name: Get baseline and head APKs
     timeout-minutes: 150
     runs-on: ubuntu-24.04
     permissions:
@@ -44,12 +48,16 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       CHECKS_RUN: ${{ inputs.checks_run }}
     steps:
-      - name: Build 14 (published release)
+      - name: Published baseline
+        env:
+          BASELINE_BUILD: ${{ inputs.baseline_build || '14' }}
         run: |
           set -euo pipefail
           mkdir -p apks
-          gh release download custom-14 --repo "${REPO}" --pattern 'NuvioPlus-build14-x86_64.apk' --dir apks
-          mv apks/NuvioPlus-build14-x86_64.apk apks/build14.apk
+          [[ "${BASELINE_BUILD}" =~ ^[1-9][0-9]*$ ]]
+          gh release download "custom-${BASELINE_BUILD}" --repo "${REPO}" --pattern "NuvioPlus-build${BASELINE_BUILD}-x86_64.apk" --dir apks
+          mv "apks/NuvioPlus-build${BASELINE_BUILD}-x86_64.apk" apks/baseline.apk
+          echo "Baseline: custom-${BASELINE_BUILD}" > apks/baseline.txt
 
       - name: Head (the pull request's own checks run)
         run: |
@@ -71,7 +79,7 @@ jobs:
           cp "$(ls signed/NuvioPlus-build*-x86_64.apk | head -n 1)" apks/head.apk
           {
             echo "Checks run: ${run} ($(gh api "repos/${REPO}/actions/runs/${run}" --jq .head_sha))"
-            (cd apks && sha256sum build14.apk head.apk)
+            (cd apks && sha256sum baseline.apk head.apk)
             # Size of each APK and of the entries that make it up (dex stored, libraries compressed).
             python3 -I -c '
           import sys, zipfile
@@ -82,7 +90,7 @@ jobs:
               res = sum(i.compress_size for i in z.infolist() if i.filename.startswith("res/") or i.filename == "resources.arsc")
               import os
               print(f"{os.path.basename(path)}: {os.path.getsize(path)} bytes; dex {dex}; native libraries {libs} (compressed); resources {res}; {len(z.infolist())} entries")
-          ' apks/build14.apk apks/head.apk
+          ' apks/baseline.apk apks/head.apk
           } | tee apks/source.txt
 
       - name: Keep the APKs
@@ -136,7 +144,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: for b in 1 2 3 4 5; do bash .github/plus/measure-app.sh apks/build14.apk build14 2 com.nuvio.app.plus; bash .github/plus/measure-app.sh apks/head.apk head 2 com.nuvio.app.plus; done | tee measure.log
+          script: for b in 1 2 3 4 5; do bash .github/plus/measure-app.sh apks/baseline.apk baseline 2 com.nuvio.app.plus; bash .github/plus/measure-app.sh apks/head.apk head 2 com.nuvio.app.plus; done | tee measure.log
 
       - name: Compare
         env:
@@ -145,8 +153,8 @@ jobs:
           set -o pipefail
           cat apks/source.txt
           status=0
-          python3 -I .github/plus/measure-compare.py --limits .github/plus/performance-limits.json build14 head < measure.log | tee compare.md || status=$?
-          { echo "### Android ${API}: Build 14 against the head (emulator, relative only)"; cat apks/source.txt; echo; grep -v '^COMPARE ' compare.md; } >> "${GITHUB_STEP_SUMMARY}"
+          python3 -I .github/plus/measure-compare.py --limits .github/plus/performance-limits.json baseline head < measure.log | tee compare.md || status=$?
+          { echo "### Android ${API}: baseline against head (emulator)"; cat apks/baseline.txt apks/source.txt; echo; grep -v '^COMPARE ' compare.md; } >> "${GITHUB_STEP_SUMMARY}"
           sed -n 's/^COMPARE //p' compare.md | python3 -I -c '
           import json, sys
           for r in json.load(sys.stdin):

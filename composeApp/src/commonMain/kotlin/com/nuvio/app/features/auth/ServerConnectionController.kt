@@ -74,7 +74,7 @@ object ServerConnectionController {
 
     fun connectDiscovered() {
         val server = _state.value.discoveredServer ?: return
-        switchServer { ServerConfigurationRepository.saveCustom(server) }
+        if (server.isSecure) switchServer { ServerConfigurationRepository.saveCustom(server) }
     }
 
     fun useOfficial() {

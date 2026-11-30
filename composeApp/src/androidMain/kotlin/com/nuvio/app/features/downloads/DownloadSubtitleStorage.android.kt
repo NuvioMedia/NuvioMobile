@@ -34,6 +34,11 @@ internal actual class DownloadSubtitleStorage actual constructor(localVideoUri: 
     actual fun localFileUri(fileName: String): String? =
         file(fileName).takeIf { it.isFile }?.toURI()?.toString()
 
+    actual fun removeOrphans(keep: Set<String>) {
+        directory.listFiles()?.filter { it.isFile && isSubtitleFileName(it.name) && it.name !in keep }
+            ?.forEach { it.delete() }
+    }
+
     actual fun remove() {
         directory.deleteRecursively()
     }

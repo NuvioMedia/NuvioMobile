@@ -9,6 +9,12 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.cache.BoundedCache
 import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.home.MetaPreview
+import kotlin.time.TimeSource
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -34,7 +40,17 @@ import kotlinx.serialization.json.Json
 internal object CatalogContentLanguages {
     private val log = Logger.withTag("CatalogContentLanguages")
     private val json = Json { ignoreUnknownKeys = true }
-    private val cache = BoundedCache<String, Localized>(CACHE_SIZE)
+    private class Requests {
+        val results = BoundedCache<String, Localized>(CACHE_SIZE)
+        val retryAfter = BoundedCache<String, kotlin.time.TimeMark>(CACHE_SIZE)
+        val pending = mutableMapOf<String, Pending>()
+    }
+
+    private class Pending(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private val lock = SynchronizedObject()
+    private var requests = Requests()
+    private val revision = androidx.compose.runtime.mutableLongStateOf(0L)
+    val generation: Long get() = revision.longValue
     private val permits = Semaphore(CONCURRENT_REQUESTS)
 
     data class Localized(
@@ -47,18 +63,44 @@ internal object CatalogContentLanguages {
 
     private val nothing = Localized()
 
-    fun clear() = cache.clear()
+    fun clear() = synchronized(lock) {
+        requests = Requests()
+        revision.longValue++
+    }
 
     fun cached(item: MetaPreview, settings: TmdbSettings): MetaPreview? =
-        cacheKey(item, settings)?.let { key -> cache[key] }?.let { item.withLocalized(it, settings.contentLanguages) }
+        cacheKey(item, settings)?.let { key -> synchronized(lock) { requests.results[key] } }?.let { item.withLocalized(it, settings.contentLanguages) }
 
-    suspend fun localize(item: MetaPreview, settings: TmdbSettings): MetaPreview {
+    suspend fun localize(
+        item: MetaPreview,
+        settings: TmdbSettings,
+        lookup: suspend (MetaPreview, TmdbSettings) -> Localized? = ::lookUp,
+    ): MetaPreview {
         val key = cacheKey(item, settings) ?: return item
-        val localized = cache[key] ?: permits.withPermit {
-            // A failed request (offline, timeout) is not kept, so the card is asked again the
-            // next time it is shown instead of staying in the add-on's language until restart.
-            cache[key] ?: lookUp(item, settings)?.also { cache[key] = it }
+        val (batch, pending) = synchronized(lock) {
+            val batch = requests
+            val pending = batch.pending.getOrPut(key) { Pending() }
+            pending.users++
+            batch to pending
+        }
+        val localized = try {
+            pending.mutex.withLock {
+                batch.results[key] ?: if (batch.retryAfter[key]?.hasNotPassedNow() == true) null else {
+                    permits.withPermit {
+                        if (synchronized(lock) { requests !== batch }) return@withPermit null
+                        lookup(item, settings).also { result ->
+                            if (result == null) batch.retryAfter[key] = TimeSource.Monotonic.markNow() + 15.seconds
+                            else batch.results[key] = result
+                        }
+                    }
+                }
+            }
+        } finally {
+            synchronized(lock) {
+                if (--pending.users == 0) batch.pending.remove(key)
+            }
         } ?: return item
+        if (synchronized(lock) { requests !== batch }) return item
         return item.withLocalized(localized, settings.contentLanguages)
     }
 
@@ -186,9 +228,11 @@ fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
         TmdbSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     if (settings.contentLanguages.isDefault) return item
-    val initial = remember(item, settings) { CatalogContentLanguages.cached(item, settings) ?: item }
-    val localized by produceState(initialValue = initial, item, settings) {
-        value = CatalogContentLanguages.localize(item, settings)
+    return androidx.compose.runtime.key(item, settings, CatalogContentLanguages.generation) {
+        val initial = remember { CatalogContentLanguages.cached(item, settings) ?: item }
+        val localized by produceState(initialValue = initial) {
+            value = CatalogContentLanguages.localize(item, settings)
+        }
+        localized
     }
-    return localized
 }

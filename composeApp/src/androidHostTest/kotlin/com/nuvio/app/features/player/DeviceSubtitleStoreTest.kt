@@ -33,6 +33,29 @@ class DeviceSubtitleStoreTest {
         assertTrue(restarted.validate(target, restored))
         File(URI(restored)).delete()
         assertFalse(restarted.validate(target, restored))
+        assertTrue(restarted.ownsUrl(target, restored))
+        assertFalse(restarted.ownsUrl(target.copy(parentMetaId = "other work"), restored))
+        assertFalse(restarted.ownsUrl(target.copy(profileId = 2), restored))
+    }
+
+    @Test fun importStartedBeforeProfileDeletionCannotRecreateItsFiles() {
+        val store = DeviceSubtitleStore(temp.newFolder())
+        val target = LocalSubtitleTarget(1, "work", "episode")
+        val generation = store.generation(1)
+        store.removeProfile(1)
+        kotlin.test.assertFailsWith<IllegalStateException> {
+            store.save(target, "stale", "srt", generation)
+        }
+        assertTrue(store.validate(target, store.save(target, "new", "srt")))
+    }
+
+    @Test fun repeatedImportsKeepTheSelectedFileAndBoundAbandonedCopies() {
+        val store = DeviceSubtitleStore(temp.newFolder())
+        val target = LocalSubtitleTarget(1, "work", "episode")
+        val selected = store.save(target, "selected", "srt")
+        repeat(24) { store.save(target, "candidate $it", "srt", retainedUrl = selected) }
+        assertTrue(store.validate(target, selected))
+        assertTrue(File(URI(selected)).parentFile!!.listFiles()!!.size <= 8)
     }
 
     @Test fun pruningKeepsProtectedWorksAndOtherProfiles() {

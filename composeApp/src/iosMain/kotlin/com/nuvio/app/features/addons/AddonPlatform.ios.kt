@@ -81,8 +81,17 @@ private val addonHttpClient = HttpClient(Darwin) {
     expectSuccess = false
 }
 
+private val noRedirectClient = addonHttpClient.config { followRedirects = false }
+
+private fun clientFor(url: String, followRedirects: Boolean = true): HttpClient {
+    val parsed = io.ktor.http.Url(url)
+    val accountService = parsed.host.lowercase() in accountApiHosts
+    require(!accountService || parsed.protocol.name == "https") { "This account service requires HTTPS" }
+    return if (accountService || !followRedirects) noRedirectClient else addonHttpClient
+}
+
 actual suspend fun httpGetText(url: String): String =
-    addonHttpClient
+    clientFor(url)
         .get(url) {
             accept(ContentType.Application.Json)
         }
@@ -98,7 +107,7 @@ actual suspend fun httpGetText(url: String): String =
         }
 
 actual suspend fun httpPostJson(url: String, body: String): String =
-    addonHttpClient
+    clientFor(url)
         .post(url) {
             accept(ContentType.Application.Json)
             header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
@@ -119,7 +128,7 @@ actual suspend fun httpGetTextWithHeaders(
     url: String,
     headers: Map<String, String>,
 ): String =
-    addonHttpClient
+    clientFor(url)
         .get(url) {
             accept(ContentType.Application.Json)
             headers.forEach { (key, value) ->
@@ -142,7 +151,7 @@ actual suspend fun httpPostJsonWithHeaders(
     body: String,
     headers: Map<String, String>,
 ): String =
-    addonHttpClient
+    clientFor(url)
         .post(url) {
             accept(ContentType.Application.Json)
             header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
@@ -171,7 +180,7 @@ actual suspend fun httpRequestRaw(
     maxResponseBodyBytes: Int,
     bodyBytes: ByteArray?,
 ): RawHttpResponse =
-    addonHttpClient
+    clientFor(url, followRedirects)
         .request {
             url(url)
             this.method = HttpMethod.parse(method.uppercase())

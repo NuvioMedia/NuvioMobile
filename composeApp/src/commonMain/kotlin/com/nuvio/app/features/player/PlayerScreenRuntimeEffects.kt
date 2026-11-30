@@ -244,13 +244,17 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         deviceSubtitleRestoreTarget = null
         deviceSubtitles = emptyList()
         restoredDeviceSubtitle = null
-        subtitleDelayMs = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) ?: 0
-        subtitleAutoSyncState = SubtitleAutoSyncUiState()
         if (ProfileRepository.activeProfileId != target.profileId) {
+            subtitleDelayMs = 0
             deviceSubtitleRestoreTarget = target
             return@LaunchedEffect
         }
-        val stored = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
+        val legacy = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
+        val initialDelay = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
+            ?: (if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null) ?: 0
+        subtitleDelayMs = initialDelay
+        subtitleAutoSyncState = SubtitleAutoSyncUiState()
+        val stored = target.devicePreference()
         val url = stored?.addonSubtitleUrl
         val restored = if (stored != null && url != null && DeviceSubtitleStorage.validate(target, url)) {
             PickedLocalSubtitle(url, stored.subtitleName.orEmpty()).toAddonSubtitle(getString(Res.string.subtitle_device_source))
@@ -258,7 +262,18 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         } else null
         if (localSubtitleTarget != target || ProfileRepository.activeProfileId != target.profileId ||
             deviceSubtitleRestoreTarget == target) return@LaunchedEffect
-        if (restored == null && stored != null) PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.videoId, null)
+        if (restored != null && stored != null) {
+            PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.preferenceKey, stored)
+            target.clearLegacyDevicePreference()
+            PlayerTrackPreferenceStorage.saveSubtitleDelayMs(target.preferenceKey, subtitleDelayMs)
+        }
+        if (restored == null && stored != null) {
+            PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.preferenceKey, null)
+            target.clearLegacyDevicePreference()
+            if (subtitleDelayMs == initialDelay && initialDelay != 0) {
+                setSubtitleDelay(0)
+            }
+        }
         restoredDeviceSubtitle = restored
         deviceSubtitles = listOfNotNull(restored)
         deviceSubtitleRestoreTarget = target

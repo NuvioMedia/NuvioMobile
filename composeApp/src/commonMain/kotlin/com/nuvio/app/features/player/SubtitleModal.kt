@@ -51,6 +51,10 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.subtitle_preview
+import nuvio.composeapp.generated.resources.subtitle_reset_appearance
+import nuvio.composeapp.generated.resources.secondary_subtitle_mpv
+import nuvio.composeapp.generated.resources.compose_player_subtitle_delay
 import nuvio.composeapp.generated.resources.addon_title
 import nuvio.composeapp.generated.resources.compose_player_built_in
 import nuvio.composeapp.generated.resources.compose_player_fetch_subtitles
@@ -81,6 +85,8 @@ fun SubtitleModal(
     onAddonSubtitleSelected: (AddonSubtitle) -> Unit,
     onFetchAddonSubtitles: () -> Unit,
     onLoadFromDevice: (() -> Unit)? = null,
+    secondaryController: PlayerEngineController? = null,
+    onQuickDelay: (() -> Unit)? = null,
     onStyleChanged: (SubtitleStyleState) -> Unit,
     onSubtitleDelayChanged: (Int) -> Unit,
     onSubtitleDelayReset: () -> Unit,
@@ -90,6 +96,7 @@ fun SubtitleModal(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var previewOpen by remember(visible) { mutableStateOf(false) }
     val effectiveSelectedAddonSubtitle = selectedAddonSubtitle
         ?: addonSubtitles.findSelectedAddon(selectedAddonSubtitleId)
     val playbackLanguageKey = selectedSubtitleLanguageKey(
@@ -190,6 +197,10 @@ fun SubtitleModal(
                         color = Color.White,
                         style = MaterialTheme.typography.headlineMedium,
                     )
+                    SubtitleTextAction(stringResource(Res.string.subtitle_preview), onClick = { previewOpen = !previewOpen })
+                    if (onQuickDelay != null) {
+                        SubtitleTextAction(stringResource(Res.string.compose_player_subtitle_delay), onClick = onQuickDelay)
+                    }
                     if (onLoadFromDevice != null) {
                         LoadSubtitleFromDeviceButton(onClick = onLoadFromDevice)
                     }
@@ -200,6 +211,14 @@ fun SubtitleModal(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
+                    if (previewOpen) {
+                        SubtitleRail(title = stringResource(Res.string.subtitle_preview), width = 280.dp) {
+                            SubtitlePositionPreview(subtitleStyle, onStyleChanged)
+                            SubtitleTextAction(stringResource(Res.string.subtitle_reset_appearance), onClick = {
+                                onStyleChanged(subtitleStyle.resetAppearance())
+                            })
+                        }
+                    }
                     SubtitleRail(
                         title = stringResource(Res.string.compose_player_languages),
                         width = 200.dp,
@@ -291,6 +310,25 @@ fun SubtitleModal(
                                             },
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    if (secondaryController != null) {
+                        val tracks = secondaryController.getSubtitleTracks()
+                        val secondaryId = secondaryController.secondarySubtitleId()
+                        SubtitleRail(title = stringResource(Res.string.secondary_subtitle_mpv), width = 240.dp) {
+                            LazyColumn(modifier = Modifier.heightIn(max = railMaxHeight)) {
+                                item {
+                                    SubtitleTextAction(stringResource(Res.string.compose_player_none), onClick = {
+                                        secondaryController.selectSecondarySubtitle(null)
+                                    })
+                                }
+                                items(tracks.filterNot { it.isSelected }, key = { it.id }) { track ->
+                                    SubtitleTextAction(track.label, enabled = secondaryId != track.id, onClick = {
+                                        secondaryController.selectSecondarySubtitle(track.id)
+                                    })
                                 }
                             }
                         }

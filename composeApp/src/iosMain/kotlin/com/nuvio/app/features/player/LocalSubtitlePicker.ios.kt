@@ -9,6 +9,7 @@ internal actual fun rememberLocalSubtitlePicker(
 ): (() -> Unit)? = null
 
 internal actual object DeviceSubtitleStorage {
+    actual fun ownsUrl(target: LocalSubtitleTarget, url: String): Boolean = false
     actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean = false
     actual fun removeProfile(profileId: Int) = Unit
 }

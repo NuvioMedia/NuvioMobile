@@ -1,0 +1,10 @@
+{
+  "metas": [
+    {
+      "id": "nuvioqa20",
+      "type": "series",
+      "name": "Build 20 QA series",
+      "description": "Two episodes for checking imported subtitle and delay isolation."
+    }
+  ]
+}

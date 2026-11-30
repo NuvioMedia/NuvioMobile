@@ -20,7 +20,13 @@ internal class SubtitleCuePresenter(private val style: () -> SubtitleStyleState)
     }
 
     fun refresh(): List<Cue> {
-        if (!canStyle || !style().usesStyledOverlay) {
+        // Keep authored positioning, bitmap captions and rich spans in Media3's renderer.
+        val requiresNativeLayout = cues.any { cue ->
+            val spans = cue.text as? android.text.Spanned
+            cue.text != null && (cue.line != Cue.DIMEN_UNSET || cue.position != Cue.DIMEN_UNSET ||
+                spans?.getSpans(0, spans.length, android.text.style.CharacterStyle::class.java)?.isNotEmpty() == true)
+        }
+        if (!canStyle || (!style().usesStyledOverlay && requiresNativeLayout)) {
             text = ""
             return cues
         }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -45,7 +46,7 @@ internal fun Modifier.playerSurfaceTapGestures(
     }
 
 /**
- * Subtitle gestures: a vertical swipe in the middle of the screen or a two-finger drag moves the
+ * Subtitle gestures: a vertical swipe starting on a visible caption or a two-finger drag moves the
  * subtitles, a pinch resizes them. [update] receives the totals since [begin]: the pinch zoom
  * factor and the upward movement as a fraction of the player height.
  */
@@ -62,6 +63,8 @@ internal fun Modifier.playerSurfaceDragGestures(
     playbackGesturesEnabled: Boolean,
     sideGestureSystemEdgeExclusionPx: Float,
     horizontalSeekSystemEdgeExclusionPx: Float = 0f,
+    systemTopPx: Float = 0f,
+    systemBottomPx: Float = 0f,
     playerControlsLockedState: State<Boolean>,
     touchGesturesEnabledState: State<Boolean>,
     isHoldToSpeedGestureActiveState: State<Boolean>,
@@ -75,14 +78,21 @@ internal fun Modifier.playerSurfaceDragGestures(
     revealLockedOverlayState: State<() -> Unit>,
     commitHorizontalSeekState: State<(Long) -> Unit>,
     subtitleGestures: PlayerSubtitleGestureCallbacks? = null,
+    subtitleBounds: SubtitleTouchBounds? = null,
+    videoController: PlayerEngineController? = null,
+    gestureOptions: Int = PlayerGestureOption.defaults,
 ): Modifier =
     pointerInput(
         gestureController,
         layoutSize,
         sideGestureSystemEdgeExclusionPx,
         horizontalSeekSystemEdgeExclusionPx,
+        systemTopPx,
+        systemBottomPx,
         playbackGesturesEnabled,
         subtitleGestures,
+        videoController,
+        gestureOptions,
     ) {
         if (!playbackGesturesEnabled) return@pointerInput
         awaitEachGesture {
@@ -109,14 +119,16 @@ internal fun Modifier.playerSurfaceDragGestures(
                 (down.position.x <= backGestureEdgePx || down.position.x >= width - backGestureEdgePx)
             val region = when {
                 isInSideGestureSystemEdge -> null
-                down.position.x < width * PlayerLeftGestureBoundary -> PlayerSideGesture.Brightness
-                down.position.x > width * PlayerRightGestureBoundary -> PlayerSideGesture.Volume
-                else -> null
+                down.position.x < width / 2f -> PlayerSideGesture.Brightness
+                else -> PlayerSideGesture.Volume
             }
-            val subtitleGesturesActive = subtitleGestures?.enabled?.value == true
-            val isInCenterStrip = !isInSideGestureSystemEdge && region == null &&
-                down.position.x >= width * PlayerLeftGestureBoundary &&
-                down.position.x <= width * PlayerRightGestureBoundary
+            val startsOnCaption = subtitleBounds?.contains(down.position, 24.dp.toPx()) == true
+            // The broad side-control exclusion includes the normal subtitle baseline on phones.
+            // A rendered caption there remains draggable up to the actual system gesture inset.
+            val systemEdge = isInBackGestureEdge || down.position.y < systemTopPx ||
+                down.position.y >= height - systemBottomPx || (isInSideGestureSystemEdge && !startsOnCaption)
+            val subtitleGesturesActive = startsOnCaption && subtitleGestures?.enabled?.value == true
+            val initialVideoScale = videoController?.videoZoomScale() ?: 1f
 
             val initialBrightness = if (region == PlayerSideGesture.Brightness) {
                 controller?.currentBrightness()
@@ -129,12 +141,14 @@ internal fun Modifier.playerSurfaceDragGestures(
                 null
             }
 
+            var lastBrightness: Float? = null
             var totalDx = 0f
             var totalDy = 0f
             var gestureMode: PlayerGestureMode? = null
             var verticalGestureActivationDy = 0f
             val horizontalSeekBaselineMs = currentPositionMsState.value
             var horizontalSeekPreviewMs = horizontalSeekBaselineMs
+            var secondPointer: androidx.compose.ui.input.pointer.PointerId? = null
             var subtitlePinchStartSpread = 0f
             var subtitlePinchStartCentroidY = 0f
             var subtitleZoom = 1f
@@ -147,6 +161,13 @@ internal fun Modifier.playerSurfaceDragGestures(
 
             while (true) {
                 val event = awaitPointerEvent()
+                if (playerControlsLockedState.value || !touchGesturesEnabledState.value) {
+                    if (gestureMode == PlayerGestureMode.SubtitleMove || gestureMode == PlayerGestureMode.SubtitleTransform) {
+                        subtitleGestures?.end?.value?.invoke()
+                    }
+                    clearLiveGestureFeedbackState.value()
+                    return@awaitEachGesture
+                }
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) break
 
@@ -155,13 +176,23 @@ internal fun Modifier.playerSurfaceDragGestures(
                 totalDy += delta.y
 
                 val pressedPointers = event.changes.filter { it.pressed }
-                if (gestureMode == null && subtitleGesturesActive && pressedPointers.size >= 2) {
+                if (secondPointer != null && (pressedPointers.size != 2 || pressedPointers.none { it.id == secondPointer })) {
+                    subtitleTransformEnded = true
+                }
+                if (gestureMode == null && !systemEdge && pressedPointers.size >= 2) {
                     // A second finger turns the gesture into a subtitle pinch/drag.
                     deactivateHoldToSpeedState.value()
+                    if (pressedPointers.size != 2) return@awaitEachGesture
+                    secondPointer = pressedPointers.first { it.id != down.id }.id
                     subtitlePinchStartSpread = pointerSpread(pressedPointers)
                     subtitlePinchStartCentroidY = pointerCentroidY(pressedPointers)
-                    subtitleGestures?.begin?.value?.invoke()
-                    gestureMode = PlayerGestureMode.SubtitleTransform
+                    if (startsOnCaption && (!subtitleGesturesActive || !PlayerGestureOption.ResizeCaption.enabled(gestureOptions)) ||
+                        !startsOnCaption && !PlayerGestureOption.ZoomVideo.enabled(gestureOptions)
+                    ) return@awaitEachGesture
+                    gestureMode = if (subtitleGesturesActive) {
+                        subtitleGestures?.begin?.value?.invoke()
+                        PlayerGestureMode.SubtitleTransform
+                    } else PlayerGestureMode.VideoZoom
                     event.changes.forEach { it.consume() }
                     continue
                 }
@@ -174,31 +205,31 @@ internal fun Modifier.playerSurfaceDragGestures(
                     )
                     val horizontalDominant =
                         !holdToSpeedActive &&
-                            !isInBackGestureEdge &&
+                            !systemEdge &&
                             abs(totalDx) > viewConfiguration.touchSlop &&
                             abs(totalDx) > abs(totalDy)
                     val verticalDominant =
-                        !holdToSpeedActive &&
+                        !systemEdge && !holdToSpeedActive &&
                             abs(totalDy) > verticalGestureActivationSlop &&
                             abs(totalDy) > abs(totalDx) * PlayerVerticalGestureDominanceRatio
 
                     gestureMode = when {
-                        horizontalDominant -> {
+                        horizontalDominant && !startsOnCaption && PlayerGestureOption.Seek.enabled(gestureOptions) -> {
                             deactivateHoldToSpeedState.value()
                             PlayerGestureMode.HorizontalSeek
                         }
 
-                        verticalDominant && region == PlayerSideGesture.Brightness && initialBrightness != null -> {
+                        verticalDominant && !startsOnCaption && region == PlayerSideGesture.Brightness && PlayerGestureOption.Brightness.enabled(gestureOptions) && initialBrightness != null -> {
                             verticalGestureActivationDy = totalDy
                             PlayerGestureMode.Brightness
                         }
 
-                        verticalDominant && region == PlayerSideGesture.Volume && initialVolume != null -> {
+                        verticalDominant && !startsOnCaption && region == PlayerSideGesture.Volume && PlayerGestureOption.Volume.enabled(gestureOptions) && initialVolume != null -> {
                             verticalGestureActivationDy = totalDy
                             PlayerGestureMode.Volume
                         }
 
-                        verticalDominant && isInCenterStrip && subtitleGesturesActive -> {
+                        verticalDominant && subtitleGesturesActive && PlayerGestureOption.MoveCaption.enabled(gestureOptions) -> {
                             verticalGestureActivationDy = totalDy
                             subtitleGestures?.begin?.value?.invoke()
                             PlayerGestureMode.SubtitleMove
@@ -247,8 +278,10 @@ internal fun Modifier.playerSurfaceDragGestures(
                         val activeTotalDy = totalDy - verticalGestureActivationDy
                         val gestureDeltaFraction =
                             (-activeTotalDy / height) * PlayerVerticalGestureSensitivity
-                        controller?.setBrightness((initialBrightness ?: 0f) + gestureDeltaFraction)
-                            ?.let(showBrightnessFeedbackState.value)
+                        controller?.previewBrightness((initialBrightness ?: 0f) + gestureDeltaFraction)?.let { level ->
+                            lastBrightness = level
+                            showBrightnessFeedbackState.value(level)
+                        }
                     }
 
                     PlayerGestureMode.Volume -> {
@@ -264,6 +297,22 @@ internal fun Modifier.playerSurfaceDragGestures(
                         subtitleGestures?.update?.value?.invoke(1f, -activeTotalDy / height)
                     }
 
+                    PlayerGestureMode.VideoZoom -> {
+                        if (pressedPointers.size != 2) subtitleTransformEnded = true
+                        if (!subtitleTransformEnded && subtitlePinchStartSpread > 0f) {
+                            val spread = pointerSpread(pressedPointers)
+                            val ratio = spread / subtitlePinchStartSpread
+                            if (subtitleZoomActive) {
+                                videoController?.setVideoZoomScale((initialVideoScale * ratio).coerceIn(0.5f, 4f))
+                            } else if (abs(ratio - 1f) > SubtitlePinchZoomDeadZone) {
+                                subtitleZoomActive = true
+                                subtitlePinchStartSpread = spread
+                            }
+                        }
+                        event.changes.forEach { it.consume() }
+                        continue
+                    }
+
                     PlayerGestureMode.SubtitleTransform -> {
                         if (!subtitleTransformEnded && pressedPointers.size >= 2) {
                             val spread = pointerSpread(pressedPointers)
@@ -272,13 +321,13 @@ internal fun Modifier.playerSurfaceDragGestures(
                                 // Small dead zones keep a pinch from also nudging the position and
                                 // a two-finger drag from also resizing. Crossing one restarts from
                                 // there, so the size or position follows on smoothly, not with a jump.
-                                if (!subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
+                                if (!subtitlePanActive && !subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
                                     subtitleZoomActive = true
                                     subtitlePinchStartSpread = spread
                                 }
                                 if (subtitleZoomActive) subtitleZoom = spread / subtitlePinchStartSpread
                             }
-                            if (!subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > viewConfiguration.touchSlop * 2f) {
+                            if (PlayerGestureOption.MoveCaption.enabled(gestureOptions) && !subtitleZoomActive && !subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > viewConfiguration.touchSlop * 2f) {
                                 subtitlePanActive = true
                                 subtitlePinchStartCentroidY = centroidY
                             }
@@ -300,6 +349,7 @@ internal fun Modifier.playerSurfaceDragGestures(
             if (gestureMode == PlayerGestureMode.SubtitleMove || gestureMode == PlayerGestureMode.SubtitleTransform) {
                 subtitleGestures?.end?.value?.invoke()
             }
+            lastBrightness?.let { controller?.commitBrightness(it) }
             if (gestureMode == PlayerGestureMode.HorizontalSeek && !isHoldToSpeedGestureActiveState.value) {
                 commitHorizontalSeekState.value(horizontalSeekPreviewMs)
                 clearLiveGestureFeedbackState.value()

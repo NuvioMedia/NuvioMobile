@@ -337,7 +337,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
             revealLockedOverlay()
             return@rememberUpdatedState
         }
-        if (!playerSettingsUiState.touchGesturesEnabled) {
+        if (!playerSettingsUiState.touchGesturesEnabled || !PlayerGestureOption.Seek.enabled(playerSettingsUiState.gestureOptions)) {
             controlsVisible = !controlsVisible
             return@rememberUpdatedState
         }
@@ -382,8 +382,7 @@ internal fun PlayerScreenRuntime.rememberSurfaceGestureCallbacks(): PlayerSurfac
 
 @Composable
 internal fun PlayerScreenRuntime.rememberSubtitleGestureCallbacks(): PlayerSubtitleGestureCallbacks {
-    val hasVisibleSubtitles = selectedSubtitleIndex >= 0 || selectedAddonSubtitleId != null
-    val enabled = rememberUpdatedState(hasVisibleSubtitles && !playerControlsLocked)
+    val enabled = rememberUpdatedState(!playerControlsLocked)
     val begin = rememberUpdatedState(::beginSubtitleGesture)
     val update = rememberUpdatedState(::updateSubtitleGesture)
     val end = rememberUpdatedState(::endSubtitleGesture)
@@ -406,6 +405,8 @@ internal fun PlayerScreenRuntime.rememberSubtitleGestureCallbacks(): PlayerSubti
 }
 
 internal fun PlayerScreenRuntime.beginSubtitleGesture() {
+    subtitleGestureSession.flush()
+    gestureStartedInPortrait = layoutSize.height > layoutSize.width
     subtitleGestureSession.begin(subtitleStyle)
     subtitleGesturePreviewStyle = null
 }

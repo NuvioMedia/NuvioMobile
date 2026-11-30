@@ -36,7 +36,7 @@ class SubtitlePinchGestureTest {
     private val updates = mutableListOf<Pair<Float, Float>>()
     private val ends = mutableListOf<Unit>()
 
-    private fun setContent() {
+    private fun setContent(hasCaption: Boolean = true, sideExclusion: Float = 0f, systemBottom: Float = 0f) {
         val callbacks = PlayerSubtitleGestureCallbacks(
             enabled = mutableStateOf(true),
             begin = mutableStateOf({ begins += Unit }),
@@ -61,7 +61,8 @@ class SubtitlePinchGestureTest {
                         gestureController = null,
                         layoutSize = IntSize(480, 270),
                         playbackGesturesEnabled = true,
-                        sideGestureSystemEdgeExclusionPx = 0f,
+                        sideGestureSystemEdgeExclusionPx = sideExclusion,
+                        systemBottomPx = systemBottom,
                         playerControlsLockedState = off,
                         touchGesturesEnabledState = on,
                         isHoldToSpeedGestureActiveState = off,
@@ -75,8 +76,48 @@ class SubtitlePinchGestureTest {
                         revealLockedOverlayState = noAction,
                         commitHorizontalSeekState = onCommitSeek,
                         subtitleGestures = callbacks,
+                        subtitleBounds = SubtitleTouchBounds().apply {
+                            if (hasCaption) caption = androidx.compose.ui.geometry.Rect(0f, 0f, 2000f, 2000f)
+                        },
                     ),
             )
+        }
+    }
+
+    @Test
+    fun aLowCaptionAcceptsDragsAboveTheSystemNavigationInset() {
+        setContent(sideExclusion = 150f, systemBottom = 8f)
+        compose.onNodeWithTag("surface").performTouchInput {
+            down(0, Offset(center.x, bottom - 26f))
+            repeat(20) { moveBy(0, Offset(0f, -5f)) }
+            up(0)
+        }
+        compose.runOnIdle {
+            assertTrue(updates.any { it.second > 0 })
+            assertEquals(1, ends.size)
+        }
+        compose.onNodeWithTag("surface").performTouchInput {
+            down(0, Offset(center.x, bottom - 3f))
+            repeat(20) { moveBy(0, Offset(0f, -5f)) }
+            up(0)
+        }
+        compose.runOnIdle { assertEquals(1, begins.size) }
+    }
+
+    @Test
+    fun aGapBetweenCuesNeverStartsSubtitleGestures() {
+        setContent(hasCaption = false)
+        compose.onNodeWithTag("surface").performTouchInput {
+            down(0, center - Offset(60f, 0f))
+            down(1, center + Offset(60f, 0f))
+            repeat(10) { moveBy(1, Offset(5f, 0f)) }
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle {
+            assertTrue(begins.isEmpty())
+            assertTrue(updates.isEmpty())
+            assertTrue(ends.isEmpty())
         }
     }
 
