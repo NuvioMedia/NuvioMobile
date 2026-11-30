@@ -213,7 +213,8 @@ fun NextEpisodeCard(
                 val autoPlayStatus = when {
                     stillWatchingCountdownSec != null ->
                         stringResource(Res.string.player_still_watching_countdown, stillWatchingCountdownSec)
-                    !isPlayable && !nextEpisode.unairedMessage.isNullOrBlank() -> nextEpisode.unairedMessage
+                    !isPlayable -> nextEpisode.unairedMessage?.takeIf { it.isNotBlank() }
+                        ?: stringResource(Res.string.player_next_episode_unaired)
                     isAutoPlaySearching -> stringResource(Res.string.player_next_episode_finding_source)
                     !autoPlaySourceName.isNullOrBlank() && autoPlayCountdownSec != null ->
                         stringResource(
