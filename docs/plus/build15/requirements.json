@@ -3208,6 +3208,13 @@
           "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
           "result": "PASS",
           "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253546311,
+          "commit": "5f28656c3031c251a7f48540b6686155385d03cd",
+          "result": "PASS",
+          "what": "PR #152: PortKit transfer tests passed on 5f28656c with the updated feature records, including upstream and fork fixture A."
         }
       ],
       "untested": [],
@@ -3565,6 +3572,13 @@
           "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
           "result": "PASS",
           "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253546311,
+          "commit": "5f28656c3031c251a7f48540b6686155385d03cd",
+          "result": "PASS",
+          "what": "PR #152: PortKit transfer tests passed on 5f28656c with the updated feature records, including upstream and fork fixture A."
         }
       ],
       "untested": [],
@@ -3769,6 +3783,13 @@
           "commit": "35332470ca9d668c3e2bb0d159d504209abcab83",
           "result": "PASS",
           "what": "PR #152 PortKit transfer tests passed on 35332470 after persistent device subtitle feature-record updates."
+        },
+        {
+          "kind": "ci-run",
+          "run": 46253546311,
+          "commit": "5f28656c3031c251a7f48540b6686155385d03cd",
+          "result": "PASS",
+          "what": "PR #152: PortKit transfer tests passed on 5f28656c with the updated feature records, including upstream and fork fixture A."
         }
       ],
       "untested": [],
