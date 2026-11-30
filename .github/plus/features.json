@@ -153,7 +153,12 @@
         "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleCacheTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/LocalSubtitleSyncCuesTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerEngineSwitchTrackPreferenceTest.kt",
-        "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleStoreTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleStoreTest.kt",
+        "androidApp/src/androidTest/assets/build20-episodes/catalog/series/episodes.json",
+        "androidApp/src/androidTest/assets/build20-episodes/manifest.json",
+        "androidApp/src/androidTest/assets/build20-episodes/meta/series/nuvioqa20.json",
+        "androidApp/src/androidTest/assets/build20-episodes/stream/series/nuvioqa20e1.json",
+        "androidApp/src/androidTest/assets/build20-episodes/stream/series/nuvioqa20e2.json"
       ]
     },
     {
