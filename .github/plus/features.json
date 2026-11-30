@@ -162,6 +162,7 @@
         "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt",
         "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsStorage.kt",
         "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadSubtitles.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/AddonSubtitleLoader.kt",
         "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsScreen.kt",
         "androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadScheduler.kt",
         "androidMain/kotlin/com/nuvio/app/features/downloads/AndroidDownloadStore.kt",

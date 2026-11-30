@@ -107,13 +107,28 @@ class PlayerBrightnessTest {
     }
 
     @Test
-    fun savedBrightnessIsIgnoredWhenTouchGesturesAreDisabled() {
+    fun savedBrightnessIsIgnoredWhenRememberBrightnessIsDisabled() {
         compose.runOnUiThread { PlayerSettingsStorage.savePlaybackBrightness(0f) }
         showPlayer(restoreBrightness = false)
         compose.runOnIdle {
             assertEquals(-1f, compose.activity.window.attributes.screenBrightness)
             assertEquals(77f / 255f, assertNotNull(controller).currentBrightness())
             assertEquals(0f, PlayerSettingsStorage.loadPlaybackBrightness())
+        }
+    }
+
+    @Test
+    fun liveGestureUpdatesTheWindowAndPersistsOnlyAtCompletion() {
+        PlayerSettingsStorage.savePlaybackBrightness(0.3f)
+        showPlayer()
+        compose.runOnIdle {
+            val player = assertNotNull(controller)
+            player.previewBrightness(0.5f)
+            player.previewBrightness(0.7f)
+            assertEquals(0.7f, compose.activity.window.attributes.screenBrightness)
+            assertEquals(0.3f, PlayerSettingsStorage.loadPlaybackBrightness())
+            player.commitBrightness(0.7f)
+            assertEquals(0.7f, PlayerSettingsStorage.loadPlaybackBrightness())
         }
     }
 

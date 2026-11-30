@@ -1,5 +1,10 @@
 package com.nuvio.android
 
+import android.app.UiAutomation
+import android.hardware.display.DisplayManager
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.Surface
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -25,6 +30,8 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runner.Description
+import org.junit.rules.TestWatcher
 import java.io.File
 
 /**
@@ -39,12 +46,35 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceSubtitleStatesTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 0) val rotation: TestWatcher = object : TestWatcher() {
+        override fun starting(description: Description) {
+            val landscape = when (description.methodName) {
+                "landscapeCaptionPositionMatchesAcrossEngines", "libmpvRendersIndependentUpperArabicTrack" -> true
+                "portraitCaptionPositionMatchesAcrossEngines" -> false
+                else -> return
+            }
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val manager = checkNotNull(instrumentation.targetContext.getSystemService(DisplayManager::class.java))
+            val display = checkNotNull(manager.getDisplay(Display.DEFAULT_DISPLAY))
+            val metrics = DisplayMetrics().also(display::getRealMetrics)
+            val quarterTurn = display.rotation == Surface.ROTATION_90 || display.rotation == Surface.ROTATION_270
+            val naturalLandscape = (metrics.widthPixels > metrics.heightPixels) != quarterTurn
+            instrumentation.uiAutomation.setRotation(if (landscape == naturalLandscape) Surface.ROTATION_0 else Surface.ROTATION_90)
+        }
+
+        override fun finished(description: Description) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        }
+    }
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun exoPlayerHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.ExoPlayer)
     @Test fun libmpvHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.Libmpv)
 
-    @Test fun renderedCaptionPositionMatchesAcrossEngines() {
+    @Test fun landscapeCaptionPositionMatchesAcrossEngines() = compareCaptionPositions("landscape")
+    @Test fun portraitCaptionPositionMatchesAcrossEngines() = compareCaptionPositions("portrait")
+
+    private fun compareCaptionPositions(orientation: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = File(instrumentation.targetContext.cacheDir, "placement").apply { mkdirs() }
         val video = File(directory, "video.mp4")
@@ -92,11 +122,12 @@ class DeviceSubtitleStatesTest {
             compose.runOnIdle { controller!!.pause() }
             val caption = compose.onNodeWithText("First caption", substring = true).fetchSemanticsNode().boundsInRoot
             val viewport = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            check((viewport.width > viewport.height) == (orientation == "landscape")) { "Unexpected $orientation viewport: $viewport" }
             positions += (caption.center.y - viewport.top) / viewport.height
             val reports = File(instrumentation.targetContext.getExternalFilesDir(null), "subtitle-tests").apply { mkdirs() }
             val bitmap = instrumentation.uiAutomation.takeScreenshot()
             try {
-                File(reports, "placement-${target.name}.png").outputStream().use {
+                File(reports, "placement-$orientation-${target.name}.png").outputStream().use {
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
                 }
             } finally {
@@ -104,7 +135,7 @@ class DeviceSubtitleStatesTest {
             }
         }
         val difference = kotlin.math.abs(positions[0] - positions[1])
-        android.util.Log.i("NuvioMeasure", "MEASURE caption_position=$positions difference=$difference")
+        android.util.Log.i("NuvioMeasure", "MEASURE orientation=$orientation caption_position=$positions difference=$difference")
         check(difference < 0.02f) { "Rendered cue centres differ by $difference of viewport height: $positions" }
     }
 

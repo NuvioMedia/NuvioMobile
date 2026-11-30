@@ -95,7 +95,8 @@ internal fun PlaybackInterfaceSettings(
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = stringResource(label), checked = option.enabled(settings.gestureOptions),
-                        enabled = settings.touchGesturesEnabled && !settings.externalPlayerEnabled,
+                        enabled = !settings.externalPlayerEnabled &&
+                            (settings.touchGesturesEnabled || option == PlayerGestureOption.RememberBrightness),
                         isTablet = isTablet, onCheckedChange = { PlayerSettingsRepository.setGestureOption(option, it) },
                     )
                 }
