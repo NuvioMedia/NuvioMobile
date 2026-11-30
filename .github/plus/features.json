@@ -356,12 +356,14 @@
       "title": "Official Nuvio account server for sign-in and settings sync",
       "since": "Build 5",
       "files": [
-        ".github/plus/prepare-build.sh"
+        ".github/plus/prepare-build.sh",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/core/network/SupabaseEndpointConfig.kt"
       ],
       "depends": [],
       "data": "account session; synced settings (see subtitle-style outline repair)",
       "tests": [
-        "device matrix: sign in, sync settings"
+        "device matrix: sign in, sync settings",
+        "SecureBackendFallbackTest"
       ],
       "keywords": [
         "NUVIO_SUPABASE",
@@ -369,7 +371,8 @@
         "ProfileSettingsSync"
       ],
       "test_files": [
-        "androidHostTest/kotlin/com/nuvio/app/features/profiles/ProfilePinOfflineTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/profiles/ProfilePinOfflineTest.kt",
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/core/network/SecureBackendFallbackTest.kt"
       ]
     },
     {
