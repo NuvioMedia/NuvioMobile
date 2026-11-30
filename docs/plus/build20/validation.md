@@ -15,3 +15,5 @@ Target com.nuvio.app.plus, custom-20. Baseline custom-19 at efe63323b7a120293904
 | Build 21 | Advanced HDR, Shadow Boost and color pipeline changes are deferred. |
 
 [Build 19 release](https://github.com/Mohammed4421/NuvioMobile/releases/tag/custom-19) · [Build 20 pull request](https://github.com/Mohammed4421/NuvioMobile/pull/158) · [Intermediate device suite](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46464139288) · [Native packaging experiment](https://github.com/Mohammed4421/NuvioMobile/pull/153)
+
+The application unit-test job passed at bf87d251 in [run 46470691709](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46470691709). The combined run failed because the device-test APK could not compile and the PortKit matrix was out of date. Commit 85178010 corrects both and adds a transient-provider resume test. The six English and Arabic phone reference images for audio, subtitles and controls are in the plus-reference-screenshots artifact of [run 46466174553](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46466174553). These host-rendered images document the controls.

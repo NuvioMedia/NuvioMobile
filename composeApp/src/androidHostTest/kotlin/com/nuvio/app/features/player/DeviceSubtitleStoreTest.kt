@@ -33,6 +33,9 @@ class DeviceSubtitleStoreTest {
         assertTrue(restarted.validate(target, restored))
         File(URI(restored)).delete()
         assertFalse(restarted.validate(target, restored))
+        assertTrue(restarted.ownsUrl(target, restored))
+        assertFalse(restarted.ownsUrl(target.copy(parentMetaId = "other work"), restored))
+        assertFalse(restarted.ownsUrl(target.copy(profileId = 2), restored))
     }
 
     @Test fun importStartedBeforeProfileDeletionCannotRecreateItsFiles() {

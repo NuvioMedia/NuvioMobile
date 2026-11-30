@@ -131,7 +131,7 @@ internal val PlayerScreenRuntime.localSubtitleTarget: LocalSubtitleTarget
 internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
     if (ProfileRepository.activeProfileId != profileId) return
     PlayerTrackPreferenceStorage.saveDeviceSubtitle(localSubtitleTarget.preferenceKey, null)
-    PlayerTrackPreferenceStorage.saveDeviceSubtitle(playbackSession.videoId, null)
+    localSubtitleTarget.clearLegacyDevicePreference()
     restoredDeviceSubtitle = null
     deviceSubtitleRestoreTarget = localSubtitleTarget
 }

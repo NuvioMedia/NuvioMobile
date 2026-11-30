@@ -108,6 +108,76 @@ class DeviceSubtitleStatesTest {
         check(difference < 0.02f) { "Rendered cue centres differ by $difference of viewport height: $positions" }
     }
 
+    @Test fun libmpvRendersIndependentUpperArabicTrack() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = File(instrumentation.targetContext.cacheDir, "dual").apply { mkdirs() }
+        val video = File(directory, "video.mp4")
+        instrumentation.context.assets.open("subtitles/video.mp4").use { input ->
+            video.outputStream().use(input::copyTo)
+        }
+        val tracks = listOf("en" to "Primary subtitle", "ar" to "الترجمة العربية").map { (language, text) ->
+            val file = File(directory, "$language.srt")
+            file.writeText("1\n00:00:00,100 --> 00:00:18,000\n$text\n")
+            com.nuvio.app.features.streams.StreamSubtitle(Uri.fromFile(file).toString(), language, language)
+        }
+        var controller: PlayerEngineController? = null
+        var error: String? = null
+        compose.setContent {
+            NuvioTheme {
+                PlatformPlayerSurface(
+                    sourceUrl = Uri.fromFile(video).toString(), externalSubtitles = tracks,
+                    modifier = Modifier.fillMaxSize().background(Color.Black), playWhenReady = false,
+                    playbackEngine = AndroidPlaybackEngine.Libmpv,
+                    onControllerReady = { controller = it }, onSnapshot = {}, onError = { error = it },
+                )
+            }
+        }
+        compose.waitUntil(30_000) {
+            compose.runOnIdle {
+                check(error == null) { error.orEmpty() }
+                controller?.getSubtitleTracks()?.map { it.language }?.containsAll(listOf("en", "ar")) == true
+            }
+        }
+        val upperId = compose.runOnIdle {
+            val player = checkNotNull(controller)
+            val available = player.getSubtitleTracks()
+            player.selectSubtitleTrack(available.first { it.language == "en" }.index)
+            player.seekTo(2_500)
+            available.first { it.language == "ar" }.id
+        }
+        awaitText("Primary subtitle")
+        // With a paused video the top half changes only when the native upper cue is drawn.
+        val bounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        fun upperPixels(): IntArray {
+            val screenshot = instrumentation.uiAutomation.takeScreenshot()
+            val image = try {
+                screenshot.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+            } finally {
+                screenshot.recycle()
+            }
+            try {
+                val width = minOf(image.width, bounds.width.toInt())
+                val top = image.height / 12
+                val height = minOf(image.height / 3, bounds.height.toInt() / 3)
+                return IntArray(width * height).also { image.getPixels(it, 0, width, 0, top, width, height) }
+            } finally {
+                image.recycle()
+            }
+        }
+        val primaryOnly = upperPixels()
+        compose.runOnIdle { controller!!.selectSecondarySubtitle(upperId) }
+        fun changedPixels() = upperPixels().let { pixels -> pixels.indices.count { pixels[it] != primaryOnly[it] } }
+        compose.waitUntil(10_000) {
+            compose.runOnIdle { controller!!.secondarySubtitleId() == upperId } && changedPixels() > 50
+        }
+        awaitText("Primary subtitle")
+        compose.runOnIdle { controller!!.selectSecondarySubtitle(null) }
+        compose.waitUntil(10_000) {
+            compose.runOnIdle { controller!!.secondarySubtitleId() == null } && changedPixels() < 20
+        }
+        awaitText("Primary subtitle")
+    }
+
     private fun exercise(engine: AndroidPlaybackEngine) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val cache = File(instrumentation.targetContext.cacheDir, "device-subtitles").apply { mkdirs() }

@@ -1704,7 +1704,7 @@
     },
     {
       "source": "#158",
-      "state": "IN REVIEW",
+      "state": "INCOMPLETE",
       "area": "Player gestures, subtitle control, external track isolation, bounded downloads and account HTTPS.",
       "tests_run": "Application unit tests passed at bf87d251 in run 46470691709. Device tests at intermediate 2143aa70 passed in run 46464139288.",
       "reusable": "Candidate under review.",

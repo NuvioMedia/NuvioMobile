@@ -249,8 +249,9 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
             deviceSubtitleRestoreTarget = target
             return@LaunchedEffect
         }
+        val legacy = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
         val initialDelay = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
-            ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) ?: 0
+            ?: (if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null) ?: 0
         subtitleDelayMs = initialDelay
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
         val stored = target.devicePreference()
@@ -263,12 +264,12 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
             deviceSubtitleRestoreTarget == target) return@LaunchedEffect
         if (restored != null && stored != null) {
             PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.preferenceKey, stored)
-            PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.videoId, null)
+            target.clearLegacyDevicePreference()
             PlayerTrackPreferenceStorage.saveSubtitleDelayMs(target.preferenceKey, subtitleDelayMs)
         }
         if (restored == null && stored != null) {
             PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.preferenceKey, null)
-            PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.videoId, null)
+            target.clearLegacyDevicePreference()
             if (subtitleDelayMs == initialDelay && initialDelay != 0) {
                 setSubtitleDelay(0)
             }

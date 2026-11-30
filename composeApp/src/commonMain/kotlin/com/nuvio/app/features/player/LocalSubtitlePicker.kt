@@ -13,6 +13,7 @@ internal data class LocalSubtitleTarget(val profileId: Int, val parentMetaId: St
 }
 
 internal expect object DeviceSubtitleStorage {
+    fun ownsUrl(target: LocalSubtitleTarget, url: String): Boolean
     suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean
     fun removeProfile(profileId: Int)
 }

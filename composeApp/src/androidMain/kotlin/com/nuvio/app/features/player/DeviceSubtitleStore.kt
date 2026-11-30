@@ -54,6 +54,11 @@ internal class DeviceSubtitleStore(filesDir: File) {
         return Uri.fromFile(file).toString()
     }
 
+    // Compare only the recorded directory. A missing file can still belong to this video.
+    fun ownsUrl(target: LocalSubtitleTarget, url: String): Boolean = runCatching {
+        File(URI(url)).parentFile == videoDirectory(target)
+    }.getOrDefault(false)
+
     @Synchronized
     fun validate(target: LocalSubtitleTarget, url: String): Boolean = runCatching {
         val uri = URI(url)
@@ -94,6 +99,8 @@ internal actual object DeviceSubtitleStorage {
     fun initialize(context: Context) { if (store == null) store = DeviceSubtitleStore(context.filesDir) }
 
     fun requireStore(): DeviceSubtitleStore = checkNotNull(store)
+
+    actual fun ownsUrl(target: LocalSubtitleTarget, url: String): Boolean = store?.ownsUrl(target, url) == true
 
     actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean =
         withContext(Dispatchers.IO) { store?.validate(target, url) == true }

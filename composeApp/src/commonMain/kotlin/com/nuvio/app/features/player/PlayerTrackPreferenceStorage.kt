@@ -36,4 +36,15 @@ internal expect object PlayerTrackPreferenceStorage {
 /** A legacy URL still needs the store's full directory and digest validation before use. */
 internal fun LocalSubtitleTarget.devicePreference() =
     PlayerTrackPreferenceStorage.loadDeviceSubtitle(preferenceKey)
-        ?: PlayerTrackPreferenceStorage.loadDeviceSubtitle(videoId)
+        ?: PlayerTrackPreferenceStorage.loadDeviceSubtitle(videoId)?.takeIf { ownsLegacyPreference(it) }
+
+internal fun LocalSubtitleTarget.ownsLegacyPreference(preference: PersistedPlayerTrackPreference): Boolean =
+    preference.addonSubtitleUrl?.let { DeviceSubtitleStorage.ownsUrl(this, it) } == true
+
+internal fun LocalSubtitleTarget.clearLegacyDevicePreference() {
+    val legacy = PlayerTrackPreferenceStorage.loadDeviceSubtitle(videoId) ?: return
+    if (ownsLegacyPreference(legacy)) {
+        PlayerTrackPreferenceStorage.saveDeviceSubtitle(videoId, null)
+        PlayerTrackPreferenceStorage.saveSubtitleDelayMs(videoId, 0)
+    }
+}
