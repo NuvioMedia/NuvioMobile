@@ -130,6 +130,7 @@ internal val PlayerScreenRuntime.localSubtitleTarget: LocalSubtitleTarget
 
 internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
     if (ProfileRepository.activeProfileId != profileId) return
+    pendingEngineSwitchTrackPreference = pendingEngineSwitchTrackPreference?.copy(subtitleApplied = true)
     PlayerTrackPreferenceStorage.saveDeviceSubtitle(localSubtitleTarget.preferenceKey, null)
     localSubtitleTarget.clearLegacyDevicePreference()
     restoredDeviceSubtitle = null
@@ -146,6 +147,7 @@ internal fun PlayerScreenRuntime.attachDeviceSubtitle(subtitle: AddonSubtitle) {
 /** Device files are restored per video, never per series. HTTP AutoSync is skipped. */
 internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle, persist: Boolean = true) {
     if (persist && ProfileRepository.activeProfileId == profileId) {
+        pendingEngineSwitchTrackPreference = pendingEngineSwitchTrackPreference?.copy(subtitleApplied = true)
         PlayerTrackPreferenceStorage.saveDeviceSubtitle(
             localSubtitleTarget.preferenceKey,
             PersistedPlayerTrackPreference(

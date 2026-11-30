@@ -131,6 +131,7 @@
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerTrackPreferenceStorage.android.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/PlayerTrackPreferenceStorage.ios.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEngineSwitchTrackPreference.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/DeviceSubtitleStore.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerRuntimeAutoSync.kt"
       ],
@@ -151,6 +152,7 @@
         "commonTest/kotlin/com/nuvio/app/features/player/LocalSubtitleFormatTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleCacheTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/LocalSubtitleSyncCuesTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerEngineSwitchTrackPreferenceTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleStoreTest.kt"
       ]
     },

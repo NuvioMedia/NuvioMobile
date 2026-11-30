@@ -32,3 +32,5 @@ The application unit-test report lists 2435 passes, four failures and zero skips
 | x86 | 59079229 | 59108192 | +28963 |
 
 All four candidate archives passed the 16 KiB ZIP check. Minimum ELF LOAD alignment was 16 KiB on arm64 and x86_64, and 4 KiB on 32-bit ABIs. DebugProbesKt.bin is 1728 bytes on arm64 and remains packaged. [Build artifacts](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46473993420) · [Build 19 performance comparison](https://github.com/Mohammed4421/NuvioMobile/actions/runs/46476000104)
+
+A separate [Pixel 8 Appium session](https://app-automate.browserstack.com/dashboard/v2/sessions/b7226fa596d5e2c7b3af20467912b225d1ab4489) imported Build19.ar.srt through DocumentsUI, adjusted quick timing twice to +0.200 s, terminated the app, reopened the same movie and sought to 3 seconds. The original Arabic cue rendered in ExoPlayer and the timing panel retained +0.200 s. Switching to MPV retained the record and timing but did not reliably attach the file. The carry-over path had searched add-on results for the private device file.
