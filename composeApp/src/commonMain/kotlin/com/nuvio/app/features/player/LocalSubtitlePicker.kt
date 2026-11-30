@@ -8,6 +8,13 @@ internal data class PickedLocalSubtitle(
     val fileName: String,
 )
 
+internal data class LocalSubtitleTarget(val profileId: Int, val parentMetaId: String, val videoId: String)
+
+internal expect object DeviceSubtitleStorage {
+    suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean
+    fun removeProfile(profileId: Int)
+}
+
 /** Largest subtitle file accepted from the device. */
 internal const val MaxLocalSubtitleBytes = 10 * 1024 * 1024
 
@@ -17,6 +24,7 @@ internal const val MaxLocalSubtitleBytes = 10 * 1024 * 1024
  */
 @Composable
 internal expect fun rememberLocalSubtitlePicker(
+    target: LocalSubtitleTarget,
     onResult: (Result<PickedLocalSubtitle>) -> Unit,
 ): (() -> Unit)?
 

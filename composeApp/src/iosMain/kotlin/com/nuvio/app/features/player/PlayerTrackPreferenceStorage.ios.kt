@@ -64,6 +64,10 @@ internal actual object PlayerTrackPreferenceStorage {
         saveOptionalBoolean(subtitleIsForcedKey, id, preference.subtitleIsForced)
     }
 
+    actual fun loadDeviceSubtitle(videoId: String): PersistedPlayerTrackPreference? = null
+    actual fun saveDeviceSubtitle(videoId: String, preference: PersistedPlayerTrackPreference?) = Unit
+    actual fun clearDeviceSubtitles(profileId: Int) = Unit
+
     actual fun loadSubtitleDelayMs(videoId: String): Int? {
         val id = videoId.normalizedStorageId() ?: return null
         val defaults = NSUserDefaults.standardUserDefaults

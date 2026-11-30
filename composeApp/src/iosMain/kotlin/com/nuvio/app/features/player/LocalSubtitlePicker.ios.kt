@@ -4,5 +4,11 @@ import androidx.compose.runtime.Composable
 
 @Composable
 internal actual fun rememberLocalSubtitlePicker(
+    target: LocalSubtitleTarget,
     onResult: (Result<PickedLocalSubtitle>) -> Unit,
 ): (() -> Unit)? = null
+
+internal actual object DeviceSubtitleStorage {
+    actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean = false
+    actual fun removeProfile(profileId: Int) = Unit
+}

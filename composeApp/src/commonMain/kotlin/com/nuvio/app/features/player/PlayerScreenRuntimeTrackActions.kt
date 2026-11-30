@@ -28,7 +28,8 @@ internal val PlayerScreenRuntime.visibleAddonSubtitles: List<AddonSubtitle>
 internal val PlayerScreenRuntime.selectedAddonSubtitle: AddonSubtitle?
     get() {
         val selectedId = selectedAddonSubtitleId ?: return null
-        return addonSubtitles.findSelectedAddon(selectedId)
+        return deviceSubtitles.takeIf { deviceSubtitleRestoreTarget == localSubtitleTarget }?.findSelectedAddon(selectedId)
+            ?: addonSubtitles.findSelectedAddon(selectedId)
             ?: visibleAddonSubtitles.findSelectedAddon(selectedId)
     }
 
@@ -53,6 +54,7 @@ internal fun PlayerScreenRuntime.persistAudioPreference(track: AudioTrack?) {
 }
 
 internal fun PlayerScreenRuntime.persistInternalSubtitlePreference(track: SubtitleTrack?) {
+    clearDeviceSubtitlePreference()
     updateTrackPreference { current ->
         current.copy(
             subtitleType = if (track == null) {
@@ -72,6 +74,7 @@ internal fun PlayerScreenRuntime.persistInternalSubtitlePreference(track: Subtit
 }
 
 internal fun PlayerScreenRuntime.persistAddonSubtitlePreference(subtitle: AddonSubtitle) {
+    clearDeviceSubtitlePreference()
     updateTrackPreference { current ->
         current.copy(
             subtitleType = PersistedSubtitleSelectionType.ADDON,
@@ -91,7 +94,18 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
     // A pending carry-over describes the selection playing right now; it wins over the stored
     // preference (same ordering as NuvioTV).
     if (pendingEngineSwitchTrackPreference?.sourceIdentity == activePlaybackIdentity) return true
+    // Existing track restoration must not wait for a device lookup unless a saved device track exists.
+    if (deviceSubtitleRestoreTarget != localSubtitleTarget &&
+        PlayerTrackPreferenceStorage.loadDeviceSubtitle(playbackSession.videoId) != null) return false
     val preference = PlayerTrackPreferenceStorage.load(parentMetaId)
+    val device = restoredDeviceSubtitle
+    if (device != null && !isUserExplicitSubtitleSelection) {
+        if (preference != null) restorePersistedAudioPreference(preference)
+        selectDeviceSubtitle(device, persist = false)
+        trackPreferenceRestoreApplied = preference == null || audioTracks.isNotEmpty() ||
+            (preference.audioTrackId.isNullOrBlank() && preference.audioLanguage.isNullOrBlank() && preference.audioName.isNullOrBlank())
+        return true
+    }
     if (preference == null) {
         trackPreferenceRestoreApplied = true
         return true
