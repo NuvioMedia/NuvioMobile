@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.player.PlayerGestureOption
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.formatPlaybackSpeedLabel
 import nuvio.composeapp.generated.resources.*
@@ -81,6 +82,23 @@ internal fun PlaybackInterfaceSettings(
                     isTablet = isTablet,
                     onCheckedChange = PlayerSettingsRepository::setTouchGesturesEnabled,
                 )
+                for (option in PlayerGestureOption.entries) {
+                    val label = when (option) {
+                        PlayerGestureOption.MoveCaption -> Res.string.gesture_move_caption
+                        PlayerGestureOption.ResizeCaption -> Res.string.gesture_resize_caption
+                        PlayerGestureOption.ZoomVideo -> Res.string.gesture_zoom_video
+                        PlayerGestureOption.Brightness -> Res.string.gesture_brightness
+                        PlayerGestureOption.Volume -> Res.string.gesture_volume
+                        PlayerGestureOption.Seek -> Res.string.gesture_seek
+                        PlayerGestureOption.RememberBrightness -> Res.string.gesture_remember_brightness
+                    }
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(label), checked = option.enabled(settings.gestureOptions),
+                        enabled = settings.touchGesturesEnabled && !settings.externalPlayerEnabled,
+                        isTablet = isTablet, onCheckedChange = { PlayerSettingsRepository.setGestureOption(option, it) },
+                    )
+                }
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_hold_to_speed),

@@ -35,6 +35,7 @@ object TmdbSettingsRepository {
     }
 
     fun onProfileChanged() {
+        CatalogContentLanguages.clear()
         loadFromDisk()
     }
 
@@ -48,6 +49,7 @@ object TmdbSettingsRepository {
     fun setEnabled(value: Boolean) {
         ensureLoaded()
         if (enabled == value) return
+        CatalogContentLanguages.clear()
         enabled = value
         publish()
         TmdbSettingsStorage.saveEnabled(value)
@@ -67,6 +69,7 @@ object TmdbSettingsRepository {
         ensureLoaded()
         val normalized = normalizeLanguage(value)
         if (language == normalized) return
+        CatalogContentLanguages.clear()
         language = normalized
         publish()
         TmdbSettingsStorage.saveLanguage(normalized)

@@ -64,7 +64,6 @@ import com.nuvio.app.features.settings.playbackSettingsContent
 import java.io.File
 import java.util.Locale
 import org.junit.After
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -302,7 +301,6 @@ abstract class PlusReferenceScreenshots(private val device: String) {
     }
 
     private fun player(screen: String, content: @Composable () -> Unit) {
-        assumeTrue("the player is landscape only; $device is portrait", !device.endsWith("phone"))
         shoot(screen, content)
     }
 

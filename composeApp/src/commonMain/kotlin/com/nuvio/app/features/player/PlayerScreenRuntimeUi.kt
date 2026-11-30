@@ -27,6 +27,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -138,11 +141,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
     }
     val gestureCallbacks = rememberSurfaceGestureCallbacks()
+    val subtitleBounds = remember { SubtitleTouchBounds() }
     val subtitleGestureCallbacks = rememberSubtitleGestureCallbacks()
     val fold = LocalFold.current?.takeIf { !isInPip }
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
-    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null
+    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null && !isInPip
     val keyFocusRequester = remember { FocusRequester() }
     LaunchedEffect(keyFocusRequester) {
         keyFocusRequester.requestFocus()
@@ -155,6 +159,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             .fillMaxSize()
             .padding(end = partyPanelInset)
             .clipToBounds()
+            .onGloballyPositioned { subtitleBounds.surfaceOrigin = it.positionInRoot() }
             .onSizeChanged { layoutSize = it }
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || playerControlsLocked) return@onKeyEvent false
@@ -199,6 +204,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 revealLockedOverlayState = gestureCallbacks.revealLockedOverlay,
                 commitHorizontalSeekState = gestureCallbacks.commitHorizontalSeek,
                 subtitleGestures = subtitleGestureCallbacks,
+                subtitleBounds = subtitleBounds,
+                videoController = playerController,
+                gestureOptions = playerSettingsUiState.gestureOptions,
             ),
     ) {
         val playerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activeSourceUrl
@@ -228,60 +236,62 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 DisposableEffect(Unit) {
                     onDispose { active.value = false }
                 }
-                PlatformPlayerSurface(
-                    sourceUrl = playerSurfaceSourceUrl,
-                    sourceAudioUrl = activeSourceAudioUrl,
-                    sourceHeaders = activeSourceHeaders,
-                    sourceResponseHeaders = activeSourceResponseHeaders,
-                    externalSubtitles = externalSubtitles,
-                    streamType = activeStreamType,
-                    modifier = videoModifier,
-                    playWhenReady = shouldPlay,
-                    initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
-                    initialPositionRequestKey = initialPositionRequestKey,
-                    resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
-                    playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
-                    onInitialPositionHandled = { key, handled ->
-                        if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
-                            initialSeekApplied = handled
-                        }
-                    },
-                    onControllerReady = { controller ->
-                        if (active.value && playbackKey == activePlaybackKey) {
-                            playerController = controller
-                            playerControllerSourceUrl = activeSourceUrl
-                        }
-                    },
-                    onSnapshot = { snapshot ->
-                        if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@PlatformPlayerSurface
-                        refreshAudioTracksIfChanged()
-                        if (!snapshot.isLoading) initialLoadCompleted = true
-                        if (snapshot.isEnded) {
-                            shouldPlay = false
-                            controlsVisible = !playerControlsLocked
-                        }
-                    },
-                    onError = { message ->
-                        if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
-                        if (message != null && tryRefreshExpiredLinkAfterError(message)) {
-                            return@PlatformPlayerSurface
-                        }
-                        if (message != null && tryFallbackToNextSourceAfterError(message)) {
-                            return@PlatformPlayerSurface
-                        }
-                        // Engine failover is decided here, driven by its own player setting;
-                        // the engine's own decoder/MIME retries have already been tried.
-                        if (message != null && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
-                            return@PlatformPlayerSurface
-                        }
-                        errorMessage = message
-                        if (message != null) {
-                            scrubbingPositionMs = null
-                            controlsVisible = !playerControlsLocked
-                            removeFailedStreamFromCache()
-                        }
-                    },
-                )
+                CompositionLocalProvider(LocalSubtitleTouchBounds provides subtitleBounds) {
+                    PlatformPlayerSurface(
+                        sourceUrl = playerSurfaceSourceUrl,
+                        sourceAudioUrl = activeSourceAudioUrl,
+                        sourceHeaders = activeSourceHeaders,
+                        sourceResponseHeaders = activeSourceResponseHeaders,
+                        externalSubtitles = externalSubtitles,
+                        streamType = activeStreamType,
+                        modifier = videoModifier,
+                        playWhenReady = shouldPlay,
+                        initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
+                        initialPositionRequestKey = initialPositionRequestKey,
+                        resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
+                        playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
+                        onInitialPositionHandled = { key, handled ->
+                            if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
+                                initialSeekApplied = handled
+                            }
+                        },
+                        onControllerReady = { controller ->
+                            if (active.value && playbackKey == activePlaybackKey) {
+                                playerController = controller
+                                playerControllerSourceUrl = activeSourceUrl
+                            }
+                        },
+                        onSnapshot = { snapshot ->
+                            if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@PlatformPlayerSurface
+                            refreshAudioTracksIfChanged()
+                            if (!snapshot.isLoading) initialLoadCompleted = true
+                            if (snapshot.isEnded) {
+                                shouldPlay = false
+                                controlsVisible = !playerControlsLocked
+                            }
+                        },
+                        onError = { message ->
+                            if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
+                            if (message != null && tryRefreshExpiredLinkAfterError(message)) {
+                                return@PlatformPlayerSurface
+                            }
+                            if (message != null && tryFallbackToNextSourceAfterError(message)) {
+                                return@PlatformPlayerSurface
+                            }
+                            // Engine failover is decided here, driven by its own player setting;
+                            // the engine's own decoder/MIME retries have already been tried.
+                            if (message != null && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
+                                return@PlatformPlayerSurface
+                            }
+                            errorMessage = message
+                            if (message != null) {
+                                scrubbingPositionMs = null
+                                controlsVisible = !playerControlsLocked
+                                removeFailedStreamFromCache()
+                            }
+                        },
+                    )
+                }
             }
         }
 

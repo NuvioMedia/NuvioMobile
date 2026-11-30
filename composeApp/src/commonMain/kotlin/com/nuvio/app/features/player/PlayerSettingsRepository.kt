@@ -32,6 +32,17 @@ fun snapToAllowedTimeout(value: Int): Int {
     return bestValue
 }
 
+enum class PlayerGestureOption(val bit: Int) {
+    MoveCaption(1), ResizeCaption(2), ZoomVideo(4), Brightness(8), Volume(16), Seek(32),
+    RememberBrightness(64);
+
+    fun enabled(mask: Int) = mask and bit != 0
+
+    companion object {
+        const val defaults = 127
+    }
+}
+
 data class PlayerSettingsUiState(
     val useLegacyPlayerLayout: Boolean = false,
     val showLoadingOverlay: Boolean = true,
@@ -41,6 +52,7 @@ data class PlayerSettingsUiState(
     val resizeMode: PlayerResizeMode = PlayerResizeMode.Fit,
     val holdToSpeedEnabled: Boolean = true,
     val holdToSpeedValue: Float = 2f,
+    val gestureOptions: Int = PlayerGestureOption.defaults,
     val touchGesturesEnabled: Boolean = true,
     val externalPlayerEnabled: Boolean = false,
     val externalPlayerForwardSubtitles: Boolean = false,
@@ -156,6 +168,7 @@ object PlayerSettingsRepository {
     private var resizeMode = PlayerResizeMode.Fit
     private var holdToSpeedEnabled = true
     private var holdToSpeedValue = 2f
+    private var gestureOptions = PlayerGestureOption.defaults
     private var touchGesturesEnabled = true
     private var externalPlayerEnabled = false
     private var externalPlayerForwardSubtitles = false
@@ -258,6 +271,7 @@ object PlayerSettingsRepository {
         resizeMode = PlayerResizeMode.Fit
         holdToSpeedEnabled = true
         holdToSpeedValue = 2f
+        gestureOptions = PlayerGestureOption.defaults
         touchGesturesEnabled = true
         externalPlayerEnabled = false
         externalPlayerForwardSubtitles = false
@@ -356,6 +370,7 @@ object PlayerSettingsRepository {
             ?: PlayerResizeMode.Fit
         holdToSpeedEnabled = PlayerSettingsStorage.loadHoldToSpeedEnabled() ?: true
         holdToSpeedValue = PlayerSettingsStorage.loadHoldToSpeedValue() ?: 2f
+        gestureOptions = PlayerSettingsStorage.loadGestureOptions() ?: PlayerGestureOption.defaults
         touchGesturesEnabled = PlayerSettingsStorage.loadTouchGesturesEnabled() ?: true
         externalPlayerEnabled = PlayerSettingsStorage.loadExternalPlayerEnabled() ?: false
         externalPlayerForwardSubtitles = PlayerSettingsStorage.loadExternalPlayerForwardSubtitles() ?: false
@@ -597,6 +612,13 @@ object PlayerSettingsRepository {
         holdToSpeedValue = normalized
         publish()
         PlayerSettingsStorage.saveHoldToSpeedValue(normalized)
+    }
+
+    fun setGestureOption(option: PlayerGestureOption, enabled: Boolean) {
+        ensureLoaded()
+        gestureOptions = if (enabled) gestureOptions or option.bit else gestureOptions and option.bit.inv()
+        PlayerSettingsStorage.saveGestureOptions(gestureOptions)
+        publish()
     }
 
     fun setTouchGesturesEnabled(enabled: Boolean) {
@@ -1383,6 +1405,7 @@ object PlayerSettingsRepository {
             holdToSpeedEnabled = holdToSpeedEnabled,
             holdToSpeedValue = holdToSpeedValue,
             touchGesturesEnabled = touchGesturesEnabled,
+            gestureOptions = gestureOptions,
             externalPlayerEnabled = externalPlayerEnabled,
             externalPlayerForwardSubtitles = externalPlayerForwardSubtitles,
             externalPlayerSendSkipSegments = externalPlayerSendSkipSegments,

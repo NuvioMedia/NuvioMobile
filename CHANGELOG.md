@@ -6,6 +6,13 @@ Newest first.
 
 ## Next build
 
+## Build 19 — offline subtitles and device imports
+
+- New downloads save up to five subtitles per language and ten total, using the preferred and secondary languages or the all-languages setting. Existing downloads keep their policy. Explicit hash and filename hints influence candidate order.
+- Device subtitle imports are stored privately by profile, work and video. Compatible players can restore the selected file after relaunch.
+- APK downloads reject cleartext URLs and insecure redirects. Supabase fallback retries are restricted to configured HTTPS backends.
+- Corrected translated format arguments, Bengali locale registration and application attributes inherited from the MPV library.
+
 ### Fixed
 - **Content languages:** a card whose language lookup failed (offline, timeout) is asked again
   the next time it is shown, instead of keeping the add-on's language until the app restarts;

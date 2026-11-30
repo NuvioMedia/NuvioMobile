@@ -29,6 +29,8 @@ interface PlayerEngineController {
         hasActiveSubtitle: Boolean,
         useCustomSubtitles: Boolean = false,
     ) {}
+    fun videoZoomScale(): Float = 1f
+    fun setVideoZoomScale(scale: Float) {}
     fun setSubtitleDelayMs(delayMs: Int) {}
     /** Whether [setAudioDelayMs] has an effect; the player hides the audio delay control otherwise. */
     val supportsAudioDelay: Boolean get() = false

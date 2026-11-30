@@ -75,6 +75,9 @@ class SubtitlePinchGestureTest {
                         revealLockedOverlayState = noAction,
                         commitHorizontalSeekState = onCommitSeek,
                         subtitleGestures = callbacks,
+                        subtitleBounds = SubtitleTouchBounds().apply {
+                            caption = androidx.compose.ui.geometry.Rect(0f, 0f, 2000f, 2000f)
+                        },
                     ),
             )
         }

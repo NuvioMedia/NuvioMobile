@@ -1240,6 +1240,15 @@ private fun ExoPlayerSurface(
                     )
                 }
 
+                override fun videoZoomScale() = playerViewRef?.videoSurfaceView?.scaleX ?: 1f
+
+                override fun setVideoZoomScale(scale: Float) {
+                    playerViewRef?.videoSurfaceView?.apply {
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }
+
                 override fun setSubtitleDelayMs(delayMs: Int) {
                     subtitleDelayMs = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
                     exoPlayer.getAssHandlerCompat()?.let {
@@ -1773,6 +1782,7 @@ private class NuvioLibmpvView(
 
     override fun initOptions() {
         mpv.setOptionString("profile", "fast")
+        mpv.setOptionString("sub-use-margins", "yes")
         mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "auto" else "no")
         if (yuv420pEnabled) {
             mpv.setOptionString("vf", "format=yuv420p")
@@ -2163,11 +2173,18 @@ private class NuvioLibmpvView(
                     mpv.setPropertyInt("sub-font-size", style.toMpvSubtitleFontSize())
                     mpv.setPropertyInt("sub-outline-size", style.toMpvSubtitleOutlineSize())
                     mpv.setPropertyInt("sub-border-size", style.toMpvSubtitleOutlineSize())
-                    mpv.setPropertyInt("sub-pos", (100 - style.bottomOffset / 10).coerceIn(0, 100))
+                    mpv.setPropertyDouble("sub-pos", (100.0 - style.bottomOffset / 10.0).coerceIn(0.0, 100.0))
                     mpv.setPropertyBoolean("sub-filter-sdh", style.stripSdh)
                     mpv.setPropertyBoolean("sub-filter-sdh-harder", style.stripSdh)
                     updateStyledSubtitle()
                 }
+            }
+
+            private var zoomScale = 1f
+            override fun videoZoomScale() = zoomScale
+            override fun setVideoZoomScale(scale: Float) {
+                zoomScale = scale
+                executeMpv { mpv.setPropertyDouble("video-zoom", kotlin.math.log2(scale.toDouble())) }
             }
 
             override fun setSubtitleDelayMs(delayMs: Int) {
