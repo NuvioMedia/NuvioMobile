@@ -31,8 +31,10 @@ internal actual fun rememberLocalSubtitlePicker(
     val latestResult = rememberUpdatedState(onResult)
     val latestTarget = rememberUpdatedState(target)
     var requestedTarget by remember { mutableStateOf<LocalSubtitleTarget?>(null) }
+    var requestedGeneration by remember { mutableStateOf(0L) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val pickedTarget = requestedTarget
+        val generation = requestedGeneration
         requestedTarget = null
         if (uri != null && pickedTarget != null && pickedTarget == latestTarget.value) scope.launch {
             val history = WatchProgressRepository.uiState.value
@@ -74,7 +76,7 @@ internal actual fun rememberLocalSubtitlePicker(
                     require(PlayerSubtitleCueParser.parse(text, "subtitle.$extension").isNotEmpty()) { "Invalid subtitle" }
                     DeviceSubtitleCache.forProcess(context.cacheDir).removeOldCopies()
                     val store = DeviceSubtitleStorage.requireStore()
-                    val url = store.save(pickedTarget, text, extension)
+                    val url = store.save(pickedTarget, text, extension, generation)
                     // Cleanup is deliberately skipped when the watch history or download snapshot is incomplete.
                     retained?.let { store.prune(pickedTarget.profileId, it) }
                     PickedLocalSubtitle(url = url, fileName = displayName)
@@ -87,6 +89,7 @@ internal actual fun rememberLocalSubtitlePicker(
     }
     return {
         requestedTarget = latestTarget.value
+        requestedGeneration = DeviceSubtitleStorage.requireStore().generation(latestTarget.value.profileId)
         launcher.launch(arrayOf("*/*"))
     }
 }

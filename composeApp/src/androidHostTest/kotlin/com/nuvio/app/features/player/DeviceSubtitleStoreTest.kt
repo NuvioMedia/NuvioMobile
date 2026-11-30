@@ -35,6 +35,17 @@ class DeviceSubtitleStoreTest {
         assertFalse(restarted.validate(target, restored))
     }
 
+    @Test fun importStartedBeforeProfileDeletionCannotRecreateItsFiles() {
+        val store = DeviceSubtitleStore(temp.newFolder())
+        val target = LocalSubtitleTarget(1, "work", "episode")
+        val generation = store.generation(1)
+        store.removeProfile(1)
+        kotlin.test.assertFailsWith<IllegalStateException> {
+            store.save(target, "stale", "srt", generation)
+        }
+        assertTrue(store.validate(target, store.save(target, "new", "srt")))
+    }
+
     @Test fun pruningKeepsProtectedWorksAndOtherProfiles() {
         val store = DeviceSubtitleStore(temp.newFolder())
         val old = LocalSubtitleTarget(1, "old", "old")

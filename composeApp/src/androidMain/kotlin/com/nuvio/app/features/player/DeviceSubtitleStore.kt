@@ -19,8 +19,15 @@ internal class DeviceSubtitleStore(filesDir: File) {
     private fun videoDirectory(target: LocalSubtitleTarget) =
         File(workDirectory(target), digest(target.videoId.encodeToByteArray()))
 
+    // A document picker can outlive the profile that launched it, even if the id is reused.
+    private val profileGenerations = mutableMapOf<Int, Long>()
+
     @Synchronized
-    fun save(target: LocalSubtitleTarget, text: String, extension: String): String {
+    fun generation(profileId: Int): Long = profileGenerations[profileId] ?: 0L
+
+    @Synchronized
+    fun save(target: LocalSubtitleTarget, text: String, extension: String, generation: Long = generation(target.profileId)): String {
+        check(generation == generation(target.profileId)) { "Subtitle import expired" }
         require(target.parentMetaId.isNotBlank() && target.videoId.isNotBlank())
         require(extension in LocalSubtitleExtensions)
         val bytes = text.encodeToByteArray()
@@ -63,7 +70,10 @@ internal class DeviceSubtitleStore(filesDir: File) {
     }
 
     @Synchronized
-    fun removeProfile(profileId: Int) { profileDirectory(profileId).deleteRecursively() }
+    fun removeProfile(profileId: Int) {
+        profileGenerations[profileId] = generation(profileId) + 1
+        profileDirectory(profileId).deleteRecursively()
+    }
 
     private fun digest(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }

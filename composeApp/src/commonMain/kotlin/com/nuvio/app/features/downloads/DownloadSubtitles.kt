@@ -1,6 +1,6 @@
 package com.nuvio.app.features.downloads
 
-import com.nuvio.app.features.addons.httpGetTextWithHeaders
+import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.player.PlayerSubtitleCueParser
 import com.nuvio.app.features.player.loadAddonSubtitles
 import com.nuvio.app.features.player.languageMatchesPreference
@@ -75,8 +75,14 @@ internal object DownloadSubtitles {
                 batch.map { subtitle ->
                     async {
                         val body = try {
-                            withTimeoutOrNull(15_000L) {
-                                httpGetTextWithHeaders(subtitle.url, subtitle.headers.orEmpty())
+                            withTimeoutOrNull(8_000L) {
+                                val response = httpRequestRaw(
+                                    method = "GET", url = subtitle.url, headers = subtitle.headers.orEmpty(),
+                                    body = "", maxResponseBodyBytes = MAX_SUBTITLE_BYTES + 1,
+                                )
+                                response.body.takeIf {
+                                    response.status in 200..299 && response.bodyBytes.size <= MAX_SUBTITLE_BYTES
+                                }
                             }?.takeIf { it.isNotBlank() && PlayerSubtitleCueParser.parse(it, subtitle.url).isNotEmpty() }
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
@@ -143,6 +149,7 @@ internal object DownloadSubtitles {
         }.getOrNull() ?: SubtitleManifest()
 }
 
+private const val MAX_SUBTITLE_BYTES = 2 * 1024 * 1024
 private const val MAX_SUBTITLES_PER_LANGUAGE = 5
 private const val MAX_SUBTITLES = 10
 // Bound network work even when a provider returns hundreds of broken links.
