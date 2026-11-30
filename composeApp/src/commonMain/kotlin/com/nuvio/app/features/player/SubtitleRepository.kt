@@ -114,8 +114,17 @@ object SubtitleRepository {
         }
 
         _loadingProgress.value = SubtitleLoadingProgress(total = requests.size)
+        val loaded = MutableStateFlow<Map<Int, List<AddonSubtitle>>>(emptyMap())
         loadAddonSubtitles(requests) { request, subtitles ->
-            _addonSubtitles.update { it + subtitles }
+            val index = requests.indexOfFirst { it === request }
+            loaded.update { it + (index to subtitles) }
+            _addonSubtitles.update {
+                val results = loaded.value
+                requests.indices.asSequence()
+                    .takeWhile { it in results }
+                    .flatMap { results.getValue(it).asSequence() }
+                    .toList()
+            }
             _loadingProgress.update { progress ->
                 progress?.copy(completed = progress.completed + 1, addonName = request.addonName)
             }
