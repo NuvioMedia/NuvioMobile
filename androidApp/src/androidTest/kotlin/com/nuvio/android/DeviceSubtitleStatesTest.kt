@@ -1,9 +1,7 @@
 package com.nuvio.android
 
 import android.app.UiAutomation
-import android.hardware.display.DisplayManager
-import android.util.DisplayMetrics
-import android.view.Display
+import android.content.pm.ActivityInfo
 import android.view.Surface
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -30,8 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.junit.runner.Description
-import org.junit.rules.TestWatcher
+import org.junit.After
 import java.io.File
 
 /**
@@ -46,36 +43,37 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceSubtitleStatesTest {
-    @get:Rule(order = 0) val rotation: TestWatcher = object : TestWatcher() {
-        override fun starting(description: Description) {
-            val landscape = when (description.methodName) {
-                "landscapeCaptionPositionMatchesAcrossEngines", "libmpvRendersIndependentUpperArabicTrack" -> true
-                "portraitCaptionPositionMatchesAcrossEngines" -> false
-                else -> return
-            }
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val manager = checkNotNull(instrumentation.targetContext.getSystemService(DisplayManager::class.java))
-            val display = checkNotNull(manager.getDisplay(Display.DEFAULT_DISPLAY))
-            fun rotateAndMeasure(rotation: Int): Boolean {
-                check(instrumentation.uiAutomation.setRotation(rotation))
-                val deadline = android.os.SystemClock.elapsedRealtime() + 5_000
-                while (display.rotation != rotation && android.os.SystemClock.elapsedRealtime() < deadline) {
-                    android.os.SystemClock.sleep(50)
-                }
-                check(display.rotation == rotation) { "Display did not rotate to $rotation" }
-                val metrics = DisplayMetrics().also(display::getRealMetrics)
-                return metrics.widthPixels > metrics.heightPixels
-            }
-            if (rotateAndMeasure(Surface.ROTATION_0) != landscape) {
-                check(rotateAndMeasure(Surface.ROTATION_90) == landscape)
-            }
-        }
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-        override fun finished(description: Description) {
-            InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
-        }
+    @After fun releaseOrientation() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
     }
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun orientPlayer(landscape: Boolean) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val requested = if (landscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        compose.activityRule.scenario.onActivity { it.requestedOrientation = requested }
+        // A tablet can have landscape as its natural rotation. Judge the live activity window,
+        // including on systems which ignore an app's requested orientation on large displays.
+        fun matches(): Boolean {
+            var matches = false
+            compose.activityRule.scenario.onActivity {
+                val view = it.window.decorView
+                matches = view.width > 0 && view.height > 0 && (view.width > view.height) == landscape
+            }
+            return matches
+        }
+        for (rotation in listOf(Surface.ROTATION_0, Surface.ROTATION_90)) {
+            if (matches()) return
+            automation.setRotation(rotation)
+            val deadline = android.os.SystemClock.elapsedRealtime() + 3_000L
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                if (matches()) return
+                android.os.SystemClock.sleep(75)
+            }
+        }
+        check(matches()) { "Could not obtain the requested player orientation (landscape=$landscape)" }
+    }
 
     @Test fun exoPlayerHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.ExoPlayer)
     @Test fun libmpvHandlesADeviceSubtitle() = exercise(AndroidPlaybackEngine.Libmpv)
@@ -84,6 +82,7 @@ class DeviceSubtitleStatesTest {
     @Test fun portraitCaptionPositionMatchesAcrossEngines() = compareCaptionPositions("portrait")
 
     private fun compareCaptionPositions(orientation: String) {
+        orientPlayer(orientation == "landscape")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = File(instrumentation.targetContext.cacheDir, "placement").apply { mkdirs() }
         val video = File(directory, "video.mp4")
@@ -149,6 +148,7 @@ class DeviceSubtitleStatesTest {
     }
 
     @Test fun libmpvRendersIndependentUpperArabicTrack() {
+        orientPlayer(landscape = true)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val directory = File(instrumentation.targetContext.cacheDir, "dual").apply { mkdirs() }
         val video = File(directory, "video.mp4")
