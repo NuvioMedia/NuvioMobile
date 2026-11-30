@@ -119,7 +119,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                 down.position.x > width * PlayerRightGestureBoundary -> PlayerSideGesture.Volume
                 else -> null
             }
-            if (isInSideGestureSystemEdge || isInBackGestureEdge) return@awaitEachGesture
+            val systemEdge = isInSideGestureSystemEdge || isInBackGestureEdge
             val startsOnCaption = subtitleBounds?.contains(down.position, 24.dp.toPx()) == true
             val subtitleGesturesActive = startsOnCaption && subtitleGestures?.enabled?.value == true
             val initialVideoScale = videoController?.videoZoomScale() ?: 1f
@@ -161,7 +161,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                 totalDy += delta.y
 
                 val pressedPointers = event.changes.filter { it.pressed }
-                if (gestureMode == null && pressedPointers.size >= 2) {
+                if (gestureMode == null && !systemEdge && pressedPointers.size >= 2) {
                     // A second finger turns the gesture into a subtitle pinch/drag.
                     deactivateHoldToSpeedState.value()
                     subtitlePinchStartSpread = pointerSpread(pressedPointers)
@@ -185,11 +185,11 @@ internal fun Modifier.playerSurfaceDragGestures(
                     )
                     val horizontalDominant =
                         !holdToSpeedActive &&
-                            !isInBackGestureEdge &&
+                            !systemEdge &&
                             abs(totalDx) > viewConfiguration.touchSlop &&
                             abs(totalDx) > abs(totalDy)
                     val verticalDominant =
-                        !holdToSpeedActive &&
+                        !systemEdge && !holdToSpeedActive &&
                             abs(totalDy) > verticalGestureActivationSlop &&
                             abs(totalDy) > abs(totalDx) * PlayerVerticalGestureDominanceRatio
 

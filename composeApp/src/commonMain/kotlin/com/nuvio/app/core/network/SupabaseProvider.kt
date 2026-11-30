@@ -35,6 +35,7 @@ object SupabaseProvider {
     @OptIn(SupabaseInternal::class)
     private fun createClient(): SupabaseClient {
         val configuration = ServerConfigurationRepository.active.value
+        require(configuration.isSecure) { "The account backend requires HTTPS" }
         val userAgent = "NuvioMobile/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
         lateinit var client: SupabaseClient
         client = createSupabaseClient(
@@ -42,6 +43,7 @@ object SupabaseProvider {
             supabaseKey = configuration.publishableKey,
         ) {
             httpConfig {
+                followRedirects = false
                 install(BackendRateLimitPlugin) {
                     coordinator = rateLimitCoordinator
                 }

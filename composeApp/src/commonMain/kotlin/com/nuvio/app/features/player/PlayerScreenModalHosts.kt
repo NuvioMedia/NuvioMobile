@@ -36,6 +36,8 @@ internal fun PlayerScreenModalHosts(
     centerMixLevelDb: Int,
     onCenterMixLevelChanged: (Int) -> Unit,
     showSubtitleModal: Boolean,
+    secondaryController: PlayerEngineController? = null,
+    onQuickDelay: (() -> Unit)? = null,
     subtitleTracks: List<SubtitleTrack>,
     selectedSubtitleIndex: Int,
     addonSubtitles: List<AddonSubtitle>,
@@ -146,6 +148,8 @@ internal fun PlayerScreenModalHosts(
 
     SubtitleModal(
         visible = showSubtitleModal,
+        onQuickDelay = onQuickDelay,
+        secondaryController = secondaryController,
         subtitleTracks = subtitleTracks,
         selectedSubtitleIndex = selectedSubtitleIndex,
         addonSubtitles = addonSubtitles,

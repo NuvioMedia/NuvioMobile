@@ -406,6 +406,8 @@ internal fun PlayerScreenRuntime.rememberSubtitleGestureCallbacks(): PlayerSubti
 }
 
 internal fun PlayerScreenRuntime.beginSubtitleGesture() {
+    subtitleGestureSession.flush()
+    gestureStartedInPortrait = layoutSize.height > layoutSize.width
     subtitleGestureSession.begin(subtitleStyle)
     subtitleGesturePreviewStyle = null
 }

@@ -127,6 +127,7 @@ internal object DownloadSubtitles {
         // Do not claim completion when a storage write failed. Video remains independently usable.
         try {
             storage.write("manifest.json", json.encodeToString(SubtitleManifest(complete = !storageFailed, tracks = saved)))
+            if (!storageFailed) storage.removeOrphans(saved.mapTo(mutableSetOf()) { it.fileName })
         } catch (error: Exception) {
             if (error is CancellationException) throw error
         }
@@ -156,7 +157,7 @@ private const val MAX_SUBTITLES = 10
 private const val MAX_ATTEMPTS_PER_LANGUAGE = 15
 private const val MAX_SUBTITLE_ATTEMPTS = 30
 
-private fun isSubtitleFileName(name: String): Boolean =
+internal fun isSubtitleFileName(name: String): Boolean =
     name.matches(Regex("[0-9]{1,10}\\.[a-zA-Z0-9]{1,10}")) &&
         name.substringBefore('.').toIntOrNull()?.let { it in 0..1_000_000 } == true
 
@@ -243,5 +244,6 @@ internal expect class DownloadSubtitleStorage(localVideoUri: String) {
     fun read(fileName: String): String?
     fun write(fileName: String, text: String)
     fun localFileUri(fileName: String): String?
+    fun removeOrphans(keep: Set<String>)
     fun remove()
 }

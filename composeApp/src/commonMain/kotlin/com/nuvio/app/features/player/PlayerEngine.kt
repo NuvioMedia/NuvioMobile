@@ -16,6 +16,8 @@ interface PlayerEngineController {
     fun getSubtitleTracks(): List<SubtitleTrack>
     fun applyAudioLanguagePreferences(languages: List<String>)
     fun selectAudioTrack(index: Int)
+    fun secondarySubtitleId(): String? = null
+    fun selectSecondarySubtitle(id: String?) {}
     fun selectSubtitleTrack(index: Int)
     fun setSubtitleUri(url: String)
     fun clearExternalSubtitle()

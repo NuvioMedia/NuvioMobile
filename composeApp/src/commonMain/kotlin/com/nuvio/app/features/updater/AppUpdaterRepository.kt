@@ -50,6 +50,7 @@ internal object AppUpdaterRepository {
                 "User-Agent" to "NuvioMobile",
             ),
             body = "",
+            followRedirects = false,
         )
         currentCoroutineContext().ensureActive()
         if (response.status == 404) throw NoChannelReleaseException()

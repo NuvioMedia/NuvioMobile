@@ -1,7 +1,20 @@
 package com.nuvio.app.features.player
 
 internal val PlayerScreenRuntime.subtitleStyle: SubtitleStyleState
-    get() = subtitleGesturePreviewStyle ?: playerSettingsUiState.subtitleStyle
+    get() = subtitleGesturePreviewStyle ?: playerSettingsUiState.subtitleStyle.let { style ->
+        if (layoutSize.height > layoutSize.width) style.copy(
+            bottomOffset = style.appearance.portraitBottomOffset ?: style.bottomOffset,
+        ) else style
+    }
+
+internal fun PlayerScreenRuntime.savePlayerSubtitleStyle(style: SubtitleStyleState, portrait: Boolean) {
+    val stored = PlayerSettingsRepository.uiState.value.subtitleStyle
+    val portraitOffset = if (portrait) style.bottomOffset else stored.appearance.portraitBottomOffset ?: stored.bottomOffset
+    PlayerSettingsRepository.setSubtitleStyle(style.copy(
+        bottomOffset = if (portrait) stored.bottomOffset else style.bottomOffset,
+        appearance = style.appearance.copy(portraitBottomOffset = portraitOffset),
+    ))
+}
 
 internal val PlayerScreenRuntime.activeAddonSubtitleType: String
     get() = contentType ?: parentMetaType

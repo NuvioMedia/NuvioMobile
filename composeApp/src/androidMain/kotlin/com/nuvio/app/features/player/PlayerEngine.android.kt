@@ -1762,7 +1762,7 @@ private class NuvioLibmpvView(
 
     fun updateStyledSubtitle() {
         executeMpv {
-            val styled = appliedSubtitleStyle.usesStyledOverlay && SubtitleRendering.supportsTextOverlay(
+            val styled = SubtitleRendering.supportsTextOverlay(
                 mpv.getPropertyString("current-tracks/sub/codec").orEmpty(),
             )
             if (styled != styledSubtitleVisible) {
@@ -1855,6 +1855,7 @@ private class NuvioLibmpvView(
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
+        mpv.setPropertyString("secondary-sid", "no")
         fileLoaded = false
         mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
         currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
@@ -2100,12 +2101,29 @@ private class NuvioLibmpvView(
                 }
             }
 
+            override fun secondarySubtitleId() = mpv.getPropertyString("secondary-sid")?.takeIf { it.toIntOrNull() != null }
+
+            override fun selectSecondarySubtitle(id: String?) {
+                executeMpv {
+                    val available = latestSubtitleTracks.any { it.id.toString() == id }
+                    val distinct = id != mpv.getPropertyString("sid")
+                    mpv.setPropertyString("secondary-sid", if (available && distinct) id ?: "no" else "no")
+                    mpv.setPropertyDouble("secondary-sub-pos", 0.0)
+                    mpv.setPropertyBoolean("secondary-sub-visibility", true)
+                }
+            }
+
             override fun selectSubtitleTrack(index: Int) {
                 if (index < 0) {
                     executeMpv { mpv.setPropertyString("sid", "no") }
                 } else {
                     latestSubtitleTracks.getOrNull(index)?.let { track ->
-                        executeMpv { mpv.setPropertyInt("sid", track.id) }
+                        executeMpv {
+                            if (mpv.getPropertyString("secondary-sid") == track.id.toString()) {
+                                mpv.setPropertyString("secondary-sid", "no")
+                            }
+                            mpv.setPropertyInt("sid", track.id)
+                        }
                     }
                 }
             }
@@ -2291,7 +2309,7 @@ private class NuvioLibmpvView(
                     id = id,
                     label = label,
                     language = language,
-                    isSelected = node.nodeBoolean("selected") ?: false,
+                    isSelected = if (type == "sub") id.toString() == mpv.getPropertyString("sid") else node.nodeBoolean("selected") ?: false,
                     isForced = inferForcedSubtitleTrack(
                         label = label,
                         language = language,

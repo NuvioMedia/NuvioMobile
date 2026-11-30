@@ -1,4 +1,17 @@
 package com.nuvio.app.features.player
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import nuvio.composeapp.generated.resources.subtitle_preview_text
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxWidth
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,7 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -23,11 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -39,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToInt
 
 @Composable
 internal fun SubtitleAppearanceControls(
@@ -190,5 +199,43 @@ private fun SubtitleColorControl(title: String, color: Color, onColorSelected: (
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun SubtitlePositionPreview(style: SubtitleStyleState, onStyleChanged: (SubtitleStyleState) -> Unit) {
+    val current = rememberUpdatedState(style)
+    val persist = rememberUpdatedState(onStyleChanged)
+    val preview = androidx.compose.runtime.remember { mutableStateOf<SubtitleStyleState?>(null) }
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth().height(144.dp).clipToBounds().pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val initial = current.value
+                var zoom = 1f
+                var dy = 0f
+                var pinching = false
+                do {
+                    val event = awaitPointerEvent()
+                    val fingers = event.changes.count { it.pressed }
+                    if (fingers >= 2) pinching = true
+                    if (pinching) zoom *= event.calculateZoom()
+                    else {
+                        val finger = event.changes.firstOrNull { it.id == down.id } ?: break
+                        dy += finger.position.y - finger.previousPosition.y
+                    }
+                    preview.value = initial.copy(
+                        fontSizeSp = (initial.fontSizeSp * zoom).roundToInt().coerceIn(subtitleFontSizeRangeSp),
+                        bottomOffset = (initial.bottomOffset - dy * 1000f / size.height.coerceAtLeast(1)).roundToInt()
+                            .coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX),
+                    )
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+                preview.value?.takeIf { it != initial }?.let(persist.value)
+                preview.value = null
+            }
+        },
+    ) {
+        StyledSubtitleOverlay(stringResource(Res.string.subtitle_preview_text), preview.value ?: style)
     }
 }

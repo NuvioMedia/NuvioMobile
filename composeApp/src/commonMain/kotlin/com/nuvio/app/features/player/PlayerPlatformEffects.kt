@@ -59,12 +59,12 @@ fun rememberPlayerGestureController(restoreBrightness: Boolean): PlayerGestureCo
         }
         onDispose {}
     }
-    return remember(controller) {
+    return remember(controller, restoreBrightness) {
         object : PlayerGestureController by controller {
             override fun setBrightness(level: Float): Float? {
                 if (!level.isFinite()) return null
                 return controller.setBrightness(level.coerceIn(0f, 1f))
-                    ?.also(PlayerSettingsStorage::savePlaybackBrightness)
+                    ?.also { if (restoreBrightness) PlayerSettingsStorage.savePlaybackBrightness(it) }
             }
         }
     }

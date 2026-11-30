@@ -6,4 +6,6 @@
     <string name="gesture_volume">السحب لتعديل الصوت</string>
     <string name="gesture_seek">السحب للتقديم والترجيع</string>
     <string name="gesture_remember_brightness">تذكّر سطوع المشغّل</string>
+    <string name="secondary_subtitle_mpv">الترجمة العلوية (MPV)</string>
+    <string name="server_https_required">يتطلب خادم الحساب اتصال HTTPS. فعّل TLS على خادمك ثم أعد إدخال عنوانه الآمن.</string>
 </resources>

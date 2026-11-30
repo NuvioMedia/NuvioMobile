@@ -14,8 +14,10 @@ data class SubtitleAppearance(
     val shadowSize: Int = 2,
     /** Subtitle brightness in percent (10..100). 100 keeps the original colors. */
     val brightness: Int = SUBTITLE_BRIGHTNESS_MAX,
+    val portraitBottomOffset: Int? = null,
 ) {
     fun normalized(): SubtitleAppearance = copy(
+        portraitBottomOffset = portraitBottomOffset?.coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX),
         fontId = fontId.takeIf { it in BuiltInSubtitleFonts || it.matches(Regex("custom-[a-f0-9-]{36}")) } ?: "default",
         backgroundRadius = backgroundRadius.coerceIn(0, 24),
         shadowOpacity = shadowOpacity.coerceIn(0, 100),

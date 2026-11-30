@@ -20,7 +20,7 @@ data class ServerConfiguration(
     val fallbackBackendUrl: String? = null,
 ) {
     val isSecure: Boolean
-        get() = backendUrl.startsWith("https://", ignoreCase = true)
+        get() = isSecureBackendBase(backendUrl)
 
     val isPublicHost: Boolean
         get() = isPublicServerHost(backendUrl)
@@ -32,7 +32,7 @@ object ServerConfigurationRepository {
 
     fun saveCustom(configuration: ServerConfiguration): Boolean {
         if (!AppFeaturePolicy.customServerConnectionsEnabled) return false
-        if (!ServerConfigurationStorage.saveCustom(configuration)) return false
+        if (!configuration.isSecure || !ServerConfigurationStorage.saveCustom(configuration)) return false
         _active.value = configuration
         return true
     }
@@ -45,7 +45,11 @@ object ServerConfigurationRepository {
 
     private fun loadActiveConfiguration(): ServerConfiguration {
         if (!AppFeaturePolicy.customServerConnectionsEnabled) return officialConfiguration()
-        return ServerConfigurationStorage.loadCustom() ?: officialConfiguration()
+        val stored = ServerConfigurationStorage.loadCustom() ?: return officialConfiguration()
+        // Keep the configured host, port, path and account. A legacy server must enable TLS.
+        return if (stored.backendUrl.startsWith("http://", ignoreCase = true)) {
+            stored.copy(backendUrl = "https://" + stored.backendUrl.substringAfter("://"))
+        } else stored
     }
 }
 

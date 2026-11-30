@@ -86,7 +86,7 @@ import nuvio.composeapp.generated.resources.server_review_trust
 import nuvio.composeapp.generated.resources.server_review_verified_label
 import nuvio.composeapp.generated.resources.server_switching
 import nuvio.composeapp.generated.resources.server_warning_credentials
-import nuvio.composeapp.generated.resources.server_warning_http
+import nuvio.composeapp.generated.resources.server_https_required
 import nuvio.composeapp.generated.resources.server_warning_private
 import nuvio.composeapp.generated.resources.server_warning_public
 import nuvio.composeapp.generated.resources.server_warning_public_http
@@ -288,10 +288,7 @@ internal fun ServerTrustDialog(
             )
             Text(
                 text = when {
-                    !server.isSecure && server.isPublicHost -> {
-                        stringResource(Res.string.server_warning_public_http)
-                    }
-                    !server.isSecure -> stringResource(Res.string.server_warning_http)
+                    !server.isSecure -> stringResource(Res.string.server_https_required)
                     server.isPublicHost -> stringResource(Res.string.server_warning_public)
                     else -> stringResource(Res.string.server_warning_private)
                 },
@@ -313,6 +310,7 @@ internal fun ServerTrustDialog(
         }
         DialogActions(
             confirmText = stringResource(Res.string.server_review_trust),
+            confirmEnabled = server.isSecure,
             isSwitching = isSwitching,
             onConfirm = onConfirm,
             onDismiss = onDismiss,
@@ -383,6 +381,7 @@ private fun ServerDetail(
 @Composable
 private fun DialogActions(
     confirmText: String,
+    confirmEnabled: Boolean = true,
     isSwitching: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -396,6 +395,7 @@ private fun DialogActions(
         DialogButton(
             text = if (isSwitching) stringResource(Res.string.server_switching) else confirmText,
             onClick = onConfirm,
+            enabled = confirmEnabled && !isSwitching,
             style = DialogButtonStyle.Primary,
             loading = isSwitching,
         )

@@ -146,7 +146,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     val fold = LocalFold.current?.takeIf { !isInPip }
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
-    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null && !isInPip
+    val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null && !isInPip && !isPanelOpen
     val keyFocusRequester = remember { FocusRequester() }
     LaunchedEffect(keyFocusRequester) {
         keyFocusRequester.requestFocus()
@@ -343,6 +343,21 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             panelVisible = showPartyPanel && !isInPip,
         )
         RenderPlayerModals(displayedPositionMs = displayedPositionMs)
+        if (showQuickSubtitleDelay && !playerControlsLocked && !isPanelOpen && !isInPip) {
+            androidx.compose.material3.Surface(
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.8f),
+            ) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    SubtitleStyleStepper(formatSubtitleDelay(subtitleDelayMs),
+                        onDecrease = { setSubtitleDelay(subtitleDelayMs - 100) },
+                        onIncrease = { setSubtitleDelay(subtitleDelayMs + 100) })
+                    SubtitleTextAction(stringResource(Res.string.compose_player_reset), onClick = { setSubtitleDelay(0) })
+                    SubtitleTextAction(stringResource(Res.string.action_close), onClick = { showQuickSubtitleDelay = false })
+                }
+            }
+        }
     }
 }
 
@@ -742,7 +757,13 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         },
         onFetchAddonSubtitles = { fetchAddonSubtitlesForActiveItem() },
         onLoadSubtitleFromDevice = pickDeviceSubtitle,
-        onSubtitleStyleChanged = PlayerSettingsRepository::setSubtitleStyle,
+        onSubtitleStyleChanged = { savePlayerSubtitleStyle(it, layoutSize.height > layoutSize.width) },
+        secondaryController = playerController?.takeIf { it.playbackEngine == AndroidPlaybackEngine.Libmpv },
+        onQuickDelay = {
+            showSubtitleModal = false
+            showQuickSubtitleDelay = true
+            controlsVisible = false
+        },
         onSubtitleDelayChanged = { delayMs -> setSubtitleDelay(delayMs) },
         onSubtitleDelayReset = { setSubtitleDelay(0) },
         onAutoSyncCapture = { captureSubtitleAutoSyncTime() },

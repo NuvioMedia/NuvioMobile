@@ -99,6 +99,15 @@ internal object AddonHttpClientProvider {
     }
 
     fun get(): OkHttpClient = client
+
+    fun forRequest(request: Request, followRedirects: Boolean = true): OkHttpClient {
+        // These API requests can carry a token in a custom header, query or POST body.
+        val accountService = request.url.host in setOf("api.trakt.tv", "api.simkl.com", "api.torbox.app",
+            "api.real-debrid.com", "www.premiumize.me")
+        require(!accountService || request.url.isHttps) { "This account service requires HTTPS" }
+        return if (accountService || !followRedirects) client.newBuilder()
+            .followRedirects(false).followSslRedirects(false).build() else client
+    }
 }
 
 private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
@@ -221,7 +230,7 @@ private suspend fun executeTextRequest(
         builder.method(normalizedMethod, null)
     }.build()
 
-    AddonHttpClientProvider.get().newCall(request).execute().use { response ->
+    AddonHttpClientProvider.forRequest(request).newCall(request).execute().use { response ->
         val payload = readResponseBody(response.body)
         if (!response.isSuccessful) {
             error(runBlocking { getString(Res.string.network_request_failed_http, response.code) })
@@ -303,15 +312,7 @@ actual suspend fun httpRequestRaw(
             builder.method(normalizedMethod, null)
         }.build()
 
-        val client = if (followRedirects) {
-            AddonHttpClientProvider.get()
-        } else {
-            AddonHttpClientProvider.get().newBuilder()
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .build()
-        }
-
+        val client = AddonHttpClientProvider.forRequest(request, followRedirects)
         val call = client.newCall(request)
         val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
             if (cause is CancellationException) {
