@@ -279,6 +279,9 @@ internal fun PlayerScreenRuntime.emitTrackingScrobbleStart() {
     if (hasRequestedScrobbleStartForCurrentItem) return
     // A new session is a new viewing: the completion latch of the run that ended before this one
     // must not suppress this run's own end.
+    if (hasSentCompletionScrobbleForCurrentItem) {
+        scrobblePlaybackId = nextScrobblePlaybackId()
+    }
     hasSentCompletionScrobbleForCurrentItem = false
     hasRequestedScrobbleStartForCurrentItem = true
     val requestGeneration = scrobbleStartRequestGeneration + 1L
