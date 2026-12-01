@@ -67,7 +67,9 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -83,6 +85,7 @@ import com.nuvio.app.features.audiosync.AudioSyncTaps
 import com.nuvio.app.features.audiosync.MpvAudioSyncHost
 import com.nuvio.app.features.autosync.AutoSyncExtractorsFactory
 import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
+import com.nuvio.app.features.autosync.BdavAutoSyncSources
 import com.nuvio.app.features.autosync.LIBMPV_AUTOSYNC_FILE_PREFIX
 import com.nuvio.app.features.autosync.rememberAutoSyncCoordinator
 import com.nuvio.app.features.autosync.rememberLibmpvAutoSyncCoordinator
@@ -98,6 +101,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URI
@@ -321,8 +325,28 @@ private fun ExoPlayerSurface(
     val isLocalFileSource = remember(resolvedMediaItem) {
         resolvedMediaItem.isLocalFileSource()
     }
+    // The disc behind a Blu-ray clip, its feature playlist and titles, kept across player rebuilds.
+    val discSession = remember(sourceUrl, sanitizedSourceHeaders) {
+        BlurayDiscSession(sourceUrl, sanitizedSourceHeaders)
+    }
+    // Reads beside the stream, a clip's CLPI and a disc's other clips, skip the VOD cache, which
+    // holds the stream's own bytes.
+    val discDataSourceFactory = remember(context, sourceUrl, sanitizedSourceHeaders, externalSubtitles) {
+        PlatformPlaybackDataSourceFactory.create(
+            context = context,
+            defaultRequestHeaders = sanitizedSourceHeaders,
+            defaultResponseHeaders = emptyMap(),
+            useYoutubeChunkedPlayback = false,
+            useLongReadTimeout = isLoopbackPlaybackSource(sourceUrl),
+            externalSubtitles = externalSubtitles,
+        )
+    }
 
     val extractorsFactory = remember(sourceUrl) {
+        // A Blu-ray clip (BDAV) gets the extractors that read its CLPI and its HDMV stream types.
+        if (BlurayPlaylistResolver.isLikelyBdavM2tsUrl(sourceUrl)) {
+            return@remember bdavAutoSyncExtractors(context, BdavExtractors.factory(discDataSourceFactory), sourceUrl)
+        }
         DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
             .setTsExtractorTimestampSearchBytes(1500 * TsExtractor.TS_PACKET_SIZE)
@@ -399,7 +423,49 @@ private fun ExoPlayerSurface(
         )
     }
 
+    /** One timeline over a disc playlist's clips, so the seek bar covers the whole title. */
+    fun discPlaylistSource(
+        playlist: BlurayPlaylistResolver.RemoteLayout.Playlist,
+        mediaItem: MediaItem,
+    ): MediaSource {
+        val single = playlist.segmentUrls.size == 1
+        // Each clip's timestamps start again at zero, so only a one-clip playlist matches the
+        // stream's timeline for the audio sync.
+        val clipExtractors = BdavExtractors.factory(discDataSourceFactory).let { factory ->
+            if (single) bdavAutoSyncExtractors(context, factory, sourceUrl) else factory
+        }
+        val clipFactory = DefaultMediaSourceFactory(
+            SubtitleRoutingDataSourceFactory(
+                media = discDataSourceFactory,
+                subtitles = subtitleDataSourceFactory(context, externalSubtitles),
+            ),
+            clipExtractors,
+        )
+        val subtitles = mediaItem.localConfiguration?.subtitleConfigurations.orEmpty()
+        // The window keeps the stream's item, so reloads for addon subtitles rebuild the playlist.
+        val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
+        playlist.segmentUrls.forEachIndexed { index, segmentUrl ->
+            val clip = MediaItem.Builder().setUri(segmentUrl).setMimeType(MimeTypes.VIDEO_MP2T)
+            // Sidecar subtitles have one timeline; with several clips they would restart at each one.
+            if (single) clip.setSubtitleConfigurations(subtitles)
+            // A progressive clip needs a placeholder duration until it is prepared: the playlist's.
+            val placeholderMs = playlist.durationsMs.getOrNull(index)?.takeIf { it > 0L } ?: DISC_CLIP_PLACEHOLDER_MS
+            builder.add(clipFactory.createMediaSource(clip.build()), placeholderMs)
+        }
+        return builder.build()
+    }
+
     fun ExoPlayer.setPlaybackMediaItem(videoMediaItem: MediaItem, startPositionMs: Long? = null) {
+        val discPlaylist = discSession.playlist
+        if (discPlaylist != null && sourceAudioUrl.isNullOrBlank()) {
+            val source = AudioDelayMediaSource(discPlaylistSource(discPlaylist, videoMediaItem), audioDelayUs::get)
+            if (startPositionMs != null) {
+                setMediaSource(source, startPositionMs.coerceAtLeast(0L))
+            } else {
+                setMediaSource(source)
+            }
+            return
+        }
         if (!sourceAudioUrl.isNullOrBlank()) {
             // Keep libass parsing for addon ASS subtitles, like sources the player builds itself.
             val mediaSourceFactory = getAssMediaSourceFactoryCompat()
@@ -607,9 +673,21 @@ private fun ExoPlayerSurface(
     }
 
     fun dispatchExoPlayerSnapshot() {
+        // The end of a disc extra is not the item's: the feature takes over instead.
+        if (exoPlayer.playbackState == Player.STATE_ENDED && discSession.isPlayingExtra) return
         val snapshot = exoPlayer.snapshot()
         latestOnSnapshot.value(snapshot)
         nowPlayingController.syncPlayback(snapshot)
+    }
+
+    /** Plays the disc title the session now holds, from [startPositionMs]. */
+    fun restartDiscPlayback(startPositionMs: Long) {
+        val mediaItem = attachedAddonSubtitleConfig?.let { config ->
+            resolvedMediaItem.buildUpon().setSubtitleConfigurations(listOf(config)).build()
+        } ?: resolvedMediaItem
+        Log.i(TAG, "Disc title playback from ${startPositionMs}ms")
+        exoPlayer.setPlaybackMediaItem(mediaItem, startPositionMs)
+        exoPlayer.prepare()
     }
 
     DisposableEffect(nowPlayingController) {
@@ -633,7 +711,11 @@ private fun ExoPlayerSurface(
         val mediaItem = attachedAddonSubtitleConfig?.let { config ->
             resolvedMediaItem.buildUpon().setSubtitleConfigurations(listOf(config)).build()
         } ?: resolvedMediaItem
+        // Before the first start: a Blu-ray clip may be one part of its feature, which then plays.
+        discSession.resolve()
         val requestedStartPositionMs = stallSession.prepareStartPositionMs(fallbackStartPositionMs)
+            // The item's resume position is the feature's: a rebuilt player starts an extra over.
+            ?.takeUnless { discSession.isPlayingExtra && !stallSession.isReopening(fallbackStartPositionMs) }
         playbackDiagnostics.attempt += 1
         playbackDiagnostics.prepareStartedAtMs = SystemClock.elapsedRealtime()
         Log.i(
@@ -752,6 +834,14 @@ private fun ExoPlayerSurface(
                     error,
                 )
 
+                // An extra that fails gives way to its feature, where it was left. The extra is not the
+                // item: its failure must not retry, switch engines or count against the source.
+                discSession.returnToFeature(failed = true)?.let { featureStartMs ->
+                    latestOnError.value(null)
+                    restartDiscPlayback(featureStartMs)
+                    return
+                }
+
                 val positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 val durationMs = exoPlayer.duration.coerceAtLeast(0L)
                 if (
@@ -780,6 +870,14 @@ private fun ExoPlayerSurface(
                 if (isSourceError && !stallSession.probeAttempted) {
                     stallSession.markMimeProbe()
                     coroutineScope.launch {
+                        // A Blu-ray clip under another name, or a web listing of a disc folder. Probed
+                        // only now, so streams that play never pay for it.
+                        if (discSession.probeAfterFailure()) {
+                            Log.d(TAG, "Playback failed with source error. Found a Blu-ray. Retrying...")
+                            latestOnError.value(null)
+                            restartDiscPlayback(stallSession.prepareStartPositionMs(fallbackStartPositionMs) ?: 0L)
+                            return@launch
+                        }
                         val probedMime = withContext(Dispatchers.IO) {
                             probeMimeType(sourceUrl, sanitizedSourceHeaders)
                         }
@@ -808,6 +906,14 @@ private fun ExoPlayerSurface(
                     else -> "UNKNOWN($playbackState)"
                 }
                 Log.d(TAG, "onPlaybackStateChanged: $stateName")
+                // An extra that plays to its end gives way to its feature, where it was left, as on a
+                // disc player. Its end is not the item's: no next episode or completion.
+                if (playbackState == Player.STATE_ENDED) {
+                    discSession.returnToFeature(failed = false)?.let { featureStartMs ->
+                        restartDiscPlayback(featureStartMs)
+                        return
+                    }
+                }
                 if (playbackState == Player.STATE_READY) UsenetPlayback.markStartup(sourceUrl, "player_ready")
                 Log.i(
                     PLAYER_DIAGNOSTIC_TAG,
@@ -1020,6 +1126,15 @@ private fun ExoPlayerSurface(
         onControllerReady(
             autoSyncCoordinator.wrap(object : PlayerEngineController { // AutoSync hook
                 override val playbackEngine = AndroidPlaybackEngine.ExoPlayer
+
+                override val discState: StateFlow<PlayerDiscState> = discSession.state
+
+                override fun selectDiscTitle(name: String) {
+                    val startPositionMs = discSession.select(name, exoPlayer.currentPosition) ?: return
+                    restartDiscPlayback(startPositionMs)
+                }
+
+                override fun loadDiscTitleLanguages() = discSession.loadTitleLanguages(coroutineScope)
 
                 private val audioTrackCache = AudioTrackCache()
 
@@ -3490,4 +3605,27 @@ private fun Format.exoBitDepth(): Int? {
         // dvav/dva1 (DV profile 9) is 8-bit AVC — no fallback needed
         else -> null
     }
+}
+
+/** A disc clip's placeholder duration when its playlist gives none. */
+private const val DISC_CLIP_PLACEHOLDER_MS = 60_000L
+
+/**
+ * Blu-ray clips (BDAV) are read by their own extractors, not by the factory the AutoSync hook wraps.
+ * Give them the audio taps, so the audio fallback hears the disc's audio. AutoSync's embedded
+ * subtitle observer is left out: a clip has no subtitle index, so the lines playback reads ahead
+ * never make the near-complete reference it needs, and decoding every PGS image on the loading
+ * thread would only cost time.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun bdavAutoSyncExtractors(
+    context: Context,
+    factory: androidx.media3.extractor.ExtractorsFactory,
+    sourceUrl: String,
+): androidx.media3.extractor.ExtractorsFactory { // AutoSync hook for Blu-ray clips
+    BdavAutoSyncSources.add(sourceUrl)
+    AutoSyncPreferencesRepository.ensureLoaded()
+    if (!AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) return factory
+    AudioSyncFallback.initialize(context)
+    return if (AudioSyncSettings.fallbackEnabled.value) AudioSyncTaps.wrapExtractors(factory, sourceUrl) else factory
 }

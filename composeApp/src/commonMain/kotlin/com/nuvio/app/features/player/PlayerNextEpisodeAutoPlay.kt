@@ -27,6 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun PlayerScreenRuntime.isAtNextEpisodeThreshold(): Boolean {
+    // The end of a disc extra is not the episode's.
+    if (isPlayingDiscExtra) return false
     if (playbackSnapshotKey != activePlaybackKey || playbackSnapshot.isLoading ||
         !initialSeekApplied || isScrubbingTimeline || errorMessage != null ||
         isShortPlaceholderDuration(playbackSnapshot.durationMs)
