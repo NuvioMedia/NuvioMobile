@@ -31,6 +31,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "episode_release_notifications_payload",
         "episode_release_notification_scheduled_ids",
         "calendar_payload",
+        "calendar_view_mode",
         "selected_theme",
         "amoled_enabled",
         "show_loading_overlay",

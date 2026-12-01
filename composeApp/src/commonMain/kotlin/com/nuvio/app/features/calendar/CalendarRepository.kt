@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -98,6 +100,20 @@ object CalendarRepository {
         targets.mapNotNull { byId[it.contentId] }
     }.distinctUntilChanged()
 
+    val uiState: StateFlow<CalendarUiState> = combine(
+        series,
+        isRefreshing,
+        completedRefreshes,
+        MetaScreenSettingsRepository.uiState.map { it.blurUnwatchedEpisodes }.distinctUntilChanged(),
+    ) { series, refreshing, completed, blur ->
+        buildCalendarUiState(series, calendarToday(), refreshing, completed > 0, blur)
+    }.distinctUntilChanged()
+        .stateIn(
+            scope,
+            SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS),
+            buildCalendarUiState(emptyList(), calendarToday(), isRefreshing = false, hasRefreshed = false, blurUnwatchedEpisodes = false),
+        )
+
     init {
         scope.launch {
             for (request in requests) {
@@ -120,6 +136,14 @@ object CalendarRepository {
     fun ensureSourcesLoaded() {
         LibraryRepository.ensureLoaded()
         WatchProgressRepository.ensureLoaded()
+        MetaScreenSettingsRepository.ensureLoaded()
+    }
+
+    fun viewMode(): CalendarViewMode =
+        CalendarViewMode.entries.firstOrNull { it.name == CalendarStorage.loadViewMode() } ?: CalendarViewMode.MONTH
+
+    fun setViewMode(mode: CalendarViewMode) {
+        CalendarStorage.saveViewMode(mode.name)
     }
 
     fun refresh() {
