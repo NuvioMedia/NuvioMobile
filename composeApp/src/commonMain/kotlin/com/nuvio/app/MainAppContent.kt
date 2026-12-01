@@ -1309,6 +1309,7 @@ internal fun MainAppContent(
                 null
             }
             if (run != null) {
+                val closeProfileId = ProfileRepository.activeProfileId
                 coroutineScope.launch {
                     val snapshot = SimklSyncRepository.state.value.snapshot
                     val media = snapshot.mediaReference(
@@ -1316,12 +1317,15 @@ internal fun MainAppContent(
                         contentType = "series",
                     )
                     if (!SimklMutationRepository.closeRunningRewatchSession(media)) return@launch
-                    // Closing the session removes the run everywhere, so a dismissal the row saved
-                    // under one of the run's id forms must not keep hiding the series once it is back
-                    // on its canonical card. Cleared only after the close landed.
-                    for (key in run.matchKeys) {
-                        ContinueWatchingPreferencesRepository.removeDismissedNextUpKeysForContent(key)
-                    }
+                    // A close is not a dismissal: a later run of the same title must be able to show up
+                    // again. So every dismissal saved under any id form of the run goes, the card's
+                    // own one included, and only for the profile that asked for the close.
+                    if (ProfileRepository.activeProfileId != closeProfileId) return@launch
+                    (run.matchKeys + item.parentMetaId)
+                        .map(String::trim)
+                        .filter(String::isNotEmpty)
+                        .distinct()
+                        .forEach(ContinueWatchingPreferencesRepository::removeDismissedNextUpKeysForContent)
                 }
             } else if (item.isNextUp) {
                 ContinueWatchingPreferencesRepository.addDismissedNextUpKey(

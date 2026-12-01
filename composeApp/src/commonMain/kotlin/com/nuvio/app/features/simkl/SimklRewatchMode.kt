@@ -28,10 +28,6 @@ enum class SimklRewatchMode {
 
         fun fromStorage(value: String?): SimklRewatchMode {
             val normalized = value?.trim().orEmpty()
-            // "MANUAL" is the mode the first version of the setting shipped as; it asked for the
-            // same consent, only after the playback instead of before it, so the stored answer
-            // keeps its meaning and no migration is needed.
-            if (normalized.equals("MANUAL", ignoreCase = true)) return SEMI_AUTOMATIC
             return entries.firstOrNull { mode -> mode.name.equals(normalized, ignoreCase = true) } ?: Default
         }
     }
