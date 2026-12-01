@@ -351,7 +351,11 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
             completionThresholdPercent = completionThresholdPercent,
             hasRunningSession = runningSessionId != null,
             consented = SimklRewatchConsentRepository.grantedFor(media),
-            hasPlaybackSession = event.hasPlaybackSession,
+            hasPlaybackSession = simklPlaybackHadSession(
+                hasPlaybackSession = event.hasPlaybackSession,
+                startProgressPercent = event.startProgressPercent,
+                completionThresholdPercent = completionThresholdPercent,
+            ),
         )
         val result = service.scrobble(
             action = action,

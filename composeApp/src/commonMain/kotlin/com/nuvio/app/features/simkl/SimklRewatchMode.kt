@@ -232,6 +232,13 @@ internal fun shouldPromptSimklRewatch(
  * account already finished: a start that is not a rewatch, or one that replaces the session the
  * account already runs, has nothing to ask about.
  */
+internal fun simklPlaybackHadSession(
+    hasPlaybackSession: Boolean,
+    startProgressPercent: Double?,
+    completionThresholdPercent: Double,
+): Boolean = hasPlaybackSession ||
+    (startProgressPercent != null && startProgressPercent < completionThresholdPercent)
+
 internal fun shouldAskToStartSimklRewatch(
     mode: SimklRewatchMode,
     accountType: String?,

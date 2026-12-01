@@ -83,6 +83,7 @@ data class TrackingScrobbleEvent(
      * stop that ends it is not a viewing that can be repeated and must not ask for a rewatch.
      */
     val hasPlaybackSession: Boolean = false,
+    val startProgressPercent: Double? = null,
     /**
      * Identifies one run of the player for the item.
      *

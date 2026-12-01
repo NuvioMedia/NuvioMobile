@@ -197,6 +197,7 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         hasSentCompletionScrobbleForCurrentItem = false
         hasOpenedScrobbleSessionForCurrentItem = false
         currentTrackingMedia = null
+        scrobbleStartProgressPercent = null
         scrobblePlaybackId = nextScrobblePlaybackId()
     }
 }
@@ -276,6 +277,7 @@ internal fun PlayerScreenRuntime.emitTrackingScrobbleStart() {
     hasSentStartAboveCompletionBarForCurrentItem = false
     // The run has a session from here on, even if a pause later closes the one that is open.
     hasOpenedScrobbleSessionForCurrentItem = true
+    scrobbleStartProgressPercent = currentProgress.toDouble()
     if (hasRequestedScrobbleStartForCurrentItem) return
     // A new session is a new viewing: the completion latch of the run that ended before this one
     // must not suppress this run's own end.
@@ -329,6 +331,7 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleStartAboveCompletionBar(prog
         return
     }
     hasSentStartAboveCompletionBarForCurrentItem = true
+    scrobbleStartProgressPercent = progressPercent.toDouble()
     // A new stretch of the playback has its own end, so a completion of the stretch before it does
     // not suppress this one. It still opens no session: the stop above the bar must not ask for a
     // rewatch for a viewing that was already past the bar when it began.
@@ -408,6 +411,7 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
     // because the marker and the duration belong to this playback, not to the request.
     val contentEndPercent = currentContentEndPercent()
     val hasPlaybackSession = hasOpenedScrobbleSessionForCurrentItem
+    val startProgressPercent = scrobbleStartProgressPercent
     val playbackId = scrobblePlaybackId
     scope.launch(NonCancellable) {
         val media = mediaSnapshot ?: inputsSnapshot.buildMedia()
@@ -421,6 +425,7 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
                 contentEndPercent = contentEndPercent,
                 sessionless = sessionless,
                 hasPlaybackSession = hasPlaybackSession,
+                startProgressPercent = startProgressPercent,
                 playbackId = playbackId,
             ),
         )
