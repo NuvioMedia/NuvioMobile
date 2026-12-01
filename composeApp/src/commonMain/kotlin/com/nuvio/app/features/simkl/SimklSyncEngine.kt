@@ -46,7 +46,19 @@ internal class SimklSyncEngine(
         }
 
         val now = nowEpochMs()
-        val rewatch = readRewatchRuns(current, forceRewatchRead = forceRewatchRead)
+        val rewatch = if (
+            forceRewatchRead ||
+            !current.rewatchSessionsComplete ||
+            hasRewatchActivityChanged(current.activities, activities)
+        ) {
+            readRewatchRuns(current, forceRewatchRead = forceRewatchRead)
+        } else {
+            SimklRewatchRead(
+                runs = current.rewatchRuns,
+                sessions = current.rewatchSessions,
+                complete = current.rewatchSessionsComplete,
+            )
+        }
         return current.copy(
             watermark = activities.all,
             activities = activities,
@@ -224,6 +236,9 @@ private fun hasRemovalActivityChanged(
         SimklMediaType.entries.any { type ->
             previous.domain(type).removedFromList != current.domain(type).removedFromList
         }
+
+private fun hasRewatchActivityChanged(previous: SimklActivities?, current: SimklActivities): Boolean =
+    previous == null || previous.tvShows != current.tvShows || previous.anime != current.anime
 
 private fun hasPlaybackActivityChanged(
     previous: SimklActivities?,
