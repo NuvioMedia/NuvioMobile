@@ -450,7 +450,6 @@
     <string name="compose_player_panel_streams">Streamovi</string>
     <string name="compose_player_playback_error">Pogreška pri reprodukciji</string>
     <string name="compose_player_playing">Reproducira se</string>
-    <string name="compose_player_fetch_subtitles">Dodirnite za dohvaćanje titlova</string>
     <string name="compose_player_go_back">Idi natrag</string>
     <string name="compose_player_reload">Ponovno učitaj</string>
     <string name="compose_player_reset">Poništi</string>

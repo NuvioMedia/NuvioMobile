@@ -458,7 +458,6 @@
     <string name="compose_player_panel_streams">Streams</string>
     <string name="compose_player_playback_error">Afspeelfout</string>
     <string name="compose_player_playing">Wordt afgespeeld</string>
-    <string name="compose_player_fetch_subtitles">Tik om ondertitels op te halen</string>
     <string name="compose_player_go_back">Ga terug</string>
     <string name="compose_player_reload">Vernieuwen</string>
     <string name="compose_player_reset">Herstellen</string>

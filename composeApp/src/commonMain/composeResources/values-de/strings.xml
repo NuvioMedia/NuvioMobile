@@ -324,7 +324,6 @@
     <string name="compose_player_panel_streams">Streams</string>
     <string name="compose_player_playback_error">Wiedergabefehler</string>
     <string name="compose_player_playing">Wird abgespielt</string>
-    <string name="compose_player_fetch_subtitles">Tippen, um Untertitel zu laden</string>
     <string name="compose_player_go_back">Zurück</string>
     <string name="compose_player_reset_defaults">Standard wiederherstellen</string>
     <string name="compose_player_resize_fill">Ausfüllen</string>

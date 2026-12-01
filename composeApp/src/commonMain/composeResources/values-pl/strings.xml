@@ -349,7 +349,6 @@
     <string name="compose_player_panel_streams">Strumienie</string>
     <string name="compose_player_playback_error">Błąd odtwarzania</string>
     <string name="compose_player_playing">Odtwarzanie</string>
-    <string name="compose_player_fetch_subtitles">Dotknij, aby pobrać napisy</string>
     <string name="compose_player_go_back">Wróć</string>
     <string name="compose_player_reload">Odśwież</string>
     <string name="compose_player_reset">Resetuj</string>
@@ -902,6 +901,7 @@
     <string name="settings_playback_subtitle_outline_description">Rysuj obramowanie wokół tekstu napisów.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Pokaż tylko preferowane języki</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Pokaż tylko napisy pasujące do preferowanych języków.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Najpierw wybierz preferowany lub drugi język napisów.</string>
     <string name="settings_playback_subtitle_size">Rozmiar napisów</string>
     <string name="settings_playback_subtitle_text_color">Kolor tekstu</string>
     <string name="settings_playback_subtitle_use_forced">Używaj wymuszonych napisów</string>

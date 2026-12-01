@@ -367,7 +367,6 @@
     <string name="compose_player_panel_streams">Fluxuri</string>
     <string name="compose_player_playback_error">Eroare de redare</string>
     <string name="compose_player_playing">Redare</string>
-    <string name="compose_player_fetch_subtitles">Apasă pentru a prelua subtitrările</string>
     <string name="compose_player_go_back">Înapoi</string>
     <string name="compose_player_reload">Reîncarcă</string>
     <string name="compose_player_reset">Resetează</string>

@@ -455,7 +455,6 @@
     <string name="compose_player_panel_streams">مصادر البث</string>
     <string name="compose_player_playback_error">خطأ في التشغيل</string>
     <string name="compose_player_playing">قيد التشغيل</string>
-    <string name="compose_player_fetch_subtitles">اضغط لجلب الترجمات</string>
     <string name="compose_player_go_back">رجوع</string>
     <string name="compose_player_reload">إعادة تحميل</string>
     <string name="compose_player_reset">إعادة ضبط</string>

@@ -449,7 +449,6 @@
     <string name="compose_player_panel_streams">Източници</string>
     <string name="compose_player_playback_error">Грешка при възпроизвеждане</string>
     <string name="compose_player_playing">Възпроизвеждане</string>
-    <string name="compose_player_fetch_subtitles">Докоснете, за да заредите субтитри</string>
     <string name="compose_player_go_back">Назад</string>
     <string name="compose_player_reload">Презареди</string>
     <string name="compose_player_reset">Нулиране</string>

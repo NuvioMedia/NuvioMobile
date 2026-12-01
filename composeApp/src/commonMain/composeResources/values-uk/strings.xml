@@ -458,7 +458,6 @@
     <string name="compose_player_panel_streams">Потоки</string>
     <string name="compose_player_playback_error">Помилка відтворення</string>
     <string name="compose_player_playing">Відтворюється</string>
-    <string name="compose_player_fetch_subtitles">Торкніться, щоб завантажити субтитри</string>
     <string name="compose_player_go_back">Повернутися назад</string>
     <string name="compose_player_reload">Перезавантажити</string>
     <string name="compose_player_reset">Скинути</string>

@@ -454,7 +454,6 @@
     <string name="compose_player_panel_streams">Streams</string>
     <string name="compose_player_playback_error">Error de reproducción</string>
     <string name="compose_player_playing">Reproduciendo</string>
-    <string name="compose_player_fetch_subtitles">Toca para buscar subtítulos</string>
     <string name="compose_player_go_back">Volver</string>
     <string name="compose_player_reload">Recargar</string>
     <string name="compose_player_reset">Reiniciar</string>

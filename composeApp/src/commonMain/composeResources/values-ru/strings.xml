@@ -445,7 +445,6 @@
     <string name="compose_player_panel_streams">Потоки</string>
     <string name="compose_player_playback_error">Ошибка воспроизведения</string>
     <string name="compose_player_playing">Воспроизводится</string>
-    <string name="compose_player_fetch_subtitles">Нажмите, чтобы получить субтитры</string>
     <string name="compose_player_go_back">Вернуться назад</string>
     <string name="compose_player_reload">Перезагрузить</string>
     <string name="compose_player_reset">Сброс</string>

@@ -461,7 +461,6 @@
     <string name="compose_player_panel_streams">Flux</string>
     <string name="compose_player_playback_error">Erreur de lecture</string>
     <string name="compose_player_playing">En cours de lecture</string>
-    <string name="compose_player_fetch_subtitles">Appuyez pour récupérer les sous-titres</string>
     <string name="compose_player_go_back">Retour</string>
     <string name="compose_player_reload">Recharger</string>
     <string name="compose_player_reset">Réinitialiser</string>

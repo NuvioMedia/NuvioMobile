@@ -454,7 +454,6 @@
     <string name="compose_player_panel_streams">播放源</string>
     <string name="compose_player_playback_error">播放出错</string>
     <string name="compose_player_playing">播放中</string>
-    <string name="compose_player_fetch_subtitles">点按获取字幕</string>
     <string name="compose_player_go_back">返回</string>
     <string name="compose_player_reload">重新加载</string>
     <string name="compose_player_reset">重置</string>

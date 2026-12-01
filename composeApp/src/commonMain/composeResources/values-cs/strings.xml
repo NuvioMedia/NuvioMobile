@@ -367,7 +367,6 @@
     <string name="compose_player_panel_streams">Streamy</string>
     <string name="compose_player_playback_error">Chyba přehrávání</string>
     <string name="compose_player_playing">Přehrávání</string>
-    <string name="compose_player_fetch_subtitles">Klepnutím načtěte titulky</string>
     <string name="compose_player_go_back">Zpět</string>
     <string name="compose_player_reload">Znovu načíst</string>
     <string name="compose_player_reset">Reset</string>

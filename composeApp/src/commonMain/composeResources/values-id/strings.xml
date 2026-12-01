@@ -346,7 +346,6 @@
     <string name="compose_player_panel_streams">Stream</string>
     <string name="compose_player_playback_error">Kesalahan pemutaran</string>
     <string name="compose_player_playing">Memutar</string>
-    <string name="compose_player_fetch_subtitles">Ketuk untuk mengambil subtitle</string>
     <string name="compose_player_go_back">Kembali</string>
     <string name="compose_player_reload">Muat Ulang</string>
     <string name="compose_player_reset">Setelan Bawaan</string>

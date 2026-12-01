@@ -458,7 +458,6 @@
     <string name="compose_player_panel_streams">ストリーム</string>
     <string name="compose_player_playback_error">再生エラー</string>
     <string name="compose_player_playing">再生中</string>
-    <string name="compose_player_fetch_subtitles">タップして字幕を取得</string>
     <string name="compose_player_go_back">戻る</string>
     <string name="compose_player_reload">再読み込み</string>
     <string name="compose_player_reset">リセット</string>

@@ -25,6 +25,7 @@ import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.AvailableLanguageOptions
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.SubtitleLanguageOption
+import com.nuvio.app.features.player.hasPreferredSubtitleLanguage
 import com.nuvio.app.features.player.languageLabelForCode
 import com.nuvio.app.features.player.toStorageHexString
 import com.nuvio.app.isIos
@@ -104,11 +105,21 @@ internal fun PlaybackSubtitleSettings(
                     },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
+                val hasPreferredSubtitleLanguage = hasPreferredSubtitleLanguage(
+                    settings.preferredSubtitleLanguage,
+                    settings.secondaryPreferredSubtitleLanguage,
+                )
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_subtitle_show_preferred_only),
-                    description = stringResource(Res.string.settings_playback_subtitle_show_preferred_only_description),
-                    checked = settings.subtitleStyle.showOnlyPreferredLanguages,
-                    enabled = !settings.externalPlayerEnabled,
+                    description = stringResource(
+                        if (hasPreferredSubtitleLanguage) {
+                            Res.string.settings_playback_subtitle_show_preferred_only_description
+                        } else {
+                            Res.string.settings_playback_subtitle_show_preferred_only_needs_language
+                        },
+                    ),
+                    checked = settings.subtitleStyle.showOnlyPreferredLanguages && hasPreferredSubtitleLanguage,
+                    enabled = !settings.externalPlayerEnabled && hasPreferredSubtitleLanguage,
                     isTablet = isTablet,
                     onCheckedChange = { enabled ->
                         PlayerSettingsRepository.setSubtitleStyle(
