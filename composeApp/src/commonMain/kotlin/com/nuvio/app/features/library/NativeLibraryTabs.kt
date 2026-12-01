@@ -18,7 +18,13 @@ enum class NativeLibraryTab(internal val label: StringResource) {
     WATCHING(Res.string.library_status_watching),
     COMPLETED(Res.string.library_status_completed),
     ON_HOLD(Res.string.library_status_on_hold),
-    DROPPED(Res.string.library_status_dropped),
+    DROPPED(Res.string.library_status_dropped);
+
+    internal val rowKey get() = "native:status:$name"
+
+    companion object {
+        internal fun fromRowKey(key: String?) = entries.find { it.rowKey == key }
+    }
 }
 
 data class NativeLibraryViewAll(
@@ -62,6 +68,24 @@ private fun resolveNativeLibraryTab(
         NativeLibraryTab.PLANNED
     } else {
         NativeLibraryTab.WATCHING
+    }
+}
+
+internal fun buildNativeLibraryRows(
+    sections: List<LibrarySection>,
+    continuing: Map<String, ContinueWatchingItem>,
+    latestActivity: Map<String, Long>,
+    isWatched: (LibraryItem) -> Boolean,
+): List<LibrarySection> {
+    val savedByTab = sections.flatMap(LibrarySection::items).groupBy {
+        resolveNativeLibraryTab(it, continuing, latestActivity, isWatched)
+    }
+    val watching = buildNativeLibrarySections(sections, NativeLibraryTab.WATCHING, continuing, latestActivity, isWatched)
+        .flatMap(LibrarySection::items)
+    return listOf(NativeLibraryTab.WATCHING, NativeLibraryTab.PLANNED, NativeLibraryTab.COMPLETED,
+        NativeLibraryTab.ON_HOLD, NativeLibraryTab.DROPPED).mapNotNull { tab ->
+        val items = if (tab == NativeLibraryTab.WATCHING) watching else savedByTab[tab].orEmpty()
+        if (items.isEmpty()) null else LibrarySection(tab.rowKey, tab.name, items)
     }
 }
 

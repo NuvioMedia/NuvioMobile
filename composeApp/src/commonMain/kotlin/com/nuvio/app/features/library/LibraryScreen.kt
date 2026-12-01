@@ -184,19 +184,23 @@ fun LibraryScreen(
     )
     val isNativeLibrary = sourceMode == LibraryViewMode.Saved && !isRemoteSource
     val nativeTab = displaySettings.nativeTab.takeIf { isNativeLibrary }
-    val (continuingByKey, latestActivity) = rememberNativeLibraryPlayback(nativeTab, uiState.items, watchedUiState)
+    val nativeRows = isNativeLibrary && displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL
+    val playbackTab = if (nativeRows) NativeLibraryTab.WATCHING else nativeTab
+    val (continuingByKey, latestActivity) = rememberNativeLibraryPlayback(playbackTab, uiState.items, watchedUiState)
     val currentModeSections = remember(
         uiState.sections,
-        nativeTab, continuingByKey, latestActivity, watchedUiState.watchedKeys, fullyWatchedSeriesKeys,
+        nativeTab, nativeRows, continuingByKey, latestActivity, watchedUiState.watchedKeys, fullyWatchedSeriesKeys,
     ) {
         if (nativeTab != null) {
-            buildNativeLibrarySections(uiState.sections, nativeTab, continuingByKey, latestActivity) { item ->
+            buildNativeLibrarySections(uiState.sections, nativeTab, nativeRows, continuingByKey, latestActivity) { item ->
                 WatchingState.isPosterWatched(
                     watchedKeys = watchedUiState.watchedKeys,
                     item = item.toMetaPreview(),
                     fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                 )
             }
+            if (nativeRows) buildNativeLibraryRows(uiState.sections, continuingByKey, latestActivity, isWatched)
+            else buildNativeLibrarySections(uiState.sections, nativeTab, continuingByKey, latestActivity, isWatched)
         } else {
             uiState.sections
         }
@@ -330,12 +334,12 @@ fun LibraryScreen(
         disintegration.sync(
             sourceMode = uiState.sourceMode,
             sections = sortedSections,
-            previewLimit = if (nativeTab == NativeLibraryTab.WATCHING || (isRemoteSource && hasRowFilters)) {
+            previewLimit = if (isRemoteSource && hasRowFilters) {
                 Int.MAX_VALUE
             } else {
                 LIBRARY_SECTION_PREVIEW_LIMIT
             },
-            request = disintegrationRequest.takeUnless { nativeTab == NativeLibraryTab.WATCHING },
+            request = disintegrationRequest,
         )
     } else {
         disintegration.reset()
@@ -507,10 +511,10 @@ fun LibraryScreen(
                         )
                     }
                 }
-                if (nativeTab != null) {
+                if (nativeTab != null && (!nativeRows || uiState.hasPendingStatusSync)) {
                     item(key = "native-library-tabs") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NativeLibraryTabsRow(nativeTab, LibraryDisplaySettingsRepository::setNativeTab)
+                            if (!nativeRows) NativeLibraryTabsRow(nativeTab, LibraryDisplaySettingsRepository::setNativeTab)
                             if (uiState.hasPendingStatusSync) {
                                 Text(
                                     text = stringResource(Res.string.native_library_status_sync_pending),
@@ -583,8 +587,8 @@ fun LibraryScreen(
                             item {
                                 HomeEmptyStateCard(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    title = stringResource(nativeTab.label),
-                                    message = stringResource(Res.string.native_library_tab_empty),
+                                    title = if (nativeRows) libraryEmptyTitle(uiState.sourceMode) else stringResource(nativeTab.label),
+                                    message = if (nativeRows) libraryEmptyMessage(uiState.sourceMode) else stringResource(Res.string.native_library_tab_empty),
                                 )
                             }
                         }
@@ -611,13 +615,18 @@ fun LibraryScreen(
                                 fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                 sortOption = effectiveSortOption,
                                 posterPattern = effectivePosterPattern,
-                                onPosterClick = effectivePosterClick,
+                                onPosterClick = { item, section ->
+                                    if (nativeRows && section.type == NativeLibraryTab.WATCHING.rowKey && onContinueWatchingClick != null) {
+                                        continuingByKey[libraryDisplayItemKey(item)]?.let(onContinueWatchingClick)
+                                    } else {
+                                        onPosterClick?.invoke(item)
+                                    }
+                                },
                                 onSectionViewAllClick = onSectionViewAllClick.takeUnless {
-                                    nativeTab == NativeLibraryTab.WATCHING ||
-                                        (isRemoteSource && hasRowFilters)
+                                    isRemoteSource && hasRowFilters
                                 }?.let { open ->
                                     { section, sort ->
-                                        open(section, sort, nativeTab?.let {
+                                        open(section, sort, NativeLibraryTab.fromRowKey(section.type)?.let {
                                             NativeLibraryViewAll(it, verticalProjection.selectedType,
                                                 verticalProjection.selectedGenre, verticalProjection.selectedYear)
                                         })
@@ -1354,7 +1363,7 @@ private fun LazyListScope.librarySections(
     fullyWatchedSeriesKeys: Set<String>,
     sortOption: LibrarySortOption,
     posterPattern: String,
-    onPosterClick: ((LibraryItem) -> Unit)?,
+    onPosterClick: (LibraryItem, LibrarySection) -> Unit,
     onSectionViewAllClick: ((LibrarySection, LibrarySortOption) -> Unit)?,
     onPosterLongClick: ((LibraryItem, LibrarySection) -> Unit)?,
     onDisintegrated: (String) -> Unit,
@@ -1394,7 +1403,7 @@ private fun LazyListScope.librarySections(
                         item = posterItem,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                     ),
-                    onClick = if (entry.exiting) null else onPosterClick?.let { { it(item) } },
+                    onClick = if (entry.exiting || entrySource == null) null else { { onPosterClick(item, entrySource) } },
                     onLongClick = if (entry.exiting || entrySource == null) {
                         null
                     } else {

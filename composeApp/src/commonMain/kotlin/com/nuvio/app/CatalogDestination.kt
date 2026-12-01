@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import com.nuvio.app.features.catalog.CatalogScreen
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.library.toLibraryItem
 import com.nuvio.app.features.servers.ServerCatalog
 import com.nuvio.app.navigation.CatalogRoute
@@ -53,6 +54,7 @@ internal fun CatalogDestination(
     route: CatalogRoute,
     navController: NuvioNavigator,
     onPosterLongClick: (PosterActionTarget) -> Unit,
+    onContinueWatchingClick: (ContinueWatchingItem) -> Unit,
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
     val launch = remember(route.launchId) { CatalogLaunchStore.get(route.launchId) }
@@ -67,6 +69,7 @@ internal fun CatalogDestination(
         subtitle = launch.subtitle,
         target = target,
         onBack = onBack,
+        onContinueWatchingClick = onContinueWatchingClick,
         onPosterClick = navController::openPreview,
         onPosterLongClick = { meta: MetaPreview ->
             onPosterLongClick(

@@ -1628,6 +1628,7 @@ internal fun MainAppContent(
                         route = route,
                         navController = navController,
                         onPosterLongClick = openPosterActions,
+                        onContinueWatchingClick = onContinueWatchingClick,
                     )
                 }
                 entry<HomescreenSettingsRoute> { route ->
@@ -1776,7 +1777,8 @@ internal fun MainAppContent(
                         val saved = libraryItems.firstOrNull {
                             it.id == target.id && it.type.equals(target.type, ignoreCase = true)
                         }
-                        val tab = LibraryDisplaySettingsRepository.uiState.value.nativeTab
+                        val tab = NativeLibraryTab.fromRowKey(posterActionTarget.libraryListKey)
+                            ?: LibraryDisplaySettingsRepository.uiState.value.nativeTab
                         if (saved == null && tab != NativeLibraryTab.WATCHING) return@buildList
                         val profileId = ProfileRepository.activeProfileId
                         val account = AuthRepository.state.value

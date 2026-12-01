@@ -95,6 +95,20 @@ class NativeLibraryTabsTest {
         assertEquals(true, visible(NativeLibraryTab.WATCHING, 11L))
     }
 
+    @Test
+    fun `rows combine movies and series by status and omit empty statuses`() {
+        val sections = listOf(
+            LibrarySection("movie", "Movie", listOf(title("film"), title("done"))),
+            LibrarySection("series", "Series", listOf(title("show").copy(type = "series"))),
+        )
+        val progress = progress("unsaved")
+        val rows = buildNativeLibraryRows(sections, mapOf(progress.libraryKey() to progress), emptyMap()) { it.id == "done" }
+        assertEquals(listOf(NativeLibraryTab.WATCHING, NativeLibraryTab.PLANNED, NativeLibraryTab.COMPLETED),
+            rows.map { NativeLibraryTab.fromRowKey(it.type) })
+        assertEquals(listOf(listOf("unsaved"), listOf("film", "show"), listOf("done")),
+            rows.map { row -> row.items.map(LibraryItem::id) })
+    }
+
     private fun title(id: String, status: NativeLibraryStatus? = null) =
         LibraryItem(id = id, type = "movie", name = id, savedAtEpochMs = 1L, nativeStatus = status)
 
