@@ -110,7 +110,8 @@ internal fun LazyListScope.calendarMonthContent(
             CalendarEpisodeRow(
                 entry = entry,
                 todayIso = todayIso,
-                blurThumbnail = state.blurUnwatchedEpisodes,
+                blurUnwatched = state.blurUnwatchedEpisodes && entry.key !in state.watchedKeys,
+                useEpisodeThumbnails = state.useEpisodeThumbnails,
                 onClick = { onEntryClick(entry) },
                 modifier = Modifier.padding(vertical = 4.dp),
             )

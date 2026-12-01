@@ -75,9 +75,16 @@ data class CalendarUiState(
     val hasRefreshed: Boolean = false,
     val isRefreshing: Boolean = false,
     val blurUnwatchedEpisodes: Boolean = false,
+    val useEpisodeThumbnails: Boolean = true,
+    val watchedKeys: Set<String> = emptySet(),
 ) {
     val isLoading: Boolean get() = daysByDate.isEmpty() && (isRefreshing || !hasRefreshed)
 }
+
+data class CalendarArtwork(
+    val blurUnwatchedEpisodes: Boolean = false,
+    val useEpisodeThumbnails: Boolean = true,
+)
 
 internal fun calendarToday(nowMs: Long = EpisodeReleaseDatePlatform.nowEpochMs()): Long =
     EpisodeReleaseDatePlatform.localIsoDateAtEpochMs(nowMs)?.let(::isoEpochDay)
@@ -90,10 +97,16 @@ internal fun buildCalendarUiState(
     today: Long,
     isRefreshing: Boolean,
     hasRefreshed: Boolean,
-    blurUnwatchedEpisodes: Boolean,
+    artwork: CalendarArtwork = CalendarArtwork(),
+    isWatched: (CalendarEntry) -> Boolean = { false },
 ): CalendarUiState {
     val firstMonth = CalendarMonth.of(today).plus(-1)
     val allDays = buildCalendarDays(series, firstMonth.firstDay, today + CALENDAR_FUTURE_DAYS)
+    val watchedKeys = if (artwork.blurUnwatchedEpisodes) {
+        allDays.flatMap { it.entries }.filter(isWatched).mapTo(HashSet()) { it.key }
+    } else {
+        emptySet()
+    }
     val days = allDays.filter { it.epochDay >= today - CALENDAR_PAST_DAYS }
     val lastDataMonth = allDays.lastOrNull()?.let { CalendarMonth.of(it.epochDay) }
     val focusDayIndex = days.indexOfFirst { it.epochDay >= today }.let { if (it >= 0) it else days.lastIndex.coerceAtLeast(0) }
@@ -106,7 +119,9 @@ internal fun buildCalendarUiState(
         focusDayIndex = focusDayIndex,
         hasRefreshed = hasRefreshed,
         isRefreshing = isRefreshing,
-        blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+        blurUnwatchedEpisodes = artwork.blurUnwatchedEpisodes,
+        useEpisodeThumbnails = artwork.useEpisodeThumbnails,
+        watchedKeys = watchedKeys,
     )
 }
 

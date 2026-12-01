@@ -39,12 +39,20 @@ import org.jetbrains.compose.resources.stringResource
 internal fun CalendarEpisodeRow(
     entry: CalendarEntry,
     todayIso: String,
-    blurThumbnail: Boolean,
+    blurUnwatched: Boolean,
+    useEpisodeThumbnails: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     thumbnailWidth: Dp = 128.dp,
 ) {
     val colors = MaterialTheme.nuvio.colors
+    val thumbnail = entry.episode.thumbnail
+    val image = if (useEpisodeThumbnails) {
+        thumbnail ?: entry.background ?: entry.poster
+    } else {
+        entry.background ?: entry.poster ?: thumbnail
+    }
+    val blurThumbnail = blurUnwatched && thumbnail != null && image == thumbnail
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -61,7 +69,6 @@ internal fun CalendarEpisodeRow(
                 .clip(RoundedCornerShape(10.dp))
                 .background(colors.surfaceCard),
         ) {
-            val image = entry.episode.thumbnail ?: entry.background ?: entry.poster
             if (image != null) {
                 AsyncImage(
                     model = image,
@@ -69,7 +76,7 @@ internal fun CalendarEpisodeRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (blurThumbnail && entry.episode.thumbnail != null) Modifier.blur(18.dp) else Modifier),
+                        .then(if (blurThumbnail) Modifier.blur(18.dp) else Modifier),
                 )
             }
         }

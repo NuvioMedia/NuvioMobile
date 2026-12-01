@@ -50,7 +50,8 @@ internal fun LazyListScope.calendarAgendaContent(
                         CalendarEpisodeRow(
                             entry = entry,
                             todayIso = todayIso,
-                            blurThumbnail = state.blurUnwatchedEpisodes,
+                            blurUnwatched = state.blurUnwatchedEpisodes && entry.key !in state.watchedKeys,
+                            useEpisodeThumbnails = state.useEpisodeThumbnails,
                             onClick = { onEntryClick(entry) },
                             thumbnailWidth = 104.dp,
                         )

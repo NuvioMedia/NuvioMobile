@@ -1,6 +1,8 @@
 package com.nuvio.app.features.calendar
 
 import com.nuvio.app.core.time.isoEpochDay
+import com.nuvio.app.features.watched.watchedItemKey
+import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -77,7 +79,6 @@ class CalendarDaysTest {
             today = today,
             isRefreshing = false,
             hasRefreshed = true,
-            blurUnwatchedEpisodes = false,
         )
 
         assertEquals(CalendarMonth(2026, 10), state.firstMonth)
@@ -104,6 +105,69 @@ class CalendarDaysTest {
 
         assertEquals(listOf("mal:3", "mal:2"), day.entries.map { it.contentId })
     }
+
+    @Test
+    fun watchedEpisodesAreTrackedOnlyWhileBlurIsOn() {
+        val series = listOf(series("tt1", poster = null, episode(1, "2026-11-25"), episode(2, "2026-11-26")))
+        val isWatched: (CalendarEntry) -> Boolean = { it.episode.episode == 1 }
+
+        val blurred = buildCalendarUiState(
+            series = series,
+            today = today,
+            isRefreshing = false,
+            hasRefreshed = true,
+            artwork = CalendarArtwork(blurUnwatchedEpisodes = true, useEpisodeThumbnails = false),
+            isWatched = isWatched,
+        )
+        val unblurred = buildCalendarUiState(series, today, isRefreshing = false, hasRefreshed = true, isWatched = isWatched)
+
+        assertEquals(setOf("tt1|v1"), blurred.watchedKeys)
+        assertFalse(blurred.useEpisodeThumbnails)
+        assertTrue(unblurred.watchedKeys.isEmpty())
+    }
+
+    @Test
+    fun completedProgressAndWatchedMarksCountAsWatched() {
+        val completed = completedCalendarEpisodes(
+            listOf(
+                progress("tt1", season = 1, episode = 2, completed = true),
+                progress("tt1", season = 1, episode = 3, completed = false),
+            ),
+        )
+        val watched = CalendarWatched(
+            watchedKeys = setOf(watchedItemKey("series", "tt1", 1, 1)),
+            completedEpisodes = completed,
+        )
+
+        assertEquals(setOf("tt1|1|2"), completed)
+        assertTrue(watched.contains(entry("tt1", episode(1, "2026-11-25"))))
+        assertTrue(watched.contains(entry("tt1", episode(2, "2026-11-26"))))
+    }
+
+    private fun entry(id: String, episode: CalendarEpisode) = CalendarEntry(
+        key = "$id|${episode.videoId}",
+        contentId = id,
+        contentType = "series",
+        name = id,
+        poster = null,
+        background = null,
+        episode = episode,
+        releasedAt = 0,
+    )
+
+    private fun progress(id: String, season: Int, episode: Int, completed: Boolean) = WatchProgressEntry(
+        contentType = "series",
+        parentMetaId = id,
+        parentMetaType = "series",
+        videoId = "$id:$season:$episode",
+        title = id,
+        seasonNumber = season,
+        episodeNumber = episode,
+        lastPositionMs = if (completed) 2_000L else 100L,
+        durationMs = 2_000L,
+        lastUpdatedEpochMs = 0L,
+        isCompleted = completed,
+    )
 
     private fun episode(number: Int, released: String) =
         CalendarEpisode(videoId = "v$number", season = 1, episode = number, released = released)

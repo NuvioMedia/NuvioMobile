@@ -7,6 +7,9 @@ import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
+import com.nuvio.app.features.watchprogress.ContinueWatchingSectionStyle
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -100,18 +103,31 @@ object CalendarRepository {
         targets.mapNotNull { byId[it.contentId] }
     }.distinctUntilChanged()
 
+    private val artwork: Flow<CalendarArtwork> = combine(
+        MetaScreenSettingsRepository.uiState.map { it.blurUnwatchedEpisodes },
+        ContinueWatchingPreferencesRepository.uiState.map {
+            it.useEpisodeThumbnails && it.style != ContinueWatchingSectionStyle.Poster
+        },
+    ) { blur, useEpisodeThumbnails -> CalendarArtwork(blur, useEpisodeThumbnails) }.distinctUntilChanged()
+
+    private val watched: Flow<CalendarWatched> = combine(
+        WatchedRepository.uiState.map { it.watchedKeys }.distinctUntilChanged(),
+        WatchProgressRepository.uiState.map { it.entries }.distinctUntilChanged(),
+    ) { watchedKeys, entries -> CalendarWatched(watchedKeys, completedCalendarEpisodes(entries)) }
+
     val uiState: StateFlow<CalendarUiState> = combine(
         series,
         isRefreshing,
         completedRefreshes,
-        MetaScreenSettingsRepository.uiState.map { it.blurUnwatchedEpisodes }.distinctUntilChanged(),
-    ) { series, refreshing, completed, blur ->
-        buildCalendarUiState(series, calendarToday(), refreshing, completed > 0, blur)
+        artwork,
+        watched,
+    ) { series, refreshing, completed, artwork, watched ->
+        buildCalendarUiState(series, calendarToday(), refreshing, completed > 0, artwork, watched::contains)
     }.distinctUntilChanged()
         .stateIn(
             scope,
             SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS),
-            buildCalendarUiState(emptyList(), calendarToday(), isRefreshing = false, hasRefreshed = false, blurUnwatchedEpisodes = false),
+            buildCalendarUiState(emptyList(), calendarToday(), isRefreshing = false, hasRefreshed = false),
         )
 
     init {
@@ -136,7 +152,9 @@ object CalendarRepository {
     fun ensureSourcesLoaded() {
         LibraryRepository.ensureLoaded()
         WatchProgressRepository.ensureLoaded()
+        WatchedRepository.ensureLoaded()
         MetaScreenSettingsRepository.ensureLoaded()
+        ContinueWatchingPreferencesRepository.ensureLoaded()
     }
 
     fun viewMode(): CalendarViewMode =
