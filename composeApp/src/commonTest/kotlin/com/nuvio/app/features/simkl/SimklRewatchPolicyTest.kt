@@ -64,10 +64,8 @@ class SimklRewatchPolicyTest {
             shouldAskToStartSimklRewatch(
                 mode = SimklRewatchMode.SEMI_AUTOMATIC,
                 accountType = "pro",
-                action = TrackingScrobbleAction.START,
                 priorWatch = watchedLongAgo,
                 nowEpochMs = nowEpochMs,
-                hasRunningSession = false,
                 progressPercent = progressPercent,
             )
         }

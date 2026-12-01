@@ -56,6 +56,19 @@ object TrackingScrobbleCoordinator {
         }
         return failures
     }
+
+    suspend fun preparePlayback(media: TrackingMediaReference, progressPercent: Double = 0.0) {
+        TrackingProviderRegistry.ensureLoaded()
+        for (scrobbler in TrackingProviderRegistry.connectedScrobblers()) {
+            try {
+                scrobbler.preparePlayback(media, progressPercent)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                log.w(error) { "${scrobbler.providerId.storageId} preparePlayback failed" }
+            }
+        }
+    }
 }
 
 internal suspend fun dispatchTrackingSeekScrobble(

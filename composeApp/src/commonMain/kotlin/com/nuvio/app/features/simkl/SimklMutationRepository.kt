@@ -379,6 +379,30 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
      * Answers false when the account holds no session for the item or the write did not land, so a
      * caller can leave the card alone instead of hiding something that is still on the account.
      */
+    override suspend fun preparePlayback(media: TrackingMediaReference, progressPercent: Double) {
+        if (SimklAuthRepository.uiState.value.mode != SimklConnectionMode.CONNECTED) return
+        SimklSyncRepository.ensureLoaded()
+        TrackingSettingsRepository.ensureLoaded()
+        val snapshot = SimklSyncRepository.state.value.snapshot
+        val enriched = snapshot.enrichMediaReference(media)
+        val resolved = enriched.resolveAnimeEpisodeForSimkl()
+        val runningSessionId = snapshot.rewatchSessions.activeRewatchSessionId(resolved, library = snapshot.entries)
+        if (runningSessionId != null) {
+            SimklRewatchConsentRepository.releaseGrant(resolved)
+            return
+        }
+        val askToStartRun = shouldAskToStartSimklRewatch(
+            mode = TrackingSettingsRepository.uiState.value.simklRewatchMode,
+            accountType = SimklAuthRepository.uiState.value.accountType,
+            priorWatch = snapshot.priorWatchForMark(catalogue = enriched, resolved = resolved),
+            nowEpochMs = SimklPlatformClock.nowEpochMs(),
+            progressPercent = progressPercent,
+        )
+        if (askToStartRun) {
+            SimklRewatchConsentRepository.askAndAwait(resolved)
+        }
+    }
+
     suspend fun closeRunningRewatchSession(media: TrackingMediaReference): Boolean {
         val snapshot = SimklSyncRepository.state.value.snapshot
         val sessionId = snapshot.rewatchSessions.activeRewatchSessionId(media) ?: return false
@@ -434,7 +458,7 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
         // The run of the item, when the account already has one, and the answer the user gave to the
         // question before the playback: together they decide whether the scrobble asks Simkl for a
         // rewatch. A session the account runs releases the answer, which was for the run it opened.
-        val runningSessionId = snapshot.rewatchSessions.activeRewatchSessionId(media)
+        val runningSessionId = snapshot.rewatchSessions.activeRewatchSessionId(media, library = snapshot.entries)
         if (runningSessionId != null) {
             SimklRewatchConsentRepository.releaseGrant(media)
         }
@@ -469,31 +493,11 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
             }
         }
 
-        // Simkl named the plan the account is on, and it is not the one this client had cached: the
-        // rewatch decision below is gated on that plan, so the cache is corrected where the answer is
-        // instead of at the next read of the user settings. Only the plan is written.
-        val planAccountType = if (result.rewatchStatus == SimklRewatchStatus.PRO_REQUIRED) {
+        // Simkl named the plan the account is on, and it is not the one this client had cached, so the
+        // cache is corrected where the answer is instead of at the next read of the user settings.
+        if (result.rewatchStatus == SimklRewatchStatus.PRO_REQUIRED) {
             log.i { "simkl rewatch plan no longer covers sessions; correcting the cached plan" }
             SimklAuthRepository.markPlanAsFree()
-            SIMKL_FREE_PLAN
-        } else {
-            accountType
-        }
-        if (action == TrackingScrobbleAction.START) {
-            val priorWatch = snapshot.priorWatchForScrobble(result)
-            val askToStartRun = shouldAskToStartSimklRewatch(
-                mode = mode,
-                accountType = planAccountType,
-                action = action,
-                priorWatch = priorWatch,
-                nowEpochMs = SimklPlatformClock.nowEpochMs(),
-                hasRunningSession = runningSessionId != null,
-                progressPercent = event.progressPercent,
-                hasPlaybackIdentity = event.playbackId != 0L,
-            )
-            if (askToStartRun) {
-                SimklRewatchConsentRepository.ask(media)
-            }
         }
         if (action == TrackingScrobbleAction.STOP) {
             // A dismissal is for the playback it happened during: the playback has ended, so the

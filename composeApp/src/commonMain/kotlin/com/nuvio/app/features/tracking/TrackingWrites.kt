@@ -155,6 +155,8 @@ interface TrackingScrobbler {
         event: TrackingScrobbleEvent,
     )
 
+    suspend fun preparePlayback(media: TrackingMediaReference, progressPercent: Double = 0.0) = Unit
+
     /**
      * Whether a scrobble of a playback no session owns is welcome here.
      *
