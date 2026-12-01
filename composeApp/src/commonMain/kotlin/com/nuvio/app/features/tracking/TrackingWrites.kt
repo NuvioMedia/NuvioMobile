@@ -98,6 +98,7 @@ data class TrackingMutationResult(
     val attemptedCount: Int,
     val notFoundCount: Int = 0,
     val resolutions: List<TrackingMutationResolution> = emptyList(),
+    val addedCount: Int = 0,
 ) {
     val resolvedListStatuses: List<TrackingListStatus>
         get() = resolutions.mapNotNull(TrackingMutationResolution::listStatus)

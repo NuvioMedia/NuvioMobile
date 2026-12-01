@@ -88,13 +88,13 @@ class SimklRewatchPolicyTest {
         // because there is nothing to repeat.
         assertFalse(shouldRecordSimklRewatchOnMark(SimklRewatchMode.AUTOMATIC, "pro", isRepeatViewing = false))
 
-        // A run the account already holds makes the mark part of it either way.
+        // An open run does not pull a first watch into it; only an explicit rewatch mark does.
         assertTrue(
             shouldRecordSimklRewatchOnMark(
                 mode = SimklRewatchMode.AUTOMATIC,
                 accountType = "pro",
                 isRepeatViewing = false,
-                hasRunningSession = true,
+                explicitRewatch = true,
             ),
         )
     }

@@ -121,6 +121,25 @@ internal class SimklMutationService(
      * locally from the answer: what the account keeps is read back from the sessions by the caller,
      * which is also what Continue Watching follows.
      */
+    suspend fun removeRewatchFromHistory(
+        items: Collection<TrackingMediaReference>,
+        rewatchId: Long,
+    ): TrackingMutationResult {
+        val candidates = items.validated()
+        if (candidates.isEmpty()) return TrackingMutationResult(attemptedCount = 0)
+        val response = client.execute(
+            SimklApiRequest(
+                method = SimklHttpMethod.POST,
+                path = "/sync/history/remove",
+                body = buildSimklRewatchRemovalBody(candidates, rewatchId, json),
+                retryPolicy = SimklRetryPolicy.SYNC_WRITE,
+            ),
+        )
+        val receipt = response.toHistoryRemovalReceipt(candidates, json, rewatchId)
+        onMutationCommitted(receipt)
+        return receipt.result
+    }
+
     suspend fun closeRewatchSession(media: TrackingMediaReference, rewatchId: Long): Boolean {
         require(media.hasResolvableIdentity) {
             "Simkl mutation requires a media ID or title for the item"
@@ -251,22 +270,99 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
         val mode = TrackingSettingsRepository.uiState.value.simklRewatchMode
         val accountType = SimklAuthRepository.uiState.value.accountType
         val resolved = items.map { item ->
-            val enriched = snapshot.enrichMediaReference(item.media).resolveAnimeEpisodeForSimkl()
-            val runningSessionId = snapshot.rewatchSessions.activeRewatchSessionId(enriched)
+            val catalogue = snapshot.enrichMediaReference(item.media)
+            val enriched = catalogue.resolveAnimeEpisodeForSimkl()
+            val repeatViewing = snapshot.priorWatchForMark(catalogue, enriched).wasWatched ||
+                snapshot.markContinuesRunningRewatch(enriched)
             if (
                 shouldRecordSimklRewatchOnMark(
                     mode = mode,
                     accountType = accountType,
-                    isRepeatViewing = snapshot.entries.hasWatchedTitle(enriched),
-                    hasRunningSession = runningSessionId != null,
+                    isRepeatViewing = repeatViewing,
+                    explicitRewatch = item.isRewatch,
                 )
             ) {
-                item.copy(media = enriched, isRewatch = true, rewatchId = runningSessionId)
+                item.copy(
+                    media = enriched,
+                    isRewatch = true,
+                    rewatchId = snapshot.rewatchSessions.activeRewatchSessionId(enriched, library = snapshot.entries),
+                )
             } else {
-                item.copy(media = enriched)
+                item.copy(media = enriched, isRewatch = false, rewatchId = null)
             }
         }
-        return service.addToHistory(resolved)
+        val writes = resolved.groupBy { item -> item.media.stableKey }.values.flatMap { group ->
+            if (group.all(TrackingHistoryItem::isRewatch) || group.none(TrackingHistoryItem::isRewatch)) {
+                group
+            } else {
+                group.map { item -> item.copy(isRewatch = false, rewatchId = null) }
+            }
+        }
+        val result = service.addToHistory(writes)
+        val targetItem = writes.firstOrNull { item -> item.isRewatch }
+        val target = targetItem?.media
+        val sessionContentId = targetItem?.rewatchId?.let { rewatchId ->
+            snapshot.rewatchSessions
+                .firstOrNull { session -> session.rewatchId == rewatchId && session.isRunningRewatchSession() }
+                ?.media
+                ?.canonicalContentId()
+                ?.takeIf(String::isNotBlank)
+        }
+        val targetContentId = sessionContentId
+            ?: target?.let { media -> media.toSimklMedia().canonicalContentId()?.takeIf(String::isNotBlank) }
+            ?: target?.catalog?.contentId?.takeIf(String::isNotBlank)
+        val targetSeason = target?.episode?.season
+        val targetEpisode = target?.episode?.number
+        val rewatchRecorded = result.resolutions
+            .mapNotNull { resolution -> resolution.rewatchStatus }
+            .any { status -> simklHistoryRewatchWasRecorded(status, result.addedCount) }
+        if (
+            result.isComplete &&
+            rewatchRecorded &&
+            target != null &&
+            targetContentId != null &&
+            targetEpisode != null
+        ) {
+            val pinnedRewatchId = targetItem.rewatchId
+            val writtenFlat = target.kind == TrackingMediaKind.ANIME && targetSeason == null
+            refreshRewatchSessions { sessions ->
+                val holds = if (writtenFlat) {
+                    sessions.flatAnimeWriteHolds(target, targetEpisode)
+                } else {
+                    sessions.rewatchSessionHolds(
+                        contentId = targetContentId,
+                        kind = target.kind,
+                        season = targetSeason,
+                        episode = targetEpisode,
+                    )
+                }
+                holds || (pinnedRewatchId != null && sessions.rewatchSessionEnded(pinnedRewatchId))
+            }
+        }
+        return result
+    }
+
+    suspend fun removeRewatchFromHistory(
+        profileId: Int,
+        items: Collection<TrackingMediaReference>,
+    ): TrackingMutationResult? {
+        if (!isActiveProfile(profileId)) return null
+        SimklSyncRepository.ensureLoaded()
+        val snapshot = SimklSyncRepository.state.value.snapshot
+        val candidates = items.map { ref ->
+            val enriched = snapshot.enrichMediaReference(ref)
+            enriched to enriched.resolveAnimeEpisodeForSimkl()
+        }
+        val (media, resolved) = candidates.singleOrNull() ?: return null
+        val episode = media.episode ?: return null
+        val rewatchId = snapshot.rewatchSessions.activeRewatchSessionIdForRemoval(
+            media = media,
+            seasonNumber = episode.season,
+            episodeNumber = episode.number,
+            animeEpisodeNumber = resolved.episode?.number,
+            library = snapshot.entries,
+        ) ?: return null
+        return service.removeRewatchFromHistory(listOf(resolved), rewatchId)
     }
 
     override suspend fun removeFromHistory(
@@ -428,33 +524,22 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
      */
     private fun refreshRewatchSessions(settled: (List<SimklLibraryEntry>) -> Boolean) {
         scope.launch {
-            // The read is paired with the sync watermark, so it carries the items changed since
-            // the last sync, the write this waits for among them once Simkl publishes it. Every
-            // pass of the loop reads the same window on purpose: a narrower one would skip a
-            // change that was published between two reads.
-            val dateFrom = SimklSyncRepository.state.value.snapshot.watermark
-            var lastRead: List<SimklLibraryEntry>? = null
-            var settledSeen = false
-            for (waitMs in SIMKL_REWATCH_SESSION_READ_DELAYS_MS) {
-                delay(waitMs)
-                val sessions = runCatching { remote.fetchRewatchSessions(dateFrom) }
-                    .onFailure { error ->
-                        log.w { "Could not read the rewatch sessions back: ${error.message}" }
-                    }
-                    .getOrNull() ?: continue
-                lastRead = sessions
-                if (settled(sessions)) {
-                    settledSeen = true
-                    break
-                }
-            }
-            // A write the account took but did not act on looks exactly like one it never saw, and
-            // only the reads tell the two apart. The line is what a report of a card that came back
-            // is diagnosed from.
-            if (!settledSeen && lastRead != null) {
+            val result = readRewatchSessionsUntilSettled(
+                dateFrom = SimklSyncRepository.state.value.snapshot.watermark,
+                delays = SIMKL_REWATCH_SESSION_READ_DELAYS_MS,
+                read = { window ->
+                    runCatching { remote.fetchRewatchSessions(window) }
+                        .onFailure { error ->
+                            log.w { "Could not read the rewatch sessions back: ${error.message}" }
+                        }
+                        .getOrNull()
+                },
+                settled = settled,
+            )
+            if (!result.settled && result.sessions != null) {
                 log.w { "The account did not report the session change the write asked for" }
             }
-            lastRead?.let { sessions -> SimklSyncRepository.adoptRewatchSessions(sessions) }
+            result.sessions?.let { sessions -> SimklSyncRepository.adoptRewatchSessions(sessions) }
         }
     }
 
@@ -531,6 +616,18 @@ internal fun buildSimklHistoryRemovalBody(
     ),
 )
 
+internal fun buildSimklRewatchRemovalBody(
+    items: Collection<TrackingMediaReference>,
+    rewatchId: Long,
+    json: Json = SimklMutationJson,
+): String = json.encodeToString(
+    buildHistoryRequest(
+        items = items.map { media -> TrackingHistoryItem(media = media, rewatchId = rewatchId) },
+        includeWatchedAt = false,
+        isRewatch = false,
+    ),
+)
+
 internal fun buildSimklScrobbleBody(
     event: TrackingScrobbleEvent,
     json: Json = SimklMutationJson,
@@ -586,11 +683,18 @@ private fun buildShowHistoryItem(
 ): SimklHistoryItemDto {
     val first = items.first()
     val parentMutation = items.lastOrNull { item -> item.media.episode == null }
-    // The session and the flag travel on the item itself: a mark that is a repeat viewing names the
-    // run it joins, and a caller that marks the whole request marks every item of it.
-    val mutation = parentMutation ?: first
-    val rewatchId = mutation.rewatchId
-    val isRewatch = mutation.isRewatch || requestRewatch
+    // The session the write belongs to is carried by the show entry, not by the episode: Simkl
+    // documents it as a field of the movie or show entry, and so is the flag. One show entry can
+    // carry only one answer, so a batch that mixes a repeat with a first watch travels as first
+    // watches: the account already holds the repeats, while a plain add of one is dropped, and a
+    // rewatch of a genuinely new episode would join the run.
+    val isRewatch = requestRewatch || items.all(TrackingHistoryItem::isRewatch)
+    // Only a group that agrees on its session may name one. A removal says `isRewatch = false` but
+    // still needs its id, which is why the id is not tied to the flag.
+    val rewatchId = items.mapNotNull(TrackingHistoryItem::rewatchId)
+        .distinct()
+        .singleOrNull()
+        ?.takeIf { isRewatch || !includeWatchedAt }
     if (parentMutation != null) {
         return parentMutation.media.toHistoryItemDto(
             watchedAtEpochMs = parentMutation.watchedAtEpochMs.takeIf { includeWatchedAt },
@@ -805,3 +909,30 @@ private data class SimklScrobbleMediaDto(
     val year: Int? = null,
     val ids: JsonObject? = null,
 )
+
+internal data class RewatchSessionReadResult(
+    val sessions: List<SimklLibraryEntry>?,
+    val settled: Boolean,
+)
+
+internal suspend fun readRewatchSessionsUntilSettled(
+    dateFrom: String?,
+    delays: LongArray,
+    read: suspend (String?) -> List<SimklLibraryEntry>?,
+    settled: (List<SimklLibraryEntry>) -> Boolean,
+): RewatchSessionReadResult {
+    var lastRead: List<SimklLibraryEntry>? = null
+    for (waitMs in delays) {
+        delay(waitMs)
+        val sessions = read(dateFrom) ?: continue
+        lastRead = sessions
+        if (settled(sessions)) return RewatchSessionReadResult(sessions = sessions, settled = true)
+    }
+    if (dateFrom != null) {
+        read(null)?.let { whole ->
+            lastRead = whole
+            if (settled(whole)) return RewatchSessionReadResult(sessions = whole, settled = true)
+        }
+    }
+    return RewatchSessionReadResult(sessions = lastRead, settled = false)
+}
