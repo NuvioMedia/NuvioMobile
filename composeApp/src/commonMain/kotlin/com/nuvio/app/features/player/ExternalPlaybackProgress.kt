@@ -81,6 +81,11 @@ internal suspend fun recordExternalPlaybackProgress(
         val startedAboveCompletionBar = knownDurationMs > 0L &&
             startPositionMs > 0L &&
             startPositionMs.toDouble() / knownDurationMs.toDouble() * 100.0 >= TRACKING_COMPLETION_BAR_PERCENT
+        val startProgressPercent = if (knownDurationMs > 0L && startPositionMs > 0L) {
+            startPositionMs.toDouble() / knownDurationMs.toDouble() * 100.0
+        } else {
+            null
+        }
         if (knownDurationMs > 0L || completed) {
             val progressPercent = if (completed || knownDurationMs <= 0L) {
                 100.0
@@ -95,6 +100,7 @@ internal suspend fun recordExternalPlaybackProgress(
                         media = media,
                         progressPercent = progressPercent,
                         hasPlaybackSession = !startedAboveCompletionBar,
+                        startProgressPercent = startProgressPercent,
                         playbackId = nextScrobblePlaybackId(),
                     ),
                 )
