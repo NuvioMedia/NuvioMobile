@@ -26,12 +26,16 @@
 		<string>ru</string>
 		<string>sk</string>
 		<string>es</string>
+		<string>ta</string>
 		<string>tr</string>
 		<string>ur</string>
+		<string>uk</string>
 		<string>nb</string>
 		<string>nl</string>
 		<string>ja</string>
 		<string>vi</string>
+		<string>zh</string>
+		<string>zh-Hant</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -62,7 +66,10 @@
 		<string>open-vidhub</string>
 	</array>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

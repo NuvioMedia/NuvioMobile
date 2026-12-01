@@ -15,25 +15,29 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.text.SubtitleParser
-import io.github.peerless2012.ass.media.AssHandler
-import io.github.peerless2012.ass.media.extractor.AssMatroskaExtractor
-import io.github.peerless2012.ass.media.kt.withAssSupport
-import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
-import io.github.peerless2012.ass.media.type.AssRenderType
+import com.nuvio.app.features.autosync.AutoSyncLibassSubtitles
+import com.nuvio.tv.libass.media.AssHandler
+import com.nuvio.tv.libass.media.extractor.AssMatroskaExtractor
+import com.nuvio.tv.libass.media.parser.AssSubtitleParserFactory
+import com.nuvio.tv.libass.media.render.AssRenderersFactory
 import java.util.Collections
+import java.util.Locale
 import java.util.WeakHashMap
 
 private val assHandlersByPlayer = Collections.synchronizedMap(WeakHashMap<ExoPlayer, AssHandler>())
+private val assMediaSourceFactoriesByPlayer =
+    Collections.synchronizedMap(WeakHashMap<ExoPlayer, DefaultMediaSourceFactory>())
+private val assFontScaleByHandler = Collections.synchronizedMap(WeakHashMap<AssHandler, Float>())
 
 @OptIn(UnstableApi::class)
 internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     context: Context,
-    renderType: AssRenderType = AssRenderType.CUES,
     dataSourceFactory: DataSource.Factory = DefaultDataSource.Factory(context),
     extractorsFactory: ExtractorsFactory = DefaultExtractorsFactory(),
-    renderersFactory: RenderersFactory = DefaultRenderersFactory(context)
+    renderersFactory: RenderersFactory = DefaultRenderersFactory(context),
+    audioDelayUsProvider: () -> Long = { 0L },
 ): ExoPlayer {
-    val assHandler = AssHandler(renderType)
+    val assHandler = AssHandler()
     val assSubtitleParserFactory = CompatAssSubtitleParserFactory(assHandler)
     val assExtractorsFactory = extractorsFactory.withAssMkvSupportCompat(
         subtitleParserFactory = assSubtitleParserFactory,
@@ -46,22 +50,55 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     )
     mediaSourceFactory.setSubtitleParserFactory(assSubtitleParserFactory)
 
+    // Wrap the renderers factory with AssRenderersFactory to add a
+    // NoSampleRenderer-based position fallback for tunneled playback.
+    val assRenderersFactory = AssRenderersFactory(assHandler, renderersFactory)
     val player = this
-        .setMediaSourceFactory(mediaSourceFactory)
-        .setRenderersFactory(renderersFactory.withAssSupport(assHandler))
+        .setMediaSourceFactory(AudioDelayMediaSourceFactory(mediaSourceFactory, audioDelayUsProvider))
+        .setRenderersFactory(assRenderersFactory)
         .build()
 
     assHandlersByPlayer[player] = assHandler
-
+    assMediaSourceFactoriesByPlayer[player] = mediaSourceFactory
     assHandler.init(player)
     return player
 }
 
 internal fun ExoPlayer.getAssHandlerCompat(): AssHandler? = assHandlersByPlayer[this]
 
+internal fun AssHandler.applyAssFontScaleCompat(scale: Float) {
+    val clamped = scale.coerceIn(0.25f, 3.0f)
+    assFontScaleByHandler[this] = clamped
+    renderCallback = { assRender ->
+        val desired = assFontScaleByHandler[this] ?: 1.0f
+        assRender?.setFontScale(desired)
+    }
+    render?.setFontScale(clamped)
+}
+
+/**
+ * Whether a text track is ASS/SSA. Subtitles parsed during extraction (e.g. addon subtitles
+ * attached as sideloaded tracks) report `application/x-media3-cues` and keep the original type
+ * in [Format.codecs], so both are checked, as in NuvioTV's `hasAssSsaTextTrack`.
+ */
+internal fun Format.isAssSubtitleFormat(): Boolean {
+    if (sampleMimeType == MimeTypes.TEXT_SSA) return true
+    return codecs
+        ?.split(',')
+        ?.map { it.trim().lowercase(Locale.US) }
+        ?.any { codec ->
+            codec == MimeTypes.TEXT_SSA || codec == "s_text/ass" || codec == "s_text/ssa" || codec.endsWith("/x-ssa")
+        } == true
+}
+
+/** The libass-aware media source factory, for sources built outside the player (e.g. merged audio). */
+internal fun ExoPlayer.getAssMediaSourceFactoryCompat(): DefaultMediaSourceFactory? = assMediaSourceFactoriesByPlayer[this]
+
 @OptIn(UnstableApi::class)
 internal fun ExoPlayer.releaseWithAssSupportCompat() {
     val assHandler = assHandlersByPlayer.remove(this)
+    assMediaSourceFactoriesByPlayer.remove(this)
+    assHandler?.let { assFontScaleByHandler.remove(it) }
     try {
         release()
     } finally {
@@ -84,7 +121,8 @@ private class CompatAssSubtitleParserFactory(
     }
 
     override fun create(format: Format): SubtitleParser {
-        return delegate.create(normalizeSsaFormat(format))
+        val normalized = normalizeSsaFormat(format)
+        return AutoSyncLibassSubtitles.wrapParser(assHandler, normalized, delegate.create(normalized)) // AutoSync hook
     }
 
     private fun normalizeSsaFormat(format: Format): Format {

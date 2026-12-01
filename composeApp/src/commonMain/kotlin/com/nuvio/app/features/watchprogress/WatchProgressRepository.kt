@@ -11,6 +11,7 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.player.PlayerPlaybackSnapshot
+import com.nuvio.app.features.profiles.ProfilePreload
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.tracking.TrackingProgressProvider
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.sync.Mutex
@@ -51,6 +53,7 @@ import kotlinx.coroutines.sync.withPermit
 private const val WATCH_PROGRESS_METADATA_RESOLUTION_CONCURRENCY = 4
 private const val WATCH_PROGRESS_METADATA_RESOLUTION_LIMIT = 64
 private const val WATCH_PROGRESS_METADATA_FETCH_ATTEMPTS = 3
+private const val WATCH_PROGRESS_METADATA_ENRICHMENT_MAX_ATTEMPTS = 3
 private const val WATCH_PROGRESS_METADATA_RETRY_BASE_DELAY_MS = 750L
 private const val WATCH_PROGRESS_DELTA_PAGE_SIZE = 900
 private const val WATCH_PROGRESS_DELTA_OPERATION_UPSERT = "upsert"
@@ -61,6 +64,19 @@ private data class RemoteMetadataResolutionResult(
     val key: WatchProgressMetadataKey,
     val entries: List<WatchProgressEntry>,
     val meta: MetaDetails?,
+)
+
+/**
+ * Snapshot of the state a persist will write. It is kept in memory until the background
+ * write lands so a reload never observes an older file than the state we already have.
+ */
+private data class PendingWatchProgressPayload(
+    val sequence: Long = 0L,
+    val entries: List<WatchProgressEntry>,
+    val lastSuccessfulPushEpochMs: Long,
+    val deltaCursorEventId: Long,
+    val deltaInitialized: Boolean,
+    val dirtyProgressKeys: Set<String>,
 )
 
 private data class MetadataProviderReadiness(
@@ -252,6 +268,13 @@ object WatchProgressRepository {
     private var dirtyProgressKeys: MutableSet<String> = mutableSetOf()
     private var metadataResolutionJob: Job? = null
     private val metadataResolutionRetryCoordinator = MetadataResolutionRetryCoordinator()
+    private val metadataEnrichmentLock = SynchronizedObject()
+    private val metadataEnrichmentAttempts = mutableMapOf<String, Int>()
+    private val persistLock = SynchronizedObject()
+    private var persistSequence = 0L
+    private var persistedSequence = 0L
+    private val pendingPersists = mutableMapOf<Int, PendingWatchProgressPayload>()
+    private val payloadPreload = ProfilePreload<StoredWatchProgressPayload>()
     private val providerMetadataOverlay = ProviderProgressMetadataOverlay()
     private val nuvioPullMutex = Mutex()
     private var lastSuccessfulPushEpochMs = 0L
@@ -299,7 +322,14 @@ object WatchProgressRepository {
         }
     }
 
+    suspend fun preload(profileId: Int) {
+        if (synchronized(persistLock) { pendingPersists[profileId] } != null) return
+        val payload = withContext(Dispatchers.Default) { readStoredPayload(profileId) } ?: return
+        payloadPreload.put(profileId, payload)
+    }
+
     fun onProfileChanged(profileId: Int) {
+        val preloaded = payloadPreload.take(profileId)
         if (profileId == currentProfileId && hasLoaded) return
         updateActiveSource(
             effectiveWatchProgressSource(
@@ -307,7 +337,7 @@ object WatchProgressRepository {
                 isProviderAuthenticated = ::isProgressProviderAvailable,
             ),
         )
-        loadFromDisk(profileId)
+        loadFromDisk(profileId, preloaded)
         TrackingProviderRegistry.progressProviders().forEach(TrackingProgressProvider::onProfileChanged)
     }
 
@@ -327,6 +357,7 @@ object WatchProgressRepository {
         updateActiveSource(WatchProgressSource.NUVIO_SYNC)
         providerMetadataOverlay.clear()
         clearLocalEntries()
+        clearMetadataEnrichmentAttempts()
         lastSuccessfulPushEpochMs = 0L
         deltaCursorEventId = 0L
         deltaInitialized = false
@@ -335,7 +366,12 @@ object WatchProgressRepository {
         _uiState.value = WatchProgressUiState()
     }
 
-    private fun loadFromDisk(profileId: Int) {
+    private fun readStoredPayload(profileId: Int): StoredWatchProgressPayload? =
+        WatchProgressStorage.loadPayload(profileId).orEmpty().trim()
+            .takeIf { it.isNotEmpty() }
+            ?.let(WatchProgressCodec::decodePayload)
+
+    private fun loadFromDisk(profileId: Int, preloaded: StoredWatchProgressPayload? = null) {
         cancelMetadataResolution(resetProviderHistory = true)
         currentProfileId = profileId
         profileGeneration += 1L
@@ -343,10 +379,18 @@ object WatchProgressRepository {
         hasLoadedNuvioRemoteProgress = false
         providerMetadataOverlay.clear()
         clearLocalEntries()
+        clearMetadataEnrichmentAttempts()
 
-        val payload = WatchProgressStorage.loadPayload(profileId).orEmpty().trim()
-        if (payload.isNotEmpty()) {
-            val storedPayload = WatchProgressCodec.decodePayload(payload)
+        val pending = synchronized(persistLock) { pendingPersists[profileId] }
+        val storedPayload = if (pending == null) preloaded ?: readStoredPayload(profileId) else null
+        if (pending != null) {
+            // A persist is still in flight: its snapshot is newer than the stored file.
+            lastSuccessfulPushEpochMs = pending.lastSuccessfulPushEpochMs
+            deltaCursorEventId = pending.deltaCursorEventId
+            deltaInitialized = pending.deltaInitialized
+            replaceLocalEntries(pending.entries)
+            replaceDirtyProgressKeys(pending.dirtyProgressKeys)
+        } else if (storedPayload != null) {
             lastSuccessfulPushEpochMs = storedPayload.lastSuccessfulPushEpochMs
             deltaCursorEventId = storedPayload.deltaCursorEventId
             deltaInitialized = storedPayload.deltaInitialized
@@ -971,12 +1015,40 @@ object WatchProgressRepository {
         metadataResolutionJob = null
     }
 
+    private fun isMetadataEnrichmentBackedOff(entry: WatchProgressEntry): Boolean =
+        synchronized(metadataEnrichmentLock) {
+            val attempts = metadataEnrichmentAttempts[entry.videoId] ?: 0
+            attempts >= WATCH_PROGRESS_METADATA_ENRICHMENT_MAX_ATTEMPTS
+        }
+
+    private fun recordMetadataEnrichmentFailure(entries: List<WatchProgressEntry>) {
+        synchronized(metadataEnrichmentLock) {
+            entries.forEach { entry ->
+                val attempts = (metadataEnrichmentAttempts[entry.videoId] ?: 0) + 1
+                metadataEnrichmentAttempts[entry.videoId] = attempts
+            }
+        }
+    }
+
+    private fun recordMetadataEnrichmentSuccess(entries: List<WatchProgressEntry>) {
+        synchronized(metadataEnrichmentLock) {
+            entries.forEach { entry -> metadataEnrichmentAttempts.remove(entry.videoId) }
+        }
+    }
+
+    private fun clearMetadataEnrichmentAttempts() {
+        synchronized(metadataEnrichmentLock) {
+            metadataEnrichmentAttempts.clear()
+        }
+    }
+
     private fun resolveRemoteMetadata() {
         val targetProfileId = currentProfileId
         val targetGeneration = profileGeneration
         val targetSource = activeSource
         val missingMetadataEntries = currentEntries()
             .filter(WatchProgressEntry::needsRemoteMetadataEnrichment)
+            .filterNot { entry -> isMetadataEnrichmentBackedOff(entry) }
         val entriesToResolve = missingMetadataEntries.continueWatchingEntries(
             limit = WATCH_PROGRESS_METADATA_RESOLUTION_LIMIT,
         )
@@ -1019,8 +1091,10 @@ object WatchProgressRepository {
                     if (!isActiveMetadataTarget(targetProfileId, targetGeneration, targetSource)) return@launch
                     val meta = result.meta
                     if (meta == null) {
+                        recordMetadataEnrichmentFailure(result.entries)
                         return@repeat
                     }
+                    recordMetadataEnrichmentSuccess(result.entries)
 
                     val appliedEntries = if (targetSource.providerId == null) {
                         var appliedLocalEntries = 0
@@ -1366,7 +1440,7 @@ object WatchProgressRepository {
         progressProvider?.applyOptimisticProgress(entry)
         publish()
         if (persist) persist()
-        if (entry.needsRemoteMetadataEnrichment()) {
+        if (entry.needsRemoteMetadataEnrichment() && !isMetadataEnrichmentBackedOff(entry)) {
             resolveRemoteMetadata()
         }
         if (syncRemote) {
@@ -1466,16 +1540,37 @@ object WatchProgressRepository {
     }
 
     private fun persist() {
-        WatchProgressStorage.savePayload(
-            currentProfileId,
-            WatchProgressCodec.encodePayload(
-                entries = localEntriesSnapshot(),
-                lastSuccessfulPushEpochMs = lastSuccessfulPushEpochMs,
-                deltaCursorEventId = deltaCursorEventId,
-                deltaInitialized = deltaInitialized,
-                dirtyProgressKeys = dirtyProgressKeysSnapshot(),
-            ),
+        val profileId = currentProfileId
+        val snapshot = PendingWatchProgressPayload(
+            entries = localEntriesSnapshot(),
+            lastSuccessfulPushEpochMs = lastSuccessfulPushEpochMs,
+            deltaCursorEventId = deltaCursorEventId,
+            deltaInitialized = deltaInitialized,
+            dirtyProgressKeys = dirtyProgressKeysSnapshot(),
         )
+        val pending = synchronized(persistLock) {
+            persistSequence += 1
+            snapshot.copy(sequence = persistSequence).also { pendingPersists[profileId] = it }
+        }
+        // The JSON encode and the SharedPreferences write run off the caller's dispatcher:
+        // the player persists progress ticks from the main thread.
+        syncScope.launch {
+            val payload = WatchProgressCodec.encodePayload(
+                entries = pending.entries,
+                lastSuccessfulPushEpochMs = pending.lastSuccessfulPushEpochMs,
+                deltaCursorEventId = pending.deltaCursorEventId,
+                deltaInitialized = pending.deltaInitialized,
+                dirtyProgressKeys = pending.dirtyProgressKeys,
+            )
+            synchronized(persistLock) {
+                if (pending.sequence <= persistedSequence) return@synchronized
+                persistedSequence = pending.sequence
+                WatchProgressStorage.savePayload(profileId, payload)
+                if (pendingPersists[profileId]?.sequence == pending.sequence) {
+                    pendingPersists.remove(profileId)
+                }
+            }
+        }
     }
 
     private fun recordSuccessfulPush(
