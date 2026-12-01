@@ -111,11 +111,13 @@ import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.home.ContinueWatchingRewatchMarks
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeRepository
 import com.nuvio.app.features.home.buildAddonCatalogRefreshSignature
 import com.nuvio.app.features.home.buildHomeCatalogDefinitions
+import com.nuvio.app.features.home.isRewatchRunCard
 import com.nuvio.app.features.home.opensDetails
 import com.nuvio.app.features.home.components.shouldBlurContinueWatchingArtwork
 import com.nuvio.app.features.library.LibraryItem
@@ -1304,9 +1306,19 @@ internal fun MainAppContent(
             continueWatchingDisintegrationRequests.arm(continueWatchingItemKey(item))
             // A card of a run the account is in is dropped by closing the session: that takes it out
             // of the row on every device and keeps the watch history, which a local key cannot do.
-            val run = if (item.isNextUp) {
-                SimklSyncRepository.state.value.snapshot.rewatchRuns
-                    .firstOrNull { run -> run.matches(item.parentMetaId) }
+            // Only the run's own card ends the run on the account. The row places cards with the
+            // optimistic runs too, so the card is matched against the same list.
+            val accountRuns = SimklSyncRepository.state.value.snapshot.rewatchRuns
+            val run = if (
+                item.isNextUp &&
+                isRewatchRunCard(
+                    runs = ContinueWatchingRewatchMarks.rowRuns(accountRuns),
+                    contentId = item.parentMetaId,
+                    seedSeason = item.nextUpSeedSeasonNumber,
+                    seedEpisode = item.nextUpSeedEpisodeNumber,
+                )
+            ) {
+                accountRuns.firstOrNull { run -> run.matches(item.parentMetaId) }
             } else {
                 null
             }
@@ -1344,6 +1356,7 @@ internal fun MainAppContent(
 
         val onContinueWatchingMarkWatched: (ContinueWatchingItem) -> Unit = { item ->
             continueWatchingDisintegrationRequests.arm(continueWatchingItemKey(item))
+            ContinueWatchingRewatchMarks.recordMark(item)
             WatchingActions.markContinueWatchingWatched(item)
         }
 

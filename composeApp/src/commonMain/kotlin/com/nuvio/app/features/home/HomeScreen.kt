@@ -180,13 +180,12 @@ fun HomeScreen(
         TrackingSettingsRepository.ensureLoaded()
         TrackingSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
-    val simklRewatchRuns = SimklSyncRepository.state.collectAsStateWithLifecycle().value.snapshot.rewatchRuns
-    // Closing a run used to leave a dismissal under the card's content id. A new run of the same title
-    // opened on Simkl is a running run, so it outranks that dismissal.
-    val dismissedNextUpKeys = remember(continueWatchingPreferences.dismissedNextUpKeys, simklRewatchRuns) {
-        withoutLiveRewatchDismissals(
-            dismissed = continueWatchingPreferences.dismissedNextUpKeys,
-            runs = simklRewatchRuns,
+    val accountRewatchRuns = SimklSyncRepository.state.collectAsStateWithLifecycle().value.snapshot.rewatchRuns
+    val optimisticRewatchRuns by ContinueWatchingRewatchMarks.state.collectAsStateWithLifecycle()
+    val simklRewatchRuns = remember(accountRewatchRuns, optimisticRewatchRuns) {
+        mergeOptimisticRewatchRuns(
+            accountRewatchRuns,
+            optimisticRewatchRuns.forProfile(ProfileRepository.activeProfileId),
         )
     }
     var observedOfflineState by remember { mutableStateOf(false) }
@@ -275,6 +274,20 @@ fun HomeScreen(
                     WatchProgressRepository.isDroppedShow(contentId)
             },
             simklRewatchRuns = simklRewatchRuns,
+        )
+    }
+
+    // Closing a run used to leave a dismissal under the card's content id. A new run of the same title
+    // opened on Simkl is a running run, so it outranks that dismissal. Only a run whose card is on
+    // screen does: the dismissal of a canonical card that is newer than the run holds.
+    val dismissedNextUpKeys = remember(
+        continueWatchingPreferences.dismissedNextUpKeys,
+        allNextUpSeedCandidates,
+        simklRewatchRuns,
+    ) {
+        withoutLiveRewatchDismissals(
+            dismissed = continueWatchingPreferences.dismissedNextUpKeys,
+            runs = runsLeadingTheirSeries(allNextUpSeedCandidates, simklRewatchRuns),
         )
     }
 
