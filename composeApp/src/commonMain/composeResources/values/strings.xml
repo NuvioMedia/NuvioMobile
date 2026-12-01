@@ -2024,6 +2024,8 @@
     <string name="library_status_dropped">Dropped</string>
     <string name="native_library_move_to">Move to %1$s</string>
     <string name="native_library_tab_empty">No titles in this section yet.</string>
+    <string name="native_library_status_title">Library status</string>
+    <string name="native_library_manage_lists">Manage lists</string>
     <string name="library_error_sort_failed">Couldn't load sort order. Showing provider order.</string>
     <string name="library_sort_title_desc">Title Z–A</string>
     <string name="library_sort_provider_order">Tracker Order</string>
