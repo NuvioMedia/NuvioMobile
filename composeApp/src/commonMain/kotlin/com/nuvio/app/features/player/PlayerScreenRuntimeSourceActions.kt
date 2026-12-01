@@ -424,7 +424,7 @@ internal fun PlayerScreenRuntime.switchToEpisodeStream(
 ) {
     if (
         prepareUsenetForPlayer(stream, episode.season, episode.episode, PlayerStreamsRepository.episodeStreamsState.value.allStreams) { prepared ->
-            switchToEpisodeStream(prepared, episode, saveForReuse = false, autoSelection = autoSelection)
+            switchToEpisodeStream(prepared, episode, saveForReuse = false, isAutoPlay = isAutoPlay, autoSelection = autoSelection)
         }
     ) return
     if (
