@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
+import com.nuvio.app.features.tracking.TRACKING_COMPLETION_BAR_PERCENT
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleCoordinator
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
@@ -36,6 +37,7 @@ internal fun PlayerLaunch.externalPlaybackSession(): WatchProgressPlaybackSessio
 internal suspend fun recordExternalPlaybackProgress(
     result: ExternalPlaybackResult,
     fallbackSession: WatchProgressPlaybackSession?,
+    startPositionMs: Long = 0L,
 ) {
     val session = result.playbackSession ?: fallbackSession ?: return
     // A completed playback may carry no position at all (MX Player), so only drop position-less
@@ -76,6 +78,9 @@ internal suspend fun recordExternalPlaybackProgress(
         // A result the user ended without a duration has no percentage to report, and a completion
         // without one is the end by definition. A start is not sent: this result arrives after the
         // external player closed, so a watching-now report would be stale by the time it lands.
+        val startedAboveCompletionBar = knownDurationMs > 0L &&
+            startPositionMs > 0L &&
+            startPositionMs.toDouble() / knownDurationMs.toDouble() * 100.0 >= TRACKING_COMPLETION_BAR_PERCENT
         if (knownDurationMs > 0L || completed) {
             val progressPercent = if (completed || knownDurationMs <= 0L) {
                 100.0
@@ -89,7 +94,7 @@ internal suspend fun recordExternalPlaybackProgress(
                     event = TrackingScrobbleEvent(
                         media = media,
                         progressPercent = progressPercent,
-                        hasPlaybackSession = true,
+                        hasPlaybackSession = !startedAboveCompletionBar,
                         playbackId = nextScrobblePlaybackId(),
                     ),
                 )

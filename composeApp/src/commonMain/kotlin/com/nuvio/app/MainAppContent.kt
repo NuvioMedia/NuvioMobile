@@ -698,7 +698,11 @@ internal fun MainAppContent(
         if (result != null) {
             val fallbackSession = lastExternalPlayerLaunch?.externalPlaybackSession()
             coroutineScope.launch {
-                recordExternalPlaybackProgress(result, fallbackSession)
+                recordExternalPlaybackProgress(
+                    result = result,
+                    fallbackSession = fallbackSession,
+                    startPositionMs = lastExternalPlayerLaunch?.initialPositionMs ?: 0L,
+                )
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }
         }
