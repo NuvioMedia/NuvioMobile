@@ -2022,6 +2022,7 @@
     <string name="library_status_on_hold">On Hold</string>
     <string name="library_status_completed">Completed</string>
     <string name="library_status_dropped">Dropped</string>
+    <string name="native_library_move_to">Move to %1$s</string>
     <string name="native_library_tab_empty">No titles in this section yet.</string>
     <string name="library_error_sort_failed">Couldn't load sort order. Showing provider order.</string>
     <string name="library_sort_title_desc">Title Z–A</string>
