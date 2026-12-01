@@ -99,4 +99,22 @@ class ContentEndPercentTest {
         assertNull(pastTheEnd.contentEndPercent(thirtyMinutesMs))
         assertNull(atTheStart.contentEndPercent(thirtyMinutesMs))
     }
+
+    @Test
+    fun `the credits start carried by an external launch reads the same as the segments`() {
+        val intervals = listOf(
+            SkipInterval(60.0, 90.0, "intro", "introdb"),
+            SkipInterval(1_584.0, 1_740.0, "outro", "introdb"),
+        )
+
+        assertEquals(1_584.0, intervals.creditsStartSeconds()!!, 0.0)
+        assertEquals(
+            intervals.contentEndPercent(thirtyMinutesMs)!!,
+            contentEndPercentAt(intervals.creditsStartSeconds(), thirtyMinutesMs)!!,
+            0.0,
+        )
+        assertNull(listOf(SkipInterval(60.0, 90.0, "intro", "introdb")).creditsStartSeconds())
+        assertNull(contentEndPercentAt(null, thirtyMinutesMs))
+        assertNull(contentEndPercentAt(1_584.0, 0L))
+    }
 }

@@ -68,11 +68,17 @@ private fun IntroDbSegment?.movieIntervalOrNull(type: String): SkipInterval? {
  * for the tracker as well. A start that is not a real position inside the video is not usable, and a
  * null lets the caller fall back to the percentage the user set.
  */
-internal fun List<SkipInterval>.contentEndPercent(durationMs: Long): Double? {
-    if (durationMs <= 0L) return null
-    val creditsStartSeconds = filter { interval -> interval.type in ContentEndSegmentTypes }
+internal fun List<SkipInterval>.contentEndPercent(durationMs: Long): Double? =
+    contentEndPercentAt(creditsStartSeconds(), durationMs)
+
+/** Where the credits start, in seconds, or null when no segment marks the end of the content. */
+internal fun List<SkipInterval>.creditsStartSeconds(): Double? =
+    filter { interval -> interval.type in ContentEndSegmentTypes }
         .minOfOrNull { interval -> interval.startTime }
-        ?: return null
+
+internal fun contentEndPercentAt(creditsStartSeconds: Double?, durationMs: Long): Double? {
+    if (durationMs <= 0L) return null
+    if (creditsStartSeconds == null) return null
     if (!creditsStartSeconds.isFinite() || creditsStartSeconds <= 0.0) return null
     val creditsStartMs = creditsStartSeconds * 1_000.0
     if (creditsStartMs >= durationMs) return null

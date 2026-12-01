@@ -693,6 +693,7 @@ internal fun MainAppContent(
     }
     var resumePromptItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastExternalPlayerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
+    var lastExternalContentEndSeconds by remember { mutableStateOf<Double?>(null) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
     val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
         // Back from the external player: nothing plays its Usenet session any more.
@@ -706,6 +707,7 @@ internal fun MainAppContent(
                     startPositionMs = result.startPositionMs.takeIf { it > 0L }
                         ?: lastExternalPlayerLaunch?.initialPositionMs
                         ?: 0L,
+                    contentEndSeconds = result.contentEndSeconds ?: lastExternalContentEndSeconds,
                 )
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }
@@ -838,6 +840,7 @@ internal fun MainAppContent(
                 onOverlayMessage = { message -> StreamsRepository.setOverlayVisible(true, message) },
             )
             StreamsRepository.setOverlayVisible(false)
+            lastExternalContentEndSeconds = enrichedRequest.contentEndSeconds
             return when (
                 val intentResult = ExternalPlayerPlatform.buildIntent(
                     request = enrichedRequest,
@@ -1658,7 +1661,10 @@ internal fun MainAppContent(
                         externalPlayerId = playerSettingsUiState.externalPlayerId,
                         externalPlayerNotConfiguredText = externalPlayerNotConfiguredText,
                         externalPlayerFailedText = externalPlayerFailedText,
-                        onExternalPlayerLaunch = { launch -> lastExternalPlayerLaunch = launch },
+                        onExternalPlayerLaunch = { launch, contentEndSeconds ->
+                            lastExternalPlayerLaunch = launch
+                            lastExternalContentEndSeconds = contentEndSeconds
+                        },
                         launchExternalPlayer = launchExternalPlayer,
                         openExternalStreamUrl = ::openExternalStreamUrl,
                         onOpenPartyMedia = ::openPartyMedia,

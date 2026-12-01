@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.contentEndPercentAt
+import com.nuvio.app.features.player.skip.contentEndWithTolerance
 import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
@@ -38,6 +40,7 @@ internal suspend fun recordExternalPlaybackProgress(
     result: ExternalPlaybackResult,
     fallbackSession: WatchProgressPlaybackSession?,
     startPositionMs: Long = 0L,
+    contentEndSeconds: Double? = null,
 ) {
     val session = result.playbackSession ?: fallbackSession ?: return
     // A completed playback may carry no position at all (MX Player), so only drop position-less
@@ -45,6 +48,10 @@ internal suspend fun recordExternalPlaybackProgress(
     if (result.positionMs <= 0L && result.endedByUser) return
     val durationMs = result.durationMs
     if (durationMs != null && isShortPlaceholderDuration(durationMs)) return
+    // The credits start the launch resolved says where the content really ends, read the same
+    // seconds early as the internal player reads it, so the tracker and the local row agree on it.
+    val contentEndPercent = contentEndPercentAt(contentEndSeconds, durationMs ?: 0L)
+        .contentEndWithTolerance(durationMs ?: 0L)
     WatchProgressRepository.upsertPlaybackProgress(
         session = session,
         snapshot = PlayerPlaybackSnapshot(
@@ -54,6 +61,7 @@ internal suspend fun recordExternalPlaybackProgress(
             durationMs = durationMs ?: 0L,
             positionMs = result.positionMs,
         ),
+        contentEndPercent = contentEndPercent,
     )
     if (durationMs != null && durationMs > 0L) {
         AddonEventDispatcher.player(
@@ -99,6 +107,7 @@ internal suspend fun recordExternalPlaybackProgress(
                     event = TrackingScrobbleEvent(
                         media = media,
                         progressPercent = progressPercent,
+                        contentEndPercent = contentEndPercent,
                         sessionless = startedAboveCompletionBar,
                         hasPlaybackSession = !startedAboveCompletionBar,
                         startProgressPercent = startProgressPercent,
