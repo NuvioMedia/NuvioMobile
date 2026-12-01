@@ -290,6 +290,9 @@ internal fun isSimklRewatchPlanEligible(accountType: String?): Boolean {
 /** The plan Simkl reports for an account without rewatches; the cached plan is corrected to it. */
 internal const val SIMKL_FREE_PLAN = "free"
 
+internal fun shouldLoadSimklPlanForRewatches(mode: SimklRewatchMode, state: SimklAuthUiState): Boolean =
+    mode != SimklRewatchMode.OFF && state.mode == SimklConnectionMode.CONNECTED && state.accountType == null
+
 /** Free-tier accounts cannot record rewatches, so the picker keeps them off and offers an upgrade. */
 internal fun isSimklRewatchModeSelectable(
     mode: SimklRewatchMode,

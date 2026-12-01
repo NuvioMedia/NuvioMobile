@@ -152,6 +152,14 @@ object SimklSyncRepository : TrackingProfileStore {
         val profileId = ProfileRepository.activeProfileId
         val previous = _state.value
         _state.value = previous.copy(isLoading = true, errorMessage = null)
+        if (
+            shouldLoadSimklPlanForRewatches(
+                TrackingSettingsRepository.uiState.value.simklRewatchMode,
+                SimklAuthRepository.uiState.value,
+            )
+        ) {
+            SimklAuthRepository.ensurePlanLoaded()
+        }
 
         val result = try {
             engine.synchronize(previous.snapshot, forceRewatchRead = forceRewatchRead)
