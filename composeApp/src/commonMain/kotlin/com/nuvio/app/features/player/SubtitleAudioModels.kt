@@ -24,7 +24,24 @@ data class SubtitleTrack(
     val language: String? = null,
     val isSelected: Boolean = false,
     val isForced: Boolean = false,
+    val formatBadge: SubtitleFormatBadge? = null,
 )
+
+enum class SubtitleFormatBadge(val label: String) {
+    ASS("ASS"),
+    PGS("PGS"),
+    VOBSUB("VobSub"),
+    DVB("DVB"),
+}
+
+internal fun subtitleFormatBadgeForCodec(codec: String?): SubtitleFormatBadge? =
+    when (codec?.trim()?.lowercase()) {
+        "ass", "ssa" -> SubtitleFormatBadge.ASS
+        "hdmv_pgs_subtitle", "pgssub" -> SubtitleFormatBadge.PGS
+        "dvd_subtitle", "dvdsub" -> SubtitleFormatBadge.VOBSUB
+        "dvb_subtitle", "dvbsub" -> SubtitleFormatBadge.DVB
+        else -> null
+    }
 
 data class AddonSubtitle(
     val id: String,
@@ -34,6 +51,7 @@ data class AddonSubtitle(
     val addonName: String? = null,
     val isSelected: Boolean = false,
     val label: String? = null,
+    val title: String? = null,
 )
 
 const val SUBTITLE_DELAY_MIN_MS = -60_000
@@ -75,6 +93,19 @@ enum class AudioOutputChannels(
     }
 }
 
+/** Night mode level: how far dialogue and quiet sounds are lifted, from off to strong. */
+enum class NightMode(val settingValue: String) {
+    OFF("off"),
+    LIGHT("light"),
+    MEDIUM("medium"),
+    STRONG("strong");
+
+    companion object {
+        fun fromSettingValue(value: String?): NightMode =
+            entries.firstOrNull { it.settingValue == value } ?: OFF
+    }
+}
+
 /** The downmix setting only works through the app's FFmpeg audio decoder ("Prefer app decoders"). */
 val PlayerSettingsUiState.effectiveDownmixEnabled: Boolean
     get() = downmixEnabled && decoderPriority == 2
@@ -87,7 +118,7 @@ internal const val SUBTITLE_OUTLINE_WIDTH_DEFAULT = 2
 internal val subtitleOutlineWidthRange: IntRange = 1..5
 
 internal val subtitleFontSizeRangeSp: IntRange
-    get() = if (isIos) 6..40 else 12..40
+    get() = if (isIos) 6..40 else 12..60
 
 data class SubtitleStyleState(
     val textColor: Color = Color.White,
