@@ -401,9 +401,16 @@ private fun PlayerScreenRuntime.emitTrackingScrobbleTerminal(
      * see it. Above the bar the stop stays as it is for everyone, because there it is the finish of a
      * viewing and the trackers that record it have to hear about it.
      */
-    val sessionless = !hasRequestedScrobbleStartForCurrentItem &&
-        hasSentStartAboveCompletionBarForCurrentItem &&
-        (action == TrackingScrobbleAction.PAUSE || percent < TRACKING_COMPLETION_BAR_PERCENT.toFloat())
+    val sessionless = if (action == TrackingScrobbleAction.STOP) {
+        isSessionlessStop(
+            hasOpenedSession = hasOpenedScrobbleSessionForCurrentItem,
+            hasActiveScrobble = hasRequestedScrobbleStartForCurrentItem,
+            hasStartAboveCompletionBar = hasSentStartAboveCompletionBarForCurrentItem,
+            progressPercent = percent,
+        )
+    } else {
+        !hasRequestedScrobbleStartForCurrentItem && hasSentStartAboveCompletionBarForCurrentItem
+    }
     val mediaSnapshot = currentTrackingMedia
     val inputsSnapshot = snapshotTrackingScrobbleItemInputs()
     // IntroDB knows where the credits start, and a playback that reached them is over for the tracker
@@ -507,6 +514,24 @@ internal fun shouldSendStopScrobble(
     hasStartAboveCompletionBar: Boolean = false,
 ): Boolean = hasActiveScrobble || hasStartAboveCompletionBar ||
     progressPercent >= TRACKING_COMPLETION_BAR_PERCENT.toFloat()
+
+/**
+ * Whether a stop goes only to the trackers that take sessionless reports.
+ *
+ * A playback that never opened a session below the bar began past it, so the viewing it finishes was
+ * counted already, where the earlier playback stopped at or above the bar. Trakt and MDBList record a
+ * watch on every stop from the bar up, so hearing this stop they would count the same viewing twice.
+ * A seek back below the bar opens a session, and the stop of that playback is a viewing of its own.
+ *
+ * Below the bar, the stop of a playback whose start went out above it is only where the user left it.
+ */
+internal fun isSessionlessStop(
+    hasOpenedSession: Boolean,
+    hasActiveScrobble: Boolean,
+    hasStartAboveCompletionBar: Boolean,
+    progressPercent: Float,
+): Boolean = !hasOpenedSession ||
+    (!hasActiveScrobble && hasStartAboveCompletionBar && progressPercent < TRACKING_COMPLETION_BAR_PERCENT.toFloat())
 
 /**
  * Whether a playback that began above the completion bar still needs its start sent.

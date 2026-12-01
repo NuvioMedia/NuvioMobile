@@ -99,6 +99,7 @@ internal suspend fun recordExternalPlaybackProgress(
                     event = TrackingScrobbleEvent(
                         media = media,
                         progressPercent = progressPercent,
+                        sessionless = startedAboveCompletionBar,
                         hasPlaybackSession = !startedAboveCompletionBar,
                         startProgressPercent = startProgressPercent,
                         playbackId = nextScrobblePlaybackId(),

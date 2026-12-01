@@ -45,4 +45,52 @@ class PlayerScrobblePolicyTest {
         )
         assertTrue(shouldSendStopScrobble(hasActiveScrobble = true, progressPercent = 50f))
     }
+
+    @Test
+    fun `the stop of a playback that never opened a session is sessionless anywhere`() {
+        assertTrue(
+            isSessionlessStop(
+                hasOpenedSession = false,
+                hasActiveScrobble = false,
+                hasStartAboveCompletionBar = true,
+                progressPercent = 100f,
+            ),
+        )
+        assertTrue(
+            isSessionlessStop(
+                hasOpenedSession = false,
+                hasActiveScrobble = false,
+                hasStartAboveCompletionBar = false,
+                progressPercent = 95f,
+            ),
+        )
+    }
+
+    @Test
+    fun `the stop of a playback that opened a session finishes a viewing of its own`() {
+        assertFalse(
+            isSessionlessStop(
+                hasOpenedSession = true,
+                hasActiveScrobble = true,
+                hasStartAboveCompletionBar = false,
+                progressPercent = 100f,
+            ),
+        )
+        assertFalse(
+            isSessionlessStop(
+                hasOpenedSession = true,
+                hasActiveScrobble = false,
+                hasStartAboveCompletionBar = true,
+                progressPercent = 95f,
+            ),
+        )
+        assertTrue(
+            isSessionlessStop(
+                hasOpenedSession = true,
+                hasActiveScrobble = false,
+                hasStartAboveCompletionBar = true,
+                progressPercent = 40f,
+            ),
+        )
+    }
 }
