@@ -73,6 +73,7 @@ internal class SimklSyncEngine(
     }
 
     private suspend fun initialSync(): SimklSyncSnapshot {
+        val activities = remote.fetchActivities()
         val entries = buildList {
             SimklMediaType.entries.forEach { type ->
                 addAll(
@@ -82,7 +83,6 @@ internal class SimklSyncEngine(
             }
         }
         val playback = remote.fetchPlayback()
-        val activities = remote.fetchActivities()
         val now = nowEpochMs()
         val rewatch = readRewatchRuns(current = null, forceRewatchRead = false)
         return SimklSyncSnapshot(
