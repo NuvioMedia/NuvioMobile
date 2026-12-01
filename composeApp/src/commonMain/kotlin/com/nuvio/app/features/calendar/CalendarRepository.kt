@@ -1,0 +1,220 @@
+package com.nuvio.app.features.calendar
+
+import co.touchlab.kermit.Logger
+import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+
+internal const val CALENDAR_FETCH_CONCURRENCY = 3
+internal const val CALENDAR_FETCH_BATCH_SIZE = 6
+private const val TARGETS_SHARE_TIMEOUT_MS = 5_000L
+private const val SOURCE_WAIT_MS = 15_000L
+
+@OptIn(ExperimentalCoroutinesApi::class)
+object CalendarRepository {
+    private data class Loaded(val profileId: Int, val snapshot: CalendarSnapshot)
+    private data class SyncScope(val profileId: Int, val account: Boolean)
+
+    private val log = Logger.withTag("Calendar")
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val loadMutex = Mutex()
+    private val loaded = MutableStateFlow<Loaded?>(null)
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private val fetchPermits = Semaphore(CALENDAR_FETCH_CONCURRENCY)
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+    private val _completedRefreshes = MutableStateFlow(0)
+    val completedRefreshes: StateFlow<Int> = _completedRefreshes.asStateFlow()
+
+    private val syncScope: Flow<SyncScope> = combine(
+        AuthRepository.state,
+        ProfileRepository.state.map { it.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId },
+    ) { auth, profileId ->
+        when (auth) {
+            AuthState.Loading -> null
+            AuthState.Unauthenticated -> SyncScope(profileId, account = false)
+            is AuthState.Authenticated -> SyncScope(profileId, account = !auth.isAnonymous)
+        }
+    }.filterNotNull().distinctUntilChanged()
+
+    val targets: Flow<List<CalendarTarget>> = combine(
+        LibraryRepository.uiState.map { it.items }.distinctUntilChanged(),
+        WatchProgressRepository.uiState.map { it.entries }.distinctUntilChanged(),
+    ) { library, progress ->
+        calendarTargets(library, progress, EpisodeReleaseDatePlatform.nowEpochMs())
+    }.distinctUntilChanged()
+        .shareIn(scope, SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS), replay = 1)
+
+    val series: Flow<List<CalendarSeries>> = combine(
+        syncScope.flatMapLatest { current ->
+            flow {
+                ensureLoaded(current.profileId)
+                emitAll(loaded.mapNotNull { state -> state?.takeIf { it.profileId == current.profileId }?.snapshot })
+            }
+        },
+        targets,
+    ) { snapshot, targets ->
+        val byId = snapshot.series.associateBy { it.contentId }
+        targets.mapNotNull { byId[it.contentId] }
+    }.distinctUntilChanged()
+
+    init {
+        scope.launch {
+            for (request in requests) {
+                _isRefreshing.value = true
+                try {
+                    runRefresh()
+                } catch (error: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    log.w { "Calendar refresh cancelled: ${error.message}" }
+                } catch (error: Exception) {
+                    log.w { "Calendar refresh failed: ${error.message}" }
+                } finally {
+                    _isRefreshing.value = false
+                    _completedRefreshes.value += 1
+                }
+            }
+        }
+    }
+
+    fun ensureSourcesLoaded() {
+        LibraryRepository.ensureLoaded()
+        WatchProgressRepository.ensureLoaded()
+    }
+
+    fun refresh() {
+        requests.trySend(Unit)
+    }
+
+    fun clearLocalState() {
+        loaded.value = null
+    }
+
+    private suspend fun runRefresh() {
+        val current = withTimeoutOrNull(SOURCE_WAIT_MS) { syncScope.first() } ?: return
+        var snapshot = ensureLoaded(current.profileId)
+        if (current.account) snapshot = pullRemote(current, snapshot)
+
+        val tracked = withTimeoutOrNull(SOURCE_WAIT_MS) { targets.first() } ?: return
+        val startedAt = EpisodeReleaseDatePlatform.nowEpochMs()
+        val byId = snapshot.series.associateBy { it.contentId }
+        val due = tracked.filter { target ->
+            isCalendarDue(byId[target.contentId], snapshot.retries[target.contentId]?.retryAt, startedAt)
+        }
+
+        for (batch in due.chunked(CALENDAR_FETCH_BATCH_SIZE)) {
+            if (syncScope.first() != current) return
+            val results = coroutineScope {
+                batch.map { target ->
+                    async { fetchPermits.withPermit { target to fetchEpisodeSchedule(target) } }
+                }.awaitAll()
+            }
+            snapshot = snapshot.withResults(results, EpisodeReleaseDatePlatform.nowEpochMs())
+            save(current.profileId, snapshot)
+        }
+
+        if (current.account && snapshot.pending.isNotEmpty()) snapshot = pushPending(current, snapshot)
+        val trackedIds = tracked.mapTo(HashSet()) { it.contentId }
+        save(current.profileId, snapshot.pruned(trackedIds, EpisodeReleaseDatePlatform.nowEpochMs()))
+    }
+
+    private suspend fun pullRemote(current: SyncScope, snapshot: CalendarSnapshot): CalendarSnapshot {
+        val rows = try {
+            CalendarSync.pull(current.profileId, calendarPullSince(snapshot.cursor))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            onSyncFailure("pull", error)
+            return snapshot
+        }
+        val merged = snapshot.withRemote(rows)
+        save(current.profileId, merged)
+        return merged
+    }
+
+    private suspend fun pushPending(current: SyncScope, snapshot: CalendarSnapshot): CalendarSnapshot {
+        val rows = snapshot.series.filter { it.contentId in snapshot.pending }
+        return try {
+            CalendarSync.push(current.profileId, rows)
+            snapshot.copy(pending = emptySet()).also { save(current.profileId, it) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            onSyncFailure("push", error)
+            snapshot
+        }
+    }
+
+    private suspend fun onSyncFailure(action: String, error: Exception) {
+        log.w { "Calendar $action failed: ${error.message}" }
+        AuthRepository.signOutIfSessionInvalid(error, "Calendar")
+    }
+
+    private suspend fun ensureLoaded(profileId: Int): CalendarSnapshot = loadMutex.withLock {
+        loaded.value?.takeIf { it.profileId == profileId }?.snapshot
+            ?: readSnapshot(profileId).also { loaded.value = Loaded(profileId, it) }
+    }
+
+    private fun readSnapshot(profileId: Int): CalendarSnapshot {
+        val payload = CalendarStorage.loadPayload(profileId) ?: return CalendarSnapshot()
+        return try {
+            json.decodeFromString(CalendarSnapshot.serializer(), payload)
+        } catch (error: Exception) {
+            log.w { "Calendar snapshot unreadable: ${error.message}" }
+            CalendarSnapshot()
+        }
+    }
+
+    private suspend fun save(profileId: Int, snapshot: CalendarSnapshot) {
+        val changed = loadMutex.withLock {
+            val previous = loaded.value
+            if (previous == null || previous.profileId != profileId || previous.snapshot == snapshot) {
+                false
+            } else {
+                loaded.value = Loaded(profileId, snapshot)
+                true
+            }
+        }
+        if (changed) CalendarStorage.savePayload(profileId, json.encodeToString(CalendarSnapshot.serializer(), snapshot))
+    }
+}

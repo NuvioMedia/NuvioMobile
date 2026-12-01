@@ -30,6 +30,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "poster_card_style_payload",
         "episode_release_notifications_payload",
         "episode_release_notification_scheduled_ids",
+        "calendar_payload",
         "selected_theme",
         "amoled_enabled",
         "show_loading_overlay",
