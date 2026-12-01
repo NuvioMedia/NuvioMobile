@@ -2583,4 +2583,5 @@
     <string name="detail_episode_marked_not_rewatched">Odcinek oznaczony jako nieobejrzany ponownie</string>
     <string name="detail_rewatch_too_soon">Simkl nie zapisał ponownego oglądania: odcinek był oglądany mniej niż 48 godzin temu.</string>
     <string name="detail_rewatch_not_recorded">Simkl nie zapisał ponownego oglądania.</string>
+    <string name="detail_rewatch_update_failed">Nie udało się zaktualizować ponownego oglądania w Simkl.</string>
 </resources>

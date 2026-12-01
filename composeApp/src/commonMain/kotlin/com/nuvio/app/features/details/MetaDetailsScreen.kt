@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
+import androidx.compose.material.icons.filled.Refresh
 
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1454,6 +1455,7 @@ fun MetaDetailsScreen(
                                     progressByVideoId = progressByVideoId,
                                 )
                             }
+                            val selectedEpisodeRewatches = rememberRewatchedEpisodes(meta.id)
                             EpisodeWatchedActionSheet(
                                 episode = selectedEpisode,
                                 seasonLabel = selectedEpisode.season?.let {
@@ -1490,6 +1492,10 @@ fun MetaDetailsScreen(
                                     onEpisodeManualPlayClick(selectedEpisode)
                                 },
                                 ratingMedia = remember(meta, selectedEpisode) { meta.ratingReference(selectedEpisode) },
+                                isEpisodeRewatched = selectedEpisodeRewatches.isRewatched(selectedEpisode),
+                                hasActiveRewatch = selectedEpisodeRewatches.isNotEmpty(),
+                                onMarkRewatched = { EpisodeRewatchActions.markRewatched(meta, selectedEpisode) },
+                                onUnmarkRewatched = { EpisodeRewatchActions.unmarkRewatched(meta, selectedEpisode) },
                             )
                         }
 
@@ -1742,6 +1748,8 @@ fun MetaDetailsScreen(
             val episodeRating = remember(meta, selectedEpisode) {
                 TrackingRatings.current(meta.ratingReference(selectedEpisode))
             }
+            val zoomEpisodeRewatches = rememberRewatchedEpisodes(meta.id)
+            val isSelectedEpisodeRewatched = zoomEpisodeRewatches.isRewatched(selectedEpisode)
             NuvioPosterZoomActionOverlay(
                 imageUrl = zoomAnchor.imageUrl ?: selectedEpisode.thumbnail ?: meta.background ?: meta.poster,
                 title = selectedEpisode.title,
@@ -1751,23 +1759,46 @@ fun MetaDetailsScreen(
                 depthSurface = NuvioCardDepthSurface.EpisodeCards,
                 anchor = zoomAnchor,
                 actions = buildList {
-                    add(
-                        PosterZoomOverlayAction(
-                            icon = Icons.Default.CheckCircle,
-                            label = if (isSelectedEpisodeWatched) {
-                                stringResource(Res.string.episode_mark_unwatched)
-                            } else {
-                                stringResource(Res.string.episode_mark_watched)
-                            },
-                            onSelected = {
-                                WatchingActions.toggleEpisodeWatched(
-                                    meta = meta,
-                                    episode = selectedEpisode,
-                                    isCurrentlyWatched = isSelectedEpisodeWatched,
-                                )
-                            },
-                        ),
-                    )
+                    if (isSelectedEpisodeWatched && zoomEpisodeRewatches.isNotEmpty()) {
+                        add(
+                            PosterZoomOverlayAction(
+                                icon = Icons.Default.Refresh,
+                                label = if (isSelectedEpisodeRewatched) {
+                                    stringResource(Res.string.episode_mark_not_rewatched)
+                                } else {
+                                    stringResource(Res.string.episode_mark_rewatched)
+                                },
+                                onSelected = {
+                                    if (isSelectedEpisodeRewatched) {
+                                        EpisodeRewatchActions.unmarkRewatched(meta, selectedEpisode)
+                                    } else {
+                                        EpisodeRewatchActions.markRewatched(meta, selectedEpisode)
+                                    }
+                                },
+                            ),
+                        )
+                    }
+                    // A recorded rewatch owns the episode until it is removed: only the rewatch
+                    // action shows, and the original watch can be cleared after the rewatch is gone.
+                    if (!isSelectedEpisodeRewatched) {
+                        add(
+                            PosterZoomOverlayAction(
+                                icon = Icons.Default.CheckCircle,
+                                label = if (isSelectedEpisodeWatched) {
+                                    stringResource(Res.string.episode_mark_unwatched)
+                                } else {
+                                    stringResource(Res.string.episode_mark_watched)
+                                },
+                                onSelected = {
+                                    WatchingActions.toggleEpisodeWatched(
+                                        meta = meta,
+                                        episode = selectedEpisode,
+                                        isCurrentlyWatched = isSelectedEpisodeWatched,
+                                    )
+                                },
+                            ),
+                        )
+                    }
                     if (previousEpisodes.isNotEmpty()) {
                         add(
                             PosterZoomOverlayAction(
