@@ -128,6 +128,7 @@ fun decideSeriesPrimaryAction(
     allowRewatch: Boolean = false,
     rewatchSeasonNumber: Int? = null,
     rewatchEpisodeNumber: Int? = null,
+    rewatchMarkedAtEpochMs: Long = 0L,
 ): WatchingSeriesPrimaryAction? {
     val resumeRecord = resumeProgressForSeries(
         content = content,
@@ -140,11 +141,13 @@ fun decideSeriesPrimaryAction(
         preferFurthestEpisode = preferFurthestEpisode,
     )
 
-    // A rewatch the user is following from its Continue Watching card decides where Play goes: the
-    // run is at that episode, so the next step of the run is the right offer even though the series
-    // was watched to the end long ago.
+    // A rewatch run the user is following decides where Play goes while the canonical watch has not
+    // moved past the run's next step. A local mark of that step is part of the run and moves it
+    // forward, while an episode the user watched further after the run retires it. When the run has
+    // no episode after it, or the account holds no run for this series, the canonical position
+    // decides exactly as it does without a run.
     if (rewatchSeasonNumber != null && rewatchEpisodeNumber != null) {
-        val runEpisode = nextReleasedEpisodeAfter(
+        val expectedNext = nextReleasedEpisodeAfter(
             content = content,
             episodes = episodes,
             seasonNumber = rewatchSeasonNumber,
@@ -152,6 +155,33 @@ fun decideSeriesPrimaryAction(
             todayIsoDate = todayIsoDate,
             showUnairedNextUp = showUnairedNextUp,
         )
+        val latestMark = latestCompletedCanonicalMark(
+            content = content,
+            progressRecords = progressRecords,
+            watchedRecords = watchedRecords,
+        )
+        val action = rewatchPlayActionFor(
+            runMarkedAtEpochMs = rewatchMarkedAtEpochMs,
+            expectedNextSeason = expectedNext?.seasonNumber,
+            expectedNextEpisode = expectedNext?.episodeNumber,
+            latestMarkSeason = latestMark?.first,
+            latestMarkEpisode = latestMark?.second,
+            latestMarkedAtEpochMs = latestMark?.third ?: 0L,
+        )
+        val runEpisode = when (action) {
+            RewatchPlayAction.KEEP -> expectedNext
+            RewatchPlayAction.ADVANCE -> expectedNext?.let { next ->
+                nextReleasedEpisodeAfter(
+                    content = content,
+                    episodes = episodes,
+                    seasonNumber = next.seasonNumber,
+                    episodeNumber = next.episodeNumber,
+                    todayIsoDate = todayIsoDate,
+                    showUnairedNextUp = showUnairedNextUp,
+                )
+            }
+            RewatchPlayAction.REJECT -> null
+        }
         if (runEpisode != null) {
             val runProgress = progressRecords.firstOrNull { record ->
                 record.content.matchesWatchingContent(content) &&
@@ -220,6 +250,75 @@ fun decideSeriesPrimaryAction(
             isWatchAgain = true,
         )
     }
+}
+
+/** What the detail Play action does with an open run. */
+internal enum class RewatchPlayAction {
+    KEEP,
+    ADVANCE,
+    REJECT,
+}
+
+/**
+ * What the detail Play action does with an open run, read from the latest completed mark.
+ *
+ * The latest completed canonical mark is the last viewing the user made. When it is newer than the
+ * run and sits on the run's own next step, the run advances to that step: the local mark is the
+ * rewatch the user just made, and Play must offer the episode after it. A mark past that step is a
+ * watch that moved beyond the run, so the run stops deciding. A mark inside the run, an older mark,
+ * or a run with no date leaves the run in place.
+ */
+internal fun rewatchPlayActionFor(
+    runMarkedAtEpochMs: Long,
+    expectedNextSeason: Int?,
+    expectedNextEpisode: Int?,
+    latestMarkSeason: Int?,
+    latestMarkEpisode: Int?,
+    latestMarkedAtEpochMs: Long,
+): RewatchPlayAction {
+    val nextSeason = expectedNextSeason ?: return RewatchPlayAction.REJECT
+    val nextEpisode = expectedNextEpisode ?: return RewatchPlayAction.REJECT
+    val markSeason = latestMarkSeason ?: return RewatchPlayAction.KEEP
+    val markEpisode = latestMarkEpisode ?: return RewatchPlayAction.KEEP
+    if (runMarkedAtEpochMs <= 0L) return RewatchPlayAction.KEEP
+    if (latestMarkedAtEpochMs <= runMarkedAtEpochMs) return RewatchPlayAction.KEEP
+    val pastTheStep = markSeason > nextSeason ||
+        (markSeason == nextSeason && markEpisode > nextEpisode)
+    if (pastTheStep) return RewatchPlayAction.REJECT
+    val onTheStep = markSeason == nextSeason && markEpisode == nextEpisode
+    return if (onTheStep) RewatchPlayAction.ADVANCE else RewatchPlayAction.KEEP
+}
+
+/**
+ * The last completed canonical mark, by time, or null when there is none.
+ *
+ * A mark inside the run and a mark past it both carry the time of the viewing, so the newest mark is
+ * what tells the run where the user is now. The watched records cover batch marks that have not
+ * reached the progress records yet, and the progress records cover playback marks.
+ */
+private fun latestCompletedCanonicalMark(
+    content: WatchingContentRef,
+    progressRecords: List<WatchingProgressRecord>,
+    watchedRecords: List<WatchingWatchedRecord>,
+): Triple<Int, Int, Long>? {
+    val marks = buildMap<Pair<Int, Int>, Long> {
+        watchedRecords.forEach { record ->
+            if (!record.content.matchesWatchingContent(content)) return@forEach
+            val season = record.seasonNumber ?: return@forEach
+            val episode = record.episodeNumber ?: return@forEach
+            val position = season to episode
+            put(position, maxOf(get(position) ?: 0L, record.markedAtEpochMs))
+        }
+        progressRecords.forEach { record ->
+            if (!record.isCompleted || !record.content.matchesWatchingContent(content)) return@forEach
+            val season = record.seasonNumber ?: return@forEach
+            val episode = record.episodeNumber ?: return@forEach
+            val position = season to episode
+            put(position, maxOf(get(position) ?: 0L, record.lastUpdatedEpochMs))
+        }
+    }
+    val latest = marks.maxByOrNull { (_, watchedAt) -> watchedAt } ?: return null
+    return Triple(latest.key.first, latest.key.second, latest.value)
 }
 
 private fun WatchingContentRef.actionForEpisode(
