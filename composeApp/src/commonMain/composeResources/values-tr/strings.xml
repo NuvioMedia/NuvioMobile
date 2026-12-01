@@ -51,8 +51,6 @@
     <string name="addons_modal_failure_title">Kurulum olmadı</string>
     <string name="addons_modal_success_message">%1$s doğrulandı ve başarıyla eklendi.</string>
     <string name="addons_modal_success_title">Eklenti kuruldu</string>
-    <string name="addons_move_down">Eklentiyi aşağı taşı</string>
-    <string name="addons_move_up">Eklentiyi yukarı taşı</string>
     <string name="addons_overview_active">Aktif</string>
     <string name="addons_overview_addons">Eklentiler</string>
     <string name="addons_overview_catalogs">Kataloglar</string>

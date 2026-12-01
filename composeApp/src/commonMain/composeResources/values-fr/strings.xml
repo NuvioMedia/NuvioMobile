@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Échec de l’installation</string>
     <string name="addons_modal_success_message">%1$s a été validé et ajouté avec succès.</string>
     <string name="addons_modal_success_title">Addon installé</string>
-    <string name="addons_move_down">Déplacer l’addon vers le bas</string>
-    <string name="addons_move_up">Déplacer l’addon vers le haut</string>
     <string name="addons_overview_active">Actif</string>
     <string name="addons_overview_addons">Addons</string>
     <string name="addons_overview_catalogs">Catalogues</string>

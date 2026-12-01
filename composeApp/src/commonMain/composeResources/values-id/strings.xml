@@ -49,8 +49,6 @@
     <string name="addons_modal_failure_title">Pemasangan Gagal</string>
     <string name="addons_modal_success_message">%1$s berhasil divalidasi dan ditambahkan.</string>
     <string name="addons_modal_success_title">Addon Terpasang</string>
-    <string name="addons_move_down">Turunkan addon</string>
-    <string name="addons_move_up">Naikkan addon</string>
     <string name="addons_overview_active">Aktif</string>
     <string name="addons_overview_addons">Addon</string>
     <string name="addons_overview_catalogs">Katalog</string>

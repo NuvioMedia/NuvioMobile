@@ -50,8 +50,6 @@
     <string name="addons_modal_failure_title">Instalace selhala</string>
     <string name="addons_modal_success_message">Doplněk %1$s byl úspěšně ověřen a přidán.</string>
     <string name="addons_modal_success_title">Doplněk nainstalován</string>
-    <string name="addons_move_down">Posunout doplněk dolů</string>
-    <string name="addons_move_up">Posunout doplněk nahoru</string>
     <string name="addons_overview_active">Aktivní</string>
     <string name="addons_overview_addons">Doplňky</string>
     <string name="addons_overview_catalogs">Katalogy</string>

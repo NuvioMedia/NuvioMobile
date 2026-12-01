@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">Instalacija nije uspjela</string>
     <string name="addons_modal_success_message">%1$s je uspješno provjeren i dodan.</string>
     <string name="addons_modal_success_title">Dodatak je instaliran</string>
-    <string name="addons_move_down">Pomakni dodatak dolje</string>
-    <string name="addons_move_up">Pomakni dodatak gore</string>
     <string name="addons_overview_active">Aktivno</string>
     <string name="addons_overview_addons">Dodaci</string>
     <string name="addons_overview_catalogs">Katalozi</string>

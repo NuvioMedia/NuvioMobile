@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">Falha na instalação</string>
     <string name="addons_modal_success_message">%1$s foi validado e adicionado com sucesso.</string>
     <string name="addons_modal_success_title">Addon instalado</string>
-    <string name="addons_move_down">Mover addon para baixo</string>
-    <string name="addons_move_up">Mover addon para cima</string>
     <string name="addons_overview_active">Ativo</string>
     <string name="addons_overview_addons">Addons</string>
     <string name="addons_overview_catalogs">Catálogos</string>

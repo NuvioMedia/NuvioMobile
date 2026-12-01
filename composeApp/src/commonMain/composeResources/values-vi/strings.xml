@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Cài đặt thất bại</string>
     <string name="addons_modal_success_message">%1$s đã được xác minh và cài đặt thành công</string>
     <string name="addons_modal_success_title">Đã cài đặt tiện ích</string>
-    <string name="addons_move_down">Chuyển tiện ích xuống</string>
-    <string name="addons_move_up">Chuyển tiện ích lên</string>
     <string name="addons_overview_active">Hoạt động</string>
     <string name="addons_overview_addons">Tiện ích</string>
     <string name="addons_overview_catalogs">Danh mục</string>

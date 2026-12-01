@@ -70,8 +70,6 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="addons_modal_failure_title">ההתקנה נכשלה</string>
     <string name="addons_modal_success_message">%1$s אומת ונוסף בהצלחה.</string>
     <string name="addons_modal_success_title">התוסף הותקן</string>
-    <string name="addons_move_down">הזזת התוסף למטה</string>
-    <string name="addons_move_up">הזזת התוסף למעלה</string>
     <string name="addons_overview_active">פעיל</string>
     <string name="addons_overview_addons">תוספים</string>
     <string name="addons_overview_catalogs">קטלוגים</string>

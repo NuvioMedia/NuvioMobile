@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Sikertelen telepítés</string>
     <string name="addons_modal_success_message">A(z) %1$s sikeresen ellenőrizve és hozzáadva.</string>
     <string name="addons_modal_success_title">Kiegészítő telepítve</string>
-    <string name="addons_move_down">Kiegészítő mozgatása lefelé</string>
-    <string name="addons_move_up">Kiegészítő mozgatása felfelé</string>
     <string name="addons_overview_active">Aktív</string>
     <string name="addons_overview_addons">Kiegészítők</string>
     <string name="addons_overview_catalogs">Katalógusok</string>

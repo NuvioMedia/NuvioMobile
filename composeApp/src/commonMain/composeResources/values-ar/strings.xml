@@ -66,8 +66,6 @@
     <string name="addons_modal_failure_title">فشل التثبيت</string>
     <string name="addons_modal_success_message">تم التحقق من %1$s وإضافته بنجاح.</string>
     <string name="addons_modal_success_title">تم تثبيت الإضافة</string>
-    <string name="addons_move_down">نقل الإضافة إلى أسفل</string>
-    <string name="addons_move_up">نقل الإضافة إلى أعلى</string>
     <string name="addons_overview_active">نشط</string>
     <string name="addons_overview_addons">الإضافات</string>
     <string name="addons_overview_catalogs">الكتالوجات</string>
