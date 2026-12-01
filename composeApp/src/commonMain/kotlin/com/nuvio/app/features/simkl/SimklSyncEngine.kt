@@ -151,7 +151,7 @@ internal class SimklSyncEngine(
             SimklRewatchRead(
                 runs = current?.rewatchRuns.orEmpty(),
                 sessions = current?.rewatchSessions.orEmpty(),
-                complete = current?.rewatchSessionsComplete ?: false,
+                complete = false,
             )
         }
     }
