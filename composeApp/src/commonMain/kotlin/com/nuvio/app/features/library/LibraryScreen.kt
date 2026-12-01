@@ -192,15 +192,18 @@ fun LibraryScreen(
         nativeTab, nativeRows, continuingByKey, latestActivity, watchedUiState.watchedKeys, fullyWatchedSeriesKeys,
     ) {
         if (nativeTab != null) {
-            buildNativeLibrarySections(uiState.sections, nativeTab, nativeRows, continuingByKey, latestActivity) { item ->
+            val isWatched: (LibraryItem) -> Boolean = { item ->
                 WatchingState.isPosterWatched(
                     watchedKeys = watchedUiState.watchedKeys,
                     item = item.toMetaPreview(),
                     fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                 )
             }
-            if (nativeRows) buildNativeLibraryRows(uiState.sections, continuingByKey, latestActivity, isWatched)
-            else buildNativeLibrarySections(uiState.sections, nativeTab, continuingByKey, latestActivity, isWatched)
+            if (nativeRows) {
+                buildNativeLibraryRows(uiState.sections, continuingByKey, latestActivity, isWatched)
+            } else {
+                buildNativeLibrarySections(uiState.sections, nativeTab, continuingByKey, latestActivity, isWatched)
+            }
         } else {
             uiState.sections
         }
@@ -587,8 +590,8 @@ fun LibraryScreen(
                             item {
                                 HomeEmptyStateCard(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    title = if (nativeRows) libraryEmptyTitle(uiState.sourceMode) else stringResource(nativeTab.label),
-                                    message = if (nativeRows) libraryEmptyMessage(uiState.sourceMode) else stringResource(Res.string.native_library_tab_empty),
+                                    title = stringResource(if (nativeRows) Res.string.library_empty_title else nativeTab.label),
+                                    message = stringResource(if (nativeRows) Res.string.library_empty_message else Res.string.native_library_tab_empty),
                                 )
                             }
                         }
