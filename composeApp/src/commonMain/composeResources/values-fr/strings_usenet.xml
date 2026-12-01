@@ -241,8 +241,8 @@
     <string name="usenet_ranking_up">Monter</string>
     <string name="usenet_ranking_down">Descendre</string>
     <string name="usenet_ranking_remove">Supprimer</string>
-    <string name="usenet_ranking_enabled">Activé</string>
-    <string name="usenet_ranking_disabled">Désactivé</string>
+    <string name="usenet_ranking_enabled">Activée</string>
+    <string name="usenet_ranking_disabled">Désactivée</string>
     <string name="usenet_ranking_all">Correspondre à toutes les conditions</string>
     <string name="usenet_ranking_any">Correspondre à n’importe quelle condition</string>
     <string name="usenet_ranking_boost">Ajouter du score</string>
