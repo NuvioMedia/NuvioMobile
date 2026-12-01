@@ -3,6 +3,7 @@ package com.nuvio.app.core.auth
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.storage.LocalAccountDataCleaner
+import com.nuvio.app.features.library.LibraryRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -152,6 +153,22 @@ object AuthRepository {
 
     suspend fun signOut(): Result<Unit> {
         _error.value = null
+        val account = state.value as? AuthState.Authenticated
+        if (account != null && !account.isAnonymous) {
+            val flushed = try {
+                LibraryRepository.flushBeforeSignOut(account)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                log.e(error) { "Library pre-logout sync failed" }
+                false
+            }
+            if (!flushed) {
+                val failure = IllegalStateException(getString(Res.string.auth_sign_out_library_pending))
+                _error.value = failure.message
+                return Result.failure(failure)
+            }
+        }
         val anonymousRead = runCatching { AuthStorage.loadAnonymousUserId() }
         val wasAnonymous = anonymousRead.getOrNull() != null
         val anonymousClear = runCatching { AuthStorage.clearAnonymousUserId() }
