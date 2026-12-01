@@ -224,14 +224,14 @@ private class IosDownloadsTaskHandle(
     }
 }
 
-private data class IosDownloadResult(
+internal data class IosDownloadResult(
     val statusCode: Int,
     val contentRange: String?,
     val contentLength: Long?,
 )
 
 @OptIn(ExperimentalForeignApi::class)
-private class IosDownloadDelegate(
+internal class IosDownloadDelegate(
     private val attemptedRangeRequest: Boolean,
     private val resumeFromBytes: Long,
     private val tempPath: String,
@@ -341,7 +341,18 @@ private class IosDownloadDelegate(
             return
         }
 
-        completion.complete(result ?: task.response.toDownloadResult())
+        val response = result ?: task.response.toDownloadResult()
+        if (attemptedRangeRequest && response.statusCode == 206) {
+            val expectedSize = parseContentRangeTotal(response.contentRange)
+            if (expectedSize == null || fileSizeOrNull(tempPath) != expectedSize) {
+                completion.completeExceptionally(
+                    IllegalStateException(runBlocking { getString(Res.string.downloads_error_finalize_file_failed) }),
+                )
+                return
+            }
+        }
+
+        completion.complete(response)
     }
 
     override fun URLSessionDidFinishEventsForBackgroundURLSession(session: NSURLSession) {
