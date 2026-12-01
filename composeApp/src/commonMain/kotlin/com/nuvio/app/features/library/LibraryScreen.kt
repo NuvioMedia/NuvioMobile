@@ -91,6 +91,7 @@ import com.nuvio.app.features.home.components.posterGridColumnCountForWidth
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.core.poster.CustomPosterScreen
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
@@ -107,13 +108,14 @@ fun LibraryScreen(
     scrollToTopRequests: Flow<Unit> = emptyFlow(),
     onPosterClick: ((LibraryItem) -> Unit)? = null,
     onPosterLongClick: ((LibraryItem, LibrarySection) -> Unit)? = null,
-    onSectionViewAllClick: ((LibrarySection, LibrarySortOption) -> Unit)? = null,
+    onSectionViewAllClick: ((LibrarySection, LibrarySortOption, NativeLibraryViewAll?) -> Unit)? = null,
     onCloudFilePlay: ((CloudLibraryItem, CloudLibraryFile) -> Unit)? = null,
     onConnectCloudClick: (() -> Unit)? = null,
     onCatalogClick: ((HomeCatalogSection) -> Unit)? = null,
     onPreviewClick: ((MetaPreview) -> Unit)? = null,
     onPreviewLongClick: ((MetaPreview) -> Unit)? = null,
     onDownloadsClick: (() -> Unit)? = null,
+    onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
     disintegrationRequest: DisintegrationRequest<String>? = null,
 ) {
     val uiState by remember {
@@ -180,27 +182,34 @@ fun LibraryScreen(
         selected = displaySettings.sortOption,
         sourceMode = uiState.sourceMode,
     )
+    val isNativeLibrary = sourceMode == LibraryViewMode.Saved && !isRemoteSource
+    val nativeTab = displaySettings.nativeTab.takeIf { isNativeLibrary }
+    val (continuingByKey, latestActivity) = rememberNativeLibraryPlayback(nativeTab, uiState.items, watchedUiState)
+    val currentModeSections = remember(
+        uiState.sections,
+        nativeTab, continuingByKey, latestActivity, watchedUiState.watchedKeys, fullyWatchedSeriesKeys,
+    ) {
+        if (nativeTab != null) {
+            buildNativeLibrarySections(uiState.sections, nativeTab, continuingByKey, latestActivity) { item ->
+                WatchingState.isPosterWatched(
+                    watchedKeys = watchedUiState.watchedKeys,
+                    item = item.toMetaPreview(),
+                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                )
+            }
+        } else {
+            uiState.sections
+        }
+    }
     val orderListKeys = if (sourceMode != LibraryViewMode.Saved) emptyList() else {
-        if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) uiState.sections.map { it.type }
-        else listOfNotNull(uiState.sections.firstOrNull { it.type == displaySettings.selectedSectionKey }?.type
-            ?: uiState.sections.firstOrNull()?.type)
+        if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) currentModeSections.map { it.type }
+        else listOfNotNull(currentModeSections.firstOrNull { it.type == displaySettings.selectedSectionKey }?.type
+            ?: currentModeSections.firstOrNull()?.type)
     }
     val providerOrders = rememberLibraryProviderOrders(uiState.sourceMode, orderListKeys, effectiveSortOption)
     val visibleSortOption = if (providerOrders.failed) LibrarySortOption.DEFAULT else effectiveSortOption
-    val sortedSections = remember(uiState.sections, displaySettings, uiState.sourceMode, sourceMode, providerOrders) {
-        if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
-            sortLibrarySections(
-                sections = uiState.sections,
-                selected = visibleSortOption,
-                sourceMode = uiState.sourceMode,
-                providerOrders = providerOrders.ranks,
-            )
-        } else {
-            emptyList()
-        }
-    }
     val verticalProjection = remember(
-        uiState.sections,
+        currentModeSections,
         uiState.sourceMode,
         libraryGenre,
         libraryYear,
@@ -211,9 +220,9 @@ fun LibraryScreen(
         sourceMode,
         providerOrders,
     ) {
-        if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.VERTICAL) {
+        if (sourceMode == LibraryViewMode.Saved) {
             buildLibraryVerticalProjection(
-                sections = uiState.sections,
+                sections = currentModeSections,
                 sourceMode = uiState.sourceMode,
                 selectedSectionKey = displaySettings.selectedSectionKey,
                 selectedType = displaySettings.selectedType,
@@ -221,7 +230,8 @@ fun LibraryScreen(
                 providerOrders = providerOrders.ranks,
                 selectedGenre = libraryGenre,
                 selectedYear = libraryYear,
-                watchedFilter = libraryWatchedFilter,
+                watchedFilter = if (isNativeLibrary) LibraryWatchedFilter.ALL else libraryWatchedFilter,
+                preserveRows = displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL,
                 isWatched = { item ->
                     WatchingState.isPosterWatched(
                         watchedKeys = watchedUiState.watchedKeys,
@@ -240,6 +250,23 @@ fun LibraryScreen(
             )
         }
     }
+    val sortedSections = remember(currentModeSections, verticalProjection, displaySettings.layoutMode, uiState.sourceMode, visibleSortOption, providerOrders) {
+        if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
+            val itemsBySection = verticalProjection.entries.groupBy({ it.section.type }, { it.item })
+            sortLibrarySections(
+                sections = currentModeSections.mapNotNull { section ->
+                    itemsBySection[section.type]?.let { section.copy(items = it) }
+                },
+                selected = visibleSortOption,
+                sourceMode = uiState.sourceMode,
+                providerOrders = providerOrders.ranks,
+            )
+        } else {
+            emptyList()
+        }
+    }
+    val hasRowFilters = verticalProjection.selectedType != null || verticalProjection.selectedGenre != null ||
+        verticalProjection.selectedYear != null || (!isNativeLibrary && libraryWatchedFilter != LibraryWatchedFilter.ALL)
     val retryLibraryLoad: () -> Unit = {
         NetworkStatusRepository.requestRefresh(force = true)
         coroutineScope.launch {
@@ -303,8 +330,12 @@ fun LibraryScreen(
         disintegration.sync(
             sourceMode = uiState.sourceMode,
             sections = sortedSections,
-            previewLimit = LIBRARY_SECTION_PREVIEW_LIMIT,
-            request = disintegrationRequest,
+            previewLimit = if (nativeTab == NativeLibraryTab.WATCHING || (isRemoteSource && hasRowFilters)) {
+                Int.MAX_VALUE
+            } else {
+                LIBRARY_SECTION_PREVIEW_LIMIT
+            },
+            request = disintegrationRequest.takeUnless { nativeTab == NativeLibraryTab.WATCHING },
         )
     } else {
         disintegration.reset()
@@ -443,8 +474,54 @@ fun LibraryScreen(
                     onRetry = { serverShelvesRequest++ },
                 )
             } else {
+                val effectivePosterClick: ((LibraryItem) -> Unit)? = if (
+                    nativeTab == NativeLibraryTab.WATCHING && onContinueWatchingClick != null
+                ) {
+                    { item -> continuingByKey[libraryDisplayItemKey(item)]?.let(onContinueWatchingClick) }
+                } else {
+                    onPosterClick
+                }
+                val loadingSaved = !uiState.isLoaded || (uiState.isLoading && uiState.sections.isEmpty())
+                val failedSaved = !uiState.errorMessage.isNullOrBlank() && uiState.sections.isEmpty()
+                val emptyNonNative = currentModeSections.isEmpty() && !isNativeLibrary
+                if (!loadingSaved && !failedSaved && !emptyNonNative) {
+                    item(
+                        key = "library-saved-controls:${uiState.sourceMode}:" +
+                            "${displaySettings.layoutMode}:$effectiveSortOption",
+                    ) {
+                        LibrarySavedControls(
+                            layoutMode = displaySettings.layoutMode,
+                            sourceMode = uiState.sourceMode,
+                            sortOption = effectiveSortOption,
+                            verticalProjection = verticalProjection,
+                            watchedFilter = libraryWatchedFilter,
+                            nativeTab = nativeTab,
+                            onSectionSelected = LibraryDisplaySettingsRepository::setSelectedSection,
+                            onTypeSelected = LibraryDisplaySettingsRepository::setSelectedType,
+                            onGenreSelected = { genre -> libraryGenre = genre },
+                            onYearSelected = { year -> libraryYear = year },
+                            onWatchedFilterSelected = { filter -> libraryWatchedFilterName = filter.name },
+                            onSortSelected = LibraryDisplaySettingsRepository::setSortOption,
+                            modifier = libraryContentTransitionModifier()
+                                .padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+                if (nativeTab != null) {
+                    item(key = "native-library-tabs") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NativeLibraryTabsRow(nativeTab, LibraryDisplaySettingsRepository::setNativeTab)
+                            if (uiState.hasPendingStatusSync) {
+                                Text(
+                                    text = stringResource(Res.string.native_library_status_sync_pending),
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
                 when {
-                    !uiState.isLoaded || (uiState.isLoading && uiState.sections.isEmpty()) -> {
+                    loadingSaved -> {
                         if (displaySettings.layoutMode == LibraryLayoutMode.VERTICAL) {
                             libraryVerticalSkeletonItems(gridColumns)
                         } else {
@@ -456,7 +533,7 @@ fun LibraryScreen(
                         }
                     }
 
-                    !uiState.errorMessage.isNullOrBlank() && uiState.sections.isEmpty() -> {
+                    failedSaved -> {
                         item {
                             if (networkStatusUiState.isOfflineLike) {
                                 NuvioNetworkOfflineCard(
@@ -481,7 +558,7 @@ fun LibraryScreen(
                         }
                     }
 
-                    uiState.sections.isEmpty() -> {
+                    emptyNonNative -> {
                         item {
                             HomeEmptyStateCard(
                                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -502,25 +579,30 @@ fun LibraryScreen(
                     }
 
                     else -> {
-                        item(
-                            key = "library-saved-controls:${uiState.sourceMode}:" +
-                                "${displaySettings.layoutMode}:$effectiveSortOption",
-                        ) {
-                            LibrarySavedControls(
-                                layoutMode = displaySettings.layoutMode,
-                                sourceMode = uiState.sourceMode,
-                                sortOption = effectiveSortOption,
-                                verticalProjection = verticalProjection,
-                                watchedFilter = libraryWatchedFilter,
-                                onSectionSelected = LibraryDisplaySettingsRepository::setSelectedSection,
-                                onTypeSelected = LibraryDisplaySettingsRepository::setSelectedType,
-                                onGenreSelected = { genre -> libraryGenre = genre },
-                                onYearSelected = { year -> libraryYear = year },
-                                onWatchedFilterSelected = { filter -> libraryWatchedFilterName = filter.name },
-                                onSortSelected = LibraryDisplaySettingsRepository::setSortOption,
-                                modifier = libraryContentTransitionModifier()
-                                    .padding(horizontal = 16.dp),
-                            )
+                        if (nativeTab != null && currentModeSections.isEmpty()) {
+                            item {
+                                HomeEmptyStateCard(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    title = stringResource(nativeTab.label),
+                                    message = stringResource(Res.string.native_library_tab_empty),
+                                )
+                            }
+                        }
+                        if (currentModeSections.isNotEmpty() && verticalProjection.entries.isEmpty()) {
+                            item {
+                                HomeEmptyStateCard(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    title = stringResource(Res.string.native_library_no_matches),
+                                    message = stringResource(Res.string.native_library_no_matches_message),
+                                    actionLabel = stringResource(Res.string.native_library_clear_filters),
+                                    onActionClick = {
+                                        LibraryDisplaySettingsRepository.setSelectedType(null)
+                                        libraryGenre = null
+                                        libraryYear = null
+                                        libraryWatchedFilterName = LibraryWatchedFilter.ALL.name
+                                    },
+                                )
+                            }
                         }
                         when (displaySettings.layoutMode) {
                             LibraryLayoutMode.HORIZONTAL -> librarySections(
@@ -529,8 +611,18 @@ fun LibraryScreen(
                                 fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                 sortOption = effectiveSortOption,
                                 posterPattern = effectivePosterPattern,
-                                onPosterClick = onPosterClick,
-                                onSectionViewAllClick = onSectionViewAllClick,
+                                onPosterClick = effectivePosterClick,
+                                onSectionViewAllClick = onSectionViewAllClick.takeUnless {
+                                    nativeTab == NativeLibraryTab.WATCHING ||
+                                        (isRemoteSource && hasRowFilters)
+                                }?.let { open ->
+                                    { section, sort ->
+                                        open(section, sort, nativeTab?.let {
+                                            NativeLibraryViewAll(it, verticalProjection.selectedType,
+                                                verticalProjection.selectedGenre, verticalProjection.selectedYear)
+                                        })
+                                    }
+                                },
                                 onPosterLongClick = onPosterLongClick,
                                 onDisintegrated = disintegration::onExited,
                             )
@@ -540,7 +632,7 @@ fun LibraryScreen(
                                 watchedKeys = watchedUiState.watchedKeys,
                                 fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                 posterPattern = effectivePosterPattern,
-                                onPosterClick = onPosterClick,
+                                onPosterClick = effectivePosterClick,
                                 onPosterLongClick = onPosterLongClick,
                             )
                         }
@@ -868,6 +960,18 @@ private fun CloudLibraryToolbar(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun NativeLibraryTabsRow(selected: NativeLibraryTab, onSelected: (NativeLibraryTab) -> Unit) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        NativeLibraryTab.entries.forEach { tab ->
+            LibraryChip(label = stringResource(tab.label), selected = tab == selected, onClick = { onSelected(tab) })
         }
     }
 }
@@ -1360,7 +1464,7 @@ private class LibraryDisintegrationHolder {
 
         for (section in sections) {
             seenTypes += section.type
-            val entries = ArrayList<LibraryDisplayEntry>(previewLimit + 1)
+            val entries = ArrayList<LibraryDisplayEntry>(minOf(previewLimit, section.items.size) + 1)
             section.items.take(previewLimit).forEach { item ->
                 entries += LibraryDisplayEntry(
                     globalKey = librarySectionItemKey(section.type, item),

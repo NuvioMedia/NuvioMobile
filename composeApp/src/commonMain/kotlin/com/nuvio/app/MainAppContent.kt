@@ -117,6 +117,7 @@ import com.nuvio.app.features.home.components.shouldBlurContinueWatchingArtwork
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibrarySection
+import com.nuvio.app.features.library.NativeLibraryViewAll
 import com.nuvio.app.features.library.rememberLibrarySectionTitleResolver
 import com.nuvio.app.features.library.LibrarySortOption
 import com.nuvio.app.features.library.LibrarySourceMode
@@ -1163,7 +1164,7 @@ internal fun MainAppContent(
 
         val resolveLibrarySectionTitle = rememberLibrarySectionTitleResolver()
 
-        val onLibrarySectionViewAllClick: (LibrarySection, LibrarySortOption) -> Unit = { section, sortOption ->
+        val onLibrarySectionViewAllClick: (LibrarySection, LibrarySortOption, NativeLibraryViewAll?) -> Unit = { section, sortOption, nativeView ->
             val sectionTitle = resolveLibrarySectionTitle(section.type, section.displayTitle)
             val launchId = CatalogLaunchStore.put(
                 CatalogLaunch(
@@ -1173,6 +1174,7 @@ internal fun MainAppContent(
                         contentType = section.items.firstOrNull()?.type ?: "movie",
                         sectionType = section.type,
                         sortOption = sortOption,
+                        nativeView = nativeView,
                     ),
                 ),
             )

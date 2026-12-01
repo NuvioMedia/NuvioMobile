@@ -64,6 +64,12 @@ import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.library.LibrarySourceMode
+import com.nuvio.app.features.library.buildNativeLibrarySections
+import com.nuvio.app.features.library.buildLibraryVerticalProjection
+import com.nuvio.app.features.library.rememberNativeLibraryPlayback
+import com.nuvio.app.features.library.toMetaPreview
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.navigation.LocalUseNativeNavigation
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -82,7 +88,7 @@ fun CatalogScreen(
     onPosterLongClick: ((MetaPreview) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val uiState by CatalogRepository.uiState.collectAsStateWithLifecycle()
+    val catalogState by CatalogRepository.uiState.collectAsStateWithLifecycle()
     val homeCatalogSettingsUiState by HomeCatalogSettingsRepository.uiState.collectAsStateWithLifecycle()
     val posterCardStyle = rememberPosterCardStyleUiState()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
@@ -91,6 +97,43 @@ fun CatalogScreen(
         WatchedRepository.uiState
     }.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
+    val nativeView = (target as? CatalogTarget.Library)?.nativeView
+    val uiState = if (target is CatalogTarget.Library && nativeView != null) {
+        val library by LibraryRepository.uiState.collectAsStateWithLifecycle()
+        val (continuingByKey, latestActivity) = rememberNativeLibraryPlayback(nativeView.tab, library.items, watchedUiState)
+        remember(library, continuingByKey, latestActivity, nativeView, watchedUiState.watchedKeys, fullyWatchedSeriesKeys, target) {
+            val sections = if (library.sourceMode == LibrarySourceMode.LOCAL) {
+                buildNativeLibrarySections(
+                    sections = library.sections.filter { it.type == target.sectionType },
+                    tab = nativeView.tab,
+                    continueWatching = continuingByKey,
+                    latestActivity = latestActivity,
+                    isWatched = { item ->
+                        WatchingState.isPosterWatched(watchedUiState.watchedKeys, item.toMetaPreview(), fullyWatchedSeriesKeys)
+                    },
+                )
+            } else {
+                emptyList()
+            }
+            val projection = buildLibraryVerticalProjection(
+                sections = sections,
+                sourceMode = LibrarySourceMode.LOCAL,
+                selectedSectionKey = null,
+                selectedType = nativeView.type,
+                sortOption = target.sortOption,
+                selectedGenre = nativeView.genre,
+                selectedYear = nativeView.year,
+                keepUnavailableFilters = true,
+            )
+            CatalogUiState(
+                items = projection.entries.map { it.item.toMetaPreview() },
+                isLoading = !library.isLoaded || library.isLoading,
+                errorMessage = library.errorMessage,
+            )
+        }
+    } else {
+        catalogState
+    }
     val initialScrollPosition = remember(
         target,
         homeCatalogSettingsUiState.hideUnreleasedContent,

@@ -2022,6 +2022,7 @@
     <string name="library_status_on_hold">On Hold</string>
     <string name="library_status_completed">Completed</string>
     <string name="library_status_dropped">Dropped</string>
+    <string name="native_library_tab_empty">No titles in this section yet.</string>
     <string name="library_error_sort_failed">Couldn't load sort order. Showing provider order.</string>
     <string name="library_sort_title_desc">Title Z–A</string>
     <string name="library_sort_provider_order">Tracker Order</string>
@@ -2611,4 +2612,8 @@
     <string name="subtitle_shadow_size">Shadow size</string>
     <string name="subtitle_outline_width">Outline width</string>
     <string name="subtitle_reset_appearance">Reset appearance</string>
+    <string name="native_library_status_sync_pending">Library status changes are waiting to sync.</string>
+    <string name="native_library_no_matches">No matching titles</string>
+    <string name="native_library_no_matches_message">No titles match the selected filters.</string>
+    <string name="native_library_clear_filters">Clear filters</string>
 </resources>
