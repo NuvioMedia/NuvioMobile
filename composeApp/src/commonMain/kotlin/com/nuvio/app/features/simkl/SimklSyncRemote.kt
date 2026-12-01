@@ -122,7 +122,8 @@ internal class SimklApiSyncRemote(
                 method = SimklHttpMethod.GET,
                 path = "/sync/all-items/${type.apiValue}",
                 query = buildMap {
-                    put("extended", "full")
+                    put("extended", "full_anime_seasons")
+                    put("episode_tvdb_id", "yes")
                     put("allow_rewatch", "yes")
                     put("episode_watched_at", "yes")
                     put("language", "en")

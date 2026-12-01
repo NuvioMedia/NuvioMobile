@@ -152,7 +152,6 @@ internal class SimklSyncEngine(
             SimklRewatchRead(
                 runs = deriveSimklRewatchRuns(
                     entries = sessions,
-                    animeIdPreference = TrackingSettingsRepository.uiState.value.simklAnimeIdPreference,
                     offerRuns = true,
                 ),
                 sessions = sessions,

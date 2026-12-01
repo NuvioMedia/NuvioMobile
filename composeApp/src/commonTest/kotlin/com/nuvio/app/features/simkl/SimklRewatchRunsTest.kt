@@ -107,7 +107,6 @@ class SimklRewatchRunsTest {
 
         val runs = deriveSimklRewatchRuns(
             entries = rows,
-            animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
             offerRuns = true,
         )
 
@@ -131,7 +130,6 @@ class SimklRewatchRunsTest {
         assertTrue(
             deriveSimklRewatchRuns(
                 entries = rows,
-                animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
                 offerRuns = true,
             ).isEmpty(),
         )
@@ -163,7 +161,6 @@ class SimklRewatchRunsTest {
 
         val run = deriveSimklRewatchRuns(
             entries = rows,
-            animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
             offerRuns = true,
         ).single()
 
@@ -195,7 +192,6 @@ class SimklRewatchRunsTest {
         assertTrue(
             deriveSimklRewatchRuns(
                 entries = rows,
-                animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
                 offerRuns = true,
             ).isEmpty(),
         )
@@ -368,7 +364,6 @@ class SimklRewatchRunsTest {
         rewatched: List<Marked>,
     ): List<RewatchRunPosition> = deriveSimklRewatchRuns(
         entries = listOf(rewatchRow(rewatched = rewatched, isRewatch = true)),
-        animeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
         offerRuns = offerRuns,
     )
 
