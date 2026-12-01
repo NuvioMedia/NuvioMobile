@@ -446,12 +446,10 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
         // because that is where the content really ends, and the user's own percentage is the fallback.
         // Floored to the whole number the call carries as min_progress, so the stop and the rewatch
         // gates cannot drift apart from what the account judges the playback by.
-        val completionThresholdPercent = simklMinProgressPercent(
-            resolvedSimklCompletionPercent(
-                userThresholdPercent = settings.simklWatchedThresholdPercent.toDouble(),
-                contentEndPercent = event.contentEndPercent,
-            ),
-        ).toDouble()
+        val completionThresholdPercent = simklCompletionThresholdPercent(
+            userThresholdPercent = settings.simklWatchedThresholdPercent,
+            contentEndPercent = event.contentEndPercent,
+        )
         // The stop goes out as it is: the call carries the completion threshold as min_progress, so
         // the account keeps a playback below it as a resumable pause instead of this client
         // rewriting its own stop into one.

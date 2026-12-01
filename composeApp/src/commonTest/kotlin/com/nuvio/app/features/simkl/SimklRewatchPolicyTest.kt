@@ -255,4 +255,11 @@ class SimklRewatchPolicyTest {
         nowEpochMs = nowEpochMs,
         completionThresholdPercent = completionThresholdPercent,
     )
+
+    @Test
+    fun `the completion bar is the whole number a stop is sent with`() {
+        assertEquals(96.0, simklCompletionThresholdPercent(userThresholdPercent = 85, contentEndPercent = 96.5), 0.0)
+        assertEquals(95.0, simklCompletionThresholdPercent(userThresholdPercent = 95, contentEndPercent = null), 0.0)
+        assertEquals(88.0, simklCompletionThresholdPercent(userThresholdPercent = 88, contentEndPercent = 70.0), 0.0)
+    }
 }

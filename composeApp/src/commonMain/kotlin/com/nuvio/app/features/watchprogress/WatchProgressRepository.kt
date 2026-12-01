@@ -19,6 +19,7 @@ import com.nuvio.app.features.tracking.TrackingProgressSnapshot
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
+import com.nuvio.app.features.tracking.localCompletionThresholdFor
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.tracking.effectiveWatchProgressSource
 import com.nuvio.app.features.tracking.providerId
@@ -541,6 +542,22 @@ object WatchProgressRepository {
             log.e(error) { "Failed to refresh ${provider.providerId.storageId} watch progress" }
             false
         }
+    }
+
+    /*
+     * Only the active source has a say: with the app's own progress as the source the local bar stays
+     * the one this device decides by, whatever the connected trackers count. A source that cannot
+     * name its bar leaves the local one in place rather than failing the progress save.
+     */
+    private fun sourceCompletionThreshold(contentEndPercent: Double?): Double? {
+        val provider = activeProgressProvider() ?: return null
+        val sourcePercent = try {
+            provider.completionThresholdPercent(contentEndPercent)
+        } catch (error: Throwable) {
+            log.w(error) { "${provider.providerId.storageId} completion threshold unavailable" }
+            null
+        }
+        return localCompletionThresholdFor(sourcePercent)
     }
 
     private fun activeProgressProvider(): TrackingProgressProvider? =
@@ -1350,7 +1367,10 @@ object WatchProgressRepository {
         val durationMs = snapshot.durationMs.coerceAtLeast(0L)
         // The credits marker says where the content really ends, and the tracker reads the same number
         // for the same release, so the local state cannot call a playback finished before it.
-        val completionFraction = completionFractionFor(contentEndPercent)
+        val completionFraction = listOfNotNull(
+            completionFractionFor(contentEndPercent),
+            if (snapshot.isEnded) null else sourceCompletionThreshold(contentEndPercent),
+        ).maxOrNull()
         val isCompleted = isWatchProgressComplete(
             positionMs = positionMs,
             durationMs = durationMs,
