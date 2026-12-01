@@ -19,9 +19,17 @@ internal data class InfusePlaybackSession(
     val durationMs: Long?,
     val returnedPositionMs: Long? = null,
     val failed: Boolean = false,
+    val startPositionMs: Long = 0L,
 ) {
     fun playbackResult(): ExternalPlaybackResult? = returnedPositionMs?.let {
-        ExternalPlaybackResult(it, durationMs, endedByUser = true, playbackSession = playbackSession, callbackId = id)
+        ExternalPlaybackResult(
+            it,
+            durationMs,
+            endedByUser = true,
+            playbackSession = playbackSession,
+            callbackId = id,
+            startPositionMs = startPositionMs,
+        )
     }
 }
 
@@ -44,6 +52,7 @@ internal class InfusePlaybackCallbacks(
             sourceUrl = request.sourceUrl,
             playbackSession = request.playbackSession,
             durationMs = request.durationMs?.takeIf { it > 0L },
+            startPositionMs = request.resumePositionMs.coerceAtLeast(0L),
         )
         save(json.encodeToString(session))
         pending.value = null

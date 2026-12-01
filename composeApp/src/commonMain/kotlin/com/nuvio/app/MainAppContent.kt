@@ -701,7 +701,9 @@ internal fun MainAppContent(
                 recordExternalPlaybackProgress(
                     result = result,
                     fallbackSession = fallbackSession,
-                    startPositionMs = lastExternalPlayerLaunch?.initialPositionMs ?: 0L,
+                    startPositionMs = result.startPositionMs.takeIf { it > 0L }
+                        ?: lastExternalPlayerLaunch?.initialPositionMs
+                        ?: 0L,
                 )
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }

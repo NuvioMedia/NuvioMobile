@@ -55,6 +55,15 @@ class InfusePlaybackTest {
     }
 
     @Test
+    fun startPositionSurvivesAppRestart() {
+        val launch = Url(callbacks().prepare(request))
+        val restored = callbacks()
+        assertTrue(restored.handleUrl(success(launch, "3500")))
+        val result = assertNotNull(restored.results.value?.playbackResult())
+        assertEquals(125_999L, result.startPositionMs)
+    }
+
+    @Test
     fun knownDurationUsesExistingCompletionThreshold() {
         val callbacks = callbacks()
         val launch = Url(callbacks.prepare(request))

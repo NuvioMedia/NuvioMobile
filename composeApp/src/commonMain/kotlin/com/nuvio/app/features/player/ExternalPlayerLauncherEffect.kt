@@ -13,6 +13,7 @@ data class ExternalPlaybackResult(
     val endedByUser: Boolean,
     val playbackSession: WatchProgressPlaybackSession? = null,
     val callbackId: String? = null,
+    val startPositionMs: Long = 0L,
 )
 
 @Composable
