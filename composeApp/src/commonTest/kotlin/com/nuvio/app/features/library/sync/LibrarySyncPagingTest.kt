@@ -35,6 +35,46 @@ class LibrarySyncPagingTest {
     }
 
     @Test
+    fun `verification paging stops when every requested key is found`() = runBlocking {
+        val source = (1..1_201).toList()
+        val remaining = mutableSetOf(10, 520)
+        val offsets = mutableListOf<Int>()
+        val result = collectOffsetPages(
+            pageSize = 500,
+            stopAfterPage = { page: List<Int> ->
+                remaining.removeAll(page.toSet())
+                remaining.isEmpty()
+            },
+        ) { limit, offset ->
+            offsets += offset
+            source.drop(offset).take(limit)
+        }
+        assertEquals(listOf(0, 500), offsets)
+        assertEquals((1..1_000).toList(), result)
+        assertEquals(emptySet<Int>(), remaining)
+    }
+
+    @Test
+    fun `verification paging reaches the end for a missing key`() = runBlocking {
+        val source = (1..1_001).toList()
+        val remaining = mutableSetOf(10, 2_000)
+        val offsets = mutableListOf<Int>()
+        val result = collectOffsetPages(
+            pageSize = 500,
+            stopAfterPage = { page: List<Int> ->
+                remaining.removeAll(page.toSet())
+                remaining.isEmpty()
+            },
+        ) { limit, offset ->
+            offsets += offset
+            source.drop(offset).take(limit)
+        }
+        assertEquals(source, result)
+        assertEquals(listOf(0, 500, 1_000), offsets)
+        assertEquals(setOf(2_000), remaining)
+    }
+
+    @Test
     fun `delta paging consumes every page and advances the cursor`() = runBlocking {
         val events = (1L..1_201L).toList()
         val requestedCursors = mutableListOf<Long>()
