@@ -359,17 +359,6 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
             recordRewatch = recordRewatch,
             completionThresholdPercent = completionThresholdPercent,
         )
-        // The prior watch has to be read before the commit, otherwise the playback looks like a
-        // repeat viewing of itself. A stop asks whether the viewing that ended is a rewatch, a start
-        // whether the viewing that is beginning opens a run.
-        val priorWatch = if (
-            action == TrackingScrobbleAction.STOP ||
-            action == TrackingScrobbleAction.START
-        ) {
-            snapshot.priorWatchForScrobble(result)
-        } else {
-            SimklPriorWatch.None
-        }
         if (action != TrackingScrobbleAction.START) {
             SimklSyncRepository.commitScrobble(result)
         }
@@ -391,6 +380,7 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
             accountType
         }
         if (action == TrackingScrobbleAction.START) {
+            val priorWatch = snapshot.priorWatchForScrobble(result)
             val askToStartRun = shouldAskToStartSimklRewatch(
                 mode = mode,
                 accountType = planAccountType,
@@ -399,6 +389,7 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
                 nowEpochMs = SimklPlatformClock.nowEpochMs(),
                 hasRunningSession = runningSessionId != null,
                 progressPercent = event.progressPercent,
+                hasPlaybackIdentity = event.playbackId != 0L,
             )
             if (askToStartRun) {
                 SimklRewatchConsentRepository.ask(media)

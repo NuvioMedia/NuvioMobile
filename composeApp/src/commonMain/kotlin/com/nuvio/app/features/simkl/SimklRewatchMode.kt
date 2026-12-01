@@ -240,8 +240,10 @@ internal fun shouldAskToStartSimklRewatch(
     nowEpochMs: Long,
     hasRunningSession: Boolean,
     progressPercent: Double = 0.0,
+    hasPlaybackIdentity: Boolean = true,
 ): Boolean {
     if (mode != SimklRewatchMode.SEMI_AUTOMATIC) return false
+    if (!hasPlaybackIdentity) return false
     // A start the player sends above the completion bar says that a playback that was already under
     // way is running again, not that a viewing is beginning: the question belongs before a playback,
     // and this one was asked when it began. The trackers still hear about the playback, which is why
