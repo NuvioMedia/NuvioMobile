@@ -90,6 +90,21 @@ class CalendarDaysTest {
         assertNull(nextCalendarDayWithEpisodes(state.daysByDate, isoEpochDay("2026-12-03")))
     }
 
+    @Test
+    fun theSameEpisodeFromSiblingEntriesIsShownOnce() {
+        val day = buildCalendarDays(
+            listOf(
+                series("mal:2", poster = null, episode(5, "2026-11-30T12:00:00Z")).copy(name = "Show"),
+                series("mal:1", poster = null, episode(5, "2026-11-30T12:00:00Z")).copy(name = "Show"),
+                series("mal:3", poster = null, episode(5, "2026-11-30T12:00:00Z")).copy(name = "Other"),
+            ),
+            from = today,
+            to = today,
+        ).single()
+
+        assertEquals(listOf("mal:3", "mal:2"), day.entries.map { it.contentId })
+    }
+
     private fun episode(number: Int, released: String) =
         CalendarEpisode(videoId = "v$number", season = 1, episode = number, released = released)
 

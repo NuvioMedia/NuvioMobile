@@ -112,12 +112,14 @@ internal fun buildCalendarUiState(
 
 internal fun buildCalendarDays(series: List<CalendarSeries>, from: Long, to: Long): List<CalendarDay> {
     val buckets = HashMap<Long, MutableList<CalendarEntry>>()
+    val seen = HashSet<String>()
     for (show in series) {
         for (episode in show.episodes) {
             val date = parseEpisodeReleaseLocalDate(episode.released) ?: continue
             val epochDay = isoEpochDay(date)
             if (epochDay < from || epochDay > to) continue
             val releasedAt = parseEpisodeReleaseEpochMs(episode.released) ?: continue
+            if (!seen.add("${show.name.lowercase()}|${episode.season}|${episode.episode}|${episode.released}")) continue
             buckets.getOrPut(epochDay) { ArrayList() } += CalendarEntry(
                 key = "${show.contentId}|${episode.videoId}",
                 contentId = show.contentId,
