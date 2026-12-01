@@ -22,8 +22,9 @@ internal fun reconcileLibrarySnapshot(
     pendingUpsertKeysByKey: Map<String, LibrarySyncKey>,
     pendingDeleteKeysByKey: Map<String, LibrarySyncKey>,
 ): LibrarySnapshotReconciliation {
-    val serverItemsByKey = serverItems.associateByTo(mutableMapOf()) {
-        libraryItemKey(it.id, it.type)
+    val serverItemsByKey = serverItems.associateTo(mutableMapOf()) { item ->
+        val key = libraryItemKey(item.id, item.type)
+        key to item.withPreviousNativeStatus(localItemsByKey[key])
     }
     val pendingUpserts = pendingUpsertKeysByKey.toMutableMap()
     val pendingDeletes = pendingDeleteKeysByKey.toMutableMap()
@@ -54,7 +55,7 @@ internal fun reconcileLibraryDelta(
         if (key in pendingUpsertKeysByKey || key in pendingDeleteKeysByKey) return@forEach
 
         when (event.operation.trim().lowercase()) {
-            "upsert" -> items[key] = event.item
+            "upsert" -> items[key] = event.item.withPreviousNativeStatus(items[key])
             "delete" -> items.remove(key)
         }
     }
@@ -67,4 +68,10 @@ internal fun reconcileLibraryDelta(
             events.maxOfOrNull(LibraryDeltaEvent::eventId) ?: currentCursorEventId,
         ),
     )
+}
+
+private fun LibraryItem.withPreviousNativeStatus(previous: LibraryItem?): LibraryItem {
+    if (previous == null) return this
+    val previousStatus = previous.nativeStatus ?: return this
+    return if (nativeStatus == null && savedAtEpochMs == previous.savedAtEpochMs) copy(nativeStatus = previousStatus) else this
 }
