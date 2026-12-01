@@ -345,7 +345,8 @@ private fun ExoPlayerSurface(
     val extractorsFactory = remember(sourceUrl) {
         // A Blu-ray clip (BDAV) gets the extractors that read its CLPI and its HDMV stream types.
         if (BlurayPlaylistResolver.isLikelyBdavM2tsUrl(sourceUrl)) {
-            return@remember bdavAutoSyncExtractors(context, BdavExtractors.factory(discDataSourceFactory), sourceUrl)
+            val clipExtractors = BdavExtractors.factory(discDataSourceFactory, Uri.parse(sourceUrl))
+            return@remember bdavAutoSyncExtractors(context, clipExtractors, sourceUrl)
         }
         DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)

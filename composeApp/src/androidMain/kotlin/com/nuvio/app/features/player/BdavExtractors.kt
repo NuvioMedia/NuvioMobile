@@ -26,16 +26,25 @@ internal object BdavExtractors {
      */
     private const val TIMESTAMP_SEARCH_BYTES = 10_000 * 192
 
-    /** [clipInfoSource] reads the CLPI beside each clip; it should not write to the stream's cache. */
-    fun factory(clipInfoSource: DataSource.Factory): ExtractorsFactory = object : ExtractorsFactory {
-        override fun createExtractors(): Array<Extractor> = arrayOf(createTsExtractor())
+    /**
+     * [clipInfoSource] reads the CLPI beside each clip; it should not write to the stream's cache.
+     * [clip] is the clip the factory is for, when it serves one stream: a wrapping factory that only
+     * calls [ExtractorsFactory.createExtractors] without the uri, as the libass one does, then still
+     * gets the clip's CLPI.
+     */
+    fun factory(clipInfoSource: DataSource.Factory, clip: Uri? = null): ExtractorsFactory = object : ExtractorsFactory {
+        override fun createExtractors(): Array<Extractor> =
+            arrayOf(clip?.let { withClipInfo(it, clipInfoSource) } ?: createTsExtractor())
 
         // Called on the loading thread, once per clip, so the CLPI read stays off the main thread.
-        override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> {
-            val info = BlurayClipInfo.info(uri, clipInfoSource)
-            val extractor = createTsExtractor()
-            return arrayOf(if (info.isEmpty) extractor else BlurayClipInfo.ClipInfoExtractor(extractor, info))
-        }
+        override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
+            arrayOf(withClipInfo(uri, clipInfoSource))
+    }
+
+    private fun withClipInfo(uri: Uri, clipInfoSource: DataSource.Factory): Extractor {
+        val info = BlurayClipInfo.info(uri, clipInfoSource)
+        val extractor = createTsExtractor()
+        return if (info.isEmpty) extractor else BlurayClipInfo.ClipInfoExtractor(extractor, info)
     }
 
     private fun createTsExtractor(): Extractor = TsExtractor(

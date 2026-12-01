@@ -1,6 +1,9 @@
 package com.nuvio.app.features.player
 
 import android.app.Application
+import android.net.Uri
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.extractor.ts.TsExtractor
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -10,6 +13,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -151,6 +155,15 @@ class BlurayClipPlaylistTest {
             )
         )
         assertEquals(listOf("00010.mpls"), titles.map { it.name })
+    }
+
+    @Test fun `a clip's extractors read its CLPI even when a wrapper asks without the uri`() {
+        val clip = Uri.parse(server.url("/disc/BDMV/STREAM/00001.m2ts").toString())
+        val source = DefaultHttpDataSource.Factory()
+        // The libass factory, for one, calls createExtractors() without the uri.
+        assertTrue(BdavExtractors.factory(source, clip).createExtractors().single() is BlurayClipInfo.ClipInfoExtractor)
+        assertTrue(BdavExtractors.factory(source).createExtractors(clip, emptyMap()).single() is BlurayClipInfo.ClipInfoExtractor)
+        assertTrue(BdavExtractors.factory(source).createExtractors().single() is TsExtractor)
     }
 
     @Test fun `the feature is the longest playlist that is not a loop`() {
