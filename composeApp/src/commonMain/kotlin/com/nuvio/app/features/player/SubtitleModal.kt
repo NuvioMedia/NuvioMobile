@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,7 +52,7 @@ import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.addon_title
 import nuvio.composeapp.generated.resources.compose_player_built_in
-import nuvio.composeapp.generated.resources.compose_player_fetch_subtitles
+import nuvio.composeapp.generated.resources.compose_player_no_subtitles_found
 import nuvio.composeapp.generated.resources.compose_player_languages
 import nuvio.composeapp.generated.resources.compose_player_none
 import nuvio.composeapp.generated.resources.compose_player_style
@@ -79,7 +77,6 @@ fun SubtitleModal(
     subtitleAutoSyncState: SubtitleAutoSyncUiState,
     onBuiltInTrackSelected: (Int) -> Unit,
     onAddonSubtitleSelected: (AddonSubtitle) -> Unit,
-    onFetchAddonSubtitles: () -> Unit,
     onStyleChanged: (SubtitleStyleState) -> Unit,
     onSubtitleDelayChanged: (Int) -> Unit,
     onSubtitleDelayReset: () -> Unit,
@@ -102,22 +99,24 @@ fun SubtitleModal(
         selectedSubtitleIndex = selectedSubtitleIndex,
         selectedAddonSubtitle = effectiveSelectedAddonSubtitle,
     )
+    val preferredLanguages = remember(preferredSubtitleLanguage, secondaryPreferredSubtitleLanguage) {
+        preferredSubtitleTargets(preferredSubtitleLanguage, secondaryPreferredSubtitleLanguage)
+    }
+    val filtersToPreferredLanguages = subtitleStyle.showOnlyPreferredLanguages && preferredLanguages.isNotEmpty()
     val subtitleStructureKey = subtitleTracksStructureKey(subtitleTracks)
     val addonStructureKey = addonSubtitlesStructureKey(addonSubtitles)
     val languageItems = remember(
         subtitleStructureKey,
         addonStructureKey,
-        preferredSubtitleLanguage,
-        secondaryPreferredSubtitleLanguage,
-        subtitleStyle.showOnlyPreferredLanguages,
+        preferredLanguages,
+        filtersToPreferredLanguages,
         playbackLanguageKey,
     ) {
         buildSubtitleLanguageItems(
             subtitleTracks = subtitleTracks,
             addonSubtitles = addonSubtitles,
-            preferredLanguage = preferredSubtitleLanguage,
-            secondaryPreferredLanguage = secondaryPreferredSubtitleLanguage,
-            showOnlyPreferredLanguages = subtitleStyle.showOnlyPreferredLanguages,
+            preferredLanguages = preferredLanguages,
+            showOnlyPreferredLanguages = filtersToPreferredLanguages,
             selectedLanguageKey = playbackLanguageKey,
         )
     }
@@ -177,8 +176,8 @@ fun SubtitleModal(
             val railMaxHeight = (maxHeight - 72.dp).coerceAtLeast(120.dp)
 
             Column(
-                modifier = Modifier.align(Alignment.BottomStart),
-                verticalArrangement = Arrangement.Bottom,
+                modifier = Modifier.align(Alignment.TopStart),
+                verticalArrangement = Arrangement.Top,
             ) {
                 Text(
                     text = stringResource(Res.string.compose_player_subtitles),
@@ -248,10 +247,9 @@ fun SubtitleModal(
                                         PlayerModalLoading(modifier = Modifier.padding(vertical = 24.dp))
                                     }
 
-                                    SubtitleOptionsRailEmptyContent.FETCH -> {
+                                    SubtitleOptionsRailEmptyContent.NO_SUBTITLES -> {
                                         SubtitleRailEmptyState(
-                                            text = stringResource(Res.string.compose_player_fetch_subtitles),
-                                            onClick = onFetchAddonSubtitles,
+                                            text = stringResource(Res.string.compose_player_no_subtitles_found),
                                         )
                                     }
                                 }
@@ -568,35 +566,15 @@ private fun SubtitleFormatChip(
 }
 
 @Composable
-private fun SubtitleRailEmptyState(
-    text: String,
-    onClick: (() -> Unit)? = null,
-) {
-    val tokens = MaterialTheme.nuvio
-
-    Row(
+private fun SubtitleRailEmptyState(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.nuvio.colors.textMuted,
+        style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier)
             .padding(horizontal = 6.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onClick != null) {
-            Icon(
-                imageVector = Icons.Rounded.CloudDownload,
-                contentDescription = null,
-                tint = tokens.colors.textMuted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Text(
-            text = text,
-            color = tokens.colors.textMuted,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
+    )
 }
 
 private suspend fun LazyListState.scrollItemIntoViewIfNeeded(targetIndex: Int) {

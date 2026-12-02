@@ -69,8 +69,6 @@
     <string name="addons_modal_failure_title">Installasjon mislyktes</string>
     <string name="addons_modal_success_message">%1$s ble validert og lagt til.</string>
     <string name="addons_modal_success_title">Tillegg installert</string>
-    <string name="addons_move_down">Flytt tillegg ned</string>
-    <string name="addons_move_up">Flytt tillegg opp</string>
     <string name="addons_overview_active">Aktiv</string>
     <string name="addons_overview_addons">Tillegg</string>
     <string name="addons_overview_catalogs">Kataloger</string>
@@ -551,7 +549,6 @@
     <string name="compose_player_episode_code_full">S%1$d E%2$d</string>
     <string name="compose_player_episode_title_format">S%1$d E%2$d • %3$s</string>
     <string name="compose_player_episodes">Episoder</string>
-    <string name="compose_player_fetch_subtitles">Trykk for å hente undertekster</string>
     <string name="compose_player_fewer_actions">Færre kontroller</string>
     <string name="compose_player_font_size">Skriftstørrelse</string>
     <string name="compose_player_font_size_value">%1$dsp</string>

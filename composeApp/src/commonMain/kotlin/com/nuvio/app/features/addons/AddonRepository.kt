@@ -258,8 +258,8 @@ object AddonRepository {
         pushToServer()
     }
 
-    fun moveAddon(fromIndex: Int, toIndex: Int) {
-        if (isUsingPrimaryAddonsFromSecondaryProfile()) return
+    fun moveAddon(fromIndex: Int, toIndex: Int): Boolean {
+        if (isUsingPrimaryAddonsFromSecondaryProfile()) return false
         var changed = false
         _uiState.update { current ->
             val addons = current.addons
@@ -277,9 +277,10 @@ object AddonRepository {
             changed = true
             current.copy(addons = reordered)
         }
-        if (!changed) return
+        if (!changed) return false
         persist()
         pushToServer()
+        return true
     }
 
     fun setAddonEnabled(manifestUrl: String, enabled: Boolean) {

@@ -38,8 +38,8 @@ actual object ThemeSettingsStorage {
         applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.DEVICE.code)
     }
 
-    actual fun loadSelectedTheme(): String? =
-        preferences?.getString(ProfileScopedKey.of(selectedThemeKey), null)
+    actual fun loadSelectedTheme(profileId: Int): String? =
+        preferences?.getString(ProfileScopedKey.of(selectedThemeKey, profileId), null)
 
     actual fun saveSelectedTheme(themeName: String) {
         preferences
@@ -48,8 +48,8 @@ actual object ThemeSettingsStorage {
             ?.apply()
     }
 
-    actual fun loadCustomThemeColors(): String? =
-        preferences?.getString(ProfileScopedKey.of(customThemeColorsKey), null)
+    actual fun loadCustomThemeColors(profileId: Int): String? =
+        preferences?.getString(ProfileScopedKey.of(customThemeColorsKey, profileId), null)
 
     actual fun saveCustomThemeColors(colors: String) {
         preferences
