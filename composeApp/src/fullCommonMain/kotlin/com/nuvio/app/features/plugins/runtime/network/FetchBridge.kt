@@ -3,6 +3,7 @@ package com.nuvio.app.features.plugins.runtime.network
 import co.touchlab.kermit.Logger
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
+import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.plugins.runtime.host.HostModule
 import kotlinx.serialization.json.Json
@@ -59,7 +60,8 @@ internal class FetchBridge : HostModule {
     ): String {
         val headers = parseHeaders(headersJson).toMutableMap()
         if (!headers.containsKey("User-Agent")) {
-            headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" +
+                " Nuvio/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
         }
 
         val response = httpRequestRaw(
