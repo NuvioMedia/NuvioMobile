@@ -234,7 +234,6 @@
     <string name="compose_player_panel_streams">Ροές</string>
     <string name="compose_player_playback_error">Σφάλμα αναπαραγωγής</string>
     <string name="compose_player_playing">Αναπαραγωγή</string>
-    <string name="compose_player_fetch_subtitles">Πατήστε για λήψη υποτίτλων</string>
     <string name="compose_player_go_back">Πίσω</string>
     <string name="compose_player_reset_defaults">Επαναφορά προεπιλογών</string>
     <string name="compose_player_resize_fill">Πλήρωση</string>
