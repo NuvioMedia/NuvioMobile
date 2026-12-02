@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">インストール失敗</string>
     <string name="addons_modal_success_message">%1$s を検証し、正常に追加しました。</string>
     <string name="addons_modal_success_title">インストール完了</string>
-    <string name="addons_move_down">アドオンを下へ移動</string>
-    <string name="addons_move_up">アドオンを上へ移動</string>
     <string name="addons_overview_active">有効</string>
     <string name="addons_overview_addons">アドオン</string>
     <string name="addons_overview_catalogs">カタログ</string>

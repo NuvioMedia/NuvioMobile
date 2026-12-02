@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">Помилка встановлення</string>
     <string name="addons_modal_success_message">%1$s перевірено та успішно додано.</string>
     <string name="addons_modal_success_title">Аддон встановлено</string>
-    <string name="addons_move_down">Перемістити аддон нижче</string>
-    <string name="addons_move_up">Перемістити аддон вище</string>
     <string name="addons_overview_active">Активні</string>
     <string name="addons_overview_addons">Аддони</string>
     <string name="addons_overview_catalogs">Каталоги</string>

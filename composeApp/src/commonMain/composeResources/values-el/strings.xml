@@ -48,8 +48,6 @@
     <string name="addons_modal_failure_title">Αποτυχία εγκατάστασης</string>
     <string name="addons_modal_success_message">Το %1$s επικυρώθηκε και προστέθηκε επιτυχώς.</string>
     <string name="addons_modal_success_title">Το πρόσθετο εγκαταστάθηκε</string>
-    <string name="addons_move_down">Μετακίνηση πρόσθετου προς τα κάτω</string>
-    <string name="addons_move_up">Μετακίνηση πρόσθετου προς τα πάνω</string>
     <string name="addons_overview_active">Ενεργά</string>
     <string name="addons_overview_addons">Πρόσθετα</string>
     <string name="addons_overview_catalogs">Κατάλογοι</string>

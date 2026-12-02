@@ -69,8 +69,6 @@
     <string name="addons_modal_failure_title">Installasjon mislyktes</string>
     <string name="addons_modal_success_message">%1$s ble validert og lagt til.</string>
     <string name="addons_modal_success_title">Tillegg installert</string>
-    <string name="addons_move_down">Flytt tillegg ned</string>
-    <string name="addons_move_up">Flytt tillegg opp</string>
     <string name="addons_overview_active">Aktiv</string>
     <string name="addons_overview_addons">Tillegg</string>
     <string name="addons_overview_catalogs">Kataloger</string>

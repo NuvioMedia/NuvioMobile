@@ -63,8 +63,6 @@
     <string name="addons_modal_failure_title">Установка не удалась</string>
     <string name="addons_modal_success_message">%1$s проверен и успешно добавлен.</string>
     <string name="addons_modal_success_title">Аддон установлен</string>
-    <string name="addons_move_down">Переместить аддон вниз</string>
-    <string name="addons_move_up">Переместить аддон вверх</string>
     <string name="addons_overview_active">Активный</string>
     <string name="addons_overview_addons">Аддоны</string>
     <string name="addons_overview_catalogs">Каталоги</string>

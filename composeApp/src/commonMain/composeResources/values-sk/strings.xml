@@ -43,8 +43,6 @@
     <string name="addons_modal_failure_title">Inštalácia zlyhala</string>
     <string name="addons_modal_success_message">%1$s bol úspešne overený a pridaný.</string>
     <string name="addons_modal_success_title">Doplnok nainštalovaný</string>
-    <string name="addons_move_down">Presunúť doplnok nadol</string>
-    <string name="addons_move_up">Presunúť doplnok nahor</string>
     <string name="addons_overview_active">Aktívny</string>
     <string name="addons_overview_addons">Doplnky</string>
     <string name="addons_overview_catalogs">Katalógy</string>
