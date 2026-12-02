@@ -77,6 +77,9 @@
     <string name="addons_section_add_addon">Add Addon</string>
     <string name="addons_section_installed">Installed Addons</string>
     <string name="addons_section_overview">Overview</string>
+    <string name="addons_section_user_agent_suffix">User-Agent Suffix</string>
+    <string name="addons_user_agent_suffix_placeholder">Suffix</string>
+    <string name="addons_user_agent_suffix_description">Add a suffix to the User-Agent sent in addon requests from this device.</string>
     <string name="addons_summary_id_rules">%1$d id rules</string>
     <string name="addons_version_format">Version %1$s</string>
     <string name="cd_selected">Selected</string>

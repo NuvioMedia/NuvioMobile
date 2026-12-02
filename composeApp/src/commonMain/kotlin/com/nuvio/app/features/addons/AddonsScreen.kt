@@ -248,6 +248,9 @@ internal fun AddonsSettingsPageContent(
                 )
             }
         }
+
+        SectionHeader(stringResource(Res.string.addons_section_user_agent_suffix))
+        UserAgentSuffixCard()
     }
 
     if (showUsenetNotice) {
@@ -450,6 +453,31 @@ private fun AddAddonCard(
                 color = MaterialTheme.colorScheme.error,
             )
         }
+    }
+}
+
+@Composable
+private fun UserAgentSuffixCard() {
+    var suffix by rememberSaveable {
+        AddonUserAgentSettingsRepository.ensureLoaded()
+        mutableStateOf(AddonUserAgentSettingsRepository.suffix.value)
+    }
+
+    NuvioSurfaceCard {
+        NuvioInputField(
+            value = suffix,
+            onValueChange = { value ->
+                suffix = sanitizeAddonUserAgentSuffix(value)
+                AddonUserAgentSettingsRepository.setSuffix(suffix)
+            },
+            placeholder = stringResource(Res.string.addons_user_agent_suffix_placeholder),
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(Res.string.addons_user_agent_suffix_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

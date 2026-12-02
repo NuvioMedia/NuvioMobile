@@ -473,6 +473,15 @@ internal fun settingsSearchEntries(
             },
         ),
     )
+    val addonUserAgentSuffixTitle = stringResource(Res.string.addons_section_user_agent_suffix)
+    addRow(
+        page = SettingsPage.Addons,
+        key = "addon-user-agent-suffix",
+        title = addonUserAgentSuffixTitle,
+        description = stringResource(Res.string.addons_user_agent_suffix_description),
+        pageLabel = addonsPage,
+        section = addonUserAgentSuffixTitle,
+    )
     addPage(
         page = SettingsPage.MediaServers,
         key = "media-servers",
