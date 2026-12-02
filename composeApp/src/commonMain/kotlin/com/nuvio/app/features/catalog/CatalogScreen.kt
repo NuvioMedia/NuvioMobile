@@ -92,9 +92,8 @@ fun CatalogScreen(
     target: CatalogTarget,
     onBack: () -> Unit,
     onPosterClick: ((MetaPreview) -> Unit)? = null,
-    onPosterLongClick: ((MetaPreview) -> Unit)? = null,
+    onPosterLongClick: ((MetaPreview, ContinueWatchingItem?) -> Unit)? = null,
     modifier: Modifier = Modifier,
-    onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
 ) {
     val catalogState by CatalogRepository.uiState.collectAsStateWithLifecycle()
     val homeCatalogSettingsUiState by HomeCatalogSettingsRepository.uiState.collectAsStateWithLifecycle()
@@ -106,15 +105,11 @@ fun CatalogScreen(
     }.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val nativeView = (target as? CatalogTarget.Library)?.nativeView
-    var handlePosterClick = onPosterClick
+    var watchingItems = emptyMap<String, ContinueWatchingItem>()
     val uiState = if (target is CatalogTarget.Library && nativeView != null) {
         val library by LibraryRepository.uiState.collectAsStateWithLifecycle()
         val (continuingByKey, latestActivity) = rememberNativeLibraryPlayback(nativeView.tab, library.items, watchedUiState)
-        if (nativeView.tab == NativeLibraryTab.WATCHING && onContinueWatchingClick != null) {
-            handlePosterClick = { item ->
-                continuingByKey[libraryDisplayItemKey(item.type, item.id)]?.let(onContinueWatchingClick)
-            }
-        }
+        if (nativeView.tab == NativeLibraryTab.WATCHING) watchingItems = continuingByKey
         val sourceSections = remember(
             library.sections, library.sourceMode, continuingByKey, latestActivity, nativeView.tab,
             watchedUiState.watchedKeys, fullyWatchedSeriesKeys,
@@ -282,8 +277,10 @@ fun CatalogScreen(
                                 item = item,
                                 fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                             ),
-                            onClick = handlePosterClick?.let { { it(item) } },
-                            onLongClick = onPosterLongClick?.let { { it(item) } },
+                            onClick = onPosterClick?.let { { it(item) } },
+                            onLongClick = onPosterLongClick?.let { open ->
+                                { open(item, watchingItems[libraryDisplayItemKey(item.type, item.id)]) }
+                            },
                         )
                     }
                     if (uiState.isLoading) {

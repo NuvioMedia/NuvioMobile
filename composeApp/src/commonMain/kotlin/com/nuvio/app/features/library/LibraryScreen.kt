@@ -112,7 +112,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
     scrollToTopRequests: Flow<Unit> = emptyFlow(),
     onPosterClick: ((LibraryItem) -> Unit)? = null,
-    onPosterLongClick: ((LibraryItem, LibrarySection) -> Unit)? = null,
+    onPosterLongClick: ((LibraryItem, LibrarySection, ContinueWatchingItem?) -> Unit)? = null,
     onSectionViewAllClick: ((LibrarySection, LibrarySortOption, NativeLibraryViewAll?) -> Unit)? = null,
     onCloudFilePlay: ((CloudLibraryItem, CloudLibraryFile) -> Unit)? = null,
     onConnectCloudClick: (() -> Unit)? = null,
@@ -120,7 +120,6 @@ fun LibraryScreen(
     onPreviewClick: ((MetaPreview) -> Unit)? = null,
     onPreviewLongClick: ((MetaPreview) -> Unit)? = null,
     onDownloadsClick: (() -> Unit)? = null,
-    onContinueWatchingClick: ((ContinueWatchingItem) -> Unit)? = null,
     disintegrationRequest: DisintegrationRequest<String>? = null,
 ) {
     val uiState by remember {
@@ -483,12 +482,15 @@ fun LibraryScreen(
                     onRetry = { serverShelvesRequest++ },
                 )
             } else {
-                val effectivePosterClick: ((LibraryItem) -> Unit)? = if (
-                    nativeTab == NativeLibraryTab.WATCHING && onContinueWatchingClick != null
-                ) {
-                    { item -> continuingByKey[libraryDisplayItemKey(item)]?.let(onContinueWatchingClick) }
-                } else {
-                    onPosterClick
+                val effectivePosterLongClick: ((LibraryItem, LibrarySection) -> Unit)? = onPosterLongClick?.let { open ->
+                    { item, section ->
+                        val watching = if (nativeRows) {
+                            section.type == NativeLibraryTab.WATCHING.rowKey
+                        } else {
+                            nativeTab == NativeLibraryTab.WATCHING
+                        }
+                        open(item, section, if (watching) continuingByKey[libraryDisplayItemKey(item)] else null)
+                    }
                 }
                 val loadingSaved = !uiState.isLoaded || (uiState.isLoading && uiState.sections.isEmpty())
                 val failedSaved = !uiState.errorMessage.isNullOrBlank() && uiState.sections.isEmpty()
@@ -620,13 +622,7 @@ fun LibraryScreen(
                                 fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                 sortOption = effectiveSortOption,
                                 posterPattern = effectivePosterPattern,
-                                onPosterClick = { item, section ->
-                                    if (nativeRows && section.type == NativeLibraryTab.WATCHING.rowKey && onContinueWatchingClick != null) {
-                                        continuingByKey[libraryDisplayItemKey(item)]?.let(onContinueWatchingClick)
-                                    } else {
-                                        onPosterClick?.invoke(item)
-                                    }
-                                },
+                                onPosterClick = { item, _ -> onPosterClick?.invoke(item) },
                                 onSectionViewAllClick = onSectionViewAllClick.takeUnless {
                                     isRemoteSource && hasRowFilters
                                 }?.let { open ->
@@ -637,7 +633,7 @@ fun LibraryScreen(
                                         })
                                     }
                                 },
-                                onPosterLongClick = onPosterLongClick,
+                                onPosterLongClick = effectivePosterLongClick,
                                 onDisintegrated = disintegration::onExited,
                             )
                             LibraryLayoutMode.VERTICAL -> libraryVerticalContent(
@@ -646,8 +642,8 @@ fun LibraryScreen(
                                 watchedKeys = watchedUiState.watchedKeys,
                                 fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                 posterPattern = effectivePosterPattern,
-                                onPosterClick = effectivePosterClick,
-                                onPosterLongClick = onPosterLongClick,
+                                onPosterClick = onPosterClick,
+                                onPosterLongClick = effectivePosterLongClick,
                             )
                         }
                     }
