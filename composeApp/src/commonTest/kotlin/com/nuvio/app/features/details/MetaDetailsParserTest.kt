@@ -16,6 +16,35 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MetaDetailsParserTest {
+    @Test
+    fun `parse preserves addon cast IDs through duplicate entries`() {
+        val result = MetaDetailsParser.parse(
+            """
+            {
+              "meta": {
+                "id": "tt36586020",
+                "type": "movie",
+                "name": "Other Mommy",
+                "cast": ["Jessica Chastain", "Glenn Close"],
+                "app_extras": {
+                  "cast": [
+                    {"name":"Jessica Chastain","character":"Mom"},
+                    {"name":"jessica chastain","tmdbId":83002},
+                    {"name":"Glenn Close","tmdbId":"515"},
+                    {"name":"No ID","tmdbId":{"unexpected":7}},
+                    {"name":"Invalid ID","tmdbId":0}
+                  ]
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(listOf(83002, 515, null, null), result.cast.map { it.tmdbId })
+        assertEquals("Jessica Chastain", result.cast.first().name)
+        assertEquals("Mom", result.cast.first().role)
+    }
+
 
     @Test
     fun `an episode's IMDb id and numbering are read in any form without failing the meta`() {
