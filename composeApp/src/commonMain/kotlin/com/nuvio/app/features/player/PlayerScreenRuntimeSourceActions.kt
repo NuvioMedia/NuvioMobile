@@ -727,5 +727,6 @@ internal fun PlayerScreenRuntime.saveDirectStreamForReuse(
         contentLanguage = contentLanguage,
         addonLogo = stream.addonLogo,
         streamDescription = stream.streamSubtitle,
+        clearKeys = stream.behaviorHints.clearKeys,
     )
 }
