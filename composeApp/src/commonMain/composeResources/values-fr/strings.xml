@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Échec de l’installation</string>
     <string name="addons_modal_success_message">%1$s a été validé et ajouté avec succès.</string>
     <string name="addons_modal_success_title">Addon installé</string>
-    <string name="addons_move_down">Déplacer l’addon vers le bas</string>
-    <string name="addons_move_up">Déplacer l’addon vers le haut</string>
     <string name="addons_overview_active">Actif</string>
     <string name="addons_overview_addons">Addons</string>
     <string name="addons_overview_catalogs">Catalogues</string>
@@ -256,7 +254,7 @@
     <string name="collections_editor_trakt_sort_title">Titre</string>
     <string name="collections_editor_trakt_sort_released">Date de sortie</string>
     <string name="collections_editor_trakt_sort_runtime">Durée</string>
-    <string name="collections_editor_trakt_sort_popular">Populaire</string>
+    <string name="collections_editor_trakt_sort_popular">Populaires</string>
     <string name="collections_editor_trakt_sort_percentage">Pourcentage</string>
     <string name="collections_editor_trakt_sort_votes">Votes</string>
     <string name="collections_editor_trakt_enter_name_url_or_id">Saisissez le nom, l’URL ou l’ID d’une liste Trakt</string>
@@ -299,7 +297,7 @@
     <string name="collections_editor_tmdb_network_prime_video">Prime Video</string>
     <string name="collections_editor_tmdb_network_hulu">Hulu</string>
     <string name="collections_editor_tmdb_sort_original">Original</string>
-    <string name="collections_editor_tmdb_sort_popular">Populaire</string>
+    <string name="collections_editor_tmdb_sort_popular">Populaires</string>
     <string name="collections_editor_tmdb_sort_top_rated">Mieux notés</string>
     <string name="collections_editor_tmdb_sort_recent">Récents</string>
     <string name="collections_editor_tmdb_sort_vote_count">Les plus votés</string>
@@ -426,6 +424,7 @@
     <string name="compose_player_audio_amplification">Amplification</string>
     <string name="compose_player_audio_amplification_keep">Conserver pour les prochaines vidéos</string>
     <string name="compose_player_center_mix">Niveau du canal central</string>
+    <string name="compose_player_night_mode">Mode nuit</string>
     <string name="compose_player_audio">Audio</string>
     <string name="compose_player_auto_sync">Synchronisation automatique</string>
     <string name="compose_player_bold">Gras</string>
@@ -461,7 +460,6 @@
     <string name="compose_player_panel_streams">Flux</string>
     <string name="compose_player_playback_error">Erreur de lecture</string>
     <string name="compose_player_playing">En cours de lecture</string>
-    <string name="compose_player_fetch_subtitles">Appuyez pour récupérer les sous-titres</string>
     <string name="compose_player_go_back">Retour</string>
     <string name="compose_player_reload">Recharger</string>
     <string name="compose_player_reset">Réinitialiser</string>
@@ -586,15 +584,15 @@
     <string name="settings_licenses_attributions_section_playback">LICENCE DE LECTURE</string>
     <string name="settings_licenses_attributions_section_ui">BIBLIOTHÈQUES D’INTERFACE</string>
     <string name="settings_licenses_attributions_haze_title">Haze 1.7.2</string>
-    <string name="settings_licenses_attributions_haze_body">Utilisé pour les effets de flou d’arrière-plan. Créé par Chris Banes.</string>
-    <string name="settings_licenses_attributions_haze_license">Distribué sous la licence Apache, version 2.0.</string>
+    <string name="settings_licenses_attributions_haze_body">Utilisée pour les effets de flou d’arrière-plan. Créée par Chris Banes.</string>
+    <string name="settings_licenses_attributions_haze_license">Distribuée sous la licence Apache, version 2.0.</string>
     <string name="settings_licenses_attributions_nuvio_title">Nuvio Mobile</string>
     <string name="settings_licenses_attributions_nuvio_body">Le code source et les termes de la licence sont disponibles dans le dépôt du projet.</string>
     <string name="settings_licenses_attributions_nuvio_license">Distribué sous la licence GNU General Public License v3.0.</string>
     <string name="settings_licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="settings_licenses_attributions_tmdb_body">Nuvio utilise l’API TMDB pour les métadonnées des films et des séries, les visuels, les bandes-annonces, la distribution, les détails de production, les collections et les recommandations. Ce produit utilise l’API TMDB, mais n’est ni approuvé ni certifié par TMDB.</string>
     <string name="settings_licenses_attributions_imdb_title">Jeux de données non commerciaux d’IMDb</string>
-    <string name="settings_licenses_attributions_imdb_body">Nuvio utilise les jeux de données non commerciaux IMDb, y compris title.ratings.tsv.gz, pour les notes et le nombre de votes IMDb. Informations fournies par IMDb (https://www.imdb.com). Utilisé avec autorisation. Les données IMDb sont destinées à un usage personnel et non commercial selon les conditions d’IMDb.</string>
+    <string name="settings_licenses_attributions_imdb_body">Nuvio utilise les jeux de données non commerciaux d’IMDb, dont title.ratings.tsv.gz, pour les notes et le nombre de votes IMDb. Informations fournies par IMDb (https://www.imdb.com). Utilisées avec autorisation. Les données d’IMDb sont destinées à un usage personnel et non commercial, conformément aux conditions d’IMDb.</string>
     <string name="settings_licenses_attributions_trakt_title">Trakt</string>
     <string name="settings_licenses_attributions_trakt_body">Nuvio se connecte à Trakt pour l’authentification du compte, l’historique de visionnage, la synchronisation de la progression, les données de la bibliothèque, les notes, les listes et les commentaires. Nuvio n’est ni affilié à Trakt ni approuvé par Trakt.</string>
     <string name="settings_licenses_attributions_simkl_title">Simkl</string>
@@ -609,7 +607,7 @@
     <string name="settings_licenses_attributions_introdb_body">Nuvio utilise l’API IntroDB pour les repères temporels d’intro, de résumé, de générique et d’aperçu fournis par la communauté et utilisés par les commandes de saut. Nuvio n’est ni affilié à IntroDB ni approuvé par IntroDB.</string>
     <string name="settings_licenses_attributions_mpvkit_title">MPVKit</string>
     <string name="settings_licenses_attributions_mpvkit_body">Utilisé pour la lecture sur les versions iOS.</string>
-    <string name="settings_licenses_attributions_mpvkit_license">Le code source MPVKit seul est distribué sous LGPL v3.0. Les bundles MPVKit, y compris les bibliothèques libmpv et FFmpeg, sont également distribués sous LGPL v3.0.</string>
+    <string name="settings_licenses_attributions_mpvkit_license">Le code source MPVKit seul est distribué sous LGPL v3.0. Les paquets MPVKit, y compris les bibliothèques libmpv et FFmpeg, sont également distribués sous LGPL v3.0.</string>
     <string name="settings_licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
     <string name="settings_licenses_attributions_exoplayer_body">Utilisé pour la lecture sur les versions Android.</string>
     <string name="settings_licenses_attributions_exoplayer_license">Distribué sous la licence Apache, version 2.0.</string>
@@ -729,7 +727,7 @@
     <string name="settings_homescreen_load_failed_title">Impossible de charger les catalogues de l’accueil</string>
     <string name="settings_homescreen_hero_source">Source du hero</string>
     <string name="settings_homescreen_hidden">Masqué</string>
-    <string name="settings_homescreen_keep_home_focused">Garder le focus sur l’accueil</string>
+    <string name="settings_homescreen_keep_home_focused">Garder un accueil ciblé</string>
     <string name="settings_homescreen_limit_reached">%1$s • Limite atteinte (max. %2$d)</string>
     <string name="settings_homescreen_no_sources_selected">Aucune source de hero sélectionnée</string>
     <string name="settings_homescreen_not_in_hero">Absent du hero</string>
@@ -851,7 +849,7 @@
     <string name="upcoming_section_title">À venir</string>
     <string name="settings_continue_watching_section_card_style">STYLE DE CARTE D’AFFICHE</string>
     <string name="settings_continue_watching_section_on_launch">AU DÉMARRAGE</string>
-    <string name="settings_continue_watching_section_up_next_behavior">COMPORTEMENT DE LA SUITE</string>
+    <string name="settings_continue_watching_section_up_next_behavior">COMPORTEMENT DE L’ÉPISODE SUIVANT</string>
     <string name="settings_continue_watching_section_visibility">VISIBILITÉ</string>
     <string name="settings_continue_watching_show_description">Afficher le bandeau Continuer à regarder sur l’écran d’accueil.</string>
     <string name="settings_continue_watching_show_title">Afficher Continuer à regarder</string>
@@ -972,7 +970,7 @@
     <string name="settings_mdb_enable_ratings_description">Récupérer les notes de fournisseurs externes dans l’écran de détail des métadonnées</string>
     <string name="settings_mdb_section_api_key">CLÉ API</string>
     <string name="settings_mdb_section_rating_providers">FOURNISSEURS DE NOTES EXTERNES</string>
-    <string name="settings_mdb_section_title">NOTES MDBLIST</string>
+    <string name="settings_mdb_section_title">NOTES MDBList</string>
     <string name="settings_mdb_show_on_hero">Utiliser les notes dans le hero</string>
     <string name="settings_mdb_show_on_hero_description">Afficher les notes MDBList sur le hero de l’accueil</string>
     <string name="settings_meta_actions">Actions</string>
@@ -1186,7 +1184,7 @@
     <string name="settings_playback_render_mode_description">Manière dont les sous-titres ASS/SSA sont affichés sur la vidéo</string>
     <string name="settings_playback_render_mode_tunneled">La lecture tunnelisée contourne la chaîne d’effets vidéo. La superposition est utilisée automatiquement.</string>
     <string name="settings_playback_render_mode_video_effect">Effet vidéo</string>
-    <string name="settings_playback_render_mode_video_effect_description">Incruste les sous-titres directement dans chaque image vidéo. Synchronisation à l’image près sur tous les appareils. Le contenu HDR est converti en SDR par tone mapping.</string>
+    <string name="settings_playback_render_mode_video_effect_description">Incruste les sous-titres directement dans chaque image vidéo. Synchronisation à l’image près sur tous les appareils. Le contenu HDR est converti en SDR par mappage tonal.</string>
     <string name="settings_playback_render_mode_overlay">Superposition</string>
     <string name="settings_playback_render_mode_overlay_description">Affiche les sous-titres sur une couche de surface distincte. Préserve la sortie HDR. La synchronisation des sous-titres peut manquer de précision sur certains appareils.</string>
     <string name="settings_playback_reuse_last_link">Réutiliser le dernier lien</string>
@@ -1302,6 +1300,15 @@
     <string name="settings_playback_exo_chapters_description">Lire les chapitres des fichiers MKV pour les repérer sur la barre de progression et les lister dans le lecteur.</string>
     <string name="settings_playback_chapter_title">Afficher le titre du chapitre</string>
     <string name="settings_playback_chapter_title_description">Afficher le nom du chapitre en cours au-dessus de la barre de progression.</string>
+    <string name="settings_playback_night_mode">Mode nuit</string>
+    <string name="settings_playback_night_mode_description">Rehausse les dialogues et les sons faibles pour vous permettre de garder le volume bas. Fonctionne avec ExoPlayer.</string>
+    <string name="settings_playback_night_mode_off">Désactivé</string>
+    <string name="settings_playback_night_mode_light">Léger</string>
+    <string name="settings_playback_night_mode_light_desc">Rehaussement léger, jusqu’à +6 dB</string>
+    <string name="settings_playback_night_mode_medium">Moyen</string>
+    <string name="settings_playback_night_mode_medium_desc">Dialogues nettement rehaussés, jusqu’à +10 dB</string>
+    <string name="settings_playback_night_mode_strong">Fort</string>
+    <string name="settings_playback_night_mode_strong_desc">Jusqu’à +15 dB, pour regarder tard le soir à faible volume</string>
     <string name="settings_playback_remember_audio_delay">Mémoriser le délai audio par appareil</string>
     <string name="settings_playback_remember_audio_delay_description">Rétablir le délai audio réglé dans le lecteur chaque fois que la même sortie est de nouveau utilisée, comme le haut-parleur du téléphone, un casque filaire ou chaque appareil Bluetooth</string>
     <string name="settings_playback_downmix_section">Downmix</string>
@@ -1409,7 +1416,7 @@
     <string name="settings_simkl_sign_in_description">Connectez Simkl pour synchroniser vos listes, votre historique de visionnage, votre progression de lecture et vos scrobbles.</string>
     <string name="settings_simkl_missing_credentials">SIMKL_CLIENT_ID manquant</string>
     <string name="settings_simkl_visit">Visiter Simkl</string>
-    <string name="settings_simkl_invalid_callback">Simkl n’a pas accepté le callback de connexion. Veuillez réessayer.</string>
+    <string name="settings_simkl_invalid_callback">Simkl n’a pas accepté le rappel de connexion. Veuillez réessayer.</string>
     <string name="settings_simkl_authorization_expired">Le code Simkl a expiré. Recommencez.</string>
     <string name="settings_simkl_sign_in_failed">Impossible de terminer la connexion à Simkl. Veuillez réessayer.</string>
     <string name="settings_simkl_sync_now">Synchroniser maintenant</string>
@@ -1667,10 +1674,10 @@
     <string name="person_age">(%1$d ans)</string>
     <string name="person_born">Naissance&#160;: %1$s%2$s</string>
     <string name="person_died">Décès&#160;: %1$s</string>
-    <string name="person_known_for">Connu(e) pour&#160;: %1$s</string>
-    <string name="person_latest">Récent</string>
+    <string name="person_known_for">Domaine&#160;: %1$s</string>
+    <string name="person_latest">Récents</string>
     <string name="person_load_failed">Impossible de charger les détails de %1$s</string>
-    <string name="person_popular">Populaire</string>
+    <string name="person_popular">Populaires</string>
     <string name="person_something_wrong">Un problème est survenu</string>
     <string name="person_upcoming">À venir</string>
     <string name="pin_backspace">Effacer</string>
@@ -1747,7 +1754,7 @@
     <string name="player_loading_building">Initialisation du lecteur…</string>
     <string name="player_loading_starting">Démarrage du flux…</string>
     <string name="player_loading_buffering">Mise en mémoire tampon…</string>
-    <string name="debrid_resolving_stream">Résolution du flux Debrid</string>
+    <string name="debrid_resolving_stream">Résolution du flux debrid</string>
     <string name="youtube_resolving_stream">Chargement de la vidéo YouTube</string>
     <string name="youtube_resolution_failed">Impossible de charger cette vidéo YouTube.</string>
     <string name="streams_loading_subtitles">Chargement des sous-titres depuis les addons…</string>
@@ -1762,7 +1769,7 @@
     <string name="streams_size">TAILLE %1$s</string>
     <string name="streams_torrent_not_supported">Ce type de flux n’est pas pris en charge</string>
     <string name="debrid_missing_api_key">Connectez un compte dans les paramètres.</string>
-    <string name="debrid_not_cached">Non mis en cache sur Torbox.</string>
+    <string name="debrid_not_cached">Non mis en cache sur TorBox.</string>
     <string name="debrid_stream_stale">Ce lien a expiré. Actualisation des résultats.</string>
     <string name="debrid_resolve_failed">Impossible d’ouvrir ce lien.</string>
     <string name="external_player_failed">Impossible d’ouvrir le lecteur externe</string>
@@ -1859,8 +1866,8 @@
     <string name="trakt_complete_sign_in_browser">Terminez la connexion à Trakt dans votre navigateur</string>
     <string name="trakt_connected">Connecté à Trakt</string>
     <string name="trakt_disconnected">Déconnecté de Trakt</string>
-    <string name="trakt_invalid_callback">Callback Trakt invalide</string>
-    <string name="trakt_invalid_callback_state">État du callback Trakt invalide</string>
+    <string name="trakt_invalid_callback">Rappel Trakt invalide</string>
+    <string name="trakt_invalid_callback_state">État du rappel Trakt invalide</string>
     <string name="trakt_invalid_token_response">Réponse de jeton Trakt invalide</string>
     <string name="trakt_library_load_failed">Impossible de charger la bibliothèque Trakt</string>
     <string name="trakt_list_fallback_title">Liste %1$d</string>
@@ -2096,7 +2103,7 @@
     <string name="player_video_settings_output_preset">Préréglage de sortie</string>
     <string name="player_video_settings_hdr_peak_detection">Détection du pic HDR</string>
     <string name="player_video_settings_hdr_peak_detection_desc">Estime le pic de luminosité HDR quand les métadonnées sont absentes ou erronées.</string>
-    <string name="player_video_settings_tone_mapping">Tone mapping</string>
+    <string name="player_video_settings_tone_mapping">Mappage tonal</string>
     <string name="player_video_settings_deband">Deband</string>
     <string name="player_video_settings_deband_desc">Réduit le banding des couleurs au prix d’une légère baisse de performances.</string>
     <string name="player_video_settings_interpolation">Interpolation d’images</string>
@@ -2108,7 +2115,7 @@
     <!-- iOS video output presets -->
     <string name="player_ios_preset_native_edr_label">Native EDR</string>
     <string name="player_ios_preset_native_edr_desc">Optimal pour les iPhones et iPads compatibles HDR.</string>
-    <string name="player_ios_preset_sdr_tone_mapped_label">SDR avec tone mapping</string>
+    <string name="player_ios_preset_sdr_tone_mapped_label">SDR avec mappage tonal</string>
     <string name="player_ios_preset_sdr_tone_mapped_desc">Blancs et noirs plus prévisibles sur une sortie de type SDR.</string>
     <string name="player_ios_preset_compatibility_label">Compatibilité</string>
     <string name="player_ios_preset_compatibility_desc">Au plus près de l’ancien comportement mpv iOS.</string>
@@ -2414,6 +2421,8 @@
     <string name="settings_p2p_profile_balanced_description">Compromis recommandé entre vitesse de démarrage et stabilité de la connexion</string>
     <string name="settings_p2p_profile_fast_description">Utilise davantage de connexions de pairs pour les torrents difficiles ou à haut débit binaire</string>
     <string name="settings_p2p_cache_size_title">Taille du cache du torrent</string>
+    <string name="settings_p2p_cache_memory_only">En mémoire uniquement</string>
+    <string name="settings_p2p_cache_memory_only_description">Les données de torrent restent en RAM et ne sont jamais écrites sur le stockage. Un retour arrière les télécharge de nouveau.</string>
     <string name="settings_p2p_cache_none">Aucun cache persistant</string>
     <string name="settings_p2p_cache_2_gb">2 Go</string>
     <string name="settings_p2p_cache_5_gb">5 Go</string>
@@ -2594,6 +2603,7 @@
     <string name="subtitle_shadow">Ombre portée</string>
     <string name="subtitle_shadow_description">Détacher le texte des scènes lumineuses.</string>
     <string name="subtitle_shadow_opacity">Opacité de l’ombre</string>
+    <string name="subtitle_customize_ass">Personnaliser le style ASS/SSA</string>
     <string name="subtitle_shadow_size">Taille de l’ombre</string>
     <string name="subtitle_outline_width">Épaisseur du contour</string>
     <string name="subtitle_reset_appearance">Réinitialiser l’apparence</string>

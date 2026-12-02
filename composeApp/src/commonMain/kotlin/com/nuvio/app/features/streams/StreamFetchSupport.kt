@@ -15,6 +15,8 @@ internal data class InstalledStreamAddonTarget(
     val addonName: String,
     val addonId: String,
     val manifest: AddonManifest,
+    /** The installed addon's URL, which places built-in Usenet among the addons. */
+    val manifestUrl: String = "",
 )
 
 internal fun ManagedAddon.streamAddonInstanceId(manifestId: String): String =
@@ -117,11 +119,12 @@ internal fun PluginRuntimeResult.toStreamItem(
         addonId = addonId,
         streamType = normalizeStreamType(type),
         behaviorHints = if (requestHeaders.isEmpty()) {
-            StreamBehaviorHints()
+            StreamBehaviorHints(clearKeys = clearKeys)
         } else {
             StreamBehaviorHints(
                 notWebReady = true,
                 proxyHeaders = StreamProxyHeaders(request = requestHeaders),
+                clearKeys = clearKeys,
             )
         },
         externalSubtitles = subtitles?.map {

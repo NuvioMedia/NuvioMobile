@@ -63,8 +63,6 @@
     <string name="addons_modal_failure_title">Инсталацията не бе успешна</string>
     <string name="addons_modal_success_message">%1$s бе проверена и добавена успешно.</string>
     <string name="addons_modal_success_title">Добавката е инсталирана</string>
-    <string name="addons_move_down">Премести добавката надолу</string>
-    <string name="addons_move_up">Премести добавката нагоре</string>
     <string name="addons_overview_active">Активни</string>
     <string name="addons_overview_addons">Добавки</string>
     <string name="addons_overview_catalogs">Каталози</string>
@@ -449,7 +447,6 @@
     <string name="compose_player_panel_streams">Източници</string>
     <string name="compose_player_playback_error">Грешка при възпроизвеждане</string>
     <string name="compose_player_playing">Възпроизвеждане</string>
-    <string name="compose_player_fetch_subtitles">Докоснете, за да заредите субтитри</string>
     <string name="compose_player_go_back">Назад</string>
     <string name="compose_player_reload">Презареди</string>
     <string name="compose_player_reset">Нулиране</string>
