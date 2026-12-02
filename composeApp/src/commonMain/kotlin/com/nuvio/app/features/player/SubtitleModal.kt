@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -568,35 +566,15 @@ private fun SubtitleFormatChip(
 }
 
 @Composable
-private fun SubtitleRailEmptyState(
-    text: String,
-    onClick: (() -> Unit)? = null,
-) {
-    val tokens = MaterialTheme.nuvio
-
-    Row(
+private fun SubtitleRailEmptyState(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.nuvio.colors.textMuted,
+        style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .then(onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier)
             .padding(horizontal = 6.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onClick != null) {
-            Icon(
-                imageVector = Icons.Rounded.CloudDownload,
-                contentDescription = null,
-                tint = tokens.colors.textMuted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Text(
-            text = text,
-            color = tokens.colors.textMuted,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
+    )
 }
 
 private suspend fun LazyListState.scrollItemIntoViewIfNeeded(targetIndex: Int) {
