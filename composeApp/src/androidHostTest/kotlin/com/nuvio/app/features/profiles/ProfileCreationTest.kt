@@ -30,7 +30,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -43,7 +42,7 @@ class ProfileCreationTest {
 
         val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047", avatarId = "new-avatar")
 
-        assertFalse(created)
+        assertEquals(ProfileCreationResult.Failed, created)
         assertEquals(listOf(PrimaryProfile), account.profiles)
         assertEquals(0, account.pushCount)
     }
@@ -56,7 +55,7 @@ class ProfileCreationTest {
 
         val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047", avatarId = "new-avatar")
 
-        assertTrue(created)
+        assertEquals(ProfileCreationResult.Created, created)
         assertEquals(listOf(PrimaryProfile, NewProfile), account.profiles)
         assertEquals(1, account.pushCount)
     }
@@ -67,9 +66,50 @@ class ProfileCreationTest {
 
         val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047", avatarId = "new-avatar")
 
-        assertTrue(created)
+        assertEquals(ProfileCreationResult.Created, created)
         assertEquals(listOf(NewProfile.copy(profileIndex = 1)), account.profiles)
         assertEquals(1, account.pushCount)
+    }
+
+    @Test
+    fun creationReportsTheLimitWhenAnotherDeviceFillsTheLastSlot() {
+        val profiles = (1..MAX_PROFILES).map { index ->
+            PrimaryProfile.copy(profileIndex = index, name = "Viewer $index")
+        }
+        withTestAccount(profiles.dropLast(1)) { account ->
+            account.rejectProfileReads = false
+            ProfileRepository.pullProfiles()
+            assertEquals(MAX_PROFILES - 1, ProfileRepository.state.value.profiles.size)
+            account.addProfile(profiles.last())
+
+            val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047")
+
+            assertEquals(ProfileCreationResult.LimitReached, created)
+            assertEquals(profiles, account.profiles)
+            assertEquals(0, account.pushCount)
+        }
+    }
+
+    @Test
+    fun creationReportsWhenSignInIsRequired() = withTestAccount { account ->
+        AuthRepository.prepareForServerSwitch().getOrThrow()
+
+        val result = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047")
+
+        assertEquals(ProfileCreationResult.SignInRequired, result)
+        assertEquals(listOf(PrimaryProfile), account.profiles)
+        assertEquals(0, account.pushCount)
+    }
+
+    @Test
+    fun failedWriteLeavesTheExistingProfileUntouched() = withTestAccount { account ->
+        account.rejectProfileReads = false
+        account.rejectProfileWrites = true
+
+        val result = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047")
+
+        assertEquals(ProfileCreationResult.Failed, result)
+        assertEquals(listOf(PrimaryProfile), account.profiles)
     }
 
     private fun withTestAccount(
@@ -119,6 +159,11 @@ class ProfileCreationTest {
         @Volatile var pushCount = 0
             private set
         @Volatile var rejectProfileReads = true
+        @Volatile var rejectProfileWrites = false
+
+        fun addProfile(profile: NuvioProfile) {
+            profiles = profiles + profile
+        }
 
         override fun dispatch(request: RecordedRequest): MockResponse {
             val path = request.requestUrl?.encodedPath
@@ -137,7 +182,9 @@ class ProfileCreationTest {
                 } else {
                     json(Json.encodeToString(profiles))
                 }
-                "/rest/v1/rpc/sync_push_profiles" -> {
+                "/rest/v1/rpc/sync_push_profiles" -> if (rejectProfileWrites) {
+                    json("""{"code":"XX000","message":"Profile write failed"}""").setResponseCode(500)
+                } else {
                     val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
                     val incoming = checkNotNull(body["p_profiles"]).jsonArray.map {
                         Json.decodeFromJsonElement(NuvioProfile.serializer(), it).copy(userId = TestUserId)
