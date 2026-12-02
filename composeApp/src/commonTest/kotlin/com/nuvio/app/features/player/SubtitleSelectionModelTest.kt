@@ -51,6 +51,24 @@ class SubtitleSelectionModelTest {
     }
 
     @Test
+    fun preferredOnlyModeKeepsSubtitlesWithoutALanguage() {
+        val items = buildSubtitleLanguageItems(
+            subtitleTracks = listOf(
+                subtitleTrack(index = 0, language = "en"),
+                subtitleTrack(index = 1, language = "ja"),
+                subtitleTrack(index = 2, language = "und"),
+            ),
+            addonSubtitles = emptyList(),
+            preferredLanguage = "en",
+            secondaryPreferredLanguage = null,
+            showOnlyPreferredLanguages = true,
+            selectedLanguageKey = SubtitleOffLanguageKey,
+        )
+
+        assertEquals(listOf(SubtitleOffLanguageKey, "en", SubtitleUnknownLanguageKey), items.map { it.key })
+    }
+
+    @Test
     fun detectsRegionalVariantsFromEmbeddedTrackLabels() {
         val items = buildSubtitleLanguageItems(
             subtitleTracks = listOf(
@@ -122,9 +140,9 @@ class SubtitleSelectionModelTest {
     }
 
     @Test
-    fun emptySubtitleRailShowsFetchActionWhenNoLanguagesAreAvailable() {
+    fun emptySubtitleRailSaysNoSubtitlesWhenNoLanguagesAreAvailable() {
         assertEquals(
-            SubtitleOptionsRailEmptyContent.FETCH,
+            SubtitleOptionsRailEmptyContent.NO_SUBTITLES,
             subtitleOptionsRailEmptyContent(
                 selectedLanguageKey = SubtitleOffLanguageKey,
                 hasAvailableLanguages = false,

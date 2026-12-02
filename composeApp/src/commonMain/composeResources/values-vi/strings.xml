@@ -460,7 +460,6 @@
     <string name="compose_player_panel_streams">Luồng</string>
     <string name="compose_player_playback_error">Lỗi phát lại</string>
     <string name="compose_player_playing">Đang phát</string>
-    <string name="compose_player_fetch_subtitles">Tải phụ đề</string>
     <string name="compose_player_go_back">Quay lại</string>
     <string name="compose_player_reload">Tải lại</string>
     <string name="compose_player_reset">Đặt lại</string>

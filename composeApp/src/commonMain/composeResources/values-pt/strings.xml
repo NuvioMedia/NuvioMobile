@@ -462,7 +462,6 @@
     <string name="compose_player_panel_streams">Fontes</string>
     <string name="compose_player_playback_error">Erro de reprodução</string>
     <string name="compose_player_playing">A reproduzir</string>
-    <string name="compose_player_fetch_subtitles">Toca para obter legendas</string>
     <string name="compose_player_go_back">Voltar</string>
     <string name="compose_player_reload">Recarregar</string>
     <string name="compose_player_reset">Repor</string>
