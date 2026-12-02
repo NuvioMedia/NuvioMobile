@@ -64,8 +64,7 @@ internal fun addonSubtitlesStructureKey(subtitles: List<AddonSubtitle>): String 
 internal fun buildSubtitleLanguageItems(
     subtitleTracks: List<SubtitleTrack>,
     addonSubtitles: List<AddonSubtitle>,
-    preferredLanguage: String,
-    secondaryPreferredLanguage: String?,
+    preferredLanguages: List<String>,
     showOnlyPreferredLanguages: Boolean,
     selectedLanguageKey: String,
 ): List<SubtitleLanguageItem> {
@@ -79,10 +78,7 @@ internal fun buildSubtitleLanguageItems(
         counts[key] = (counts[key] ?: 0) + 1
     }
 
-    val preferredOrder = listOfNotNull(
-        preferredLanguage.toPreferredSubtitleKey(),
-        secondaryPreferredLanguage.toPreferredSubtitleKey(),
-    ).distinct()
+    val preferredOrder = preferredLanguages.mapNotNull { it.toPreferredSubtitleKey() }.distinct()
     val preferredKeys = preferredOrder.toSet()
     val visibleEntries = counts.entries.filter { entry ->
         !showOnlyPreferredLanguages ||

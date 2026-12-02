@@ -20,8 +20,7 @@ class SubtitleSelectionModelTest {
         val items = buildSubtitleLanguageItems(
             subtitleTracks = tracks,
             addonSubtitles = addons,
-            preferredLanguage = "en",
-            secondaryPreferredLanguage = "fr",
+            preferredLanguages = listOf("en", "fr"),
             showOnlyPreferredLanguages = false,
             selectedLanguageKey = "en",
         )
@@ -41,8 +40,7 @@ class SubtitleSelectionModelTest {
                 subtitleTrack(index = 1, language = "ja"),
             ),
             addonSubtitles = emptyList(),
-            preferredLanguage = "en",
-            secondaryPreferredLanguage = null,
+            preferredLanguages = listOf("en"),
             showOnlyPreferredLanguages = true,
             selectedLanguageKey = "ja",
         )
@@ -59,13 +57,33 @@ class SubtitleSelectionModelTest {
                 subtitleTrack(index = 2, language = "und"),
             ),
             addonSubtitles = emptyList(),
-            preferredLanguage = "en",
-            secondaryPreferredLanguage = null,
+            preferredLanguages = listOf("en"),
             showOnlyPreferredLanguages = true,
             selectedLanguageKey = SubtitleOffLanguageKey,
         )
 
         assertEquals(listOf(SubtitleOffLanguageKey, "en", SubtitleUnknownLanguageKey), items.map { it.key })
+    }
+
+    @Test
+    fun preferredOnlyModeShowsDeviceLanguages() {
+        val items = buildSubtitleLanguageItems(
+            subtitleTracks = listOf(
+                subtitleTrack(index = 0, language = "en"),
+                subtitleTrack(index = 1, language = "ja"),
+                subtitleTrack(index = 2, language = "pl"),
+            ),
+            addonSubtitles = emptyList(),
+            preferredLanguages = resolvePreferredSubtitleLanguageTargets(
+                preferredSubtitleLanguage = SubtitleLanguageOption.DEVICE,
+                secondaryPreferredSubtitleLanguage = "pl",
+                deviceLanguages = listOf("en-US"),
+            ),
+            showOnlyPreferredLanguages = true,
+            selectedLanguageKey = SubtitleOffLanguageKey,
+        )
+
+        assertEquals(listOf(SubtitleOffLanguageKey, "en", "pl"), items.map { it.key })
     }
 
     @Test
@@ -76,8 +94,7 @@ class SubtitleSelectionModelTest {
                 subtitleTrack(index = 1, language = "spa", label = "Español Latino"),
             ),
             addonSubtitles = emptyList(),
-            preferredLanguage = SubtitleLanguageOption.NONE,
-            secondaryPreferredLanguage = null,
+            preferredLanguages = emptyList(),
             showOnlyPreferredLanguages = false,
             selectedLanguageKey = SubtitleOffLanguageKey,
         )
