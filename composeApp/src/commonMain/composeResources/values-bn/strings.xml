@@ -66,8 +66,6 @@
     <string name="addons_modal_failure_title">ইনস্টল ব্যর্থ হয়েছে</string>
     <string name="addons_modal_success_message">%1$s যাচাই করা হয়েছে এবং সফলভাবে যোগ করা হয়েছে।</string>
     <string name="addons_modal_success_title">অ্যাডন ইনস্টল করা হয়েছে</string>
-    <string name="addons_move_down">অ্যাডন নিচে সরান</string>
-    <string name="addons_move_up">অ্যাডন উপরে সরান</string>
     <string name="addons_overview_active">সক্রিয়</string>
     <string name="addons_overview_addons">অ্যাডন</string>
     <string name="addons_overview_catalogs">ক্যাটালগ</string>

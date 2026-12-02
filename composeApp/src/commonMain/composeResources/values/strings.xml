@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Install Failed</string>
     <string name="addons_modal_success_message">%1$s was validated and added successfully.</string>
     <string name="addons_modal_success_title">Addon Installed</string>
-    <string name="addons_move_down">Move addon down</string>
-    <string name="addons_move_up">Move addon up</string>
     <string name="addons_overview_active">Active</string>
     <string name="addons_overview_addons">Addons</string>
     <string name="addons_overview_catalogs">Catalogs</string>
@@ -736,6 +734,12 @@
     <string name="settings_homescreen_no_sources_selected">No hero sources selected</string>
     <string name="settings_homescreen_not_in_hero">Not in hero</string>
     <string name="settings_homescreen_pin_to_move_toast">Remove pin to top from collection to move</string>
+    <string name="settings_homescreen_follow_addons_order">Follow addons order</string>
+    <string name="settings_homescreen_follow_addons_order_description">Catalogs follow the addon order and each addon's manifest. Collections can still be moved between addons.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d catalog</item>
+        <item quantity="other">%1$d catalogs</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Pinned</string>
     <string name="settings_homescreen_pinned_to_top">Pinned to top</string>
     <string name="settings_homescreen_reorder">Reorder</string>

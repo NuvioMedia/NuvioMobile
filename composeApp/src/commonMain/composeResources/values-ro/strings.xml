@@ -50,8 +50,6 @@
     <string name="addons_modal_failure_title">Instalarea a eșuat</string>
     <string name="addons_modal_success_message">%1$s a fost validat și adăugat cu succes.</string>
     <string name="addons_modal_success_title">Extensie instalată</string>
-    <string name="addons_move_down">Mută extensia mai jos</string>
-    <string name="addons_move_up">Mută extensia mai sus</string>
     <string name="addons_overview_active">Active</string>
     <string name="addons_overview_addons">Extensii</string>
     <string name="addons_overview_catalogs">Cataloage</string>

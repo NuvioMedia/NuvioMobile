@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">Installatie mislukt</string>
     <string name="addons_modal_success_message">%1$s is gevalideerd en succesvol toegevoegd.</string>
     <string name="addons_modal_success_title">Add-on geïnstalleerd</string>
-    <string name="addons_move_down">Add-on omlaag verplaatsen</string>
-    <string name="addons_move_up">Add-on omhoog verplaatsen</string>
     <string name="addons_overview_active">Actief</string>
     <string name="addons_overview_addons">Add-ons</string>
     <string name="addons_overview_catalogs">Catalogi</string>

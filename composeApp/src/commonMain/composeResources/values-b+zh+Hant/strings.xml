@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">安裝失敗</string>
     <string name="addons_modal_success_message">%1$s 已驗證並成功新增。</string>
     <string name="addons_modal_success_title">附加元件已安裝</string>
-    <string name="addons_move_down">將附加元件下移</string>
-    <string name="addons_move_up">將附加元件上移</string>
     <string name="addons_overview_active">啟用中</string>
     <string name="addons_overview_addons">附加元件</string>
     <string name="addons_overview_catalogs">目錄</string>
