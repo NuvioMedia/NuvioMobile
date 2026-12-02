@@ -8,6 +8,8 @@ import platform.UIKit.UIViewController
  */
 interface NuvioPlayerBridge {
     fun createPlayerViewController(): UIViewController
+    /** Player view for an in-page preview: no PiP, Now Playing or immersive system UI. */
+    fun createInlinePreviewViewController(): UIViewController
     fun loadFile(url: String)
     fun loadFileWithAudio(
         videoUrl: String,

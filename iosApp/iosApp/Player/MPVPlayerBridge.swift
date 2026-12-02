@@ -14,9 +14,13 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         return ensurePlayerViewController()
     }
 
-    private func ensurePlayerViewController() -> MPVPlayerViewController {
+    func createInlinePreviewViewController() -> UIViewController {
+        return ensurePlayerViewController(isInlinePreview: true)
+    }
+
+    private func ensurePlayerViewController(isInlinePreview: Bool = false) -> MPVPlayerViewController {
         if let playerVC { return playerVC }
-        let vc = MPVPlayerViewController()
+        let vc = MPVPlayerViewController(isInlinePreview: isInlinePreview)
         self.playerVC = vc
         return vc
     }
@@ -283,6 +287,20 @@ final class MPVPlayerViewController: UIViewController {
 
     private static let defaultAudioOutput = "audiounit"
 
+    /// Muted-by-default preview inside the page (detail hero): no PiP, Now Playing,
+    /// remote commands or immersive system UI, and it mixes with other audio.
+    let isInlinePreview: Bool
+    private var resumesAfterBackground = false
+
+    init(isInlinePreview: Bool = false) {
+        self.isInlinePreview = isInlinePreview
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     private struct CachedNowPlayingMetadata {
         let title: String
         let subtitle: String?
@@ -353,19 +371,19 @@ final class MPVPlayerViewController: UIViewController {
     private var _currentErrorMessage: String?
 
     override var canBecomeFirstResponder: Bool {
-        true
+        !isInlinePreview
     }
 
     override var prefersHomeIndicatorAutoHidden: Bool {
-        true
+        !isInlinePreview
     }
 
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
-        [.bottom, .left, .right]
+        isInlinePreview ? [] : [.bottom, .left, .right]
     }
 
     override var prefersStatusBarHidden: Bool {
-        true
+        !isInlinePreview
     }
 
     override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
@@ -386,9 +404,11 @@ final class MPVPlayerViewController: UIViewController {
         metalLayer.wantsExtendedDynamicRangeContent = true
         metalLayer.anchorPoint = CGPoint(x: 0, y: 0)
         metalLayer.position = .zero
-        let pip = PlayerPictureInPictureController(owner: self, metalLayer: metalLayer)
-        pictureInPictureController = pip
-        view.layer.addSublayer(pip.displayLayer)
+        if !isInlinePreview {
+            let pip = PlayerPictureInPictureController(owner: self, metalLayer: metalLayer)
+            pictureInPictureController = pip
+            view.layer.addSublayer(pip.displayLayer)
+        }
         view.layer.addSublayer(metalLayer)
         layoutMetalLayer()
 
@@ -415,6 +435,11 @@ final class MPVPlayerViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if isInlinePreview {
+            syncVideoSurfaceLayout()
+            attemptStartPendingLoad()
+            return
+        }
         SystemUI.shared.playerDidBecomeVisible(self)
         refreshImmersiveSystemUI()
         becomeFirstResponder()
@@ -425,13 +450,15 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        SystemUI.shared.playerDidBecomeHidden(self)
+        if !isInlinePreview {
+            SystemUI.shared.playerDidBecomeHidden(self)
+        }
         super.viewWillDisappear(animated)
     }
 
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
-        if parent == nil {
+        if parent == nil && !isInlinePreview {
             SystemUI.shared.playerDidBecomeHidden(self)
         }
     }
@@ -630,6 +657,7 @@ final class MPVPlayerViewController: UIViewController {
     @objc private func enterBackground() {
         guard mpv != nil else { return }
         if pictureInPictureController?.enteredBackground() == true { return }
+        resumesAfterBackground = isPlayerPlaying
         pauseBackgroundPlayback()
     }
 
@@ -647,7 +675,10 @@ final class MPVPlayerViewController: UIViewController {
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()
-        playPlayback()
+        // A preview resumes only what was playing; the page may have paused it meanwhile.
+        if !isInlinePreview || resumesAfterBackground {
+            playPlayback()
+        }
     }
 
     // MARK: - Playback API
@@ -1078,8 +1109,10 @@ final class MPVPlayerViewController: UIViewController {
         pictureInPictureController?.invalidate()
         pictureInPictureController = nil
         NotificationCenter.default.removeObserver(self)
-        UIApplication.shared.endReceivingRemoteControlEvents()
-        resignFirstResponder()
+        if !isInlinePreview {
+            UIApplication.shared.endReceivingRemoteControlEvents()
+            resignFirstResponder()
+        }
         pendingLoadRetryWorkItem?.cancel()
         pendingLoadRetryWorkItem = nil
         pendingSurfaceLayoutWorkItems.forEach { $0.cancel() }
@@ -1088,15 +1121,27 @@ final class MPVPlayerViewController: UIViewController {
         startupSubtitles = []
         pendingSubtitleUrl = nil
         isFileLoaded = false
-        nowPlayingController.invalidate()
+        if !isInlinePreview {
+            nowPlayingController.invalidate()
+            deactivateAudioSession()
+        }
         clearPlaybackError()
-        deactivateAudioSession()
         guard let ctx = mpv else { return }
         mpv = nil  // nil first so event loop stops reading
         mpv_terminate_destroy(ctx)
     }
 
     private func activateAudioSessionForPlayback() {
+        guard !isInlinePreview else {
+            // Never take the session from a real player; otherwise mix like a muted preview.
+            guard SystemUI.shared.activePlayer == nil else { return }
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .ambient {
+                try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+            }
+            try? session.setActive(true)
+            return
+        }
         audioSessionController.activate()
     }
 
@@ -1135,6 +1180,7 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func syncNowPlayingPlaybackState(isPlaying: Bool, force: Bool = false) {
+        guard !isInlinePreview else { return }
         pictureInPictureController?.updatePlaybackState()
         nowPlayingController.syncPlayback(
             positionMs: positionMs,
@@ -1227,6 +1273,7 @@ final class MPVPlayerViewController: UIViewController {
 
     private func publishNowPlayingForPlaybackSession() {
         activateAudioSessionForPlayback()
+        guard !isInlinePreview else { return }
         if isViewLoaded, view.window != nil {
             becomeFirstResponder()
         }
@@ -1544,6 +1591,7 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func refreshImmersiveSystemUI() {
+        guard !isInlinePreview else { return }
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
         setNeedsStatusBarAppearanceUpdate()
