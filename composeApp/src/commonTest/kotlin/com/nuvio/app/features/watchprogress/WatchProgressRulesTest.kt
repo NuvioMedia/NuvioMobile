@@ -196,6 +196,32 @@ class WatchProgressRulesTest {
     }
 
     @Test
+    fun `continue watching keeps resume when earlier episode is completed more recently (preferFurthestEpisode default)`() {
+        // S2E4 is in-progress (time 10L); S2E2 is completed at time 20L (newer but earlier position).
+        // With preferFurthestEpisode=true (the default) the completion is BEHIND the resume,
+        // so the resume is NOT stale and S2E4 remains in Continue Watching.
+        val inProgress = entry(
+            videoId = "show:2:4",
+            parentMetaId = "show",
+            seasonNumber = 2,
+            episodeNumber = 4,
+            lastUpdatedEpochMs = 10L,
+        )
+        val completedBehind = entry(
+            videoId = "show:2:2",
+            parentMetaId = "show",
+            seasonNumber = 2,
+            episodeNumber = 2,
+            lastUpdatedEpochMs = 20L,
+            isCompleted = true,
+        )
+
+        val result = listOf(inProgress, completedBehind).continueWatchingEntries()
+
+        assertEquals(listOf("show:2:4"), result.map { it.videoId })
+    }
+
+    @Test
     fun `continue watching keeps legitimate resume when it is newer than completed series progress`() {
         val completed = entry(
             videoId = "show:1:4",
