@@ -1427,6 +1427,10 @@ private fun LibmpvPlayerSurface(
     }
 
     val mpvPaused = remember { AtomicBoolean(true) }
+    val isForeground = remember { AtomicBoolean(true) }
+    val latestSourceUrl = rememberUpdatedState(sourceUrl)
+    val errorLog = remember(playerViewRef) { MpvErrorLog() }
+    val startupErrorReported = remember(playerViewRef) { AtomicBoolean(false) }
     val audioFocus = remember(context) {
         PlayerAudioFocus(
             context = context,
@@ -1445,8 +1449,12 @@ private fun LibmpvPlayerSurface(
         val observer = LifecycleEventObserver { _, event ->
             val view = playerViewRef ?: return@LifecycleEventObserver
             when (event) {
-                Lifecycle.Event.ON_START -> view.setPaused(!latestPlayWhenReady.value)
+                Lifecycle.Event.ON_START -> {
+                    isForeground.set(true)
+                    view.setPaused(!latestPlayWhenReady.value)
+                }
                 Lifecycle.Event.ON_STOP -> {
+                    isForeground.set(false)
                     val isInPictureInPicture =
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInPictureInPictureMode == true
                     val isFinishing = activity?.isFinishing == true
@@ -1476,7 +1484,6 @@ private fun LibmpvPlayerSurface(
                 }
             }
         }
-        val errorLog = MpvErrorLog()
         val observer = object : MPV.EventObserver {
             override fun eventProperty(property: String) {
                 if (property == "sub-text" || property == "sid") view.updateStyledSubtitle()
@@ -1523,6 +1530,7 @@ private fun LibmpvPlayerSurface(
                     MPV.mpvEvent.MPV_EVENT_START_FILE -> {
                         view.onFileStarted()
                         errorLog.clear()
+                        startupErrorReported.set(false)
                         Log.i(
                             PLAYER_DIAGNOSTIC_TAG,
                             "mpv_event=START_FILE attempt=${playbackDiagnostics.attempt} " +
@@ -1580,6 +1588,10 @@ private fun LibmpvPlayerSurface(
                                         resumePositionMs = snapshot.positionMs,
                                     )
                                 ) {
+                                    startupErrorReported.set(false)
+                                    return@launch
+                                }
+                                if (!startupErrorReported.compareAndSet(false, true)) {
                                     return@launch
                                 }
                                 latestOnSnapshot.value(snapshot)
@@ -1664,6 +1676,7 @@ private fun LibmpvPlayerSurface(
 
     LaunchedEffect(playerViewRef, sourceUrl, sourceAudioUrl, sanitizedSourceHeaders, externalSubtitles) {
         val view = playerViewRef ?: return@LaunchedEffect
+        startupErrorReported.set(false)
         playbackDiagnostics.attempt += 1
         playbackDiagnostics.prepareStartedAtMs = SystemClock.elapsedRealtime()
         Log.i(
@@ -1700,7 +1713,9 @@ private fun LibmpvPlayerSurface(
         val view = playerViewRef ?: return@LaunchedEffect
         onControllerReady(
             autoSyncCoordinator.wrap( // AutoSync hook
-                view.controller(context, nowPlayingController),
+                view.controller(context, nowPlayingController) {
+                    startupErrorReported.set(false)
+                },
                 view::replaceExternalSubtitle,
             ),
         )
@@ -1714,6 +1729,113 @@ private fun LibmpvPlayerSurface(
             nowPlayingController?.syncPlayback(snapshot)
             view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
             delay(250L)
+        }
+    }
+
+    LaunchedEffect(playerViewRef) {
+        val view = playerViewRef ?: return@LaunchedEffect
+        var trackedAttemptId = view.currentStartupAttemptId()
+        var counters = MpvStartupWatchdogPolicy.Counters()
+        var lastCacheSec = 0.0
+        while (isActive) {
+            delay(MpvStartupWatchdogPolicy.POLL_INTERVAL_MS)
+            val attemptId = view.currentStartupAttemptId()
+            if (attemptId != trackedAttemptId) {
+                trackedAttemptId = attemptId
+                counters = MpvStartupWatchdogPolicy.Counters()
+                lastCacheSec = 0.0
+            }
+            val currentUrl = latestSourceUrl.value
+            val enabled = !view.isFileLoaded() &&
+                !startupErrorReported.get() &&
+                latestPlayWhenReady.value &&
+                isForeground.get() &&
+                currentUrl.isNotBlank()
+            val waitingForSurface = !view.isSurfaceReady()
+            var idleActive = false
+            var cacheProgressing = false
+            if (enabled && !waitingForSurface) {
+                idleActive = view.isIdleActiveNow()
+                if (!idleActive) {
+                    val cacheSec = view.demuxerCacheDurationSecNow()
+                    cacheProgressing = MpvStartupWatchdogPolicy.cacheIsProgressing(lastCacheSec, cacheSec)
+                    if (cacheSec > lastCacheSec) {
+                        lastCacheSec = cacheSec
+                    }
+                }
+            }
+            val limits = MpvStartupWatchdogPolicy.limitsFor(
+                url = currentUrl,
+                usenetSession = isLoopbackPlaybackSource(currentUrl),
+            )
+            val step = MpvStartupWatchdogPolicy.step(
+                MpvStartupWatchdogPolicy.Input(
+                    enabled = enabled,
+                    waitingForSurface = waitingForSurface,
+                    idleActive = idleActive,
+                    cacheProgressing = cacheProgressing,
+                    counters = counters,
+                    limits = limits,
+                ),
+            )
+            counters = step.counters
+            if (step.action != MpvStartupWatchdogPolicy.Action.Continue &&
+                startupErrorReported.compareAndSet(false, true)
+            ) {
+                Log.e(
+                    PLAYER_DIAGNOSTIC_TAG,
+                    "mpv_startup_watchdog action=${step.action} attempt=${playbackDiagnostics.attempt} " +
+                        "elapsedMs=${diagnosticElapsedSince(playbackDiagnostics.prepareStartedAtMs)}",
+                )
+                view.abortStartupLoad()
+                val logLine = errorLog.logLine()
+                val httpCode = mpvHttpStatusCode(logLine)
+                val message = when (step.action) {
+                    MpvStartupWatchdogPolicy.Action.SurfaceTimeout ->
+                        getString(Res.string.player_error_mpv_unavailable)
+                    MpvStartupWatchdogPolicy.Action.IdleError -> mpvErrorMessage(
+                        fileError = "loading failed",
+                        logLine = logLine,
+                        codecContext = null,
+                        fallback = getString(Res.string.player_unable_to_play_stream),
+                        httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
+                        statusExplanation = if (httpCode == null) {
+                            mpvNonHttpExplanationText("loading failed", logLine)
+                        } else {
+                            ""
+                        },
+                    )
+                    MpvStartupWatchdogPolicy.Action.StallTimeout,
+                    MpvStartupWatchdogPolicy.Action.AbsoluteTimeout,
+                    -> {
+                        val timeoutTicks = if (step.action == MpvStartupWatchdogPolicy.Action.StallTimeout) {
+                            limits.stallTicks
+                        } else {
+                            limits.absoluteTicks
+                        }
+                        val timeoutSec = ((timeoutTicks * MpvStartupWatchdogPolicy.POLL_INTERVAL_MS) / 1000L)
+                            .toInt()
+                            .coerceAtLeast(1)
+                        val timeoutText = getString(Res.string.player_error_source_startup_timeout, timeoutSec)
+                        if (logLine.isNullOrBlank()) {
+                            timeoutText
+                        } else {
+                            mpvErrorMessage(
+                                fileError = "loading failed",
+                                logLine = logLine,
+                                codecContext = null,
+                                fallback = timeoutText,
+                                httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
+                                statusExplanation = if (httpCode == null) timeoutText else "",
+                            )
+                        }
+                    }
+                    MpvStartupWatchdogPolicy.Action.Continue -> ""
+                }
+                if (message.isNotBlank()) {
+                    latestOnError.value(message)
+                }
+            }
         }
     }
 
@@ -1777,6 +1899,7 @@ private class NuvioLibmpvView(
     /** mpv has opened the current file and read its tracks. */
     @Volatile
     private var fileLoaded = false
+    private val startupAttemptId = AtomicInteger(0)
     @Volatile
     private var latestAudioTracks: List<LibmpvTrack> = emptyList()
     @Volatile
@@ -1952,6 +2075,7 @@ private class NuvioLibmpvView(
 
     private fun loadCurrentSourceNow(playWhenReady: Boolean, resumePositionMs: Long = 0L) {
         val sourceUrl = currentSourceUrl ?: return
+        startupAttemptId.incrementAndGet()
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
@@ -1968,8 +2092,25 @@ private class NuvioLibmpvView(
         setPausedNow(!playWhenReady)
     }
 
+    fun currentStartupAttemptId(): Int = startupAttemptId.get()
+
+    fun isSurfaceReady(): Boolean = surfaceReady.isCompleted
+
+    fun isFileLoaded(): Boolean = fileLoaded
+
+    fun isIdleActiveNow(): Boolean =
+        if (released.get()) false else runCatching { mpv.getPropertyBoolean("idle-active") }.getOrNull() == true
+
+    fun demuxerCacheDurationSecNow(): Double =
+        if (released.get()) 0.0 else runCatching { mpv.getPropertyDouble("demuxer-cache-duration") ?: 0.0 }.getOrDefault(0.0)
+
+    fun abortStartupLoad() {
+        executeMpv { mpv.command("stop") }
+    }
+
     fun onFileStarted() {
         fileLoaded = false
+        startupAttemptId.incrementAndGet()
     }
 
     fun onFileLoaded() {
@@ -2125,6 +2266,7 @@ private class NuvioLibmpvView(
     fun controller(
         context: Context,
         nowPlayingController: AndroidPlayerNowPlayingController?,
+        onRetry: () -> Unit = {},
     ): PlayerEngineController =
         object : PlayerEngineController {
             override val playbackEngine = AndroidPlaybackEngine.Libmpv
@@ -2140,6 +2282,7 @@ private class NuvioLibmpvView(
             override suspend fun getChapters(): List<PlayerChapter> = this@NuvioLibmpvView.readChapters()
 
             override fun retry() {
+                onRetry()
                 executeMpv {
                     val sourceUrl = currentSourceUrl
                     if (sourceUrl != null) {
