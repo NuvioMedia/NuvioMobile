@@ -44,6 +44,7 @@ fun resumeProgressForSeries(
 fun continueWatchingProgressEntries(
     progressRecords: List<WatchingProgressRecord>,
     limit: Int = DefaultContinueWatchingLimit,
+    preferFurthestEpisode: Boolean = true,
 ): List<WatchingProgressRecord> {
     val (seriesEntries, nonSeriesEntries) = progressRecords.partition { record ->
         record.content.type.isSeriesLikeWatchingContentType() ||
@@ -52,7 +53,7 @@ fun continueWatchingProgressEntries(
     val latestPerSeries = seriesEntries
         .groupBy { record -> record.content.id.trim() }
         .values
-        .mapNotNull { entries -> entries.maxWithOrNull(watchingProgressRecencyComparator) }
+        .mapNotNull { entries -> selectSeriesResumeForContinueWatching(entries, preferFurthestEpisode) }
 
     return (nonSeriesEntries + latestPerSeries)
         .filterNot { record -> record.isCompleted }
@@ -60,11 +61,95 @@ fun continueWatchingProgressEntries(
         .take(limit)
 }
 
+/**
+ * Picks the representative progress record for a single series in the Continue Watching list.
+ *
+ * With [preferFurthestEpisode]=true (the default), a completion only makes an in-progress
+ * resume stale when the completed episode is **at or after** the resume episode's position
+ * AND was recorded **more recently** than the resume. A rewatch of an earlier episode
+ * (completion behind the resume) leaves the resume intact.
+ *
+ * With [preferFurthestEpisode]=false, any newer completion in the series makes the resume
+ * stale — recency alone decides (previous behaviour).
+ */
+private fun selectSeriesResumeForContinueWatching(
+    entries: List<WatchingProgressRecord>,
+    preferFurthestEpisode: Boolean,
+): WatchingProgressRecord? {
+    if (!preferFurthestEpisode) {
+        return entries.maxWithOrNull(watchingProgressRecencyComparator)
+    }
+
+    // Find the best in-progress (non-completed) candidate that has episode coordinates.
+    val bestIncomplete = entries
+        .filter { !it.isCompleted && it.seasonNumber != null && it.episodeNumber != null }
+        .maxWithOrNull(watchingProgressRecencyComparator)
+        ?: return entries.maxWithOrNull(watchingProgressRecencyComparator)
+
+    val resumeSeason = normalizeSeasonNumber(bestIncomplete.seasonNumber)
+    val resumeEp = bestIncomplete.episodeNumber!!
+    val resumeTime = bestIncomplete.lastUpdatedEpochMs
+
+    // A completion makes the resume stale only when it is at or after the resume's
+    // position (same episode or further in the series) AND newer than the resume.
+    val hasStaleingCompletion = entries.any { completed ->
+        if (!completed.isCompleted || completed.seasonNumber == null || completed.episodeNumber == null) {
+            return@any false
+        }
+        val cs = normalizeSeasonNumber(completed.seasonNumber)
+        val ce = completed.episodeNumber
+        val atOrAfter = cs > resumeSeason || (cs == resumeSeason && ce >= resumeEp)
+        atOrAfter && completed.lastUpdatedEpochMs > resumeTime
+    }
+
+    return if (hasStaleingCompletion) {
+        // Resume is stale; fall back to the most-recent overall record so the
+        // .filterNot(completed) step downstream removes it correctly.
+        entries.maxWithOrNull(watchingProgressRecencyComparator)
+    } else {
+        bestIncomplete
+    }
+}
+
+/**
+ * Returns `true` when the in-progress [resumeRecord] should be presented to the user
+ * rather than pivoting to Next Up from [latestCompletedEpisode].
+ *
+ * With [preferFurthestEpisode]=true (the default and the behaviour of the
+ * "Up next from furthest episode" setting), a completion only makes the resume stale
+ * when the completed episode is **at or after** the resume's position (same S/E or
+ * later) **and** was recorded more recently than the resume. A rewatch of an earlier
+ * episode (completion behind the resume's position) does not invalidate the resume.
+ *
+ * With [preferFurthestEpisode]=false (recency mode), any newer completion in the
+ * series makes the resume stale, regardless of episode position.
+ */
 fun shouldPreferResume(
     resumeRecord: WatchingProgressRecord?,
     latestCompletedEpisode: WatchingCompletedEpisode?,
-): Boolean = resumeRecord != null &&
-    (latestCompletedEpisode == null || resumeRecord.lastUpdatedEpochMs > latestCompletedEpisode.markedAtEpochMs)
+    preferFurthestEpisode: Boolean = true,
+): Boolean {
+    resumeRecord ?: return false
+    latestCompletedEpisode ?: return true
+
+    if (preferFurthestEpisode) {
+        val resumeSeason = normalizeSeasonNumber(resumeRecord.seasonNumber)
+        val resumeEp = resumeRecord.episodeNumber ?: 0
+        val completedSeason = normalizeSeasonNumber(latestCompletedEpisode.seasonNumber)
+        val completedEp = latestCompletedEpisode.episodeNumber
+
+        // If the furthest completed episode is behind the resume's position, the
+        // resume is not stale — the user is ahead of their last completion.
+        val completionIsAtOrAfterResume =
+            completedSeason > resumeSeason ||
+                (completedSeason == resumeSeason && completedEp >= resumeEp)
+        if (!completionIsAtOrAfterResume) return true
+    }
+
+    // Completion is at or after the resume position (preferFurthestEpisode=true), or we
+    // are in recency mode (preferFurthestEpisode=false): apply the timestamp check.
+    return resumeRecord.lastUpdatedEpochMs > latestCompletedEpisode.markedAtEpochMs
+}
 
 fun nextReleasedEpisodeAfter(
     content: WatchingContentRef,
@@ -137,7 +222,12 @@ fun decideSeriesPrimaryAction(
         preferFurthestEpisode = preferFurthestEpisode,
     )
 
-    if (shouldPreferResume(resumeRecord = resumeRecord, latestCompletedEpisode = latestCompletedEpisode)) {
+    if (shouldPreferResume(
+            resumeRecord = resumeRecord,
+            latestCompletedEpisode = latestCompletedEpisode,
+            preferFurthestEpisode = preferFurthestEpisode,
+        )
+    ) {
         return resumeRecord?.toResumeAction()
     }
 
