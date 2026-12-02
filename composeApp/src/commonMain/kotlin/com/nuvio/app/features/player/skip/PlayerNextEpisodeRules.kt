@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player.skip
 
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.core.time.daysUntilEpisodeRelease
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 
@@ -110,7 +112,9 @@ object PlayerNextEpisodeRules {
         }
     }
 
-    fun hasEpisodeAired(raw: String?): Boolean {
+    fun hasEpisodeAired(raw: String?): Boolean = hasEpisodeAired(raw, currentDateComponents())
+
+    internal fun hasEpisodeAired(raw: String?, today: DateComponents): Boolean {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return true
         val dateStr = when {
             value.length >= 10 -> value.substring(0, 10)
@@ -123,8 +127,27 @@ object PlayerNextEpisodeRules {
         val month = parts[1].toIntOrNull() ?: return true
         val day = parts[2].toIntOrNull() ?: return true
 
-        val today = currentDateComponents()
         return compareDate(year, month, day, today.year, today.month, today.day) <= 0
+    }
+
+    /**
+     * Picks the Continue Watching air-date wording (see computeAirDateBadgeText) for an episode
+     * the player already treats as unaired. Day counts use the viewer's local calendar date.
+     */
+    internal fun unairedEpisodeLabel(
+        released: String?,
+        todayIsoDate: String,
+        localDateAtEpochMs: (Long) -> String? = EpisodeReleaseDatePlatform::localIsoDateAtEpochMs,
+    ): UnairedEpisodeLabel {
+        val value = released?.trim()?.takeIf { it.isNotEmpty() } ?: return UnairedEpisodeLabel.Unknown
+        val days = daysUntilEpisodeRelease(todayIsoDate, value, localDateAtEpochMs)
+            ?: return UnairedEpisodeLabel.Unknown
+        return when {
+            days == 0 -> UnairedEpisodeLabel.Today
+            days == 1 -> UnairedEpisodeLabel.Tomorrow
+            days in 2..7 -> UnairedEpisodeLabel.InDays(days)
+            else -> UnairedEpisodeLabel.OnDate(value)
+        }
     }
 
     private fun compareDate(
@@ -187,3 +210,11 @@ object PlayerNextEpisodeRules {
 internal expect fun currentDateComponents(): DateComponents
 
 data class DateComponents(val year: Int, val month: Int, val day: Int)
+
+internal sealed interface UnairedEpisodeLabel {
+    data object Today : UnairedEpisodeLabel
+    data object Tomorrow : UnairedEpisodeLabel
+    data class InDays(val days: Int) : UnairedEpisodeLabel
+    data class OnDate(val released: String) : UnairedEpisodeLabel
+    data object Unknown : UnairedEpisodeLabel
+}

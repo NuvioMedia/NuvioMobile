@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.nuvio.app.core.format.formatShortReleaseDate
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.p2p.P2pSettingsRepository
@@ -28,6 +29,7 @@ import com.nuvio.app.features.p2p.P2pStreamingState
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
 import com.nuvio.app.features.player.skip.SkipIntroRepository
+import com.nuvio.app.features.player.skip.UnairedEpisodeLabel
 import com.nuvio.app.features.player.skip.segmentCategory
 import com.nuvio.app.features.player.skip.shouldAutoSkip
 import com.nuvio.app.features.player.skip.internalSkipAction
@@ -42,6 +44,7 @@ import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.hasLikelyExpiringPlaybackCredentials
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.usenet.UsenetPlayback
+import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.watching.application.WatchingState
@@ -50,6 +53,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 
 private const val SKIP_INTERVAL_RESOLVE_TIMEOUT_MS = 4_000L
@@ -817,6 +821,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                 metaId = parentMetaId,
                 episode = nextVideo,
             )
+            val nextAired = PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released)
             NextEpisodeInfo(
                 videoId = nextVideo.id,
                 season = nextSeason,
@@ -825,11 +830,9 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                 thumbnail = nextVideo.thumbnail,
                 overview = nextVideo.overview,
                 released = nextVideo.released,
-                hasAired = PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released),
+                hasAired = nextAired,
                 isWatched = isWatched,
-                unairedMessage = if (!PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released)) {
-                    "$airsPrefix ${nextVideo.released ?: tbaLabel}"
-                } else null,
+                unairedMessage = if (!nextAired) unairedEpisodeMessage(nextVideo.released) else null,
             )
         } else null
     }
@@ -1094,3 +1097,16 @@ internal fun findCredentialRefreshCandidate(
 
 private const val CREDENTIAL_REFRESH_POLL_COUNT = 30
 private const val CREDENTIAL_REFRESH_POLL_INTERVAL_MS = 500L
+
+private suspend fun PlayerScreenRuntime.unairedEpisodeMessage(released: String?): String {
+    val today = CurrentDateProvider.todayIsoDate()
+    return when (val label = PlayerNextEpisodeRules.unairedEpisodeLabel(released, today)) {
+        UnairedEpisodeLabel.Today -> getString(Res.string.cw_airs_today)
+        UnairedEpisodeLabel.Tomorrow -> getString(Res.string.cw_airs_tomorrow)
+        is UnairedEpisodeLabel.InDays ->
+            getPluralString(Res.plurals.cw_airs_in_days, label.days, label.days)
+        is UnairedEpisodeLabel.OnDate ->
+            getString(Res.string.cw_airs_date, formatShortReleaseDate(label.released, today))
+        UnairedEpisodeLabel.Unknown -> "$airsPrefix $tbaLabel"
+    }
+}

@@ -1,0 +1,76 @@
+package com.nuvio.app.features.player.skip
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PlayerNextEpisodeRulesTest {
+
+    private val today = "2026-09-04"
+    private val todayComponents = DateComponents(2026, 9, 4)
+    private val noTimezone: (Long) -> String? = { error("plain dates must not use the timezone") }
+
+    private fun label(released: String?, todayIso: String = today) =
+        PlayerNextEpisodeRules.unairedEpisodeLabel(released, todayIso, noTimezone)
+
+    @Test
+    fun usesContinueWatchingDayWindows() {
+        assertEquals(UnairedEpisodeLabel.Tomorrow, label("2026-09-05"))
+        assertEquals(UnairedEpisodeLabel.InDays(2), label("2026-09-06"))
+        assertEquals(UnairedEpisodeLabel.InDays(7), label("2026-09-11"))
+        assertEquals(UnairedEpisodeLabel.OnDate("2026-09-12"), label("2026-09-12"))
+    }
+
+    @Test
+    fun countsDaysAcrossYearEnd() {
+        assertEquals(UnairedEpisodeLabel.InDays(3), label("2027-01-02", todayIso = "2026-12-30"))
+    }
+
+    @Test
+    fun missingOrInvalidDatesFallBackToUnknown() {
+        assertEquals(UnairedEpisodeLabel.Unknown, label(null))
+        assertEquals(UnairedEpisodeLabel.Unknown, label("  "))
+        assertEquals(UnairedEpisodeLabel.Unknown, label("TBA"))
+    }
+
+    @Test
+    fun malformedFutureDateIsUnairedAndFallsBackToUnknown() {
+        val released = "2027-02-30"
+
+        assertFalse(PlayerNextEpisodeRules.hasEpisodeAired(released, todayComponents))
+        assertEquals(UnairedEpisodeLabel.Unknown, label(released))
+    }
+
+    @Test
+    fun dateBeforeTodayFallsBackToCalendarDate() {
+        val released = "2026-09-03"
+
+        assertEquals(UnairedEpisodeLabel.OnDate(released), label(released))
+    }
+
+    @Test
+    fun timestampAiringLaterTodayLocallyIsUnairedAndLabelledToday() {
+        // 02:00 UTC on Sep 5 is still Sep 4 for a viewer in UTC-5.
+        val released = "2026-09-05T02:00:00Z"
+
+        assertFalse(PlayerNextEpisodeRules.hasEpisodeAired(released, todayComponents))
+        assertEquals(
+            UnairedEpisodeLabel.Today,
+            PlayerNextEpisodeRules.unairedEpisodeLabel(released, today) { "2026-09-04" },
+        )
+    }
+
+    @Test
+    fun plainDateForTodayStaysAiredAndPlayable() {
+        assertTrue(PlayerNextEpisodeRules.hasEpisodeAired("2026-09-04", todayComponents))
+        assertFalse(PlayerNextEpisodeRules.hasEpisodeAired("2026-09-05", todayComponents))
+    }
+
+    @Test
+    fun missingDatesStayAired() {
+        assertTrue(PlayerNextEpisodeRules.hasEpisodeAired(null, todayComponents))
+        assertTrue(PlayerNextEpisodeRules.hasEpisodeAired("  ", todayComponents))
+        assertTrue(PlayerNextEpisodeRules.hasEpisodeAired("TBA", todayComponents))
+    }
+}
