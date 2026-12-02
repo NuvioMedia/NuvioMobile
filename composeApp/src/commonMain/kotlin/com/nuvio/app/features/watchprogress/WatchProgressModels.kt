@@ -267,11 +267,8 @@ data class ContinueWatchingItem(
     val isWatched: Boolean = false,
 )
 
-internal fun continueWatchingItemKey(item: ContinueWatchingItem): String {
-    val season = item.seasonNumber ?: -1
-    val episode = item.episodeNumber ?: -1
-    return "${item.parentMetaId}:$season:$episode"
-}
+internal fun continueWatchingItemKey(item: ContinueWatchingItem): String =
+    item.parentMetaId.ifBlank { item.videoId }
 
 data class ContinueWatchingPreferencesUiState(
     val isVisible: Boolean = true,
