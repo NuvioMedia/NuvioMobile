@@ -109,6 +109,38 @@ class NativeLibraryTabsTest {
             rows.map { row -> row.items.map(LibraryItem::id) })
     }
 
+    @Test
+    fun `parent metadata reaches Watching filters without changing playback order or eligibility`() {
+        val episode = progress("show").copy(parentMetaType = "series", videoId = "show:1:2", released = "2025-03-07")
+        val movie = progress("film")
+        val progress = listOf(episode, movie).associateBy(ContinueWatchingItem::libraryKey)
+        val sections = buildNativeLibrarySections(emptyList(), NativeLibraryTab.WATCHING, progress) { false }
+        val metadata = mapOf(("series" to "show") to title("show").copy(releaseInfo = "2016–2021", genres = listOf("Drama")))
+        val hydrated = sections.withLibraryMetadata(metadata)
+        fun project(genre: String? = null, year: String? = null) = buildLibraryVerticalProjection(
+            hydrated, LibrarySourceMode.LOCAL, null, null, LibrarySortOption.ADDED_DESC,
+            selectedGenre = genre, selectedYear = year,
+        )
+        assertEquals(listOf("show", "film"), project().entries.map { it.item.id })
+        assertEquals(listOf(LibraryFilterOption("2016", 1)), project().availableYears)
+        assertEquals(listOf(LibraryFilterOption("Drama", 1)), project().availableGenres)
+        assertEquals(listOf("2016–2021"), project("Drama", "2016").entries.map { it.item.releaseInfo })
+        assertEquals(null, project().entries.last().item.releaseInfo)
+        assertEquals(sections, sections.withLibraryMetadata(emptyMap()))
+        assertEquals(emptyList(), emptyList<LibrarySection>().withLibraryMetadata(metadata))
+    }
+
+    @Test
+    fun `parent lookup fills gaps and preserves saved artwork category status and identity`() {
+        val saved = title("saved", NativeLibraryStatus.PLAN_TO_WATCH).copy(
+            poster = "saved-poster", rawPosterUrl = "original", releaseInfo = "2019", mediaCategory = "anime",
+        )
+        val parent = title("alias").copy(
+            poster = "provider-poster", releaseInfo = "2020", genres = listOf("Animation"), description = "Summary",
+        )
+        assertEquals(saved.copy(genres = parent.genres, description = parent.description), saved.withMissingMetadata(parent))
+    }
+
     private fun title(id: String, status: NativeLibraryStatus? = null) =
         LibraryItem(id = id, type = "movie", name = id, savedAtEpochMs = 1L, nativeStatus = status)
 

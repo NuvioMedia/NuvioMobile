@@ -96,6 +96,27 @@ fun MetaDetails.toLibraryItem(savedAtEpochMs: Long): LibraryItem =
         savedAtEpochMs = savedAtEpochMs,
     )
 
+internal fun List<LibrarySection>.withLibraryMetadata(metadata: Map<Pair<String, String>, LibraryItem>) =
+    if (metadata.isEmpty()) this else map { section ->
+        section.copy(items = section.items.map { item ->
+            metadata[item.type to item.id]?.let(item::withMissingMetadata) ?: item
+        })
+    }
+
+internal fun LibraryItem.withMissingMetadata(parent: LibraryItem): LibraryItem {
+    fun String?.orMetadata(value: String?) = takeUnless { it.isNullOrBlank() } ?: value
+    return copy(
+        poster = poster.orMetadata(parent.poster),
+        banner = banner.orMetadata(parent.banner),
+        logo = logo.orMetadata(parent.logo),
+        description = description.orMetadata(parent.description),
+        releaseInfo = releaseInfo.orMetadata(parent.releaseInfo),
+        imdbRating = imdbRating.orMetadata(parent.imdbRating),
+        genres = genres.ifEmpty { parent.genres },
+        imdbId = imdbId.orMetadata(parent.imdbId),
+    )
+}
+
 fun MetaPreview.toLibraryItem(savedAtEpochMs: Long): LibraryItem =
     LibraryItem(
         id = id,

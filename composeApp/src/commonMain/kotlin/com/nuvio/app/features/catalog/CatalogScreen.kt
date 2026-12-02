@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.poster.withCustomPosterUrls
 import com.nuvio.app.core.network.NetworkCondition
 import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
@@ -71,7 +72,10 @@ import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.library.LibrarySourceMode
 import com.nuvio.app.features.library.buildNativeLibrarySections
 import com.nuvio.app.features.library.buildLibraryVerticalProjection
+import com.nuvio.app.features.library.rememberLibraryMetadata
+import com.nuvio.app.features.library.rememberLibraryPosterPattern
 import com.nuvio.app.features.library.rememberNativeLibraryPlayback
+import com.nuvio.app.features.library.withLibraryMetadata
 import com.nuvio.app.features.library.toMetaPreview
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.navigation.LocalUseNativeNavigation
@@ -111,8 +115,11 @@ fun CatalogScreen(
                 continuingByKey[libraryDisplayItemKey(item.type, item.id)]?.let(onContinueWatchingClick)
             }
         }
-        remember(library, continuingByKey, latestActivity, nativeView, watchedUiState.watchedKeys, fullyWatchedSeriesKeys, target) {
-            val sections = if (library.sourceMode == LibrarySourceMode.LOCAL) {
+        val sourceSections = remember(
+            library.sections, library.sourceMode, continuingByKey, latestActivity, nativeView.tab,
+            watchedUiState.watchedKeys, fullyWatchedSeriesKeys,
+        ) {
+            if (library.sourceMode == LibrarySourceMode.LOCAL) {
                 buildNativeLibrarySections(
                     sections = library.sections,
                     tab = nativeView.tab,
@@ -125,8 +132,12 @@ fun CatalogScreen(
             } else {
                 emptyList()
             }
+        }
+        val metadata = rememberLibraryMetadata(sourceSections, nativeView.tab == NativeLibraryTab.WATCHING)
+        val posterPattern = rememberLibraryPosterPattern()
+        remember(sourceSections, metadata, nativeView, target, posterPattern, library.isLoaded, library.isLoading, library.errorMessage) {
             val projection = buildLibraryVerticalProjection(
-                sections = sections,
+                sections = sourceSections.withLibraryMetadata(metadata),
                 sourceMode = LibrarySourceMode.LOCAL,
                 selectedSectionKey = null,
                 selectedType = nativeView.type,
@@ -136,7 +147,7 @@ fun CatalogScreen(
                 keepUnavailableFilters = true,
             )
             CatalogUiState(
-                items = projection.entries.map { it.item.toMetaPreview() },
+                items = projection.entries.map { it.item.toMetaPreview() }.withCustomPosterUrls(posterPattern),
                 isLoading = !library.isLoaded || library.isLoading,
                 errorMessage = library.errorMessage,
             )
