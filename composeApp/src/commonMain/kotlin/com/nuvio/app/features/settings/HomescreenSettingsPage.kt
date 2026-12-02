@@ -1,42 +1,43 @@
 package com.nuvio.app.features.settings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.LocalNuvioReorderSession
+import com.nuvio.app.core.ui.NuvioReorderableItem
 import com.nuvio.app.core.ui.NuvioActionLabel
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.home.HomeCatalogSettingsItem
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
@@ -50,6 +51,9 @@ import nuvio.composeapp.generated.resources.layout_catalog_type
 import nuvio.composeapp.generated.resources.layout_catalog_type_sub
 import nuvio.composeapp.generated.resources.settings_homescreen_empty_message
 import nuvio.composeapp.generated.resources.settings_homescreen_empty_title
+import nuvio.composeapp.generated.resources.settings_homescreen_addon_catalog_count
+import nuvio.composeapp.generated.resources.settings_homescreen_follow_addons_order
+import nuvio.composeapp.generated.resources.settings_homescreen_follow_addons_order_description
 import nuvio.composeapp.generated.resources.settings_homescreen_keep_home_focused
 import nuvio.composeapp.generated.resources.settings_homescreen_limit_reached
 import nuvio.composeapp.generated.resources.settings_homescreen_load_failed_title
@@ -65,16 +69,16 @@ import nuvio.composeapp.generated.resources.settings_homescreen_show_hero
 import nuvio.composeapp.generated.resources.settings_homescreen_show_hero_description
 import nuvio.composeapp.generated.resources.settings_homescreen_summary
 import nuvio.composeapp.generated.resources.settings_homescreen_summary_hint
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 
 internal fun LazyListScope.homescreenSettingsContent(
     isTablet: Boolean,
     heroEnabled: Boolean,
     showCatalogType: Boolean,
     hideUnreleasedContent: Boolean,
+    followAddonsOrder: Boolean,
     items: List<HomeCatalogSettingsItem>,
     isCatalogLoading: Boolean,
     catalogErrorMessage: String?,
@@ -139,8 +143,8 @@ internal fun LazyListScope.homescreenSettingsContent(
             }
         }
     }
-    item {
-        if (isCatalogLoading && items.isEmpty()) {
+    if (isCatalogLoading && items.isEmpty()) {
+        item {
             Box(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                 contentAlignment = Alignment.Center,
@@ -149,7 +153,9 @@ internal fun LazyListScope.homescreenSettingsContent(
                     modifier = Modifier.size(28.dp),
                 )
             }
-        } else if (catalogErrorMessage != null && items.isEmpty()) {
+        }
+    } else if (catalogErrorMessage != null && items.isEmpty()) {
+        item {
             HomeEmptyStateCard(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(Res.string.settings_homescreen_load_failed_title),
@@ -157,13 +163,17 @@ internal fun LazyListScope.homescreenSettingsContent(
                 actionLabel = stringResource(Res.string.action_retry),
                 onActionClick = AddonRepository::refreshAll,
             )
-        } else if (items.isEmpty()) {
+        }
+    } else if (items.isEmpty()) {
+        item {
             HomeEmptyStateCard(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(Res.string.settings_homescreen_empty_title),
                 message = stringResource(Res.string.settings_homescreen_empty_message),
             )
-        } else {
+        }
+    } else {
+        item(key = HOMESCREEN_CATALOGS_HEADER_KEY) {
             val catalogCount = items.count { !it.isCollection }
             val collectionCount = items.count { it.isCollection }
             val sectionTitle = when {
@@ -181,18 +191,25 @@ internal fun LazyListScope.homescreenSettingsContent(
                     )
                 },
             ) {
-                val hapticFeedback = LocalHapticFeedback.current
-                val pinToMoveToast = stringResource(Res.string.settings_homescreen_pin_to_move_toast)
-
-                HomescreenCatalogList(
-                    isTablet = isTablet,
-                    items = items,
-                    onPinnedDragAttempt = {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                        NuvioToastController.show(pinToMoveToast)
-                    },
-                )
+                SettingsGroup(isTablet = isTablet) {
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.settings_homescreen_follow_addons_order),
+                        description = stringResource(Res.string.settings_homescreen_follow_addons_order_description),
+                        checked = followAddonsOrder,
+                        isTablet = isTablet,
+                        onCheckedChange = HomeCatalogSettingsRepository::setFollowAddonsOrder,
+                    )
+                }
             }
+        }
+        val entries = homescreenCatalogListEntries(items, followAddonsOrder)
+        itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+            HomescreenCatalogListEntry(
+                entry = entry,
+                isFirst = index == 0,
+                isLast = index == entries.lastIndex,
+                isTablet = isTablet,
+            )
         }
     }
 }
@@ -312,63 +329,139 @@ private fun HomescreenSummaryCard(
     }
 }
 
-@Composable
-private fun HomescreenCatalogList(
-    isTablet: Boolean,
+private class HomescreenCatalogListEntry(
+    val key: String,
+    val items: List<HomeCatalogSettingsItem>,
+    val isAddonBlock: Boolean = false,
+)
+
+private fun homescreenCatalogListEntries(
     items: List<HomeCatalogSettingsItem>,
-    onPinnedDragAttempt: () -> Unit,
-) {
-    var expandedKey by remember { mutableStateOf<String?>(null) }
-    val hapticFeedback = LocalHapticFeedback.current
-    val lazyListState = rememberLazyListState()
-    val reorderableLazyListState = rememberReorderableLazyListState(
-        lazyListState = lazyListState,
-    ) { from, to ->
-        val fromItem = items.getOrNull(from.index)
-        val toItem = items.getOrNull(to.index)
-        if (fromItem?.isPinnedToTop == true || toItem?.isPinnedToTop == true) {
-            return@rememberReorderableLazyListState
-        }
-        HomeCatalogSettingsRepository.moveByIndex(from.index, to.index)
-        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    followAddonsOrder: Boolean,
+): List<HomescreenCatalogListEntry> {
+    if (!followAddonsOrder) {
+        return items.map { HomescreenCatalogListEntry(homescreenCatalogRowKey(it.key), listOf(it)) }
     }
+    val entries = mutableListOf<HomescreenCatalogListEntry>()
+    var block = mutableListOf<HomeCatalogSettingsItem>()
+    fun closeBlock() {
+        if (block.isEmpty()) return
+        entries += HomescreenCatalogListEntry(homescreenCatalogBlockKey(block.first().key), block, isAddonBlock = true)
+        block = mutableListOf()
+    }
+    items.forEach { item ->
+        if (item.isCollection || item.addonKey == null) {
+            closeBlock()
+            entries += HomescreenCatalogListEntry(homescreenCatalogRowKey(item.key), listOf(item))
+        } else {
+            if (block.isNotEmpty() && block.last().addonKey != item.addonKey) closeBlock()
+            block += item
+        }
+    }
+    closeBlock()
+    return entries
+}
 
-    SettingsGroup(isTablet = isTablet) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = if (isTablet) 900.dp else 680.dp),
-            state = lazyListState,
+@Composable
+private fun LazyItemScope.HomescreenCatalogListEntry(
+    entry: HomescreenCatalogListEntry,
+    isFirst: Boolean,
+    isLast: Boolean,
+    isTablet: Boolean,
+) {
+    val collapsed = entry.isAddonBlock && LocalNuvioReorderSession.current?.isCompact == true
+    NuvioReorderableItem(
+        key = entry.key,
+        enabled = entry.items.none { it.isPinnedToTop },
+    ) { dragHandleScope, isDragging ->
+        Column(
+            modifier = Modifier.settingsCardSegment(
+                isFirst = isFirst,
+                isLast = isLast,
+                isLifted = isDragging,
+            ),
         ) {
-            itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
-                ReorderableItem(
-                    reorderableLazyListState,
-                    key = item.key,
-                    enabled = !item.isPinnedToTop,
-                ) { isDragging ->
-                    val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
-
-                    Surface(shadowElevation = elevation) {
-                        Column {
-                            if (index > 0) {
-                                SettingsGroupDivider(isTablet = isTablet)
-                            }
-                            HomescreenCatalogRow(
-                                item = item,
-                                isTablet = isTablet,
-                                expanded = expandedKey == item.key,
-                                onExpandedChange = { shouldExpand ->
-                                    expandedKey = if (shouldExpand) item.key else null
-                                },
-                                onTitleChange = { HomeCatalogSettingsRepository.setCustomTitle(item.key, it) },
-                                onEnabledChange = { HomeCatalogSettingsRepository.setEnabled(item.key, it) },
-                                dragHandleScope = this@ReorderableItem,
-                                onPinnedDragAttempt = onPinnedDragAttempt,
-                            )
-                        }
-                    }
+            if (collapsed) {
+                if (!isFirst) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                }
+                HomescreenCollapsedAddonRow(
+                    addonName = entry.items.first().addonName,
+                    catalogCount = entry.items.size,
+                    isTablet = isTablet,
+                )
+                return@Column
+            }
+            entry.items.forEachIndexed { index, item ->
+                key(item.key) {
+                    HomescreenCatalogEntryRow(
+                        item = item,
+                        showDivider = !isFirst || index > 0,
+                        isTablet = isTablet,
+                        dragHandleScope = dragHandleScope,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomescreenCatalogEntryRow(
+    item: HomeCatalogSettingsItem,
+    showDivider: Boolean,
+    isTablet: Boolean,
+    dragHandleScope: ReorderableCollectionItemScope?,
+) {
+    var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
+    val hapticFeedback = LocalHapticFeedback.current
+    val pinToMoveToast = stringResource(Res.string.settings_homescreen_pin_to_move_toast)
+    if (showDivider) {
+        SettingsGroupDivider(isTablet = isTablet)
+    }
+    HomescreenCatalogRow(
+        item = item,
+        isTablet = isTablet,
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        onTitleChange = { HomeCatalogSettingsRepository.setCustomTitle(item.key, it) },
+        onEnabledChange = { HomeCatalogSettingsRepository.setEnabled(item.key, it) },
+        dragHandleScope = dragHandleScope,
+        onPinnedDragAttempt = {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            NuvioToastController.show(pinToMoveToast)
+        },
+    )
+}
+
+@Composable
+private fun HomescreenCollapsedAddonRow(
+    addonName: String,
+    catalogCount: Int,
+    isTablet: Boolean,
+) {
+    val tokens = MaterialTheme.nuvio
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = if (isTablet) 20.dp else 16.dp,
+                vertical = if (isTablet) 18.dp else 16.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = addonName,
+            style = MaterialTheme.typography.bodyLarge,
+            color = tokens.colors.textPrimary,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = pluralStringResource(Res.plurals.settings_homescreen_addon_catalog_count, catalogCount, catalogCount),
+            style = MaterialTheme.typography.bodyMedium,
+            color = tokens.colors.textMuted,
+        )
     }
 }

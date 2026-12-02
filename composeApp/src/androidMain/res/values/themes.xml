@@ -10,4 +10,5 @@
     <style name="Theme.Nuvio.Splash.RoseGold" parent="@style/Theme.Nuvio.Splash" />
     <style name="Theme.Nuvio.Splash.Copper" parent="@style/Theme.Nuvio.Splash" />
     <style name="Theme.Nuvio.Splash.Graphite" parent="@style/Theme.Nuvio.Splash" />
+    <style name="Theme.Nuvio.Splash.Gold" parent="@style/Theme.Nuvio.Splash" />
 </resources>

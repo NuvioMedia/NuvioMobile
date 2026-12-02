@@ -31,6 +31,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -227,6 +228,90 @@ class HomeCatalogSettingsRepositoryTest {
 
         assertEquals(settings, HomeCatalogSettingsRepository.uiState.value)
     }
+
+    @Test
+    fun followAddonsOrderShowsTheAddonOrderAndKeepsTheCustomOrder() {
+        HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
+        HomeCatalogSettingsRepository.moveByIndex(fromIndex = 2, toIndex = 0)
+        assertEquals(listOf("b:movie:b1", "a:movie:a1", "a:movie:a2"), itemKeys())
+
+        HomeCatalogSettingsRepository.setFollowAddonsOrder(true)
+
+        assertEquals(listOf("a:movie:a1", "a:movie:a2", "b:movie:b1"), itemKeys())
+        assertTrue(HomeCatalogSettingsRepository.uiState.value.items.none { it.canReorder })
+        assertEquals(
+            listOf("a:movie:a1", "a:movie:a2", "b:movie:b1"),
+            HomeCatalogSettingsRepository.snapshot().preferences.entries.sortedBy { it.value.order }.map { it.key },
+        )
+        HomeCatalogSettingsRepository.moveByIndex(fromIndex = 2, toIndex = 0)
+        assertEquals(listOf("a:movie:a1", "a:movie:a2", "b:movie:b1"), itemKeys())
+
+        HomeCatalogSettingsRepository.setFollowAddonsOrder(false)
+
+        assertEquals(listOf("b:movie:b1", "a:movie:a1", "a:movie:a2"), itemKeys())
+    }
+
+    @Test
+    fun followAddonsOrderMovesACollectionOverAWholeAddon() {
+        HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
+        HomeCatalogSettingsRepository.syncCollections(listOf(collection()))
+        HomeCatalogSettingsRepository.setFollowAddonsOrder(true)
+        assertEquals(listOf("a:movie:a1", "a:movie:a2", "b:movie:b1", "collection_favorites"), itemKeys())
+
+        HomeCatalogSettingsRepository.moveByIndex(fromIndex = 3, toIndex = 2)
+        assertEquals(listOf("a:movie:a1", "a:movie:a2", "collection_favorites", "b:movie:b1"), itemKeys())
+
+        HomeCatalogSettingsRepository.moveByIndex(fromIndex = 2, toIndex = 1)
+        assertEquals(listOf("collection_favorites", "a:movie:a1", "a:movie:a2", "b:movie:b1"), itemKeys())
+    }
+
+    @Test
+    fun followAddonsOrderIsRestoredFromStorage() {
+        HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
+        HomeCatalogSettingsRepository.moveByIndex(fromIndex = 2, toIndex = 0)
+        HomeCatalogSettingsRepository.setFollowAddonsOrder(true)
+
+        HomeCatalogSettingsRepository.onProfileChanged()
+        HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
+
+        assertTrue(HomeCatalogSettingsRepository.uiState.value.followAddonsOrder)
+        assertEquals(listOf("a:movie:a1", "a:movie:a2", "b:movie:b1"), itemKeys())
+    }
+
+    @Test
+    fun moveByKeyMovesACatalogButNotAPinnedCollection() {
+        HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
+        HomeCatalogSettingsRepository.syncCollections(listOf(collection().copy(pinToTop = true)))
+        assertEquals(listOf("collection_favorites", "a:movie:a1", "a:movie:a2", "b:movie:b1"), itemKeys())
+
+        assertTrue(HomeCatalogSettingsRepository.moveByKey("b:movie:b1", "a:movie:a1"))
+        assertEquals(listOf("collection_favorites", "b:movie:b1", "a:movie:a1", "a:movie:a2"), itemKeys())
+
+        assertFalse(HomeCatalogSettingsRepository.moveByKey("b:movie:b1", "collection_favorites"))
+        assertFalse(HomeCatalogSettingsRepository.moveByKey("collection_favorites", "a:movie:a1"))
+        assertEquals(listOf("collection_favorites", "b:movie:b1", "a:movie:a1", "a:movie:a2"), itemKeys())
+    }
+
+    private fun itemKeys() = HomeCatalogSettingsRepository.uiState.value.items.map { it.key }
+
+    private fun twoAddons() = listOf(
+        catalogAddon(id = "a", catalogIds = listOf("a1", "a2")),
+        catalogAddon(id = "b", catalogIds = listOf("b1")),
+    )
+
+    private fun catalogAddon(id: String, catalogIds: List<String>) = ManagedAddon(
+        manifestUrl = "https://$id.example.com/manifest.json",
+        manifest = AddonManifest(
+            id = id,
+            name = id,
+            description = "",
+            version = "1",
+            resources = emptyList(),
+            types = listOf("movie"),
+            catalogs = catalogIds.map { AddonCatalog(type = "movie", id = it, name = it) },
+            transportUrl = "https://$id.example.com",
+        ),
+    )
 
     private fun addon() = ManagedAddon(
         manifestUrl = "https://example.com/manifest.json",
