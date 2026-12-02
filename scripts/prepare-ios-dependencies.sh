@@ -13,8 +13,8 @@ if [[ ! -f "${repository_root}/MPVKit/Package.swift" ]]; then
 fi
 
 # The Usenet engine as a static library (iOS apps cannot start its Android sidecar process).
-usenet_engine_tag=usenet-ios-b95bc126c2c97063
-usenet_engine_checksum=2da1e9bee56f8ee0215c417c2c810e608ba4bcb036f5317d7ad56caa949374a1
+usenet_engine_tag=usenet-ios-cbd2eff07c6471de
+usenet_engine_checksum=95110b24042b505b1a6fd5c3d228c584d5755eccffdf5a8ca4726358a4e78ad7
 usenet_engine_repository="${NUVIO_USENET_ENGINE_REPOSITORY:-NuvioMedia/nuvio-usenet-engine}"
 usenet_framework="${repository_root}/../nuvio-usenet-engine/build/ios/NuvioUsenet.xcframework"
 
