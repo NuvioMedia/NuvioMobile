@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">انسٹالیشن ناکام</string>
     <string name="addons_modal_success_message">%1$s کی تصدیق ہو گئی اور کامیابی سے شامل کر دیا گیا۔</string>
     <string name="addons_modal_success_title">Addon انسٹال ہو گیا</string>
-    <string name="addons_move_down">Addon کو نیچے منتقل کریں</string>
-    <string name="addons_move_up">Addon کو اوپر منتقل کریں</string>
     <string name="addons_overview_active">فعال</string>
     <string name="addons_overview_addons">Addons</string>
     <string name="addons_overview_catalogs">کیٹلاگز</string>
@@ -450,7 +448,6 @@
     <string name="compose_player_panel_streams">اسٹریمز</string>
     <string name="compose_player_playback_error">پلے بیک میں خرابی</string>
     <string name="compose_player_playing">چل رہا ہے</string>
-    <string name="compose_player_fetch_subtitles">سب ٹائٹلز حاصل کرنے کے لیے ٹیپ کریں</string>
     <string name="compose_player_go_back">واپس جائیں</string>
     <string name="compose_player_reload">دوبارہ لوڈ کریں</string>
     <string name="compose_player_reset">ری سیٹ کریں</string>

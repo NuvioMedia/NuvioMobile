@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">Instalacija nije uspjela</string>
     <string name="addons_modal_success_message">%1$s je uspješno provjeren i dodan.</string>
     <string name="addons_modal_success_title">Dodatak je instaliran</string>
-    <string name="addons_move_down">Pomakni dodatak dolje</string>
-    <string name="addons_move_up">Pomakni dodatak gore</string>
     <string name="addons_overview_active">Aktivno</string>
     <string name="addons_overview_addons">Dodaci</string>
     <string name="addons_overview_catalogs">Katalozi</string>
@@ -450,7 +448,6 @@
     <string name="compose_player_panel_streams">Streamovi</string>
     <string name="compose_player_playback_error">Pogreška pri reprodukciji</string>
     <string name="compose_player_playing">Reproducira se</string>
-    <string name="compose_player_fetch_subtitles">Dodirnite za dohvaćanje titlova</string>
     <string name="compose_player_go_back">Idi natrag</string>
     <string name="compose_player_reload">Ponovno učitaj</string>
     <string name="compose_player_reset">Poništi</string>

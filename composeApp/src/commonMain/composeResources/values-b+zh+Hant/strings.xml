@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">安裝失敗</string>
     <string name="addons_modal_success_message">%1$s 已驗證並成功新增。</string>
     <string name="addons_modal_success_title">附加元件已安裝</string>
-    <string name="addons_move_down">將附加元件下移</string>
-    <string name="addons_move_up">將附加元件上移</string>
     <string name="addons_overview_active">啟用中</string>
     <string name="addons_overview_addons">附加元件</string>
     <string name="addons_overview_catalogs">目錄</string>
@@ -461,7 +459,6 @@
     <string name="compose_player_panel_streams">串流</string>
     <string name="compose_player_playback_error">播放錯誤</string>
     <string name="compose_player_playing">播放中</string>
-    <string name="compose_player_fetch_subtitles">點按以取得字幕</string>
     <string name="compose_player_go_back">返回</string>
     <string name="compose_player_reload">重新載入</string>
     <string name="compose_player_reset">重設</string>

@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Cài đặt thất bại</string>
     <string name="addons_modal_success_message">%1$s đã được xác minh và cài đặt thành công</string>
     <string name="addons_modal_success_title">Đã cài đặt tiện ích</string>
-    <string name="addons_move_down">Chuyển tiện ích xuống</string>
-    <string name="addons_move_up">Chuyển tiện ích lên</string>
     <string name="addons_overview_active">Hoạt động</string>
     <string name="addons_overview_addons">Tiện ích</string>
     <string name="addons_overview_catalogs">Danh mục</string>
@@ -426,6 +424,7 @@
     <string name="compose_player_audio_amplification">Khuếch đại</string>
     <string name="compose_player_audio_amplification_keep">Áp dụng cho các video tiếp theo</string>
     <string name="compose_player_center_mix">Mức trộn kênh trung tâm</string>
+    <string name="compose_player_night_mode">Chế độ ban đêm</string>
     <string name="compose_player_audio">Âm thanh</string>
     <string name="compose_player_auto_sync">Tự đồng bộ</string>
     <string name="compose_player_bold">In đậm</string>
@@ -461,7 +460,6 @@
     <string name="compose_player_panel_streams">Luồng</string>
     <string name="compose_player_playback_error">Lỗi phát lại</string>
     <string name="compose_player_playing">Đang phát</string>
-    <string name="compose_player_fetch_subtitles">Tải phụ đề</string>
     <string name="compose_player_go_back">Quay lại</string>
     <string name="compose_player_reload">Tải lại</string>
     <string name="compose_player_reset">Đặt lại</string>
@@ -1302,6 +1300,15 @@
     <string name="settings_playback_exo_chapters_description">Đọc các chương của tệp MKV để đánh dấu trên thanh tiến trình và chuyển đổi qua lại giữa chúng.</string>
     <string name="settings_playback_chapter_title">Hiển thị tên chương</string>
     <string name="settings_playback_chapter_title_description">Hiển thị tên chương hiện tại phía trên thanh tiến trình.</string>
+    <string name="settings_playback_night_mode">Chế độ ban đêm</string>
+    <string name="settings_playback_night_mode_description">Tăng âm lượng lời thoại và các âm thanh nhỏ để bạn có thể giữ mức âm lượng thấp. Hoạt động với ExoPlayer.</string>
+    <string name="settings_playback_night_mode_off">Tắt</string>
+    <string name="settings_playback_night_mode_light">Nhẹ</string>
+    <string name="settings_playback_night_mode_light_desc">Tăng nhẹ, tối đa +6 dB</string>
+    <string name="settings_playback_night_mode_medium">Trung bình</string>
+    <string name="settings_playback_night_mode_medium_desc">Tăng rõ lời thoại, tối đa +10 dB</string>
+    <string name="settings_playback_night_mode_strong">Mạnh</string>
+    <string name="settings_playback_night_mode_strong_desc">Tối đa +15 dB, phù hợp để xem vào ban đêm với âm lượng thấp</string>
     <string name="settings_playback_remember_audio_delay">Ghi nhớ độ trễ âm thanh cho từng thiết bị</string>
     <string name="settings_playback_remember_audio_delay_description">Khôi phục độ trễ âm thanh đã đặt trong trình phát mỗi khi cùng đầu ra được sử dụng lại, ví dụ như loa điện thoại, tai nghe có dây hoặc từng thiết bị Bluetooth</string>
     <string name="settings_playback_downmix_section">Hạ kênh âm thanh</string>
@@ -2414,6 +2421,8 @@
     <string name="settings_p2p_profile_balanced_description">Cân bằng được khuyến nghị giữa tốc độ khởi động và độ ổn định kết nối</string>
     <string name="settings_p2p_profile_fast_description">Sử dụng nhiều kết nối người dùng ngang hàng hơn cho torrent khó tải hoặc có bitrate cao</string>
     <string name="settings_p2p_cache_size_title">Dung lượng bộ nhớ đệm torrent</string>
+    <string name="settings_p2p_cache_memory_only">Chỉ bộ nhớ</string>
+    <string name="settings_p2p_cache_memory_only_description">Dữ liệu torrent chỉ giữ trên RAM và không bao giờ ghi vào bộ nhớ lưu trữ. Tua ngược sẽ phải tải xuống lại.</string>
     <string name="settings_p2p_cache_none">Không có bộ nhớ đệm vĩnh viễn</string>
     <string name="settings_p2p_cache_2_gb">2 GB</string>
     <string name="settings_p2p_cache_5_gb">5 GB</string>
