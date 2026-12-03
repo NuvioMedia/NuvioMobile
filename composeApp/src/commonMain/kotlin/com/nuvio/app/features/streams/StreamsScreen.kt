@@ -71,7 +71,15 @@ import com.nuvio.app.core.ui.backdropControlColor
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
+import com.nuvio.app.features.downloads.DownloadEngine
+import com.nuvio.app.features.downloads.DownloadEnginePickerDialog
+import com.nuvio.app.features.downloads.DownloadEnqueueResult
+import com.nuvio.app.features.downloads.DownloadFallbackDialog
+import com.nuvio.app.features.downloads.DownloadFallbackReason
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.downloads.DownloadsSettingsRepository
+import com.nuvio.app.features.downloads.displayName
+import com.nuvio.app.features.downloads.isExternalManagerCompatibleUrl
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -159,11 +167,19 @@ fun StreamsScreen(
     remember {
         DownloadsRepository.ensureLoaded()
     }
+    val downloadsSettings by remember {
+        DownloadsSettingsRepository.ensureLoaded()
+        DownloadsSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
     val isEpisode = seasonNumber != null && episodeNumber != null
     val clipboardManager = LocalClipboardManager.current
     val streamLinkCopiedText = stringResource(Res.string.streams_link_copied)
     val noDirectStreamLinkText = stringResource(Res.string.streams_no_direct_link)
     var streamActionsTarget by remember(videoId) { mutableStateOf<StreamItem?>(null) }
+    var showEnginePicker by remember(videoId) { mutableStateOf(false) }
+    var pendingDownloadFallback by remember(videoId) {
+        mutableStateOf<StreamDownloadFallback?>(null)
+    }
     val downloadScope = rememberCoroutineScope()
     var preferredFilterApplied by remember(videoId) { mutableStateOf(false) }
     val episodeProgress = watchProgressUiState.progressForVideo(
@@ -228,6 +244,39 @@ fun StreamsScreen(
             episode = episodeNumber,
             manualSelection = manualSelection,
         )
+    }
+    val enqueueStreamDownload: (StreamItem, DownloadEngine) -> Unit = { stream, engine ->
+        val result = DownloadsRepository.enqueueFromStream(
+            contentType = type,
+            videoId = videoId,
+            parentMetaId = parentMetaId,
+            parentMetaType = parentMetaType,
+            title = title,
+            logo = logo,
+            poster = poster,
+            background = background,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+            episodeTitle = episodeTitle,
+            episodeThumbnail = episodeThumbnail,
+            stream = stream,
+            preferredEngine = engine,
+        )
+        when (result) {
+            DownloadEnqueueResult.ExternalManagerUnavailable -> {
+                pendingDownloadFallback = StreamDownloadFallback(
+                    stream = stream,
+                    reason = DownloadFallbackReason.ManagerUnavailable,
+                )
+            }
+            DownloadEnqueueResult.ExternalUnsupportedFormat -> {
+                pendingDownloadFallback = StreamDownloadFallback(
+                    stream = stream,
+                    reason = DownloadFallbackReason.UnsupportedStream,
+                )
+            }
+            else -> NuvioToastController.show(result.toastMessage())
+        }
     }
 
     if (showLoadingScreen) return
@@ -306,6 +355,8 @@ fun StreamsScreen(
         StreamActionsSheet(
             stream = streamActionsTarget,
             externalPlayerEnabled = playerSettings.externalPlayerEnabled,
+            engine = downloadsSettings.engine,
+            onChangeEngine = { showEnginePicker = true },
             onDismiss = { streamActionsTarget = null },
             onCopyLink = { stream ->
                 val directUrl = stream.playableDirectUrl ?: stream.externalOpenUrl
@@ -351,22 +402,7 @@ fun StreamsScreen(
                         )
                         when (resolved) {
                             is DirectDebridPlayableResult.Success -> {
-                                val result = DownloadsRepository.enqueueFromStream(
-                                    contentType = type,
-                                    videoId = videoId,
-                                    parentMetaId = parentMetaId,
-                                    parentMetaType = parentMetaType,
-                                    title = title,
-                                    logo = logo,
-                                    poster = poster,
-                                    background = background,
-                                    seasonNumber = seasonNumber,
-                                    episodeNumber = episodeNumber,
-                                    episodeTitle = episodeTitle,
-                                    episodeThumbnail = episodeThumbnail,
-                                    stream = resolved.stream,
-                                )
-                                NuvioToastController.show(result.toastMessage())
+                                enqueueStreamDownload(resolved.stream, downloadsSettings.engine)
                             }
                             else -> {
                                 val message = resolved.toastMessage()
@@ -377,22 +413,7 @@ fun StreamsScreen(
                         }
                     }
                 } else {
-                    val result = DownloadsRepository.enqueueFromStream(
-                        contentType = type,
-                        videoId = videoId,
-                        parentMetaId = parentMetaId,
-                        parentMetaType = parentMetaType,
-                        title = title,
-                        logo = logo,
-                        poster = poster,
-                        background = background,
-                        seasonNumber = seasonNumber,
-                        episodeNumber = episodeNumber,
-                        episodeTitle = episodeTitle,
-                        episodeThumbnail = episodeThumbnail,
-                        stream = stream,
-                    )
-                    NuvioToastController.show(result.toastMessage())
+                    enqueueStreamDownload(stream, downloadsSettings.engine)
                 }
             },
             onOpen = { stream, openExternally ->
@@ -404,8 +425,39 @@ fun StreamsScreen(
                 )
             },
         )
+
+        if (showEnginePicker) {
+            DownloadEnginePickerDialog(
+                selected = downloadsSettings.engine,
+                onSelect = { engine ->
+                    DownloadsSettingsRepository.setEngine(engine)
+                    showEnginePicker = false
+                },
+                onDismiss = { showEnginePicker = false },
+            )
+        }
+
+        pendingDownloadFallback?.let { fallback ->
+            DownloadFallbackDialog(
+                engine = downloadsSettings.engine,
+                reason = fallback.reason,
+                canFallbackToBuiltIn = isExternalManagerCompatibleUrl(
+                    fallback.stream.playableDirectUrl.orEmpty(),
+                ),
+                onConfirmBuiltIn = {
+                    pendingDownloadFallback = null
+                    enqueueStreamDownload(fallback.stream, DownloadEngine.BuiltIn)
+                },
+                onDismiss = { pendingDownloadFallback = null },
+            )
+        }
     }
 }
+
+private data class StreamDownloadFallback(
+    val stream: StreamItem,
+    val reason: DownloadFallbackReason,
+)
 
 @Composable
 private fun MobileStreamsLayout(
@@ -966,6 +1018,8 @@ private fun StreamSourceHeader(
 private fun StreamActionsSheet(
     stream: StreamItem?,
     externalPlayerEnabled: Boolean,
+    engine: DownloadEngine,
+    onChangeEngine: () -> Unit,
     onDismiss: () -> Unit,
     onCopyLink: (StreamItem) -> Unit,
     onDownload: (StreamItem) -> Unit,
@@ -1042,6 +1096,20 @@ private fun StreamActionsSheet(
                         dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
                     }
                 },
+            )
+            NuvioBottomSheetActionRow(
+                icon = Icons.Rounded.Download,
+                title = stringResource(Res.string.downloads_engine_change),
+                trailingContent = {
+                    Text(
+                        text = engine.displayName(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                onClick = onChangeEngine,
             )
             NuvioBottomSheetActionRow(
                 icon = Icons.Rounded.Download,

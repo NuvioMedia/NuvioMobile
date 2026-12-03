@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -36,6 +37,7 @@ internal fun StreamInfoOverlay(
     addonLogo: String?,
     streamName: String,
     streamDescription: String?,
+    isLocalSource: Boolean = false,
     playbackEngine: AndroidPlaybackEngine?,
     serverPlayback: String?,
     mediaInfo: PlayerMediaInfo,
@@ -58,6 +60,10 @@ internal fun StreamInfoOverlay(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             StreamInfoSection(stringResource(Res.string.stream_info_section_source)) {
+                if (isLocalSource) {
+                    OfflineSourceBadge()
+                    Spacer(Modifier.height(8.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!addonLogo.isNullOrBlank()) {
                         AsyncImage(
@@ -85,11 +91,17 @@ internal fun StreamInfoOverlay(
                 if (!streamDescription.isNullOrBlank()) {
                     StreamInfoSecondaryText(streamDescription, Modifier.padding(top = 2.dp))
                 }
-                if (playbackEngine != null || serverPlayback != null) {
+                if (playbackEngine != null || serverPlayback != null || isLocalSource) {
                     Spacer(Modifier.height(6.dp))
                     StreamInfoRow {
                         StreamInfoItem(stringResource(Res.string.stream_info_player_engine), playbackEngine?.label)
                         StreamInfoItem(stringResource(Res.string.stream_info_server), serverPlayback)
+                        if (isLocalSource) {
+                            StreamInfoItem(
+                                label = stringResource(Res.string.player_stream_info_source),
+                                value = stringResource(Res.string.player_stream_info_source_local),
+                            )
+                        }
                     }
                 }
             }
@@ -166,6 +178,20 @@ internal fun StreamInfoOverlay(
             }
         }
     }
+}
+
+@Composable
+private fun OfflineSourceBadge() {
+    Text(
+        text = stringResource(Res.string.player_offline_badge),
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.White.copy(alpha = 0.16f))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = Color.White,
+    )
 }
 
 @Composable

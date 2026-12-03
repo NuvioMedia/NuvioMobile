@@ -12,6 +12,16 @@
         android:name="android.hardware.wifi"
         android:required="false" />
 
+    <!-- External download managers are discovered by package and launched by intent. -->
+    <queries>
+        <package android:name="com.abdownloadmanager.android" />
+        <package android:name="com.abdownloadmanager.mobile" />
+        <package android:name="idm.internet.download.manager" />
+        <package android:name="idm.internet.download.manager.plus" />
+        <package android:name="com.dv.adm" />
+        <package android:name="com.dv.adm.pay" />
+    </queries>
+
     <application
         android:name="com.nuvio.app.NuvioApplication"
         android:allowBackup="false"

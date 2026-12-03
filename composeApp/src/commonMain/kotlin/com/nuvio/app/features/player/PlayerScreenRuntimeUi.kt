@@ -861,6 +861,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         addonLogo = activeAddonLogo,
         streamName = activeStreamTitle,
         streamDescription = activeStreamSubtitle,
+        isLocalSource = isLocalSource,
         playbackEngine = playerController?.playbackEngine,
         serverPlayback = serverPlaybackSummary(),
         mediaInfo = streamMediaInfo,
