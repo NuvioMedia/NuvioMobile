@@ -10,17 +10,24 @@ import com.nuvio.app.features.profiles.ProfileRepository
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlin.concurrent.Volatile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
@@ -37,11 +44,17 @@ data class SyncCatalogItem(
     val key: String = "",
 )
 
+private const val MOBILE_HERO_SOURCES = "mobile_hero_sources"
+
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SyncHomeCatalogPayload(
     @SerialName("show_catalog_type") val showCatalogType: Boolean = true,
     @SerialName("hide_unreleased_content") val hideUnreleasedContent: Boolean = false,
     val items: List<SyncCatalogItem> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName(MOBILE_HERO_SOURCES)
+    val heroSources: Map<String, Boolean>? = null,
 )
 
 @Serializable
@@ -71,6 +84,7 @@ internal fun mergeHomeCatalogSettingsJson(
 object HomeCatalogSettingsSyncService {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val log = Logger.withTag("HomeCatalogSettingsSyncService")
+    private val syncMutex = Mutex()
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -82,6 +96,7 @@ object HomeCatalogSettingsSyncService {
     @Volatile
     var isSyncingFromRemote: Boolean = false
 
+    @Volatile
     private var pushJob: Job? = null
 
     @Volatile
@@ -93,39 +108,44 @@ object HomeCatalogSettingsSyncService {
     suspend fun pullFromServer(profileId: Int) {
         runCatching {
             val pullToken = currentPullToken(profileId) ?: return
-            val localPayload = HomeCatalogSettingsRepository.exportToSyncPayload()
-            val remoteBlob = fetchRemoteBlob(profileId)
-            cachedSharedSettings = CachedSharedSettings(
-                token = pullToken,
-                settingsJson = remoteBlob?.settingsJson ?: buildJsonObject { },
-            )
-            val remotePayload = remoteBlob?.let { blob ->
-                decodePayloadPreservingLocalDefaults(blob.settingsJson, localPayload)
-            }
+            syncMutex.withLock {
+                if (currentPullToken() != pullToken) return
+                val localPayload = HomeCatalogSettingsRepository.exportToSyncPayload()
+                val remoteBlob = fetchRemoteBlob(profileId)
+                if (currentPullToken() != pullToken) return
+                cachedSharedSettings = CachedSharedSettings(
+                    token = pullToken,
+                    settingsJson = remoteBlob?.settingsJson ?: buildJsonObject { },
+                )
+                val remotePayload = remoteBlob?.let { blob ->
+                    decodePayloadPreservingLocalDefaults(blob.settingsJson, localPayload)
+                }
 
-            if (remoteBlob == null) {
-                log.i { "pullFromServer — no remote home catalog settings found; preserving local" }
-                markInitialPullComplete(pullToken)
-                return
-            }
+                if (remoteBlob == null) {
+                    log.i { "pullFromServer — no remote home catalog settings found; preserving local" }
+                    markInitialPullComplete(pullToken)
+                    return
+                }
 
-            if (remotePayload == null) {
-                log.w { "pullFromServer — failed to parse remote home catalog settings" }
-                markInitialPullComplete(pullToken)
-                return
-            }
+                if (remotePayload == null) {
+                    log.w { "pullFromServer — failed to parse remote home catalog settings" }
+                    completedInitialPull = pullToken
+                    return
+                }
 
-            if (remotePayload.items.isEmpty()) {
-                log.i { "pullFromServer — remote has empty items, preserving local catalog order" }
+                if (remotePayload.items.isEmpty()) {
+                    log.i { "pullFromServer — remote has empty items, preserving local catalog order" }
+                    applyRemotePayload(remotePayload)
+                    markInitialPullComplete(pullToken)
+                    return
+                }
+
                 applyRemotePayload(remotePayload)
+                log.i { "pullFromServer — applied ${remotePayload.items.size} items from remote" }
                 markInitialPullComplete(pullToken)
-                return
             }
-
-            applyRemotePayload(remotePayload)
-            log.i { "pullFromServer — applied ${remotePayload.items.size} items from remote" }
-            markInitialPullComplete(pullToken)
         }.onFailure { e ->
+            if (e is CancellationException) throw e
             isSyncingFromRemote = false
             log.e(e) { "pullFromServer — FAILED" }
         }
@@ -146,21 +166,56 @@ object HomeCatalogSettingsSyncService {
         }
     }
 
+    internal suspend fun flushHeroSourcesBeforeSignOut() {
+        val token = currentPullToken() ?: return
+        if (!hasCompletedInitialPull(token)) return
+
+        withTimeoutOrNull(2_000L) {
+            pushJob?.join()
+            if (currentPullToken() != token) return@withTimeoutOrNull
+
+            val heroSources = HomeCatalogSettingsRepository.exportToSyncPayload().heroSources
+                ?: return@withTimeoutOrNull
+            val remoteHeroSources = cachedSharedSettings?.takeIf { it.token == token }
+                ?.settingsJson?.get(MOBILE_HERO_SOURCES)
+            if (remoteHeroSources != json.encodeToJsonElement(heroSources)) {
+                pushToRemote(token)
+            }
+        }
+    }
+
+    internal fun clearAccountState() {
+        pushJob?.cancel()
+        pushJob = null
+        completedInitialPull = null
+        cachedSharedSettings = null
+        isSyncingFromRemote = false
+    }
+
     private suspend fun pushToRemote(token: PullToken) {
         runCatching {
-            val payload = HomeCatalogSettingsRepository.exportToSyncPayload()
-            val jsonElement = mergedSharedPayloadJson(token, payload)
+            syncMutex.withLock {
+                if (currentPullToken() != token) return
+                val heroSourceChange = HomeCatalogSettingsRepository.pendingHeroSourceChange()
+                val payload = HomeCatalogSettingsRepository.exportToSyncPayload()
+                val jsonElement = mergedSharedPayloadJson(token, payload)
 
-            val params = buildJsonObject {
-                put("p_profile_id", token.profileId)
-                put("p_platform", HOME_CATALOG_SHARED_SYNC_PLATFORM)
-                put("p_settings_json", jsonElement)
-                putSyncOriginClientId()
+                val params = buildJsonObject {
+                    put("p_profile_id", token.profileId)
+                    put("p_platform", HOME_CATALOG_SHARED_SYNC_PLATFORM)
+                    put("p_settings_json", jsonElement)
+                    putSyncOriginClientId()
+                }
+                SupabaseProvider.client.postgrest.rpc("sync_push_home_catalog_settings", params)
+                if (currentPullToken() != token) return
+                cachedSharedSettings = CachedSharedSettings(token = token, settingsJson = jsonElement)
+                if (payload.heroSources != null) {
+                    HomeCatalogSettingsRepository.markHeroSourcesSynced(heroSourceChange)
+                }
+                log.d { "pushToRemote — success" }
             }
-            SupabaseProvider.client.postgrest.rpc("sync_push_home_catalog_settings", params)
-            cachedSharedSettings = CachedSharedSettings(token = token, settingsJson = jsonElement)
-            log.d { "pushToRemote — success" }
         }.onFailure { e ->
+            if (e is CancellationException) throw e
             log.e(e) { "pushToRemote — FAILED" }
         }
     }
@@ -179,6 +234,9 @@ object HomeCatalogSettingsSyncService {
 
     private fun markInitialPullComplete(token: PullToken) {
         completedInitialPull = token
+        if (pushJob?.isActive != true && HomeCatalogSettingsRepository.pendingHeroSourceChange() != null) {
+            triggerPush()
+        }
     }
 
     private fun applyRemotePayload(
