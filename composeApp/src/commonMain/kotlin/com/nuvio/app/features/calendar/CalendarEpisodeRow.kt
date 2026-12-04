@@ -28,6 +28,7 @@ import coil3.compose.AsyncImage
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.home.components.ContinueWatchingPremiereBadgeColor
 import com.nuvio.app.features.watchprogress.computeAirDateBadgeText
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_aired
@@ -114,8 +115,8 @@ private fun EpisodeStatus(entry: CalendarEntry, todayIso: String) {
     val (text, background, content) = when {
         entry.episode.episode == 1 -> Triple(
             stringResource(Res.string.calendar_premiere),
-            colors.accent.copy(alpha = 0.2f),
-            colors.accent,
+            ContinueWatchingPremiereBadgeColor,
+            Color.White,
         )
         !hasAired -> Triple(
             computeAirDateBadgeText(entry.episode.released, todayIso) ?: stringResource(Res.string.calendar_upcoming),
