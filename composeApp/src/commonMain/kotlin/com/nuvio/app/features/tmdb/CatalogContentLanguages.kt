@@ -79,6 +79,14 @@ internal object CatalogContentLanguages {
         val logo: String? = null,
     )
 
+    private fun Localized.withMissingFrom(previous: Localized?): Localized = copy(
+        title = title ?: previous?.title,
+        description = description ?: previous?.description,
+        poster = poster ?: previous?.poster,
+        backdrop = backdrop ?: previous?.backdrop,
+        logo = logo ?: previous?.logo,
+    )
+
     private val nothing = Localized()
 
     fun clear() = synchronized(lock) {
@@ -91,7 +99,7 @@ internal object CatalogContentLanguages {
             ?.let { item.withLocalized(it.value, settings.contentLanguages) }
 
     private fun isFresh(value: CachedValue): Boolean =
-        (DownloadsClock.nowEpochMs() - value.fetchedAt) in 0..CACHE_AGE_MS
+        (DownloadsClock.nowEpochMs() - value.fetchedAt) in 0L..CACHE_AGE_MS
 
     private suspend fun ensureDisk(batch: Requests) = batch.diskLock.withLock {
         if (batch.diskLoaded) return@withLock
@@ -126,15 +134,21 @@ internal object CatalogContentLanguages {
         storageScope.launch {
             delay(750)
             batch.diskLock.withLock {
-                synchronized(lock) {
+                val snapshot = synchronized(lock) {
                     batch.writeScheduled = false
-                    if (requests !== batch || ProfileRepository.activeProfileId != batch.profileId) return@withLock
-                    var encoded = json.encodeToString(batch.disk.toMap())
-                    while (encoded.length > MAX_CACHE_CHARS && batch.disk.isNotEmpty()) {
-                        batch.disk.remove(batch.disk.keys.first())
-                        encoded = json.encodeToString(batch.disk.toMap())
+                    if (requests !== batch || ProfileRepository.activeProfileId != batch.profileId) null
+                    else LinkedHashMap(batch.disk)
+                } ?: return@withLock
+                // Bound storage without holding the shared lookup lock during encoding.
+                var encoded = json.encodeToString(snapshot)
+                while (encoded.length > MAX_CACHE_CHARS && snapshot.isNotEmpty()) {
+                    snapshot.remove(snapshot.keys.first())
+                    encoded = json.encodeToString(snapshot)
+                }
+                synchronized(lock) {
+                    if (requests === batch && ProfileRepository.activeProfileId == batch.profileId) {
+                        runCatching { TmdbSettingsStorage.saveCardLanguageCache(batch.profileId, encoded) }
                     }
-                    runCatching { TmdbSettingsStorage.saveCardLanguageCache(batch.profileId, encoded) }
                 }
             }
         }
@@ -155,8 +169,8 @@ internal object CatalogContentLanguages {
     suspend fun localize(
         item: MetaPreview,
         settings: TmdbSettings,
-        lookup: suspend (MetaPreview, TmdbSettings) -> Localized? = ::lookUp,
         persistent: Boolean = false,
+        lookup: suspend (MetaPreview, TmdbSettings) -> Localized? = ::lookUp,
     ): MetaPreview {
         val key = cacheKey(item, settings) ?: return item
         val (batch, pending) = synchronized(lock) {
@@ -179,10 +193,10 @@ internal object CatalogContentLanguages {
                             batch.retryAfter[key] = TimeSource.Monotonic.markNow() + 15.seconds
                             previous?.value
                         } else {
-                            val entry = CachedValue(result, DownloadsClock.nowEpochMs())
+                            val entry = CachedValue(result.withMissingFrom(previous?.value), DownloadsClock.nowEpochMs())
                             batch.results[key] = entry
                             if (persistent) rememberOnDisk(batch, key, entry)
-                            result
+                            entry.value
                         }
                     }
                 }

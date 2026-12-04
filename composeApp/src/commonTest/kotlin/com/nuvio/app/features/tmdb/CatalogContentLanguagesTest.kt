@@ -23,9 +23,9 @@ class CatalogContentLanguagesTest {
             CatalogContentLanguages.Localized(title = "Old")
         }
         CatalogContentLanguages.clear()
-        val a = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { CatalogContentLanguages.localize(item, settings, lookup) }
+        val a = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { CatalogContentLanguages.localize(item, settings, lookup = lookup) }
         started.await()
-        val b = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { CatalogContentLanguages.localize(item, settings, lookup) }
+        val b = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { CatalogContentLanguages.localize(item, settings, lookup = lookup) }
         CatalogContentLanguages.clear()
         finish.complete(Unit)
         assertEquals(item, a.await())

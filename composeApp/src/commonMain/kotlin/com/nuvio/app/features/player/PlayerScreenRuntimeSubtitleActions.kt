@@ -67,7 +67,20 @@ internal fun PlayerScreenRuntime.setSubtitleDelay(delayMs: Int) {
     val clamped = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
     subtitleDelayMs = clamped
     PlayerTrackPreferenceStorage.saveSubtitleDelayMs(localSubtitleTarget.preferenceKey, clamped)
-    playerController?.setSubtitleDelayMs(clamped)
+    applySubtitleDelayToController()
+}
+
+/** Single idempotent dispatcher for manual changes and controller recreation. */
+internal fun PlayerScreenRuntime.applySubtitleDelayToController(force: Boolean = false) {
+    val controller = playerController ?: return
+    val target = localSubtitleTarget
+    if (ProfileRepository.activeProfileId != target.profileId) return
+    if (!force && lastSubtitleDelayController === controller && lastSubtitleDelayTarget == target &&
+        lastAppliedSubtitleDelayMs == subtitleDelayMs) return
+    controller.setSubtitleDelayMs(subtitleDelayMs)
+    lastSubtitleDelayController = controller
+    lastSubtitleDelayTarget = target
+    lastAppliedSubtitleDelayMs = subtitleDelayMs
 }
 
 internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false) {

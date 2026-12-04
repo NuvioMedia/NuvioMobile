@@ -43,6 +43,9 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
             SUBTITLE_DELAY_MAX_MS,
         )
         subtitleDelayMs = appliedDelayMs
+        lastSubtitleDelayController = controller
+        lastSubtitleDelayTarget = target
+        lastAppliedSubtitleDelayMs = appliedDelayMs
         PlayerTrackPreferenceStorage.saveSubtitleDelayMs(
             localSubtitleTarget.preferenceKey,
             appliedDelayMs,
