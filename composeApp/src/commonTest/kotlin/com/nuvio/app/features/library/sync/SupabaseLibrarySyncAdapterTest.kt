@@ -1,6 +1,7 @@
 package com.nuvio.app.features.library.sync
 
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.NativeLibraryStatus
 import com.nuvio.app.features.library.LibraryLocalState
 import com.nuvio.app.features.library.LibraryStoragePayloadCodec
 import com.nuvio.app.features.library.toMetaPreview
@@ -90,6 +91,22 @@ class SupabaseLibrarySyncAdapterTest {
 
         assertNull(item.logo)
         assertEquals("Title", item.name)
+    }
+
+    @Test
+    fun `compatibility status restores a fresh login without overriding native status`() {
+        val remote = LibraryItem("tt123", "movie", "Title", savedAtEpochMs = 42L)
+        val entry = CompatibilityStatus(remote.toLibrarySyncKey(), 42L, NativeLibraryStatus.ON_HOLD)
+        val restored = remote.withCompatibilityStatus(listOf(entry))
+        val fresh = loadedState()
+        assertNotNull(fresh.applyServerItems(fresh.snapshot(), listOf(restored)))
+        assertEquals(NativeLibraryStatus.ON_HOLD, fresh.snapshot().items.single().nativeStatus)
+        assertEquals(
+            NativeLibraryStatus.DROPPED,
+            remote.copy(nativeStatus = NativeLibraryStatus.DROPPED).withCompatibilityStatus(listOf(entry)).nativeStatus,
+        )
+        assertNull(remote.copy(savedAtEpochMs = 43L).withCompatibilityStatus(listOf(entry)).nativeStatus)
+        assertNull(remote.copy(type = "series").withCompatibilityStatus(listOf(entry)).nativeStatus)
     }
 
     private fun loadedState(items: List<LibraryItem> = emptyList()): LibraryLocalState {

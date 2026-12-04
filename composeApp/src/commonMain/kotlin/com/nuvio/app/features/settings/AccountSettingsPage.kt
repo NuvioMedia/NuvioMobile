@@ -38,6 +38,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
 import nuvio.composeapp.generated.resources.compose_settings_page_account
 import nuvio.composeapp.generated.resources.auth_account_deletion_failed
+import nuvio.composeapp.generated.resources.auth_sign_out_failed
 import nuvio.composeapp.generated.resources.settings_account_delete_account
 import nuvio.composeapp.generated.resources.settings_account_delete_account_description
 import nuvio.composeapp.generated.resources.settings_account_delete_confirm_message
@@ -67,6 +68,9 @@ private fun AccountSettingsBody(
     val authState by AuthRepository.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var isSigningOut by remember { mutableStateOf(false) }
+    var signOutError by remember { mutableStateOf<String?>(null) }
+    val signOutFallback = stringResource(Res.string.auth_sign_out_failed)
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var isDeletingAccount by remember { mutableStateOf(false) }
     var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -114,8 +118,11 @@ private fun AccountSettingsBody(
 
         NuvioPrimaryButton(
             text = stringResource(Res.string.settings_account_sign_out),
-            onClick = { showSignOutConfirm = true },
+            onClick = { if (!isSigningOut) { signOutError = null; showSignOutConfirm = true } },
         )
+        signOutError?.let { message ->
+            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
 
         if (canDeleteAccount) {
             DeleteAccountCard(
@@ -132,13 +139,23 @@ private fun AccountSettingsBody(
         title = stringResource(Res.string.settings_account_sign_out_confirm_title),
         message = stringResource(Res.string.settings_account_sign_out_confirm_message),
         isVisible = showSignOutConfirm,
+        isBusy = isSigningOut,
         confirmText = stringResource(Res.string.settings_account_sign_out),
         dismissText = stringResource(Res.string.action_cancel),
         onConfirm = {
-            showSignOutConfirm = false
-            scope.launch { AuthRepository.signOut() }
+            if (!isSigningOut) {
+                isSigningOut = true
+                scope.launch {
+                    try {
+                        AuthRepository.signOut().onFailure { signOutError = it.message ?: signOutFallback }
+                    } finally {
+                        isSigningOut = false
+                        showSignOutConfirm = false
+                    }
+                }
+            }
         },
-        onDismiss = { showSignOutConfirm = false },
+        onDismiss = { if (!isSigningOut) showSignOutConfirm = false },
     )
 
     NuvioStatusModal(

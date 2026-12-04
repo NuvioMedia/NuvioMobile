@@ -19,6 +19,7 @@ import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryScreen
 import com.nuvio.app.features.library.LibrarySection
+import com.nuvio.app.features.library.NativeLibraryViewAll
 import com.nuvio.app.features.library.LibrarySortOption
 import com.nuvio.app.features.search.SearchScreen
 import com.nuvio.app.features.settings.SettingsScreen
@@ -70,8 +71,8 @@ internal data class AppTabActions(
     val onPosterClick: ((MetaPreview) -> Unit)? = null,
     val onPosterLongClick: ((MetaPreview) -> Unit)? = null,
     val onLibraryPosterClick: ((LibraryItem) -> Unit)? = null,
-    val onLibraryPosterLongClick: ((LibraryItem, LibrarySection) -> Unit)? = null,
-    val onLibrarySectionViewAllClick: ((LibrarySection, LibrarySortOption) -> Unit)? = null,
+    val onLibraryPosterLongClick: ((LibraryItem, LibrarySection, ContinueWatchingItem?) -> Unit)? = null,
+    val onLibrarySectionViewAllClick: ((LibrarySection, LibrarySortOption, NativeLibraryViewAll?) -> Unit)? = null,
     val onCloudFilePlay: ((CloudLibraryItem, CloudLibraryFile) -> Unit)? = null,
     val onConnectCloudClick: (() -> Unit)? = null,
     val onDownloadsClick: () -> Unit = {},

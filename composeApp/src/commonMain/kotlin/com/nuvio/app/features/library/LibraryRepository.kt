@@ -7,12 +7,15 @@ import com.nuvio.app.core.tracking.ensureTrackingProvidersRegistered
 import com.nuvio.app.features.addons.ADDON_LIBRARY_RESOURCE
 import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonLibraryAction
+import com.nuvio.app.features.library.sync.LibrarySyncKey
+import com.nuvio.app.features.library.sync.toLibrarySyncKey
 import com.nuvio.app.features.library.sync.LibrarySyncAdapter
 import com.nuvio.app.features.library.sync.SupabaseLibrarySyncAdapter
 import com.nuvio.app.features.library.sync.consumeCursorPages
 import com.nuvio.app.features.library.sync.libraryDeltaPageSize
 import com.nuvio.app.features.library.sync.librarySnapshotPageSize
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.profiles.MAX_PROFILES
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.tracking.TrackingLibraryProvider
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import nuvio.composeapp.generated.resources.Res
@@ -224,9 +228,10 @@ object LibraryRepository {
             val pullSnapshot = localState.markPullStarted(serializedToken) ?: return@withLock
 
             try {
-                if (!pullSnapshot.deltaInitialized) {
-                    val cursorBeforeSnapshot = syncAdapter.getDeltaCursor(profileId)
-                    val serverItems = syncAdapter.pullSnapshot(
+                val compatibilitySnapshot = if (pullSnapshot.deltaInitialized) syncAdapter.pullCompatibilitySnapshot(profileId) else null
+                if (!pullSnapshot.deltaInitialized || compatibilitySnapshot != null) {
+                    val cursorBeforeSnapshot = if (compatibilitySnapshot != null) pullSnapshot.deltaCursorEventId else syncAdapter.getDeltaCursor(profileId)
+                    val serverItems = compatibilitySnapshot ?: syncAdapter.pullSnapshot(
                         profileId = profileId,
                         pageSize = librarySnapshotPageSize,
                     )
@@ -250,6 +255,10 @@ object LibraryRepository {
             } catch (error: Throwable) {
                 log.e(error) { "Failed to pull library from server" }
             }
+        }
+        val pending = localState.snapshot()
+        if (pending.token == operationToken && isActiveOperation(operationToken)) {
+            pushToServer(pending)
         }
     }
 
@@ -363,6 +372,23 @@ object LibraryRepository {
         log.i {
             "Saving local library item item=${item.id} type=${item.type} profile=${snapshot.token.profileId}"
         }
+        persist(snapshot)
+        publish()
+        pushToServer(snapshot)
+    }
+
+    fun setNativeStatus(item: LibraryItem, status: NativeLibraryStatus) {
+        ensureLoaded()
+        if (effectiveLibrarySourceMode() != LibrarySourceMode.LOCAL) return
+        require(!item.isServerItem) { "Server titles cannot be added to the native library" }
+        withAddonLibraryEvent(item.id, item.type) {
+            save(item.copy(nativeStatus = status))
+        }
+    }
+
+    internal fun moveNativeItem(profileId: Int, previous: LibraryItem, destination: NativeLibraryStatus) {
+        if (effectiveLibrarySourceMode() != LibrarySourceMode.LOCAL || previous.isServerItem) return
+        val snapshot = localState.moveNativeItem(profileId, previous, destination) ?: return
         persist(snapshot)
         publish()
         pushToServer(snapshot)
@@ -601,38 +627,24 @@ object LibraryRepository {
         val pushJob = syncScope.launch(start = CoroutineStart.LAZY) {
             delay(delayMs)
             nuvioSyncMutex.withLock {
-                if (!localState.isCurrent(snapshot)) {
-                    val current = localState.snapshot()
-                    log.d {
-                        "Skipping stale debounced library push scheduled=${snapshot.token} " +
-                            "current=${current.token} scheduledRevision=${snapshot.revision} " +
-                            "currentRevision=${current.revision}"
-                    }
-                    return@withLock
-                }
                 val currentAuthState = AuthRepository.state.value
-                if (currentAuthState !is AuthState.Authenticated || currentAuthState.isAnonymous) {
+                if (currentAuthState !is AuthState.Authenticated || currentAuthState.isAnonymous ||
+                    currentAuthState.userId != authState.userId || !isActiveOperation(snapshot.token)
+                ) {
                     return@withLock
                 }
-                runCatching {
-                    val itemsByKey = snapshot.items.associateBy { item ->
-                        libraryItemKey(item.id, item.type)
-                    }
-                    val upsertItems = snapshot.pendingUpsertKeys.mapNotNull { key ->
-                        itemsByKey[libraryItemKey(key.contentId, key.contentType)]
-                    }.filterNot { ServerItemRef.isServerId(it.id) }
-                    syncAdapter.pushItems(profileId, upsertItems)
-                    syncAdapter.deleteItems(profileId, snapshot.pendingDeleteKeys.filterNot { ServerItemRef.isServerId(it.contentId) })
-                    localState.markPushCompleted(snapshot)?.let(::persist)
-                    log.i {
-                        "Library delta push completed profile=$profileId " +
-                            "upserts=${upsertItems.size} deletes=${snapshot.pendingDeleteKeys.size}"
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    log.e(error) {
-                        "Failed to push library delta profile=$profileId " +
-                            "upserts=${snapshot.pendingUpsertKeys.size} deletes=${snapshot.pendingDeleteKeys.size}"
+                // A pull can advance the revision without removing pending writes.
+                val pending = localState.snapshot()
+                if (pending.token != snapshot.token || !pending.hasPendingPush) return@withLock
+                val (confirmedUpserts, confirmedDeletes) = syncPendingMutations(
+                    profileId, pending.items, pending.pendingUpsertKeys, pending.pendingDeleteKeys,
+                ) { AuthRepository.state.value == currentAuthState && isActiveOperation(pending.token) }
+                if (AuthRepository.state.value == currentAuthState && isActiveOperation(pending.token) &&
+                    (confirmedUpserts.isNotEmpty() || confirmedDeletes.isNotEmpty())
+                ) {
+                    localState.markPushCompleted(pending, confirmedUpserts, confirmedDeletes)?.let {
+                        persist(it)
+                        publish()
                     }
                 }
             }
@@ -646,6 +658,77 @@ object LibraryRepository {
         }
         installResult.detachedPushJob?.cancel()
         pushJob.start()
+    }
+
+    // Called before the authentication token and profile-scoped storage are destroyed.
+    // A failed or timed-out flush leaves the account signed in and the queue intact.
+    internal suspend fun flushBeforeSignOut(account: AuthState.Authenticated): Boolean {
+        if (account.isAnonymous) return true
+        return withTimeoutOrNull(15_000L) {
+            nuvioSyncMutex.withLock {
+                if (AuthRepository.state.value != account) return@withLock false
+                val active = localState.snapshot()
+                for (profileId in 1..MAX_PROFILES) {
+                    val current = active.takeIf { it.hasLoaded && it.token.profileId == profileId }
+                    val disk = if (current == null) LibraryStorage.loadPayload(profileId)
+                        ?.let(LibraryStoragePayloadCodec::decode) else null
+                    val items = current?.items ?: disk?.items.orEmpty()
+                    val upserts = current?.pendingUpsertKeys ?: disk?.pendingUpsertKeys.orEmpty()
+                    val deletes = current?.pendingDeleteKeys ?: disk?.pendingDeleteKeys.orEmpty()
+                    if (upserts.isEmpty() && deletes.isEmpty()) continue
+                    val (confirmedUpserts, confirmedDeletes) = syncPendingMutations(profileId, items, upserts, deletes) {
+                        AuthRepository.state.value == account &&
+                            (current == null || localState.isCurrent(current))
+                    }
+                    if (!confirmedUpserts.containsAll(upserts) || !confirmedDeletes.containsAll(deletes)) {
+                        return@withLock false
+                    }
+                    if (current != null) {
+                        val completed = localState.markPushCompleted(current, confirmedUpserts, confirmedDeletes)
+                            ?: return@withLock false
+                        persist(completed)
+                        publish()
+                    }
+                }
+                AuthRepository.state.value == account && !localState.snapshot().hasPendingPush
+            }
+        } ?: false
+    }
+
+    private suspend fun syncPendingMutations(
+        profileId: Int,
+        items: List<LibraryItem>,
+        upsertKeys: List<LibrarySyncKey>,
+        deleteKeys: List<LibrarySyncKey>,
+        isCurrent: () -> Boolean,
+    ): Pair<List<LibrarySyncKey>, List<LibrarySyncKey>> {
+        val itemsByKey = items.associateBy { libraryItemKey(it.id, it.type) }
+        val upserts = upsertKeys.mapNotNull { key ->
+            itemsByKey[libraryItemKey(key.contentId, key.contentType)]?.let { key to it }
+        }
+        val confirmedUpserts = mutableListOf<LibrarySyncKey>()
+        var confirmedDeletes = emptyList<LibrarySyncKey>()
+        suspend fun attempt(operation: String, action: suspend () -> Unit) {
+            try {
+                action()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                log.e(error) { "Library $operation failed for profile=$profileId" }
+            }
+        }
+        if (!isCurrent()) return confirmedUpserts to confirmedDeletes
+        attempt("upsert") {
+            val (localOnly, remote) = upserts.partition { (_, item) -> item.isServerItem }
+            confirmedUpserts += localOnly.map { it.first }
+            syncAdapter.pushItems(profileId, remote.map { it.second })
+            if (isCurrent()) confirmedUpserts += remote.map { it.first }
+        }
+        if (isCurrent()) attempt("delete") {
+            syncAdapter.deleteItems(profileId, deleteKeys.filterNot { ServerItemRef.isServerId(it.contentId) })
+            confirmedDeletes = deleteKeys
+        }
+        return confirmedUpserts to confirmedDeletes
     }
 
     private fun publish() {
@@ -680,12 +763,16 @@ object LibraryRepository {
             }
             .sortedBy { it.displayTitle }
 
+        val pendingKeys = localSnapshot.pendingUpsertKeys.toSet()
         val newUiState = LibraryUiState(
             sourceMode = LibrarySourceMode.LOCAL,
             items = items,
             sections = sections,
             isLoaded = localSnapshot.hasLoaded,
             isLoading = localSnapshot.isLoading,
+            hasPendingStatusSync = localSnapshot.items.any {
+                it.nativeStatus != null && it.toLibrarySyncKey() in pendingKeys
+            },
             errorMessage = null,
         )
         localState.runIfCurrent(localSnapshot) {
@@ -759,7 +846,7 @@ object LibraryRepository {
 
 internal const val LOCAL_LIBRARY_LIST_KEY = "local"
 
-private val LibraryItem.isServerItem: Boolean
+internal val LibraryItem.isServerItem: Boolean
     get() = ServerItemRef.isServerId(id)
 private const val DEFAULT_LOCAL_LIBRARY_TAB_TITLE = "Nuvio Library"
 private const val DEFAULT_LIBRARY_OTHER_TITLE = "Other"

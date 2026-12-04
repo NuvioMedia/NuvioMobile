@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -339,7 +341,8 @@ fun NuvioPosterZoomActionOverlay(
                         shape = RoundedCornerShape(NuvioTokens.Space.s20.toPx())
                         clip = true
                     }
-                    .background(tokens.colors.surfaceElevated),
+                    .background(tokens.colors.surfaceElevated)
+                    .verticalScroll(rememberScrollState()),
             ) {
                 frozenActions.forEachIndexed { index, action ->
                     if (index > 0) {

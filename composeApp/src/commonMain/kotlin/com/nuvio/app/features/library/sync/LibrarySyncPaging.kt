@@ -6,6 +6,7 @@ internal const val libraryMutationBatchSize = 500
 
 internal suspend fun <T> collectOffsetPages(
     pageSize: Int,
+    stopAfterPage: (List<T>) -> Boolean = { false },
     fetchPage: suspend (limit: Int, offset: Int) -> List<T>,
 ): List<T> {
     require(pageSize > 0)
@@ -15,7 +16,7 @@ internal suspend fun <T> collectOffsetPages(
     while (true) {
         val page = fetchPage(pageSize, offset)
         items += page
-        if (page.size < pageSize) return items
+        if (page.size < pageSize || stopAfterPage(page)) return items
         offset += pageSize
     }
 }

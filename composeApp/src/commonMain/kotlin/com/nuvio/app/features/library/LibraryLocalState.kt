@@ -255,12 +255,33 @@ internal class LibraryLocalState {
 
     fun upsert(item: LibraryItem): LibraryLocalSnapshot = synchronized(lock) {
         val key = libraryItemKey(item.id, item.type)
-        itemsById[key] = item
-        pendingUpsertKeysByKey[key] = item.toLibrarySyncKey()
+        val previous = itemsById[key]
+        val updated = if (item.nativeStatus != null && previous != null) {
+            previous.copy(
+                nativeStatus = item.nativeStatus,
+                savedAtEpochMs = if (item.nativeStatus == NativeLibraryStatus.PLAN_TO_WATCH) item.savedAtEpochMs else previous.savedAtEpochMs,
+            )
+        } else {
+            item.copy(nativeStatus = item.nativeStatus ?: previous?.nativeStatus)
+        }
+        recordUpsert(key, updated)
+    }
+
+    fun moveNativeItem(profileId: Int, previous: LibraryItem, destination: NativeLibraryStatus): LibraryLocalSnapshot? = synchronized(lock) {
+        val key = libraryItemKey(previous.id, previous.type)
+        val current = itemsById[key] ?: return@synchronized null
+        if (currentProfileId != profileId || current.nativeStatus != previous.nativeStatus) return@synchronized null
+        val savedAt = if (destination == NativeLibraryStatus.PLAN_TO_WATCH) LibraryClock.nowEpochMs() else current.savedAtEpochMs
+        recordUpsert(key, current.copy(nativeStatus = destination, savedAtEpochMs = savedAt))
+    }
+
+    private fun recordUpsert(key: String, updated: LibraryItem): LibraryLocalSnapshot {
+        itemsById[key] = updated
+        pendingUpsertKeysByKey[key] = updated.toLibrarySyncKey()
         pendingDeleteKeysByKey.remove(key)
         revision += 1L
         contentRevision += 1L
-        snapshotLocked()
+        return snapshotLocked()
     }
 
     fun toggle(item: LibraryItem): LibraryLocalToggleResult = synchronized(lock) {
@@ -350,12 +371,16 @@ internal class LibraryLocalState {
         }
     }
 
-    fun markPushCompleted(snapshot: LibraryLocalSnapshot): LibraryLocalSnapshot? = synchronized(lock) {
+    fun markPushCompleted(
+        snapshot: LibraryLocalSnapshot,
+        upserts: Collection<LibrarySyncKey> = snapshot.pendingUpsertKeys,
+        deletes: Collection<LibrarySyncKey> = snapshot.pendingDeleteKeys,
+    ): LibraryLocalSnapshot? = synchronized(lock) {
         if (!isCurrentLocked(snapshot)) {
             null
         } else {
-            pendingUpsertKeysByKey.clear()
-            pendingDeleteKeysByKey.clear()
+            upserts.forEach { pendingUpsertKeysByKey.remove(libraryItemKey(it.contentId, it.contentType)) }
+            deletes.forEach { pendingDeleteKeysByKey.remove(libraryItemKey(it.contentId, it.contentType)) }
             revision += 1L
             snapshotLocked()
         }

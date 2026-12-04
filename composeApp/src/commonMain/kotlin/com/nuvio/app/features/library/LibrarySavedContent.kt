@@ -54,6 +54,7 @@ internal fun LibrarySavedControls(
     sortOption: LibrarySortOption,
     verticalProjection: LibraryVerticalProjection,
     watchedFilter: LibraryWatchedFilter,
+    nativeTab: NativeLibraryTab?,
     onSectionSelected: (String) -> Unit,
     onTypeSelected: (String?) -> Unit,
     onGenreSelected: (String?) -> Unit,
@@ -65,6 +66,53 @@ internal fun LibrarySavedControls(
     val sortOptions = availableLibrarySortOptions(sourceMode)
     val allTypesLabel = stringResource(Res.string.library_filter_all_types)
     val allLabel = stringResource(Res.string.library_type_all)
+
+    val facetChips: @Composable (Boolean) -> Unit = facets@{ fillWidth ->
+        if (verticalProjection.availableGenres.isNotEmpty()) {
+            val genreTitle = stringResource(Res.string.library_filter_genre)
+            Box(propagateMinConstraints = true) {
+                NuvioDropdownChip(
+                    title = genreTitle,
+                    label = "$genreTitle: ${verticalProjection.selectedGenre ?: allLabel}",
+                    selectedKey = verticalProjection.selectedGenre.orEmpty(),
+                    options = libraryFacetOptions(allLabel, verticalProjection.availableGenres),
+                    onSelected = { option -> onGenreSelected(option.key.ifBlank { null }) },
+                    fillWidth = fillWidth,
+                )
+            }
+        }
+        if (verticalProjection.availableYears.isNotEmpty()) {
+            val yearTitle = stringResource(Res.string.library_filter_year)
+            Box(propagateMinConstraints = true) {
+                NuvioDropdownChip(
+                    title = yearTitle,
+                    label = "$yearTitle: ${verticalProjection.selectedYear ?: allLabel}",
+                    selectedKey = verticalProjection.selectedYear.orEmpty(),
+                    options = libraryFacetOptions(allLabel, verticalProjection.availableYears),
+                    onSelected = { option -> onYearSelected(option.key.ifBlank { null }) },
+                    fillWidth = fillWidth,
+                )
+            }
+        }
+        if (nativeTab != null) return@facets
+        val watchedTitle = stringResource(Res.string.library_filter_watched)
+        Box(propagateMinConstraints = true) {
+            NuvioDropdownChip(
+                title = watchedTitle,
+                label = "$watchedTitle: ${libraryWatchedFilterLabel(watchedFilter)}",
+                selectedKey = watchedFilter.name,
+                options = LibraryWatchedFilter.entries.map { filter ->
+                    NuvioDropdownOption(key = filter.name, label = libraryWatchedFilterLabel(filter))
+                },
+                onSelected = { option ->
+                    LibraryWatchedFilter.entries
+                        .firstOrNull { it.name == option.key }
+                        ?.let(onWatchedFilterSelected)
+                },
+                fillWidth = fillWidth,
+            )
+        }
+    }
 
     Column(
         modifier = modifier,
@@ -89,7 +137,7 @@ internal fun LibrarySavedControls(
                 )
             }
 
-            if (layoutMode == LibraryLayoutMode.VERTICAL) {
+            if (verticalProjection.availableTypes.isNotEmpty()) {
                 val typeOptions = buildList {
                     add(NuvioDropdownOption(key = "", label = "$allTypesLabel (${verticalProjection.allTypesCount})"))
                     addAll(
@@ -127,54 +175,13 @@ internal fun LibrarySavedControls(
                         ?.let(onSortSelected)
                 },
             )
+            if (nativeTab != null) {
+                facetChips(false)
+            }
         }
 
-        if (layoutMode == LibraryLayoutMode.VERTICAL) {
-            LibraryFilterRow {
-                if (verticalProjection.availableGenres.isNotEmpty()) {
-                    val genreTitle = stringResource(Res.string.library_filter_genre)
-                    Box(propagateMinConstraints = true) {
-                        NuvioDropdownChip(
-                            title = genreTitle,
-                            label = "$genreTitle: ${verticalProjection.selectedGenre ?: allLabel}",
-                            selectedKey = verticalProjection.selectedGenre.orEmpty(),
-                            options = libraryFacetOptions(allLabel, verticalProjection.availableGenres),
-                            onSelected = { option -> onGenreSelected(option.key.ifBlank { null }) },
-                            fillWidth = true,
-                        )
-                    }
-                }
-                if (verticalProjection.availableYears.isNotEmpty()) {
-                    val yearTitle = stringResource(Res.string.library_filter_year)
-                    Box(propagateMinConstraints = true) {
-                        NuvioDropdownChip(
-                            title = yearTitle,
-                            label = "$yearTitle: ${verticalProjection.selectedYear ?: allLabel}",
-                            selectedKey = verticalProjection.selectedYear.orEmpty(),
-                            options = libraryFacetOptions(allLabel, verticalProjection.availableYears),
-                            onSelected = { option -> onYearSelected(option.key.ifBlank { null }) },
-                            fillWidth = true,
-                        )
-                    }
-                }
-                val watchedTitle = stringResource(Res.string.library_filter_watched)
-                Box(propagateMinConstraints = true) {
-                    NuvioDropdownChip(
-                        title = watchedTitle,
-                        label = "$watchedTitle: ${libraryWatchedFilterLabel(watchedFilter)}",
-                        selectedKey = watchedFilter.name,
-                        options = LibraryWatchedFilter.entries.map { filter ->
-                            NuvioDropdownOption(key = filter.name, label = libraryWatchedFilterLabel(filter))
-                        },
-                        onSelected = { option ->
-                            LibraryWatchedFilter.entries
-                                .firstOrNull { it.name == option.key }
-                                ?.let(onWatchedFilterSelected)
-                        },
-                        fillWidth = true,
-                    )
-                }
-            }
+        if (nativeTab == null) {
+            LibraryFilterRow { facetChips(true) }
         }
     }
 }

@@ -104,6 +104,27 @@ class LibrarySyncReconcilerTest {
         assertFalse(result.changed)
     }
 
+    @Test
+    fun `library pulls preserve the local status when the server omits it`() {
+        val remote = libraryItem(id = "title", savedAtEpochMs = 1L)
+        val key = libraryItemKey(remote.id, remote.type)
+        val local = remote.copy(nativeStatus = NativeLibraryStatus.ON_HOLD)
+        val snapshot = reconcileLibrarySnapshot(listOf(remote), mapOf(key to local), emptyMap(), emptyMap())
+        assertEquals(NativeLibraryStatus.ON_HOLD, snapshot.itemsByKey[key]?.nativeStatus)
+
+        val delta = reconcileLibraryDelta(
+            events = listOf(
+                LibraryDeltaEvent(1L, "upsert", remote),
+                LibraryDeltaEvent(2L, "upsert", remote.copy(nativeStatus = NativeLibraryStatus.PLAN_TO_WATCH)),
+            ),
+            currentItemsByKey = snapshot.itemsByKey,
+            pendingUpsertKeysByKey = emptyMap(),
+            pendingDeleteKeysByKey = emptyMap(),
+            currentCursorEventId = 0L,
+        )
+        assertEquals(NativeLibraryStatus.PLAN_TO_WATCH, delta.itemsByKey[key]?.nativeStatus)
+    }
+
     private fun libraryItem(
         id: String,
         savedAtEpochMs: Long,
