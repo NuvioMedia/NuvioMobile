@@ -1462,7 +1462,7 @@ private fun LibmpvPlayerSurface(
         val errorLog = MpvErrorLog()
         val observer = object : MPV.EventObserver {
             override fun eventProperty(property: String) {
-                if (property == "video-params/gamma") view.onPictureTransferChanged()
+                if (property == "video-params/gamma" || property == "video-dec-params/gamma") view.onPictureTransferChanged()
                 if (property == "sub-text" || property == "secondary-sub-text" || property == "sid" || property == "secondary-sid") view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: Long) {
@@ -1493,7 +1493,7 @@ private fun LibmpvPlayerSurface(
                 if (property == "pause" || (property == "seeking" && !value)) view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: String) {
-                if (property == "video-params/gamma") view.onPictureTransferChanged()
+                if (property == "video-params/gamma" || property == "video-dec-params/gamma") view.onPictureTransferChanged()
                 if (property == "sub-text" || property == "secondary-sub-text" || property == "sid" || property == "secondary-sid") view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: Double) {
@@ -1863,6 +1863,7 @@ private class NuvioLibmpvView(
             "secondary-sid" to MPV.mpvFormat.MPV_FORMAT_INT64,
             "secondary-sub-text" to MPV.mpvFormat.MPV_FORMAT_STRING,
             "video-params/gamma" to MPV.mpvFormat.MPV_FORMAT_STRING,
+            "video-dec-params/gamma" to MPV.mpvFormat.MPV_FORMAT_STRING,
         )
         props.forEach { (name, format) -> mpv.observeProperty(name, format) }
     }
@@ -1935,7 +1936,12 @@ private class NuvioLibmpvView(
             true
         }
     }
-    private var originalPictureTuning: MpvPictureTuning? = null
+    private val pictureTuningSession = MpvPictureTuningSession(::readPictureTuningNow, ::writePictureTuningNow)
+
+    private fun isSdrPictureTuningEligible() = supportsMpvManualSdrTuning(
+        mpv.getPropertyString("video-dec-params/gamma"),
+        mpv.getPropertyString("video-params/gamma"),
+    )
 
     private fun readPictureTuningNow(): MpvPictureTuning? {
         val brightness = mpv.getPropertyInt("brightness") ?: return null
@@ -1952,14 +1958,12 @@ private class NuvioLibmpvView(
     }
 
     private fun restorePictureTuningNow() {
-        val previous = originalPictureTuning ?: return
-        if (writePictureTuningNow(previous)) originalPictureTuning = null
-        else Log.w(TAG, "libmpv could not restore picture tuning")
+        if (!pictureTuningSession.restore()) Log.w(TAG, "libmpv could not restore picture tuning; further tuning blocked")
     }
 
     fun onPictureTransferChanged() {
         executeMpv {
-            if (!supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))) {
+            if (!isSdrPictureTuningEligible()) {
                 restorePictureTuningNow()
             }
         }
@@ -1969,9 +1973,9 @@ private class NuvioLibmpvView(
         if (released.get()) return null
         return withContext(mpvDispatcher) {
             if (released.get() || !fileLoaded ||
-                !supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))
+                !isSdrPictureTuningEligible()
             ) return@withContext null
-            readPictureTuningNow()?.let { MpvPictureState(pictureGeneration, it) }
+            pictureTuningSession.current()?.let { MpvPictureState(pictureGeneration, it) }
         }
     }
 
@@ -1979,17 +1983,9 @@ private class NuvioLibmpvView(
         if (released.get()) return null
         return withContext(mpvDispatcher) {
             if (released.get() || !fileLoaded || generation != pictureGeneration ||
-                !supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))
+                !isSdrPictureTuningEligible()
             ) return@withContext null
-            val previous = readPictureTuningNow() ?: return@withContext null
-            val bounded = requested.bounded()
-            if (previous == bounded) return@withContext MpvPictureState(generation, previous)
-            if (originalPictureTuning == null) originalPictureTuning = previous
-            if (!writePictureTuningNow(bounded)) {
-                writePictureTuningNow(previous)
-                return@withContext null
-            }
-            MpvPictureState(generation, bounded)
+            pictureTuningSession.apply(requested)?.let { MpvPictureState(generation, it) }
         }
     }
 

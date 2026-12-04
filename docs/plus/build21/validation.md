@@ -28,3 +28,9 @@ The owner explicitly stated that anything requiring their personal testing must 
 - Device tests API 28/34/36: [passed](https://github.com/Mohammed4421/NuvioMobile/actions/runs/47394651928).
 - PortKit plan, transfer/build/test, report: [passed](https://github.com/Mohammed4421/NuvioMobile/actions/runs/47394651772).
 - The requirements gate [failed](https://github.com/Mohammed4421/NuvioMobile/actions/runs/47394651835) because P1-02, P7-01, P7-06 and P7-09 cited stale evidence. The register now cites the actual new successful runs for the tested source. Re-run the gate; no waiver, no assertion of full release readiness.
+
+## Targeted color-state hardening — 2026-12-05
+
+Reference review: mpvRx (AGPL-3.0; architecture only, no source copied) HdrScreenOutput.kt and HdrToysManager.kt demonstrate why a color pipeline needs explicit ownership and complete state restoration. HDR Toys (MIT) README warns about double color mapping, gpu-next dependence, and OSD color issues. MPV's documented video-dec-params reports pre-override decoder metadata; video-params may reflect overrides. References: https://github.com/Riteshp2001/mpvRx ; https://github.com/natural-harmonia-gropius/hdr-toys ; https://mpv.io/manual/master/#property-list .
+
+Independent implementation: the existing SDR tuning control now requires both decoder and effective transfer metadata to be recognized SDR; missing or unsupported metadata disables tuning, not playback. A failed rollback quarantines further picture writes until the original baseline is successfully restored. Added host tests for conflicting/unknown transfers and rollback recovery. No external code or shaders, new dependency, renderer defaults, or native HDR output mode change; Shadow Boost remains cancelled. Physical HDR accuracy is not inferred from metadata. This is not completion of display capability routing or HDR balance; verify automated tests on this revision and keep owner-only checks after release.
