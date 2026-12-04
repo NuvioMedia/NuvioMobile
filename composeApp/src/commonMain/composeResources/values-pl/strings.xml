@@ -1720,7 +1720,7 @@
     <string name="search_error_no_results_for_catalog">Brak wyników wyszukiwania dla %1$s.</string>
     <string name="settings_advanced_clear_cw_cache">Wyczyść pamięć Kontynuuj oglądanie</string>
     <string name="settings_advanced_clear_cw_cache_done">Pamięć wyczyszczona</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">Usuń dane Kontynuuj oglądanie i odśwież postęp</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">Usuń dane Kontynuuj oglądanie, odśwież postęp i sprawdź ponownie harmonogramy kalendarza</string>
     <string name="settings_advanced_remember_last_profile">Zapamiętaj ostatni profil</string>
     <string name="settings_advanced_remember_last_profile_description">Zapamiętaj ostatnio wybrany profil przy uruchomieniu</string>
     <string name="settings_advanced_section_cache">PAMIĘĆ PODRĘCZNA</string>

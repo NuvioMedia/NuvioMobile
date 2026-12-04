@@ -166,6 +166,15 @@ object CalendarRepository {
         loaded.value = null
     }
 
+    suspend fun expireAll() {
+        val current = withTimeoutOrNull(SOURCE_WAIT_MS) { syncScope.first() } ?: return
+        val snapshot = ensureLoaded(current.profileId)
+        save(
+            current.profileId,
+            snapshot.copy(series = snapshot.series.map { it.copy(nextRefreshAt = 0L) }, retries = emptyMap()),
+        )
+    }
+
     private suspend fun runRefresh() {
         val current = withTimeoutOrNull(SOURCE_WAIT_MS) { syncScope.first() } ?: return
         var snapshot = ensureLoaded(current.profileId)
