@@ -40,6 +40,7 @@ final class PlayerPictureInPictureController: NSObject,
     private var isForegroundActive = true
     private var shouldReturnToInline = false
     private var stopRequested = false
+    private var awaitingAutomaticStart = false
     private var waitingForInlinePresentation = false
     private var restoringInline = false
     private var inlinePresentationPrepared = false
@@ -223,6 +224,7 @@ final class PlayerPictureInPictureController: NSObject,
             // Automatic start can arrive after didEnterBackground. Keep MPV alive
             // for the handoff, with a bounded fallback if the system declines it.
             isStarting = true
+            awaitingAutomaticStart = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 guard let self, self.handoffGeneration == generation,
                       self.isBackground, self.isStarting, !self.isActive else { return }
@@ -241,6 +243,11 @@ final class PlayerPictureInPictureController: NSObject,
         isBackground = false
         isForegroundActive = false
         shouldReturnToInline = preservePlaybackState
+        if awaitingAutomaticStart {
+            // Back before the system began PiP: the handoff never happened, so inline video resumes.
+            awaitingAutomaticStart = false
+            isStarting = false
+        }
         // willEnterForeground prepares the UI; AVKit may not be ready to stop
         // yet. Request inline restoration only after the player scene activates.
         if !isActive, !isStarting, controller?.isPictureInPictureActive != true {
@@ -302,6 +309,7 @@ final class PlayerPictureInPictureController: NSObject,
     }
 
     func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        awaitingAutomaticStart = false
         cancelInlinePresentationWait()
         isStarting = true
         metalLayer?.nuvioPiPConsumesVideo = true
@@ -321,6 +329,7 @@ final class PlayerPictureInPictureController: NSObject,
 
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
                                    failedToStartPictureInPictureWithError error: Error) {
+        awaitingAutomaticStart = false
         cancelInlinePresentationWait()
         owner?.setPictureInPicturePlaceholderVisible(false)
         handoffGeneration &+= 1
