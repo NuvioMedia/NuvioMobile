@@ -8,17 +8,23 @@ audio-based subtitle sync through continuous playback audio on both iOS (`MPVKit
 
 - **Zero overhead when inactive:** `mpctx->audio_tap` is `NULL` when audio sync is not running;
   the audio path runs a single pointer check and allocates 0 bytes.
-- **Pre-gain, AO-agnostic hook:** Hooks `mp_aframe` in `player/audio.c` (`ao_process`) before
-  the AO queue and `ao_set_gain`, so volume boost (`softvol`) and `mute` never affect analysis
-  and `ao-reload` / Bluetooth route switches do not break the tap.
-- **Lock-free & real-time safe:** Fixed power-of-two mono float32 ring buffer (default 256 KiB),
-  downmixed with center-channel weighting (`0.7 * FC + 0.15 * (FL + FR)`) in C. Never blocks,
-  locks, or allocates on mpv's audio thread.
+- **Pre-filter, pre-gain, AO-agnostic hook:** Splices a lightweight pass-through `mp_filter`
+  (`audio_tap`) between the audio decoder (or `--lavfi-complex` source) and `mp_output_chain`
+  (`ao_c->filter`). Captures native 1.0x decoded PCM with exact media PTS at any playback speed
+  (0.5x–2x+, with or without pitch correction), preserves discrete 5.1/7.1 channels before AO
+  stereo downmix, ignores user `--af` / `softvol` / `mute`, and survives `ao-reload` and
+  Bluetooth route switches.
+- **Lock-free & low-end friendly:** Fixed power-of-two mono float32 ring buffer (default
+  262,144 samples = 1 MiB, ~5.46 s @ 48 kHz; 1,024 chunk slots), downmixed with center-channel
+  weighting (`0.7 * FC + 0.15 * (FL + FR)`) and LFE exclusion in C. Skips `hr-seek` pre-roll
+  frames ahead of `hrseek_pts` and never blocks, locks, or allocates on mpv's core/playback
+  thread. Consumer-side `mpv_audio_tap_read()` coalesces consecutive contiguous chunks up to
+  `max_samples` to minimize JNI/FFI bridge crossings on small AAC/Opus frames.
 - **Safe teardown:** Atomically reference-counted between `MPContext` and the caller so
   `mpv_audio_tap_destroy()` is safe before or after `mpv_terminate_destroy()`.
-- **Format & speed guards:** Skips non-PCM passthrough frames (`MPV_AUDIO_TAP_FLAG_NON_PCM`) and
-  time-stretched playback (`MPV_AUDIO_TAP_FLAG_SPEED_MISMATCH`), letting audio sync degrade cleanly
-  to spot sampling for passthrough streams (matching ExoPlayer's `PlaybackAudioTap`).
+- **Format guards:** Skips non-PCM passthrough frames (`MPV_AUDIO_TAP_FLAG_NON_PCM`), letting
+  audio sync degrade cleanly to spot sampling for passthrough streams (matching ExoPlayer's
+  `PlaybackAudioTap`). `MPV_AUDIO_TAP_FLAG_SPEED_MISMATCH` is retained for ABI compatibility.
 
 ## Applying to iOS / macOS (`NuvioMedia/MPVKit`)
 

@@ -1,9 +1,9 @@
 diff --git a/audio/audio_tap.c b/audio/audio_tap.c
 new file mode 100644
-index 0000000..2d7b305
+index 0000000..933af84
 --- /dev/null
 +++ b/audio/audio_tap.c
-@@ -0,0 +1,564 @@
+@@ -0,0 +1,706 @@
 +/*
 + * Lock-free SPSC audio tap for passive PCM capture inside libmpv.
 + *
@@ -13,9 +13,13 @@ index 0000000..2d7b305
 + *   allocates memory during playback.
 + * - Fixed power-of-two mono float32 ring buffer allocated lazily on create and
 + *   freed once both mpv and the consumer release their atomic reference.
-+ * - Pre-gain / pre-mute hook in ao_process(), AO-agnostic.
-+ * - Non-PCM passthrough frames and non-1.0x speed frames are safely skipped
-+ *   and surfaced via status flags rather than poisoning downstream analysis.
++ * - Pre-filter / pre-gain / pre-mute pass-through filter spliced between the
++ *   audio decoder (or lavfi source) and mp_output_chain: captures native 1.0x
++ *   PCM with discrete surround channels at any playback speed, AO-agnostic.
++ * - Non-PCM passthrough frames and any upstream time-stretched frames are
++ *   safely skipped and surfaced via status flags rather than poisoning analysis.
++ * - Consumer-side read coalescing merges contiguous same-generation chunks up
++ *   to max_samples to minimize JNI/FFI bridge crossings on mobile devices.
 + */
 +
 +#include <math.h>
@@ -31,12 +35,14 @@ index 0000000..2d7b305
 +#include "audio/chmap.h"
 +#include "audio/format.h"
 +#include "common/common.h"
-+#include "options/options.h"
++#include "filters/filter_internal.h"
++#include "filters/frame.h"
 +#include "player/core.h"
 +
-+#define MPV_AUDIO_TAP_RING_CHUNKS 128u
++#define MPV_AUDIO_TAP_RING_CHUNKS 1024u
 +#define MPV_AUDIO_TAP_RING_CHUNKS_MASK (MPV_AUDIO_TAP_RING_CHUNKS - 1u)
 +#define MPV_AUDIO_TAP_MAX_SLICE_SAMPLES 4096u
++#define MPV_AUDIO_TAP_COALESCE_TOLERANCE_US 2000LL
 +#define MPV_AUDIO_TAP_CENTER_WEIGHT 0.7f
 +#define MPV_AUDIO_TAP_SIDE_WEIGHT 0.15f
 +
@@ -75,6 +81,8 @@ index 0000000..2d7b305
 +    uint32_t producer_generation;
 +    uint32_t producer_reset_generation;
 +    uint32_t last_sample_rate;
++    int64_t next_pts_us;
++    bool has_next_pts;
 +    bool was_paused;
 +    bool pending_dropped;
 +
@@ -125,6 +133,7 @@ index 0000000..2d7b305
 +
 +static void tap_bump_generation(struct mpv_audio_tap *tap, bool discard_queued)
 +{
++    tap->has_next_pts = false;
 +    tap->producer_generation++;
 +    if (tap->producer_generation == 0)
 +        tap->producer_generation = 1;
@@ -185,6 +194,8 @@ index 0000000..2d7b305
 +                                  int fl_idx,
 +                                  int fr_idx,
 +                                  int fc_idx,
++                                  uint64_t lfe_mask,
++                                  int non_lfe_channels,
 +                                  uint32_t src_frame_offset,
 +                                  uint32_t frame_count)
 +{
@@ -192,7 +203,8 @@ index 0000000..2d7b305
 +    int base_fmt = af_fmt_from_planar(fmt);
 +    size_t bps = (size_t)af_fmt_to_bytes(base_fmt);
 +    bool use_center_mix = channels >= 3 && fc_idx >= 0 && fl_idx >= 0 && fr_idx >= 0;
-+    float inv_channels = 1.0f / (float)channels;
++    bool skip_lfe = lfe_mask != 0 && non_lfe_channels > 0;
++    float inv_channels = 1.0f / (float)(skip_lfe ? non_lfe_channels : channels);
 +    uint32_t mask = tap->cap_mask;
 +    float *ring = tap->samples;
 +
@@ -208,8 +220,11 @@ index 0000000..2d7b305
 +                       MPV_AUDIO_TAP_SIDE_WEIGHT * (fl + fr);
 +            } else {
 +                float sum = 0.0f;
-+                for (int c = 0; c < channels; c++)
++                for (int c = 0; c < channels; c++) {
++                    if (skip_lfe && c < 64 && (lfe_mask & (1ULL << c)))
++                        continue;
 +                    sum += read_sample_as_float(planes[c] + byte_off, base_fmt);
++                }
 +                mono = sum * inv_channels;
 +            }
 +            ring[(dst_offset + i) & mask] = mono;
@@ -228,8 +243,11 @@ index 0000000..2d7b305
 +                       MPV_AUDIO_TAP_SIDE_WEIGHT * (fl + fr);
 +            } else {
 +                float sum = 0.0f;
-+                for (int c = 0; c < channels; c++)
++                for (int c = 0; c < channels; c++) {
++                    if (skip_lfe && c < 64 && (lfe_mask & (1ULL << c)))
++                        continue;
 +                    sum += read_sample_as_float(frame_ptr + (size_t)c * bps, base_fmt);
++                }
 +                mono = sum * inv_channels;
 +            }
 +            ring[(dst_offset + i) & mask] = mono;
@@ -342,6 +360,16 @@ index 0000000..2d7b305
 +        tap_bump_generation(tap, false);
 +    }
 +
++    /* Skip pre-roll frames decoded ahead of an exact hr-seek target so long-GOP
++     * seeks don't overflow the ring with pre-seek audio or burn VAD CPU. */
++    if (mpctx->hrseek_active && mpctx->hrseek_pts != MP_NOPTS_VALUE) {
++        double end_pts = mp_aframe_end_pts(af);
++        if (end_pts != MP_NOPTS_VALUE && end_pts <= mpctx->hrseek_pts) {
++            tap->has_next_pts = false;
++            return;
++        }
++    }
++
 +    int fmt = mp_aframe_get_format(af);
 +    if (!af_fmt_is_pcm(fmt)) {
 +        if (!(atomic_load_explicit(&tap->status_flags, memory_order_relaxed) &
@@ -363,9 +391,8 @@ index 0000000..2d7b305
 +        tap_bump_generation(tap, false);
 +    }
 +
-+    double opt_speed = mpctx->opts ? mpctx->opts->playback_speed : 1.0;
 +    double frame_speed = mp_aframe_get_speed(af);
-+    if (fabs(opt_speed - 1.0) > 0.01 || fabs(frame_speed - 1.0) > 0.01) {
++    if (fabs(frame_speed - 1.0) > 0.01) {
 +        if (!(atomic_load_explicit(&tap->status_flags, memory_order_relaxed) &
 +              MPV_AUDIO_TAP_FLAG_SPEED_MISMATCH))
 +        {
@@ -389,17 +416,25 @@ index 0000000..2d7b305
 +    int channels = mp_aframe_get_channels(af);
 +    int planes = mp_aframe_get_planes(af);
 +    double pts = mp_aframe_get_pts(af);
-+    if (sample_count <= 0 || sample_rate <= 0 || channels <= 0 || planes <= 0)
++    if (sample_count <= 0 || sample_rate <= 0 || channels <= 0 || planes <= 0) {
++        tap->has_next_pts = false;
 +        return;
-+    if (pts == MP_NOPTS_VALUE || !isfinite(pts))
++    }
++    if (af_fmt_is_planar(fmt) && planes < channels) {
++        tap->has_next_pts = false;
 +        return;
++    }
 +
 +    uint8_t **data = mp_aframe_get_data_ro(af);
-+    if (!data)
++    if (!data) {
++        tap->has_next_pts = false;
 +        return;
++    }
 +    for (int p = 0; p < planes; p++) {
-+        if (!data[p])
++        if (!data[p]) {
++            tap->has_next_pts = false;
 +            return;
++        }
 +    }
 +
 +    if (tap->last_sample_rate != (uint32_t)sample_rate) {
@@ -408,20 +443,38 @@ index 0000000..2d7b305
 +        tap->last_sample_rate = (uint32_t)sample_rate;
 +    }
 +
++    int64_t base_pts_us;
++    if (pts != MP_NOPTS_VALUE && isfinite(pts)) {
++        base_pts_us = (int64_t)llround(pts * 1000000.0);
++    } else if (tap->has_next_pts) {
++        base_pts_us = tap->next_pts_us;
++    } else {
++        return;
++    }
++
 +    int fl_idx = -1, fr_idx = -1, fc_idx = -1;
++    uint64_t lfe_mask = 0;
++    int non_lfe_channels = channels;
 +    struct mp_chmap chmap = {0};
 +    if (mp_aframe_get_chmap(af, &chmap) && chmap.num == channels) {
++        non_lfe_channels = 0;
 +        for (int c = 0; c < chmap.num; c++) {
-+            if (chmap.speaker[c] == MP_SPEAKER_ID_FL && fl_idx < 0)
++            int spk = chmap.speaker[c];
++            if (spk == MP_SPEAKER_ID_FL && fl_idx < 0)
 +                fl_idx = c;
-+            else if (chmap.speaker[c] == MP_SPEAKER_ID_FR && fr_idx < 0)
++            else if (spk == MP_SPEAKER_ID_FR && fr_idx < 0)
 +                fr_idx = c;
-+            else if (chmap.speaker[c] == MP_SPEAKER_ID_FC && fc_idx < 0)
++            else if (spk == MP_SPEAKER_ID_FC && fc_idx < 0)
 +                fc_idx = c;
++            if (spk == MP_SPEAKER_ID_LFE || spk == MP_SPEAKER_ID_LFE2) {
++                if (c < 64)
++                    lfe_mask |= (1ULL << c);
++            } else {
++                non_lfe_channels++;
++            }
 +        }
 +    }
 +
-+    int64_t base_pts_us = (int64_t)llround(pts * 1000000.0);
 +    uint32_t remaining = (uint32_t)sample_count;
 +    uint32_t offset = 0;
 +
@@ -440,6 +493,7 @@ index 0000000..2d7b305
 +
 +        if (free_samples < slice || free_chunks == 0) {
 +            tap->pending_dropped = true;
++            tap->has_next_pts = false;
 +            return;
 +        }
 +
@@ -448,7 +502,8 @@ index 0000000..2d7b305
 +        }
 +
 +        downmix_slice_to_ring(tap, sw, data, fmt, channels,
-+                              fl_idx, fr_idx, fc_idx, offset, slice);
++                              fl_idx, fr_idx, fc_idx, lfe_mask,
++                              non_lfe_channels, offset, slice);
 +
 +        int64_t slice_pts_us = base_pts_us +
 +            (int64_t)offset * 1000000LL / (int64_t)sample_rate;
@@ -471,8 +526,29 @@ index 0000000..2d7b305
 +        atomic_store_explicit(&tap->sample_write, sw + slice, memory_order_relaxed);
 +        atomic_store_explicit(&tap->chunk_write, cw + 1, memory_order_release);
 +
++        tap->next_pts_us = slice_pts_us +
++            (int64_t)slice * 1000000LL / (int64_t)sample_rate;
++        tap->has_next_pts = true;
++
 +        offset += slice;
 +        remaining -= slice;
++    }
++}
++
++static inline void copy_from_ring(const struct mpv_audio_tap *tap,
++                                  uint64_t start_pos,
++                                  float *dst,
++                                  uint32_t count)
++{
++    uint32_t start_idx = (uint32_t)(start_pos & tap->cap_mask);
++    uint32_t first = tap->cap_samples - start_idx;
++    if (first > count)
++        first = count;
++
++    memcpy(dst, tap->samples + start_idx, (size_t)first * sizeof(float));
++    if (count > first) {
++        memcpy(dst + first, tap->samples,
++               (size_t)(count - first) * sizeof(float));
 +    }
 +}
 +
@@ -522,36 +598,102 @@ index 0000000..2d7b305
 +    uint32_t avail = desc->sample_count - partial;
 +    uint32_t to_copy = avail < max_samples ? avail : max_samples;
 +
-+    uint64_t start_pos = desc->sample_offset + partial;
-+    uint32_t start_idx = (uint32_t)(start_pos & tap->cap_mask);
-+    uint32_t first = tap->cap_samples - start_idx;
-+    if (first > to_copy)
-+        first = to_copy;
++    copy_from_ring(tap, desc->sample_offset + partial, out_samples, to_copy);
 +
-+    memcpy(out_samples, tap->samples + start_idx, (size_t)first * sizeof(float));
-+    if (to_copy > first) {
-+        memcpy(out_samples + first, tap->samples,
-+               (size_t)(to_copy - first) * sizeof(float));
++    uint32_t out_rate = desc->sample_rate;
++    uint32_t out_gen = desc->generation;
++    int64_t out_pts_us = desc->pts_us +
++        (int64_t)partial * 1000000LL / (int64_t)out_rate;
++    uint32_t out_flags = (partial == 0 ? desc->flags : 0u) | status;
++    uint32_t total_copied = to_copy;
++
++    if (partial + to_copy < desc->sample_count) {
++        tap->partial_offset = partial + to_copy;
++    } else {
++        uint64_t committed_sr = desc->sample_offset + desc->sample_count;
++        cr++;
++        tap->partial_offset = 0;
++
++        /*
++         * Coalesce consecutive clean, contiguous chunks in the same generation
++         * so small codec frames (e.g. 10-21 ms Opus/AAC) cross JNI/FFI in a
++         * single batch without touching the producer path.
++         */
++        while (cr < cw && total_copied < max_samples) {
++            const struct tap_chunk_desc *next =
++                &tap->chunks[cr & MPV_AUDIO_TAP_RING_CHUNKS_MASK];
++            if (next->reset_generation < reset_gen)
++                break;
++            if (next->generation != out_gen ||
++                next->sample_rate != out_rate ||
++                next->flags != MPV_AUDIO_TAP_FLAG_NONE)
++            {
++                break;
++            }
++            int64_t expected_pts_us = out_pts_us +
++                (int64_t)total_copied * 1000000LL / (int64_t)out_rate;
++            int64_t pts_diff = next->pts_us - expected_pts_us;
++            if (pts_diff < -MPV_AUDIO_TAP_COALESCE_TOLERANCE_US ||
++                pts_diff > MPV_AUDIO_TAP_COALESCE_TOLERANCE_US)
++            {
++                break;
++            }
++
++            uint32_t space = max_samples - total_copied;
++            uint32_t copy_n = next->sample_count < space ? next->sample_count : space;
++            copy_from_ring(tap, next->sample_offset, out_samples + total_copied, copy_n);
++            total_copied += copy_n;
++
++            if (copy_n < next->sample_count) {
++                tap->partial_offset = copy_n;
++                break;
++            }
++            committed_sr = next->sample_offset + next->sample_count;
++            cr++;
++        }
++
++        atomic_store_explicit(&tap->sample_read, committed_sr, memory_order_release);
++        atomic_store_explicit(&tap->chunk_read, cr, memory_order_release);
 +    }
 +
-+    out_meta->sample_rate = desc->sample_rate;
-+    out_meta->sample_count = to_copy;
-+    out_meta->generation = desc->generation;
-+    out_meta->pts_us = desc->pts_us +
-+        (int64_t)partial * 1000000LL / (int64_t)desc->sample_rate;
-+    out_meta->flags = (partial == 0 ? desc->flags : 0u) | status;
++    out_meta->sample_rate = out_rate;
++    out_meta->sample_count = total_copied;
++    out_meta->generation = out_gen;
++    out_meta->pts_us = out_pts_us;
++    out_meta->flags = out_flags;
 +    out_meta->reserved = 0;
 +
-+    if (partial + to_copy >= desc->sample_count) {
-+        uint64_t next_sr = desc->sample_offset + desc->sample_count;
-+        tap->partial_offset = 0;
-+        atomic_store_explicit(&tap->sample_read, next_sr, memory_order_release);
-+        atomic_store_explicit(&tap->chunk_read, cr + 1, memory_order_release);
-+    } else {
-+        tap->partial_offset = partial + to_copy;
-+    }
++    return (int)total_copied;
++}
 +
-+    return (int)to_copy;
++static void tap_filter_process(struct mp_filter *f)
++{
++    struct MPContext *mpctx = f->priv;
++    if (!mp_pin_can_transfer_data(f->ppins[1], f->ppins[0]))
++        return;
++
++    struct mp_frame frame = mp_pin_out_read(f->ppins[0]);
++    if (frame.type == MP_FRAME_AUDIO && mpctx && mpctx->audio_tap)
++        mp_audio_tap_push(mpctx, frame.data);
++
++    mp_pin_in_write(f->ppins[1], frame);
++}
++
++static const struct mp_filter_info tap_filter_info = {
++    .name = "audio_tap",
++    .process = tap_filter_process,
++};
++
++struct mp_filter *mp_audio_tap_filter_create(struct mp_filter *parent,
++                                             struct MPContext *mpctx)
++{
++    struct mp_filter *f = mp_filter_create(parent, &tap_filter_info);
++    if (!f)
++        return NULL;
++    f->priv = mpctx;
++    mp_filter_add_pin(f, MP_PIN_IN, "in");
++    mp_filter_add_pin(f, MP_PIN_OUT, "out");
++    return f;
 +}
 +
 +void mpv_audio_tap_set_paused(mpv_audio_tap *tap, int paused)
@@ -570,10 +712,10 @@ index 0000000..2d7b305
 +}
 diff --git a/audio/audio_tap.h b/audio/audio_tap.h
 new file mode 100644
-index 0000000..c1fc381
+index 0000000..83328c8
 --- /dev/null
 +++ b/audio/audio_tap.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,31 @@
 +/*
 + * Internal audio tap hooks for libmpv.
 + */
@@ -585,6 +727,11 @@ index 0000000..c1fc381
 +
 +struct MPContext;
 +struct mp_aframe;
++struct mp_filter;
++
++/** Create a pass-through filter spliced after the decoder / lavfi audio source. */
++struct mp_filter *mp_audio_tap_filter_create(struct mp_filter *parent,
++                                             struct MPContext *mpctx);
 +
 +/** Attach a new audio tap to mpctx (caller must hold mpctx->dispatch lock). */
 +struct mpv_audio_tap *mp_audio_tap_attach(struct MPContext *mpctx,
@@ -602,10 +749,10 @@ index 0000000..c1fc381
 +#endif /* MP_AUDIO_TAP_H_ */
 diff --git a/include/mpv/audio_tap.h b/include/mpv/audio_tap.h
 new file mode 100644
-index 0000000..bdd0254
+index 0000000..6a21cc9
 --- /dev/null
 +++ b/include/mpv/audio_tap.h
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,117 @@
 +/*
 + * Low-overhead audio tap API for libmpv.
 + *
@@ -625,9 +772,9 @@ index 0000000..bdd0254
 +#endif
 +
 +#define MPV_AUDIO_TAP_API_VERSION 1u
-+#define MPV_AUDIO_TAP_DEFAULT_RING_SAMPLES 65536u
++#define MPV_AUDIO_TAP_DEFAULT_RING_SAMPLES 262144u
 +#define MPV_AUDIO_TAP_MIN_RING_SAMPLES 8192u
-+#define MPV_AUDIO_TAP_MAX_RING_SAMPLES 262144u
++#define MPV_AUDIO_TAP_MAX_RING_SAMPLES 524288u
 +
 +typedef struct mpv_audio_tap mpv_audio_tap;
 +
@@ -639,7 +786,7 @@ index 0000000..bdd0254
 +    MPV_AUDIO_TAP_FLAG_DROPPED = 1u << 1,
 +    /** The mpv instance was destroyed or detached from this tap. */
 +    MPV_AUDIO_TAP_FLAG_EOF = 1u << 2,
-+    /** Playback speed is not 1.0; frames are skipped while time-stretched. */
++    /** Upstream audio frame speed is not 1.0; frames are skipped while time-stretched. */
 +    MPV_AUDIO_TAP_FLAG_SPEED_MISMATCH = 1u << 3,
 +};
 +
@@ -651,7 +798,7 @@ index 0000000..bdd0254
 +    /**
 +     * Mono float32 sample capacity (rounded up to a power of two and clamped to
 +     * [MPV_AUDIO_TAP_MIN_RING_SAMPLES, MPV_AUDIO_TAP_MAX_RING_SAMPLES]).
-+     * Pass 0 for MPV_AUDIO_TAP_DEFAULT_RING_SAMPLES (65536 = 256 KiB).
++     * Pass 0 for MPV_AUDIO_TAP_DEFAULT_RING_SAMPLES (262144 = 1 MiB, ~5.46 s @ 48 kHz).
 +     */
 +    uint32_t ring_capacity_samples;
 +    /** Reserved for future options; must be 0. */
@@ -692,7 +839,9 @@ index 0000000..bdd0254
 +
 +/**
 + * Non-blocking read of up to max_samples mono float32 samples from the ring.
-+ * Must be called from a single consumer thread.
++ * Coalesces consecutive contiguous chunks sharing the same generation, sample
++ * rate, and clean flags up to max_samples. Must be called from a single
++ * consumer thread.
 + *
 + * Returns:
 + *   > 0: number of samples written to out_samples (also in out_meta->sample_count)
@@ -733,20 +882,8 @@ index fb10be5..36917f5 100644
      'audio/chmap.c',
      'audio/chmap_avchannel.c',
      'audio/chmap_sel.c',
-@@ -1795,8 +1796,9 @@ if get_option('libmpv')
-     pkg.generate(libmpv, version: client_api_version,
-                  description: 'mpv media player client library')
- 
--    headers = ['include/mpv/client.h', 'include/mpv/render.h',
--               'include/mpv/render_gl.h', 'include/mpv/stream_cb.h']
-+    headers = ['include/mpv/audio_tap.h', 'include/mpv/client.h',
-+               'include/mpv/render.h', 'include/mpv/render_gl.h',
-+               'include/mpv/stream_cb.h']
-     install_headers(headers, subdir: 'mpv')
- 
-     # Allow projects to build with libmpv by cloning into ./subprojects/mpv
 diff --git a/player/audio.c b/player/audio.c
-index b3e975d..ac6cbb5 100644
+index b3e975d..4d8ba6b 100644
 --- a/player/audio.c
 +++ b/player/audio.c
 @@ -30,6 +30,7 @@
@@ -765,7 +902,15 @@ index b3e975d..ac6cbb5 100644
      if (mpctx->ao_chain) {
          ao_chain_reset_state(mpctx->ao_chain);
          struct track *t = mpctx->ao_chain->track;
-@@ -286,6 +288,7 @@ static void ao_chain_uninit(struct ao_chain *ao_c)
+@@ -279,6 +281,7 @@ static void ao_chain_uninit(struct ao_chain *ao_c)
+     if (ao_c->filter_src)
+         mp_pin_disconnect(ao_c->filter_src);
+ 
++    talloc_free(ao_c->tap_filter);
+     talloc_free(ao_c->filter->f);
+     talloc_free(ao_c->ao_filter);
+     talloc_free(ao_c);
+@@ -286,6 +289,7 @@ static void ao_chain_uninit(struct ao_chain *ao_c)
  
  void uninit_audio_chain(struct MPContext *mpctx)
  {
@@ -773,16 +918,31 @@ index b3e975d..ac6cbb5 100644
      if (mpctx->ao_chain) {
          ao_chain_uninit(mpctx->ao_chain);
          mpctx->ao_chain = NULL;
-@@ -748,6 +751,9 @@ static void ao_process(struct mp_filter *f)
-             MP_VERBOSE(mpctx, "previous audio still playing; continuing\n");
-         }
+@@ -579,12 +583,14 @@ void reinit_audio_chain_src(struct MPContext *mpctx, struct track *track)
+     ao_c->delay = mpctx->opts->audio_delay;
  
-+        if (mpctx->audio_tap)
-+            mp_audio_tap_push(mpctx, af);
-+
-         mp_pin_in_write(ao_c->queue_filter->pins[0], frame);
-     } else if (frame.type == MP_FRAME_EOF) {
-         MP_VERBOSE(mpctx, "audio filter EOF\n");
+     ao_c->ao_filter = mp_filter_create(mpctx->filter_root, &ao_filter);
+-    if (!ao_c->filter || !ao_c->ao_filter)
++    ao_c->tap_filter = mp_audio_tap_filter_create(mpctx->filter_root, mpctx);
++    if (!ao_c->filter || !ao_c->ao_filter || !ao_c->tap_filter)
+         goto init_error;
+     ao_c->ao_filter->priv = ao_c;
+ 
+     mp_filter_add_pin(ao_c->ao_filter, MP_PIN_IN, "in");
+     mp_pin_connect(ao_c->ao_filter->pins[0], ao_c->filter->f->pins[1]);
++    mp_pin_connect(ao_c->filter->f->pins[0], ao_c->tap_filter->pins[1]);
+ 
+     if (track) {
+         ao_c->track = track;
+@@ -592,7 +598,7 @@ void reinit_audio_chain_src(struct MPContext *mpctx, struct track *track)
+         if (!init_audio_decoder(mpctx, track))
+             goto init_error;
+         ao_c->dec_src = track->dec->f->pins[0];
+-        mp_pin_connect(ao_c->filter->f->pins[0], ao_c->dec_src);
++        mp_pin_connect(ao_c->tap_filter->pins[0], ao_c->dec_src);
+     }
+ 
+     reset_audio_state(mpctx);
 diff --git a/player/client.c b/player/client.c
 index e23b98b..94ee897 100644
 --- a/player/client.c
@@ -814,10 +974,18 @@ index e23b98b..94ee897 100644
 +    return tap;
 +}
 diff --git a/player/core.h b/player/core.h
-index eb7f508..e1832e3 100644
+index eb7f508..d71ba24 100644
 --- a/player/core.h
 +++ b/player/core.h
-@@ -324,6 +324,7 @@ typedef struct MPContext {
+@@ -189,6 +189,7 @@ struct ao_chain {
+     struct mp_async_queue *ao_queue;
+     struct mp_filter *queue_filter;
+     struct mp_filter *ao_filter;
++    struct mp_filter *tap_filter;
+     double ao_resume_time;
+ 
+     bool out_eof;
+@@ -324,6 +325,7 @@ typedef struct MPContext {
      struct ao *ao;
      struct mp_aframe *ao_filter_fmt; // for weak gapless audio check
      struct ao_chain *ao_chain;
@@ -825,6 +993,19 @@ index eb7f508..e1832e3 100644
  
      struct vo_chain *vo_chain;
  
+diff --git a/player/loadfile.c b/player/loadfile.c
+index f9b6531..3fa3762 100644
+--- a/player/loadfile.c
++++ b/player/loadfile.c
+@@ -1423,7 +1423,7 @@ static int reinit_complex_filters(struct MPContext *mpctx, bool force_uninit)
+         struct ao_chain *ao_c = mpctx->ao_chain;
+         mp_assert(!ao_c->track);
+         ao_c->filter_src = pad;
+-        mp_pin_connect(ao_c->filter->f->pins[0], ao_c->filter_src);
++        mp_pin_connect(ao_c->tap_filter->pins[0], ao_c->filter_src);
+     }
+ 
+     for (int n = 0; n < mpctx->num_tracks; n++) {
 diff --git a/player/main.c b/player/main.c
 index 37eb6b1..7985951 100644
 --- a/player/main.c

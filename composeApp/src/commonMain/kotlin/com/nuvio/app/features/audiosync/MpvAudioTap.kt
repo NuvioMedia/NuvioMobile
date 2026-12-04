@@ -77,8 +77,8 @@ internal interface MpvLiveAudioTap {
 
     companion object {
         const val API_VERSION = 1
-        /** 65,536 mono float32 samples = 256 KiB (~1.36 s @ 48 kHz). */
-        const val DEFAULT_RING_SAMPLES = 65_536
+        /** 262,144 mono float32 samples = 1 MiB (~5.46 s @ 48 kHz, ~2.73 s @ 2x). */
+        const val DEFAULT_RING_SAMPLES = 262_144
     }
 }
 
@@ -289,9 +289,9 @@ internal class MpvLiveAudioReader(
     }
 
     private companion object {
-        const val SCRATCH_SAMPLES = 4_096
-        const val IDLE_POLL_MIN_MS = 20L
-        const val IDLE_POLL_MAX_MS = 150L
+        const val SCRATCH_SAMPLES = 8_192
+        const val IDLE_POLL_MIN_MS = 40L
+        const val IDLE_POLL_MAX_MS = 160L
         const val NON_PCM_POLL_MS = 250L
     }
 }

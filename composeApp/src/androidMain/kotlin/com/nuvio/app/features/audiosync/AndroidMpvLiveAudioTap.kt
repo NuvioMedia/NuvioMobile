@@ -14,15 +14,17 @@ import java.lang.reflect.Modifier
  * Android bridge to libmpv's live audio tap JNI methods on [MPV].
  *
  * Uses a single class-level reflective binding so the app builds cleanly while `mpv-android-lib`
- * adopts `patches/libmpv/0010-audio-tap.patch`. All native tap calls (`create`, `read`,
- * `setPaused`, `destroy`) and lifecycle teardown (`detach`) are serialized under [lock] with
- * monotonic ownership tokens so a reader thread can never dereference a freed native ring buffer.
+ * adopts `patches/libmpv/0010-audio-tap.patch`. Lock hierarchy is strictly
+ * `lifecycleLock -> tapLock` (matching iOS `AudioSyncMpvTapRegistry`) so Main-thread [setPaused],
+ * [disable], and reader [readInto] calls never block behind [enable] (`mp_dispatch_lock`), while
+ * [detach] still serializes tap teardown strictly before `mpv.close()`.
  */
 internal class AndroidMpvLiveAudioTap(
     internal val mpv: MPV,
     hostView: View? = null,
 ) : MpvLiveAudioTap {
-    private val lock = Any()
+    private val lifecycleLock = Any()
+    private val tapLock = Any()
     private val hostViewRef = hostView?.let(::WeakReference)
     private val metaBuffer = LongArray(META_FIELDS)
     private var tapHandle: Long = 0L
@@ -63,31 +65,34 @@ internal class AndroidMpvLiveAudioTap(
 
     override fun enable(ringCapacitySamples: Int): Long {
         val api = bindings ?: return 0L
-        synchronized(lock) {
+        var replacedHandle = 0L
+        var assignedToken = 0L
+        synchronized(lifecycleLock) {
             if (detached || !mpv.isInitialized) return 0L
             val target = if (api.apiVersionIsStatic) null else mpv
             val version = runCatching { (api.apiVersion.invoke(target) as? Number)?.toInt() }.getOrNull()
             if (version != MpvLiveAudioTap.API_VERSION) return 0L
-            if (tapHandle != 0L) {
-                val stale = tapHandle
-                tapHandle = 0L
-                activeToken = 0L
-                runCatching { api.destroy.invoke(mpv, stale) }
-            }
             val handle = runCatching {
                 (api.create.invoke(mpv, ringCapacitySamples) as? Number)?.toLong() ?: 0L
             }.getOrDefault(0L)
             if (handle == 0L) return 0L
-            tapHandle = handle
-            activeToken = ++nextToken
-            return activeToken
+            synchronized(tapLock) {
+                replacedHandle = tapHandle
+                tapHandle = handle
+                activeToken = ++nextToken
+                assignedToken = activeToken
+            }
         }
+        if (replacedHandle != 0L) {
+            runCatching { api.destroy.invoke(mpv, replacedHandle) }
+        }
+        return assignedToken
     }
 
     override fun setPaused(token: Long, paused: Boolean) {
         val api = bindings ?: return
         if (token == 0L) return
-        synchronized(lock) {
+        synchronized(tapLock) {
             if (detached || token != activeToken) return
             val handle = tapHandle
             if (handle == 0L) return
@@ -99,7 +104,7 @@ internal class AndroidMpvLiveAudioTap(
         val api = bindings ?: return -1
         val limit = minOf(maxSamples, outSamples.size)
         if (limit <= 0) return -1
-        synchronized(lock) {
+        synchronized(tapLock) {
             if (detached || token == 0L || token != activeToken || tapHandle == 0L) {
                 outMeta.flags = MpvAudioTapFlags.EOF
                 return 0
@@ -120,28 +125,32 @@ internal class AndroidMpvLiveAudioTap(
     override fun disable(token: Long) {
         val api = bindings ?: return
         if (token == 0L) return
-        synchronized(lock) {
+        var handleToDestroy = 0L
+        synchronized(tapLock) {
             if (token != activeToken) return
-            val handle = tapHandle
+            handleToDestroy = tapHandle
             tapHandle = 0L
             activeToken = 0L
-            if (handle != 0L) {
-                runCatching { api.destroy.invoke(mpv, handle) }
-            }
+        }
+        if (handleToDestroy != 0L) {
+            runCatching { api.destroy.invoke(mpv, handleToDestroy) }
         }
     }
 
     /** Marks this mpv instance detached and synchronously destroys any active tap before `mpv.close()`. */
     fun detach() {
         val api = bindings
-        synchronized(lock) {
+        var handleToDestroy = 0L
+        synchronized(lifecycleLock) {
             detached = true
-            val handle = tapHandle
-            tapHandle = 0L
-            activeToken = 0L
-            if (handle != 0L && api != null) {
-                runCatching { api.destroy.invoke(mpv, handle) }
+            synchronized(tapLock) {
+                handleToDestroy = tapHandle
+                tapHandle = 0L
+                activeToken = 0L
             }
+        }
+        if (handleToDestroy != 0L && api != null) {
+            runCatching { api.destroy.invoke(mpv, handleToDestroy) }
         }
     }
 

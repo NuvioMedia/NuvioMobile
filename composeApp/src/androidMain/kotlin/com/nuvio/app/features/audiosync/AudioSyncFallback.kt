@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** Android libmpv operations that [AudioSyncFallback] uses for continuous live audio sync. */
@@ -92,10 +93,10 @@ internal class AudioSyncFallback private constructor(
     private val getAppliedListener: () -> ((subtitleUrl: String, delayMs: Int) -> Unit)?,
 ) : AutoSyncMpvAudioFallback {
     private val isMpv = player == null
+    @Volatile
     private var mpvLiveReader: MpvLiveAudioReader? = null
     private var previousMpvReaderJob: Job? = null
-    @Volatile
-    private var mpvLiveTapFailures = 0
+    private val mpvLiveTapFailures = AtomicInteger(0)
     private fun currentMpvTap(): AndroidMpvLiveAudioTap? = if (isMpv) AudioSyncTaps.currentMpvTap() else null
     private val appContext = context.applicationContext
     private val controller = AudioSubtitleSyncController(
@@ -223,7 +224,7 @@ internal class AudioSyncFallback private constructor(
         }
         controller.setReferenceSubtitles(referenceCandidates(candidates))
         if (isMpv) {
-            mpvLiveTapFailures = 0
+            mpvLiveTapFailures.set(0)
             startMpvLiveTapIfAvailable()
         }
         startTicker()
@@ -334,7 +335,7 @@ internal class AudioSyncFallback private constructor(
 
     private fun startMpvLiveTapIfAvailable(): Boolean {
         val tap = currentMpvTap() ?: return false
-        if (!tap.isAvailable || mpvLiveTapFailures >= MAX_LIVE_TAP_FAILURES) {
+        if (!tap.isAvailable || mpvLiveTapFailures.get() >= MAX_LIVE_TAP_FAILURES) {
             controller.spotOnly = true
             return false
         }
@@ -358,7 +359,7 @@ internal class AudioSyncFallback private constructor(
                 SyncLog.i("libmpv continuous live audio tap enabled on Android")
             },
             onStopped = { failed ->
-                if (failed) mpvLiveTapFailures++
+                if (failed) mpvLiveTapFailures.incrementAndGet()
                 if (mpvLiveReader?.isEnabled != true) {
                     controller.spotOnly = true
                 }
@@ -379,7 +380,7 @@ internal class AudioSyncFallback private constructor(
     /** No live reader runs and none will be started again for this fallback. */
     private fun mpvLiveAudioGaveUp(): Boolean =
         mpvLiveReader?.isRunning != true &&
-            (currentMpvTap()?.isAvailable != true || mpvLiveTapFailures >= MAX_LIVE_TAP_FAILURES)
+            (currentMpvTap()?.isAvailable != true || mpvLiveTapFailures.get() >= MAX_LIVE_TAP_FAILURES)
 
     private fun stopMpvLiveTap() {
         previousMpvReaderJob = mpvLiveReader?.stop() ?: previousMpvReaderJob
@@ -485,7 +486,7 @@ internal class AudioSyncFallback private constructor(
                     }
                     controller.externalAudioLanguage = mpvHost?.selectedAudioLanguage()
                     if (mpvLiveReader?.isRunning != true &&
-                        mpvLiveTapFailures < MAX_LIVE_TAP_FAILURES &&
+                        mpvLiveTapFailures.get() < MAX_LIVE_TAP_FAILURES &&
                         currentMpvTap()?.isAvailable == true
                     ) {
                         startMpvLiveTapIfAvailable()

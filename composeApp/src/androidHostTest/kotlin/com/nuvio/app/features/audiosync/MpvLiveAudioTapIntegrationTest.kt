@@ -68,6 +68,10 @@ class MpvLiveAudioTapIntegrationTest {
         override var isAvailable: Boolean = available
         var enableCount = 0
             private set
+        var lastRequestedRingSamples = 0
+            private set
+        var lastReadMaxSamples = 0
+            private set
         var disableCount = 0
             private set
         var paused = false
@@ -84,6 +88,7 @@ class MpvLiveAudioTapIntegrationTest {
             if (!isAvailable) return 0L
             return synchronized(lock) {
                 enableCount++
+                lastRequestedRingSamples = ringCapacitySamples
                 activeToken = ++nextToken
                 activeToken
             }
@@ -99,6 +104,7 @@ class MpvLiveAudioTapIntegrationTest {
 
         override fun readInto(token: Long, outSamples: FloatArray, maxSamples: Int, outMeta: MpvAudioTapChunk): Int {
             synchronized(lock) {
+                lastReadMaxSamples = maxSamples
                 if (token == 0L || token != activeToken) {
                     outMeta.flags = MpvAudioTapFlags.EOF
                     return 0
@@ -186,6 +192,9 @@ class MpvLiveAudioTapIntegrationTest {
             assertTrue(locked, "expected live tap to lock on playlist stream without spot sampling:\n$dump")
             assertTrue(spotReader.requests().isEmpty(), "spot sampling should remain off")
             assertEquals(1, liveTap.enableCount)
+            assertEquals(MpvLiveAudioTap.DEFAULT_RING_SAMPLES, liveTap.lastRequestedRingSamples)
+            assertEquals(262_144, liveTap.lastRequestedRingSamples)
+            assertTrue(liveTap.lastReadMaxSamples >= 8_192, "expected larger coalesced read buffer, got ${liveTap.lastReadMaxSamples}")
 
             val model = assertNotNull(engine.currentModel(), dump)
             val delayMs = model.delayUsAt(120_000_000L) / 1_000.0
