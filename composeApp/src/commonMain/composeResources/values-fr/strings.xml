@@ -691,6 +691,7 @@
     <string name="settings_appearance_app_icon_change_failed">L’icône n’a pas pu être modifiée. Veuillez réessayer.</string>
     <string name="settings_appearance_app_icon_copper">Cuivre</string>
     <string name="settings_appearance_app_icon_emerald">Émeraude</string>
+    <string name="settings_appearance_app_icon_gold">Or</string>
     <string name="settings_appearance_app_icon_graphite">Graphite</string>
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Or rose</string>
@@ -732,6 +733,12 @@
     <string name="settings_homescreen_no_sources_selected">Aucune source de hero sélectionnée</string>
     <string name="settings_homescreen_not_in_hero">Absent du hero</string>
     <string name="settings_homescreen_pin_to_move_toast">Retirez l’épingle de la collection pour la déplacer</string>
+    <string name="settings_homescreen_follow_addons_order">Suivre l’ordre des addons</string>
+    <string name="settings_homescreen_follow_addons_order_description">Les catalogues suivent l’ordre des addons et le manifeste de chaque addon. Les collections peuvent toujours être déplacées entre les addons.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d catalogue</item>
+        <item quantity="other">%1$d catalogues</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Épinglé</string>
     <string name="settings_homescreen_pinned_to_top">Épinglé en haut</string>
     <string name="settings_homescreen_reorder">Réorganiser</string>
@@ -1100,6 +1107,9 @@
     <string name="settings_playback_auto_play_next_episode_description">Démarrer automatiquement l’épisode suivant lorsque l’invite apparaît.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Repli si le groupe Binge échoue</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Sélectionner automatiquement le premier flux disponible si le groupe Binge est introuvable. Lorsque cette option est désactivée, le sélecteur de flux s’affiche.</string>
+    <string name="settings_playback_still_watching">Vous regardez toujours&#160;?</string>
+    <string name="settings_playback_still_watching_description">Demander une confirmation après plusieurs épisodes lus automatiquement à la suite.</string>
+    <string name="settings_playback_still_watching_threshold">Seuil d’épisodes</string>
     <string name="settings_playback_decoder_device_only">Décodeurs de l’appareil uniquement</string>
     <string name="settings_playback_decoder_prefer_app">Préférer les décodeurs de l’application (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Préférer les décodeurs de l’appareil</string>
@@ -1228,6 +1238,7 @@
     <string name="settings_playback_subtitle_outline_description">Dessine une bordure autour du texte des sous-titres.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Afficher uniquement les langues préférées</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">N’affiche que les sous-titres correspondant à vos langues de sous-titres préférées.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Choisissez d’abord une langue de sous-titres préférée ou secondaire.</string>
     <string name="settings_playback_subtitle_size">Taille des sous-titres</string>
     <string name="settings_playback_subtitle_strip_sdh">Retirer les annotations SDH</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Masquer les descriptions sonores et les indications de locuteur dans les sous-titres texte.</string>
@@ -1500,6 +1511,9 @@
     <string name="player_next_episode_playing_via_countdown">Lecture via %1$s dans %2$d s…</string>
     <string name="player_next_episode_thumbnail">Miniature de l’épisode suivant</string>
     <string name="player_next_episode_unaired">Non diffusé</string>
+    <string name="player_still_watching_title">Vous regardez toujours&#160;?</string>
+    <string name="player_still_watching_countdown">Arrêt dans %1$d</string>
+    <string name="player_still_watching_exit">Quitter</string>
     <string name="player_skip">Passer</string>
     <string name="player_skip_intro">Passer l’intro</string>
     <string name="player_skip_outro">Passer l’outro</string>

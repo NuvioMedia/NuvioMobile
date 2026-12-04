@@ -16,7 +16,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private val librarySectionTitleResources: Map<String, StringResource> = mapOf(
-    // Local library sections are grouped by media type, whose title is otherwise "Movie"/"Series".
     "movie" to Res.string.media_movies,
     "series" to Res.string.media_series,
     "anime" to Res.string.media_anime,
