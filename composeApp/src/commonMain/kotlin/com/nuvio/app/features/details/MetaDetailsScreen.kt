@@ -128,6 +128,8 @@ import com.nuvio.app.features.details.components.TabletDetailHero
 import com.nuvio.app.features.details.components.TrailerPlayerPopup
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
+import com.nuvio.app.features.library.matchingNativeRows
+import com.nuvio.app.features.library.nativeRepresentativeOrder
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibrarySourceMode
 import com.nuvio.app.features.library.NativeLibraryStatus
@@ -530,12 +532,16 @@ fun MetaDetailsScreen(
                 ) {
                     LibraryRepository.isSaved(meta.id, meta.type)
                 }
-                val isWatched = remember(watchedUiState.watchedKeys, fullyWatchedSeriesKeys, metaPreview) {
+                val movieIds = remember(meta, libraryUiState.items) {
+                    if (meta.type.lowercase() in setOf("movie", "film")) LibraryRepository.movieIdentityIds(meta.toLibraryItem(0L))
+                    else emptySet()
+                }
+                val isWatched = remember(watchedUiState.watchedKeys, fullyWatchedSeriesKeys, metaPreview, movieIds) {
                     WatchingState.isPosterWatched(
                         watchedKeys = watchedUiState.watchedKeys,
                         item = metaPreview,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
-                    )
+                    ) || movieIds.any { WatchedRepository.isWatched(it, meta.type) }
                 }
                 val openLibraryListPicker = remember(meta) {
                     {
@@ -608,10 +614,10 @@ fun MetaDetailsScreen(
                         Unit
                     }
                 }
-                val toggleWatched = remember(metaPreview) {
+                val toggleWatched = remember(metaPreview, libraryItem) {
                     {
                         detailsScope.launch {
-                            WatchingActions.togglePosterWatched(metaPreview)
+                            WatchingActions.togglePosterWatched(metaPreview, libraryItem)
                         }
                         Unit
                     }
@@ -1548,9 +1554,8 @@ fun MetaDetailsScreen(
                         if (showNativeStatusPicker && nativeLibrary) {
                             NativeLibraryStatusPickerDialog(
                                 title = meta.name,
-                                initialStatus = libraryUiState.items.firstOrNull {
-                                    it.id == libraryItem.id && it.type.equals(libraryItem.type, ignoreCase = true)
-                                }?.nativeStatus ?: NativeLibraryStatus.PLAN_TO_WATCH,
+                                initialStatus = libraryUiState.items.matchingNativeRows(libraryItem)
+                                    .minWithOrNull(nativeRepresentativeOrder)?.nativeStatus ?: NativeLibraryStatus.PLAN_TO_WATCH,
                                 onDismiss = { showNativeStatusPicker = false },
                                 onSave = { status ->
                                     LibraryRepository.setNativeStatus(libraryItem, status)

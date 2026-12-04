@@ -4,7 +4,11 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.tracking.TrackingAttributedItem
+import com.nuvio.app.features.tracking.TrackingMediaKind
+import com.nuvio.app.features.tracking.parseTrackingExternalIds
+import com.nuvio.app.features.tracking.trackingMediaKind
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class LibraryItem(
@@ -36,6 +40,8 @@ data class LibraryItem(
     override val trackingSourceUrl: String? = null,
     val savedAtEpochMs: Long,
     val nativeStatus: NativeLibraryStatus? = null,
+    @Transient val playbackOrder: Int? = null,
+    @Transient val nativeAliases: Set<String> = emptySet(),
 ) : TrackingAttributedItem {
     override val trackingContentId: String
         get() = id
@@ -79,8 +85,9 @@ data class LibraryUiState(
     val hasPendingStatusSync: Boolean = false,
 )
 
-fun MetaDetails.toLibraryItem(savedAtEpochMs: Long): LibraryItem =
-    LibraryItem(
+fun MetaDetails.toLibraryItem(savedAtEpochMs: Long): LibraryItem {
+    val ids = parseTrackingExternalIds(id)
+    return LibraryItem(
         id = id,
         type = type,
         name = name,
@@ -92,9 +99,13 @@ fun MetaDetails.toLibraryItem(savedAtEpochMs: Long): LibraryItem =
         imdbRating = imdbRating,
         genres = genres,
         posterShape = PosterShape.Poster,
-        imdbId = id.takeIf { it.startsWith("tt") },
+        imdbId = imdbId ?: ids.imdb,
+        tmdbId = ids.tmdb?.toInt(),
+        mediaCategory = if (trackingMediaKind(type, ids) == TrackingMediaKind.ANIME) "anime" else null,
+        rawPosterUrl = poster,
         savedAtEpochMs = savedAtEpochMs,
     )
+}
 
 internal fun List<LibrarySection>.withLibraryMetadata(metadata: Map<Pair<String, String>, LibraryItem>) =
     if (metadata.isEmpty()) this else map { section ->
@@ -105,7 +116,9 @@ internal fun List<LibrarySection>.withLibraryMetadata(metadata: Map<Pair<String,
 
 internal fun LibraryItem.withMissingMetadata(parent: LibraryItem): LibraryItem {
     fun String?.orMetadata(value: String?) = takeUnless { it.isNullOrBlank() } ?: value
+    val useParentTitle = name.isBlank() || name == id || (playbackOrder != null && savedAtEpochMs == 0L)
     return copy(
+        name = parent.name.takeIf { useParentTitle && it.isNotBlank() && it != parent.id } ?: name,
         poster = poster.orMetadata(parent.poster),
         banner = banner.orMetadata(parent.banner),
         logo = logo.orMetadata(parent.logo),
@@ -114,6 +127,12 @@ internal fun LibraryItem.withMissingMetadata(parent: LibraryItem): LibraryItem {
         imdbRating = imdbRating.orMetadata(parent.imdbRating),
         genres = genres.ifEmpty { parent.genres },
         imdbId = imdbId.orMetadata(parent.imdbId),
+        tmdbId = tmdbId ?: parent.tmdbId,
+        traktId = traktId ?: parent.traktId,
+        mediaCategory = mediaCategory.orMetadata(parent.mediaCategory),
+        rawPosterUrl = rawPosterUrl.orMetadata(parent.rawPosterUrl),
+        landscapePoster = landscapePoster.orMetadata(parent.landscapePoster),
+        addonBaseUrl = addonBaseUrl.orMetadata(parent.addonBaseUrl),
     )
 }
 
@@ -130,6 +149,8 @@ fun MetaPreview.toLibraryItem(savedAtEpochMs: Long): LibraryItem =
         imdbRating = imdbRating,
         genres = genres,
         posterShape = posterShape,
+        rawPosterUrl = rawPosterUrl,
+        landscapePoster = landscapePoster,
         imdbId = id.takeIf { it.startsWith("tt") },
         savedAtEpochMs = savedAtEpochMs,
     )

@@ -256,40 +256,70 @@ internal class LibraryLocalState {
     fun upsert(item: LibraryItem): LibraryLocalSnapshot = synchronized(lock) {
         val key = libraryItemKey(item.id, item.type)
         val previous = itemsById[key]
-        val updated = if (item.nativeStatus != null && previous != null) {
-            previous.copy(
-                nativeStatus = item.nativeStatus,
-                savedAtEpochMs = if (item.nativeStatus == NativeLibraryStatus.PLAN_TO_WATCH) item.savedAtEpochMs else previous.savedAtEpochMs,
-            )
-        } else {
-            item.copy(nativeStatus = item.nativeStatus ?: previous?.nativeStatus)
+        val status = item.nativeStatus
+        if (status != null) {
+            val group = itemsById.values.matchingNativeRows(item)
+            if (group.isNotEmpty()) return@synchronized moveGroup(group, status, item.savedAtEpochMs, item)
         }
-        recordUpsert(key, updated)
+        recordUpsert(key, item.copy(nativeStatus = status ?: previous?.nativeStatus))
     }
 
     fun moveNativeItem(profileId: Int, previous: LibraryItem, destination: NativeLibraryStatus): LibraryLocalSnapshot? = synchronized(lock) {
-        val key = libraryItemKey(previous.id, previous.type)
-        val current = itemsById[key] ?: return@synchronized null
+        val current = itemsById[libraryItemKey(previous.id, previous.type)] ?: return@synchronized null
         if (currentProfileId != profileId || current.nativeStatus != previous.nativeStatus) return@synchronized null
-        val savedAt = if (destination == NativeLibraryStatus.PLAN_TO_WATCH) LibraryClock.nowEpochMs() else current.savedAtEpochMs
-        recordUpsert(key, current.copy(nativeStatus = destination, savedAtEpochMs = savedAt))
+        moveGroup(itemsById.values.matchingNativeRows(current), destination, LibraryClock.nowEpochMs(), current)
+    }
+
+    private fun moveGroup(group: List<LibraryItem>, status: NativeLibraryStatus, movedAt: Long, seed: LibraryItem): LibraryLocalSnapshot {
+        for (item in group) {
+            val updated = item.copy(
+                nativeStatus = status,
+                savedAtEpochMs = if (status == NativeLibraryStatus.PLAN_TO_WATCH) movedAt else item.savedAtEpochMs,
+                imdbId = item.imdbId ?: seed.imdbId,
+                tmdbId = item.tmdbId ?: seed.tmdbId,
+            )
+            enqueueUpsert(libraryItemKey(item.id, item.type), updated)
+        }
+        return snapshotLocked()
     }
 
     private fun recordUpsert(key: String, updated: LibraryItem): LibraryLocalSnapshot {
+        enqueueUpsert(key, updated)
+        return snapshotLocked()
+    }
+
+    private fun enqueueUpsert(key: String, updated: LibraryItem) {
         itemsById[key] = updated
         pendingUpsertKeysByKey[key] = updated.toLibrarySyncKey()
         pendingDeleteKeysByKey.remove(key)
         revision += 1L
         contentRevision += 1L
-        return snapshotLocked()
+    }
+
+    fun mergeNativeIds(token: LibraryProfileToken, updates: List<LibraryItem>): LibraryLocalSnapshot? = synchronized(lock) {
+        if (!isCurrentLocked(token)) return@synchronized null
+        var changed = false
+        for (item in updates) {
+            val key = libraryItemKey(item.id, item.type)
+            val current = itemsById[key] ?: continue
+            val merged = current.copy(
+                imdbId = current.imdbId ?: item.imdbId,
+                tmdbId = current.tmdbId ?: item.tmdbId,
+                mediaCategory = current.mediaCategory ?: item.mediaCategory,
+            )
+            if (merged != current) {
+                enqueueUpsert(key, merged)
+                changed = true
+            }
+        }
+        if (changed) snapshotLocked() else null
     }
 
     fun toggle(item: LibraryItem): LibraryLocalToggleResult = synchronized(lock) {
         val key = libraryItemKey(item.id, item.type)
-        val removedItem = itemsById.remove(key)
-        val isSaved = if (removedItem != null) {
-            pendingUpsertKeysByKey.remove(key)
-            pendingDeleteKeysByKey[key] = removedItem.toLibrarySyncKey()
+        val group = itemsById.values.matchingNativeRows(item)
+        val isSaved = if (group.isNotEmpty()) {
+            group.forEach(::enqueueRemoval)
             false
         } else {
             itemsById[key] = item
@@ -324,24 +354,27 @@ internal class LibraryLocalState {
         )
     }
 
+    private fun enqueueRemoval(item: LibraryItem) {
+        val key = libraryItemKey(item.id, item.type)
+        itemsById.remove(key)
+        pendingUpsertKeysByKey.remove(key)
+        pendingDeleteKeysByKey[key] = item.toLibrarySyncKey()
+    }
+
     fun remove(id: String, type: String): LibraryLocalMutation = synchronized(lock) {
-        val key = libraryItemKey(id, type)
-        val removedItem = itemsById.remove(key)
-        val affectedCount = if (removedItem != null) 1 else 0
-        if (removedItem != null) {
-            pendingUpsertKeysByKey.remove(key)
-            pendingDeleteKeysByKey[key] = removedItem.toLibrarySyncKey()
+        val seed = LibraryItem(id, type, id, savedAtEpochMs = 0L)
+        val group = itemsById.values.matchingNativeRows(seed)
+        if (group.isNotEmpty()) {
+            group.forEach(::enqueueRemoval)
             revision += 1L
             contentRevision += 1L
         }
-        LibraryLocalMutation(
-            snapshot = snapshotLocked(),
-            affectedCount = affectedCount,
-        )
+        LibraryLocalMutation(snapshotLocked(), group.size)
     }
 
     fun contains(id: String, type: String): Boolean = synchronized(lock) {
-        itemsById.containsKey(libraryItemKey(id, type))
+        val key = nativeLibraryKey(type, id)
+        itemsById.containsKey(libraryItemKey(id, type)) || itemsById.values.any { key in it.identityKeys() }
     }
 
     fun containsId(id: String): Boolean = synchronized(lock) {

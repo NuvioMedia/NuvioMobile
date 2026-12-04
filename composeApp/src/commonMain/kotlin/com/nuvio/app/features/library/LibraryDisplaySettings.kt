@@ -163,12 +163,14 @@ internal fun sortLibraryItems(
                 .thenBy { it.id },
         )
         LibrarySortOption.ADDED_DESC -> items.sortedWith(
-            providerOrder?.let(::libraryProviderOrderComparator) ?: compareByDescending<LibraryItem> { it.savedAtEpochMs }
+            providerOrder?.let(::libraryProviderOrderComparator) ?: compareBy<LibraryItem> { it.playbackOrder }
+                .thenByDescending { it.savedAtEpochMs }
                 .thenBy { libraryTitleTieBreakKey(it) }
                 .thenBy { it.id },
         )
         LibrarySortOption.ADDED_ASC -> items.sortedWith(
-            providerOrder?.let(::libraryProviderOrderComparator) ?: compareBy<LibraryItem> { it.savedAtEpochMs }
+            providerOrder?.let(::libraryProviderOrderComparator) ?: compareByDescending<LibraryItem> { it.playbackOrder }
+                .thenBy { it.savedAtEpochMs }
                 .thenBy { libraryTitleTieBreakKey(it) }
                 .thenBy { it.id },
         )
@@ -292,17 +294,20 @@ internal fun buildLibraryVerticalProjection(
     return LibraryVerticalProjection(
         availableSections = availableSections,
         selectedSectionKey = selectedSection?.type,
-        availableTypes = availableTypes,
+        availableTypes = if (effectiveType != null && effectiveType !in availableTypes) availableTypes + effectiveType else availableTypes,
         selectedType = effectiveType,
         entries = sortedEntries,
         typeCounts = typeCounts,
         allTypesCount = entriesForTypeCounts.size,
-        availableGenres = genreOptions,
+        availableGenres = genreOptions.withSelectedFilter(effectiveGenre),
         selectedGenre = effectiveGenre,
-        availableYears = yearOptions,
+        availableYears = yearOptions.withSelectedFilter(effectiveYear),
         selectedYear = effectiveYear,
     )
 }
+
+private fun List<LibraryFilterOption>.withSelectedFilter(selected: String?): List<LibraryFilterOption> =
+    if (selected != null && none { it.key.equals(selected, ignoreCase = true) }) this + LibraryFilterOption(selected, 0) else this
 
 private val LibraryTypeOrder = listOf("movie", "series", "tv", "show", "anime")
 

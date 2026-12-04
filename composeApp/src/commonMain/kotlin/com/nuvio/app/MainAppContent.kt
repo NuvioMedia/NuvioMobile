@@ -127,6 +127,9 @@ import com.nuvio.app.features.library.LibrarySourceMode
 import com.nuvio.app.features.library.LibraryDisplaySettingsRepository
 import com.nuvio.app.features.library.NativeLibraryStatus
 import com.nuvio.app.features.library.NativeLibraryTab
+import com.nuvio.app.features.library.titleHistory
+import com.nuvio.app.features.library.matchingNativeRows
+import com.nuvio.app.features.library.watchedRecord
 import com.nuvio.app.features.library.nativeMoveDestinations
 import com.nuvio.app.features.library.isServerItem
 import com.nuvio.app.features.library.tab
@@ -1763,9 +1766,18 @@ internal fun MainAppContent(
                 key(posterActionTarget) {
                     val preview = posterActionTarget.preview
                     val isSaved = LibraryRepository.isSaved(preview.id, preview.type)
+                    val watchedPreview = remember(preview, posterActionTarget.libraryItem, libraryItems, watchedUiState.items, isRemoteLibrarySource) {
+                        val target = posterActionTarget.libraryItem
+                        val seed = target ?: preview.toLibraryItem(0L)
+                        val record = if (isRemoteLibrarySource) null else {
+                            val history = watchedUiState.titleHistory()
+                            (libraryItems.matchingNativeRows(seed) + seed).firstNotNullOfOrNull { it.watchedRecord(history) }
+                        }
+                        if (record == null) preview else preview.copy(id = record.id, type = record.type)
+                    }
                     val isWatched = WatchingState.isPosterWatched(
                         watchedKeys = watchedUiState.watchedKeys,
-                        item = preview,
+                        item = watchedPreview,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                     )
                     val removesFromLibrary = isSaved &&
@@ -1824,7 +1836,9 @@ internal fun MainAppContent(
                                 if (item.canMarkWatched()) {
                                     add(PosterZoomOverlayAction(
                                         icon = Icons.Default.CheckCircleOutline,
-                                        label = stringResource(Res.string.hero_mark_watched),
+                                        label = if (item.seasonNumber != null && item.episodeNumber != null) {
+                                            stringResource(Res.string.episode_mark_season_watched, "S${item.seasonNumber}E${item.episodeNumber}")
+                                        } else stringResource(Res.string.hero_mark_watched),
                                         onSelected = { onContinueWatchingMarkWatched(item) },
                                     ))
                                 }
@@ -1918,7 +1932,7 @@ internal fun MainAppContent(
                                                 animationKey?.let(libraryDisintegrationRequests::arm)
                                             }
                                             if (isSaved) {
-                                                LibraryRepository.remove(libraryItem.id)
+                                                LibraryRepository.removeLocalSaved(libraryItem)
                                             } else {
                                                 LibraryRepository.toggleLocalSaved(libraryItem)
                                             }
@@ -1960,7 +1974,10 @@ internal fun MainAppContent(
                                 },
                                 onSelected = {
                                     coroutineScope.launch {
-                                        WatchingActions.togglePosterWatched(preview)
+                                        WatchingActions.togglePosterWatched(
+                                            watchedPreview,
+                                            posterActionTarget.libraryItem ?: watchedPreview.toLibraryItem(0L),
+                                        )
                                     }
                                 },
                             ),

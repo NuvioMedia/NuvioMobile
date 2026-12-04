@@ -1,5 +1,6 @@
 package com.nuvio.app.features.watchprogress
 
+import com.nuvio.app.features.watched.watchedItemTypeAliases
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
@@ -1244,13 +1245,15 @@ object WatchProgressRepository {
         contentId: String,
         seasonNumber: Int? = null,
         episodeNumber: Int? = null,
+        contentType: String? = null,
     ) {
         ensureLoaded()
         val normalizedContentId = contentId.trim()
         if (normalizedContentId.isBlank()) return
 
+        val types = contentType?.let(::watchedItemTypeAliases)
         val entriesToRemove = currentEntries().filter { entry ->
-            if (entry.parentMetaId != normalizedContentId) {
+            if (entry.parentMetaId != normalizedContentId || (types != null && entry.parentMetaType.trim().lowercase() !in types)) {
                 false
             } else if (seasonNumber != null && episodeNumber != null) {
                 entry.seasonNumber == seasonNumber && entry.episodeNumber == episodeNumber
@@ -1258,6 +1261,19 @@ object WatchProgressRepository {
                 true
             }
         }
+        removeProgressEntries(entriesToRemove)
+    }
+
+    internal fun removeMovieProgress(ids: Set<String>, type: String) {
+        ensureLoaded()
+        val types = watchedItemTypeAliases(type)
+        val matches = currentEntries().filter { entry ->
+            matchesMovieProgress(entry.parentMetaId, entry.parentMetaType, ids, types)
+        }
+        removeProgressEntries(matches)
+    }
+
+    private fun removeProgressEntries(entriesToRemove: List<WatchProgressEntry>) {
         if (entriesToRemove.isEmpty()) return
 
         activeProgressProvider()?.let { provider ->
@@ -1640,6 +1656,7 @@ object WatchProgressRepository {
                 .filterValues { localEntry ->
                     localEntry.resolvedProgressKey() in targetKeys || entries.any { target ->
                         localEntry.parentMetaId == target.parentMetaId &&
+                            localEntry.parentMetaType.trim().lowercase() in watchedItemTypeAliases(target.parentMetaType) &&
                             localEntry.seasonNumber == target.seasonNumber &&
                             localEntry.episodeNumber == target.episodeNumber
                     }
@@ -1844,3 +1861,6 @@ internal fun projectWatchProgressUiState(
     hasLoadedRemoteProgress =
         providerSnapshot?.hasLoadedRemoteProgress ?: hasLoadedNuvioRemoteProgress,
 )
+
+internal fun matchesMovieProgress(parentId: String, parentType: String, ids: Set<String>, types: Set<String>): Boolean =
+    parentId.trim() in ids && parentType.trim().lowercase() in types

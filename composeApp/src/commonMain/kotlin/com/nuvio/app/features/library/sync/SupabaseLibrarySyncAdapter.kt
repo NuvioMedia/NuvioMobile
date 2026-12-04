@@ -257,6 +257,9 @@ internal data class LibrarySyncItem(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("native_status") override val nativeStatus: String? = null,
+    @SerialName("imdb_id") override val imdbId: String? = null,
+    @SerialName("tmdb_id") override val tmdbId: Int? = null,
+    @SerialName("media_category") override val mediaCategory: String? = null,
 ) : LibrarySyncFields
 
 @Serializable
@@ -277,6 +280,9 @@ internal data class LibraryDeltaSyncItem(
     @SerialName("addon_base_url") override val addonBaseUrl: String? = null,
     @SerialName("added_at") override val addedAt: Long = 0,
     @SerialName("native_status") override val nativeStatus: String? = null,
+    @SerialName("imdb_id") override val imdbId: String? = null,
+    @SerialName("tmdb_id") override val tmdbId: Int? = null,
+    @SerialName("media_category") override val mediaCategory: String? = null,
 ) : LibrarySyncFields
 
 internal interface LibrarySyncFields {
@@ -294,6 +300,9 @@ internal interface LibrarySyncFields {
     val addonBaseUrl: String?
     val addedAt: Long
     val nativeStatus: String?
+    val imdbId: String?
+    val tmdbId: Int?
+    val mediaCategory: String?
 }
 
 internal fun LibrarySyncFields.toLibraryItem(): LibraryItem =
@@ -310,6 +319,9 @@ internal fun LibrarySyncFields.toLibraryItem(): LibraryItem =
         genres = genres,
         posterShape = posterShape.toPosterShape(),
         addonBaseUrl = addonBaseUrl,
+        imdbId = imdbId,
+        tmdbId = tmdbId,
+        mediaCategory = mediaCategory,
         savedAtEpochMs = addedAt,
         nativeStatus = NativeLibraryStatus.fromWireValue(nativeStatus),
     )
@@ -328,6 +340,9 @@ internal fun LibraryItem.toSyncItem(): LibrarySyncItem =
         imdbRating = imdbRating?.toFloatOrNull(),
         genres = genres,
         addonBaseUrl = addonBaseUrl,
+        imdbId = imdbId,
+        tmdbId = tmdbId,
+        mediaCategory = mediaCategory,
         addedAt = savedAtEpochMs,
         nativeStatus = nativeStatus?.name?.lowercase(),
     )
