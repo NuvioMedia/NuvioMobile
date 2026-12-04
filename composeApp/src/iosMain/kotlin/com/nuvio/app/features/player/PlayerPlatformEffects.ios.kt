@@ -17,6 +17,8 @@ import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIApplicationState
 import platform.UIKit.UIControlEventValueChanged
 import platform.UIKit.UIScreen
+import platform.UIKit.UISceneActivationStateForegroundActive
+import platform.UIKit.UIWindowScene
 import platform.UIKit.UISlider
 
 private const val playerPictureInPictureDidStartNotification = "NuvioPlayerPictureInPictureDidStart"
@@ -151,19 +153,20 @@ private class IOSPlayerGestureController : PlayerGestureController {
         hidden = true
         alpha = 0.01
     }
-    private var originalBrightness: Double? = null
+    private var originalBrightness: Pair<UIScreen, Double>? = null
     private var lastBrightness: Double? = null
 
     override fun currentBrightness(): Float =
-        UIScreen.mainScreen.brightness.toFloat().coerceIn(0f, 1f)
+        playerScreen().brightness.toFloat().coerceIn(0f, 1f)
 
     override fun setBrightness(level: Float): Float {
         val target = level.coerceIn(0f, 1f)
+        val screen = playerScreen()
         if (originalBrightness == null) {
-            originalBrightness = UIScreen.mainScreen.brightness
+            originalBrightness = screen to screen.brightness
         }
         lastBrightness = target.toDouble()
-        UIScreen.mainScreen.brightness = target.toDouble()
+        screen.brightness = target.toDouble()
         return target
     }
 
@@ -188,16 +191,24 @@ private class IOSPlayerGestureController : PlayerGestureController {
     }
 
     fun restoreBrightness() {
-        val original = originalBrightness ?: return
+        val (screen, original) = originalBrightness ?: return
         originalBrightness = null
-        UIScreen.mainScreen.brightness = original
+        screen.brightness = original
     }
 
     fun reapplyBrightness() {
         val value = lastBrightness ?: return
+        val screen = playerScreen()
         if (originalBrightness == null) {
-            originalBrightness = UIScreen.mainScreen.brightness
+            originalBrightness = screen to screen.brightness
         }
-        UIScreen.mainScreen.brightness = value
+        screen.brightness = value
     }
+}
+
+private fun playerScreen(): UIScreen {
+    val scenes = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>()
+    val scene = scenes.firstOrNull { it.activationState == UISceneActivationStateForegroundActive && it.keyWindow != null }
+        ?: scenes.firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
+    return scene?.screen ?: UIScreen.mainScreen
 }
