@@ -106,6 +106,34 @@ class OriginalAudioPreferenceTest {
     }
 
     @Test
+    fun norwegianOriginalAlsoAsksTheEngineForBokmalAndNynorsk() {
+        val tracks = listOf(
+            AudioTrack(0, "1", "Portuguese dub", "por", true),
+            AudioTrack(1, "2", "Norwegian", "nob"),
+        )
+        val controller = RecordingController(tracks)
+        val runtime = runtime(controller, contentLanguage = "no")
+
+        runtime.refreshTracks()
+
+        assertEquals(listOf(listOf("no", "nb", "nn", "nob", "nno")), controller.audioLanguagePreferences)
+    }
+
+    @Test
+    fun tmdbCantoneseCodeAsksTheEngineForCantonese() {
+        val tracks = listOf(
+            AudioTrack(0, "1", "Mandarin", "cmn", true),
+            AudioTrack(1, "2", "Cantonese", "yue"),
+        )
+        val controller = RecordingController(tracks)
+        val runtime = runtime(controller, contentLanguage = "cn")
+
+        runtime.refreshTracks()
+
+        assertEquals(listOf(listOf("yue")), controller.audioLanguagePreferences)
+    }
+
+    @Test
     fun fetchedPlayerMetadataSuppliesTheOriginalLanguage() {
         val controller = RecordingController(audioTracks())
         val runtime = runtime(controller)
