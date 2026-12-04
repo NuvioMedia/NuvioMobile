@@ -42,7 +42,8 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
         mpv.setOptionString("vo", vo)
         initOptions()
         mpv.setOptionString("force-window", "no")
-        mpv.setOptionString("idle", "once")
+        // Keep libmpv alive after an end-file error so UA fallback and manual retries can loadfile.
+        mpv.setOptionString("idle", "yes")
         observeProperties()
         addView(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) createSurfaceView() else createTextureView())
     }
