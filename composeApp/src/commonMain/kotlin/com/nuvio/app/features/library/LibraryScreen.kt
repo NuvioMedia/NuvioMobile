@@ -1593,7 +1593,7 @@ internal fun rememberLibraryMetadata(
                                 null
                             }
                             val item = if (cached != null && fetched != null) cached.withMissingMetadata(fetched) else fetched ?: cached
-                            Triple(key, item, !refresh || fetched != null)
+                            Triple(key, item, !refresh || (fetched != null && !item?.releaseInfo.isNullOrBlank()))
                         }
                     }.awaitAll()
                 }

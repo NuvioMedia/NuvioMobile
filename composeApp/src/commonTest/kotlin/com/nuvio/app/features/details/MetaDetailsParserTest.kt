@@ -16,6 +16,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MetaDetailsParserTest {
+    @Test
+    fun `parse fills missing release info from title level release fields`() {
+        fun parse(fields: String) = MetaDetailsParser.parse(
+            """{"meta":{"id":"tt1234567","type":"series","name":"Show",$fields}}""",
+        ).releaseInfo
+
+        assertEquals("2019–2021", parse(""""releaseInfo":"2019–2021","released":"2019-01-01","year":2019"""))
+        assertEquals("2019-01-01", parse(""""releaseInfo":"","released":"2019-01-01""""))
+        assertEquals("2019", parse(""""year":2019"""))
+        assertNull(parse(""""videos":[{"id":"tt1234567:2:1","title":"Episode","released":"2024-01-01"}]"""))
+    }
+
 
     @Test
     fun `an episode's IMDb id and numbering are read in any form without failing the meta`() {

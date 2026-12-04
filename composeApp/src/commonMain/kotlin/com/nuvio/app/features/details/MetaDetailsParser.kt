@@ -39,7 +39,9 @@ internal object MetaDetailsParser {
             background = meta.string("background") ?: meta.string("landscapePoster")?.takeIf(String::isNotBlank),
             logo = meta.string("logo"),
             description = meta.string("description"),
-            releaseInfo = meta.string("releaseInfo"),
+            releaseInfo = meta.string("releaseInfo")?.takeIf(String::isNotBlank)
+                ?: meta.string("released")?.takeIf(String::isNotBlank)
+                ?: meta.string("year")?.takeIf(String::isNotBlank),
             lastAirDate = meta.string("lastAirDate"),
             status = meta.string("status"),
             imdbRating = meta.string("imdbRating"),
