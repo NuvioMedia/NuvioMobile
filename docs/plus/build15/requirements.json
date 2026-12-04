@@ -488,6 +488,13 @@
           "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
           "what": "Reviewed MPV secondary cue rendering, track attachment after engine switching, and measured placement. All device suites passed on API 28/34/36. Only the API 34 job was retried after SDK image extraction failed before instrumentation.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651928,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: debug app and instrumentation suites completed successfully on API 28, 34 and 36 after the MPV picture and ASS safety changes. Reviewed the changed engine and surface paths; this is emulator regression evidence, not physical HDR, actual GPU fallback or complete Build 21 acceptance."
         }
       ],
       "untested": [
@@ -3334,6 +3341,13 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651772,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
         }
       ],
       "untested": [],
@@ -3747,6 +3761,13 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651772,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
         }
       ],
       "untested": [],
@@ -3993,6 +4014,13 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651772,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
         }
       ],
       "untested": [],
