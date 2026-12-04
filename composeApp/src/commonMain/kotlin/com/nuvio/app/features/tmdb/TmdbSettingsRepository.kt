@@ -49,10 +49,10 @@ object TmdbSettingsRepository {
     fun setEnabled(value: Boolean) {
         ensureLoaded()
         if (enabled == value) return
-        CatalogContentLanguages.clear()
         enabled = value
         publish()
         TmdbSettingsStorage.saveEnabled(value)
+        invalidateMetadata()
     }
 
     fun setApiKey(value: String) {
@@ -69,10 +69,10 @@ object TmdbSettingsRepository {
         ensureLoaded()
         val normalized = normalizeLanguage(value)
         if (language == normalized) return
-        CatalogContentLanguages.clear()
         language = normalized
         publish()
         TmdbSettingsStorage.saveLanguage(normalized)
+        invalidateMetadata()
     }
 
     /** Nuvio Plus: languages per field; cached details are dropped so screens show the new choice. */
@@ -173,6 +173,7 @@ object TmdbSettingsRepository {
         update(next)
         publish()
         persist(next)
+        invalidateMetadata()
     }
 
     private fun loadFromDisk() {
