@@ -36,11 +36,7 @@ import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioConsumePointerEvents
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_empty_subtitle
 import nuvio.composeapp.generated.resources.calendar_empty_title
@@ -49,10 +45,8 @@ import nuvio.composeapp.generated.resources.calendar_view_agenda
 import nuvio.composeapp.generated.resources.calendar_view_month
 import org.jetbrains.compose.resources.stringResource
 
-private const val REFRESH_DEBOUNCE_MS = 500L
 internal const val CALENDAR_HEADER_KEY = "calendar_header"
 
-@OptIn(FlowPreview::class)
 @Composable
 fun CalendarScreen(
     onBack: () -> Unit,
@@ -72,11 +66,7 @@ fun CalendarScreen(
     val showMonth = viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
 
     LaunchedEffect(Unit) {
-        CalendarRepository.targets
-            .map { targets -> targets.map { it.contentId } }
-            .distinctUntilChanged()
-            .debounce(REFRESH_DEBOUNCE_MS)
-            .collect { CalendarRepository.refresh() }
+        CalendarRepository.refreshOnTargetChanges()
     }
 
     LaunchedEffect(viewMode, state.days.isNotEmpty()) {

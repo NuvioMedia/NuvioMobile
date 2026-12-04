@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
@@ -53,8 +55,9 @@ internal const val CALENDAR_FETCH_CONCURRENCY = 3
 internal const val CALENDAR_FETCH_BATCH_SIZE = 6
 private const val TARGETS_SHARE_TIMEOUT_MS = 5_000L
 private const val SOURCE_WAIT_MS = 15_000L
+private const val REFRESH_DEBOUNCE_MS = 500L
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 object CalendarRepository {
     private data class Loaded(val profileId: Int, val snapshot: CalendarSnapshot)
     private data class SyncScope(val profileId: Int, val account: Boolean)
@@ -249,6 +252,14 @@ object CalendarRepository {
         if (only.isEmpty()) return
         pendingRefresh.update { it.copy(ids = it.ids + only) }
         requests.trySend(Unit)
+    }
+
+    suspend fun refreshOnTargetChanges() {
+        targets
+            .map { list -> list.mapTo(HashSet()) { it.contentId } }
+            .distinctUntilChanged()
+            .debounce(REFRESH_DEBOUNCE_MS)
+            .collect { refresh() }
     }
 
     fun clearLocalState() {
