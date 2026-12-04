@@ -1,9 +1,11 @@
 package com.nuvio.app.features.addons
 
+import com.nuvio.app.core.build.AppVersionConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.accept
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -79,6 +81,11 @@ private val addonHttpClient = HttpClient(Darwin) {
         socketTimeoutMillis = 60_000
     }
     expectSuccess = false
+    defaultRequest {
+        // Add-ons use this identity to decide which stream variants a client
+        // can play (EasyTV exposes direct ClearKey MPDs only to Nuvio clients).
+        header(HttpHeaders.UserAgent, "Nuvio/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}")
+    }
 }
 
 actual suspend fun httpGetText(url: String): String =
