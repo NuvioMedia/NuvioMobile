@@ -84,7 +84,7 @@ object CalendarRepository {
         LibraryRepository.uiState.map { it.items }.distinctUntilChanged(),
         WatchProgressRepository.uiState.map { it.entries }.distinctUntilChanged(),
     ) { library, progress ->
-        calendarTargets(library, progress, EpisodeReleaseDatePlatform.nowEpochMs())
+        calendarTargets(library, progress, EpisodeReleaseDatePlatform.nowEpochMs(), WatchProgressRepository::isDroppedShow)
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS), replay = 1)
 

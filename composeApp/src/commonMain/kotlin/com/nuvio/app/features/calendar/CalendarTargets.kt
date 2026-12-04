@@ -12,6 +12,7 @@ internal fun calendarTargets(
     library: List<LibraryItem>,
     progress: List<WatchProgressEntry>,
     nowMs: Long,
+    isDropped: (String) -> Boolean = { false },
     limit: Int = CALENDAR_MAX_TARGETS,
 ): List<CalendarTarget> {
     val targets = LinkedHashMap<String, CalendarTarget>()
@@ -22,6 +23,7 @@ internal fun calendarTargets(
                 it.lastUpdatedEpochMs >= recentCutoff &&
                 it.parentMetaId.isTrackable()
         }
+        .filterNot { isDropped(it.parentMetaId) }
         .sortedByDescending { it.lastUpdatedEpochMs }
         .forEach { entry ->
             targets.getOrPut(entry.parentMetaId) {
@@ -37,6 +39,7 @@ internal fun calendarTargets(
         }
     library.asSequence()
         .filter { isSeriesLibraryType(it.type) && it.id.isTrackable() }
+        .filterNot { isDropped(it.id) }
         .sortedByDescending { it.savedAtEpochMs }
         .forEach { item ->
             targets.getOrPut(item.id) {

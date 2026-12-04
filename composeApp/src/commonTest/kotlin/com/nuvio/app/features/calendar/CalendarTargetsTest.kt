@@ -30,6 +30,24 @@ class CalendarTargetsTest {
     }
 
     @Test
+    fun droppedSeriesAreLeftOutFromProgressAndLibrary() {
+        val targets = calendarTargets(
+            library = listOf(
+                library("kept", savedAt = now - 2 * day),
+                library("dropped-library", savedAt = now - day),
+            ),
+            progress = listOf(
+                progress("dropped-progress", lastUpdated = now - day),
+                progress("watching", lastUpdated = now - 2 * day),
+            ),
+            nowMs = now,
+            isDropped = { it == "dropped-library" || it == "dropped-progress" },
+        )
+
+        assertEquals(listOf("watching", "kept"), targets.map { it.contentId })
+    }
+
+    @Test
     fun skipsMoviesServerItemsAndOldProgress() {
         val targets = calendarTargets(
             library = listOf(
