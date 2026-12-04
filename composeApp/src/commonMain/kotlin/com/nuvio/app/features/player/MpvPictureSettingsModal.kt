@@ -96,17 +96,6 @@ internal fun MpvPictureSettingsModal(
                 MpvPictureSlider(stringResource(Res.string.player_video_settings_gamma), draft.gamma, !busy) {
                     draft = draft.copy(gamma = it)
                 }
-                if (state?.shadowBoostAvailable == true) {
-                    val labels = listOf(
-                        Res.string.plus_shadow_off, Res.string.plus_shadow_low,
-                        Res.string.plus_shadow_medium, Res.string.plus_shadow_high,
-                    )
-                    MpvPictureSlider(
-                        stringResource(Res.string.plus_shadow_title) + ": " +
-                            stringResource(labels[draft.shadowBoost.ordinal]),
-                        draft.shadowBoost.ordinal, !busy, 0..3, showNumber = false,
-                    ) { draft = draft.copy(shadowBoost = MpvShadowBoost.entries[it]) }
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { apply(draft) }, enabled = !busy && draft != state?.tuning) {
                         Text(stringResource(Res.string.plus_mpv_picture_apply))
@@ -122,18 +111,15 @@ internal fun MpvPictureSettingsModal(
 }
 
 @Composable
-private fun MpvPictureSlider(
-    title: String, value: Int, enabled: Boolean, range: IntRange = -50..50,
-    showNumber: Boolean = true, onChange: (Int) -> Unit,
-) {
+private fun MpvPictureSlider(title: String, value: Int, enabled: Boolean, onChange: (Int) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(if (showNumber) "$title: $value" else title)
+        Text("$title: $value")
         Slider(
             value = value.toFloat(),
-            onValueChange = { onChange(it.roundToInt().coerceIn(range)) },
+            onValueChange = { onChange(it.roundToInt().coerceIn(-50, 50)) },
             enabled = enabled,
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            steps = range.last - range.first - 1,
+            valueRange = -50f..50f,
+            steps = 99,
         )
     }
 }

@@ -4,9 +4,4 @@
     <string name="plus_mpv_picture_unavailable">Unavailable until a supported SDR video is loaded.</string>
     <string name="plus_mpv_picture_apply">Apply</string>
     <string name="plus_mpv_picture_failed">Could not apply picture adjustments. Reopen the panel to try again.</string>
-    <string name="plus_shadow_title">Shadow Boost (experimental SDR)</string>
-    <string name="plus_shadow_off">Off</string>
-    <string name="plus_shadow_low">Low</string>
-    <string name="plus_shadow_medium">Medium</string>
-    <string name="plus_shadow_high">High</string>
 </resources>

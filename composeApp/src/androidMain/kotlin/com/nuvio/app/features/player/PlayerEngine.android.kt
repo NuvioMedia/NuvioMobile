@@ -1890,13 +1890,6 @@ private class NuvioLibmpvView(
         val sourceUrl = currentSourceUrl ?: return
         pictureGeneration++
         restorePictureTuningNow()
-        // A failed experimental shader reset must not carry a filter into an HDR source.
-        if (ownedShadowPath != null) {
-            Log.e(TAG, "libmpv shadow reset failed; refusing to reuse this renderer for a new source")
-            mpv.command("stop")
-            fileLoaded = false
-            return
-        }
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
@@ -1912,79 +1905,20 @@ private class NuvioLibmpvView(
 
     private var pictureGeneration = 0L
     private var originalPictureTuning: MpvPictureTuning? = null
-    private var ownedShadowPath: String? = null
-    private var ownedShadowLevel = MpvShadowBoost.Off
-
-    private fun shadowAvailableNow(): Boolean = supportsMpvShadowBoost(
-        mpv.getPropertyString("video-params/gamma"), mpv.getPropertyString("current-vo"),
-        mpv.getPropertyString("glsl-shaders"), ownedShadowPath,
-    )
-
-    private fun writeShadowNow(level: MpvShadowBoost): Boolean {
-        val current = mpv.getPropertyString("glsl-shaders")
-        val owned = ownedShadowPath
-        if (level == MpvShadowBoost.Off) {
-            if (owned == null) return true
-            // An empty list is already restored. Never overwrite an unrelated shader chain.
-            if (current != "" && current != owned) return false
-            if (current == owned) mpv.setPropertyString("glsl-shaders", "")
-            if (mpv.getPropertyString("glsl-shaders") != "") return false
-            ownedShadowPath = null
-            ownedShadowLevel = MpvShadowBoost.Off
-            return true
-        }
-        if (!shadowAvailableNow()) return false
-        if (owned != null && ownedShadowLevel == level && current == owned) return true
-        val shader = File(context.cacheDir, "nuvio-shadow-boost-v1-${level.name.lowercase()}.glsl")
-        val source = level.shaderSource()
-        if (!shader.isFile || shader.readText() != source) {
-            val atomic = android.util.AtomicFile(shader)
-            val stream = atomic.startWrite()
-            try {
-                stream.write(source.encodeToByteArray())
-                atomic.finishWrite(stream)
-            } catch (error: Throwable) {
-                atomic.failWrite(stream)
-                throw error
-            }
-        }
-        // Keep ownership until readback confirms rollback; an ambiguous JNI failure must
-        // not be mistaken for an inactive shader on the next source.
-        val oldLevel = ownedShadowLevel
-        ownedShadowPath = shader.absolutePath
-        ownedShadowLevel = level
-        val accepted = runCatching {
-            mpv.setPropertyString("glsl-shaders", shader.absolutePath)
-            mpv.getPropertyString("glsl-shaders") == shader.absolutePath
-        }.getOrDefault(false)
-        if (accepted) return true
-        val rolledBack = runCatching {
-            mpv.setPropertyString("glsl-shaders", current.orEmpty())
-            mpv.getPropertyString("glsl-shaders") == current
-        }.getOrDefault(false)
-        if (rolledBack) {
-            ownedShadowPath = owned
-            ownedShadowLevel = oldLevel
-        }
-        return false
-    }
 
     private fun readPictureTuningNow(): MpvPictureTuning? {
         val brightness = mpv.getPropertyInt("brightness") ?: return null
         val contrast = mpv.getPropertyInt("contrast") ?: return null
         val gamma = mpv.getPropertyInt("gamma") ?: return null
-        val shadow = if (ownedShadowPath != null && mpv.getPropertyString("glsl-shaders") == ownedShadowPath)
-            ownedShadowLevel else MpvShadowBoost.Off
-        return MpvPictureTuning(brightness, contrast, gamma, shadow)
+        return MpvPictureTuning(brightness, contrast, gamma)
     }
 
-    private fun writePictureTuningNow(tuning: MpvPictureTuning): Boolean = runCatching {
-        if (!writeShadowNow(tuning.shadowBoost)) return@runCatching false
+    private fun writePictureTuningNow(tuning: MpvPictureTuning): Boolean {
         mpv.setPropertyInt("brightness", tuning.brightness)
         mpv.setPropertyInt("contrast", tuning.contrast)
         mpv.setPropertyInt("gamma", tuning.gamma)
-        readPictureTuningNow() == tuning
-    }.getOrDefault(false)
+        return readPictureTuningNow() == tuning
+    }
 
     private fun restorePictureTuningNow() {
         val previous = originalPictureTuning ?: return
@@ -1996,11 +1930,6 @@ private class NuvioLibmpvView(
         executeMpv {
             if (!supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))) {
                 restorePictureTuningNow()
-                if (ownedShadowPath != null) {
-                    Log.e(TAG, "libmpv shadow reset failed on transfer change; stopping unsafe output")
-                    mpv.command("stop")
-                    fileLoaded = false
-                }
             }
         }
     }
@@ -2011,7 +1940,7 @@ private class NuvioLibmpvView(
             if (released.get() || !fileLoaded ||
                 !supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))
             ) return@withContext null
-            readPictureTuningNow()?.let { MpvPictureState(pictureGeneration, it, shadowAvailableNow()) }
+            readPictureTuningNow()?.let { MpvPictureState(pictureGeneration, it) }
         }
     }
 
@@ -2023,13 +1952,13 @@ private class NuvioLibmpvView(
             ) return@withContext null
             val previous = readPictureTuningNow() ?: return@withContext null
             val bounded = requested.bounded()
-            if (previous == bounded) return@withContext MpvPictureState(generation, previous, shadowAvailableNow())
+            if (previous == bounded) return@withContext MpvPictureState(generation, previous)
             if (originalPictureTuning == null) originalPictureTuning = previous
             if (!writePictureTuningNow(bounded)) {
-                if (!writePictureTuningNow(previous)) Log.w(TAG, "libmpv picture rollback failed")
+                writePictureTuningNow(previous)
                 return@withContext null
             }
-            MpvPictureState(generation, bounded, shadowAvailableNow())
+            MpvPictureState(generation, bounded)
         }
     }
 
