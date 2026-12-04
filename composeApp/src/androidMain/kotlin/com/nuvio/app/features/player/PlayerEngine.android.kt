@@ -1454,6 +1454,7 @@ private fun LibmpvPlayerSurface(
         val errorLog = MpvErrorLog()
         val observer = object : MPV.EventObserver {
             override fun eventProperty(property: String) {
+                if (property == "video-params/gamma") view.onPictureTransferChanged()
                 if (property == "sub-text" || property == "secondary-sub-text" || property == "sid" || property == "secondary-sid") view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: Long) {
@@ -1484,6 +1485,7 @@ private fun LibmpvPlayerSurface(
                 if (property == "pause" || (property == "seeking" && !value)) view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: String) {
+                if (property == "video-params/gamma") view.onPictureTransferChanged()
                 if (property == "sub-text" || property == "secondary-sub-text" || property == "sid" || property == "secondary-sid") view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: Double) {
@@ -1843,6 +1845,7 @@ private class NuvioLibmpvView(
             "sub-text" to MPV.mpvFormat.MPV_FORMAT_STRING,
             "secondary-sid" to MPV.mpvFormat.MPV_FORMAT_INT64,
             "secondary-sub-text" to MPV.mpvFormat.MPV_FORMAT_STRING,
+            "video-params/gamma" to MPV.mpvFormat.MPV_FORMAT_STRING,
         )
         props.forEach { (name, format) -> mpv.observeProperty(name, format) }
     }
@@ -1878,6 +1881,8 @@ private class NuvioLibmpvView(
 
     private fun loadCurrentSourceNow(playWhenReady: Boolean) {
         val sourceUrl = currentSourceUrl ?: return
+        pictureGeneration++
+        restorePictureTuningNow()
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
@@ -1889,6 +1894,65 @@ private class NuvioLibmpvView(
             mpv.command("audio-add", sourceAudioUrl.toMpvSource(), "auto")
         }
         setPausedNow(!playWhenReady)
+    }
+
+    private var pictureGeneration = 0L
+    private var originalPictureTuning: MpvPictureTuning? = null
+
+    private fun readPictureTuningNow(): MpvPictureTuning? {
+        val brightness = mpv.getPropertyInt("brightness") ?: return null
+        val contrast = mpv.getPropertyInt("contrast") ?: return null
+        val gamma = mpv.getPropertyInt("gamma") ?: return null
+        return MpvPictureTuning(brightness, contrast, gamma)
+    }
+
+    private fun writePictureTuningNow(tuning: MpvPictureTuning): Boolean {
+        mpv.setPropertyInt("brightness", tuning.brightness)
+        mpv.setPropertyInt("contrast", tuning.contrast)
+        mpv.setPropertyInt("gamma", tuning.gamma)
+        return readPictureTuningNow() == tuning
+    }
+
+    private fun restorePictureTuningNow() {
+        val previous = originalPictureTuning ?: return
+        if (writePictureTuningNow(previous)) originalPictureTuning = null
+        else Log.w(TAG, "libmpv could not restore picture tuning")
+    }
+
+    fun onPictureTransferChanged() {
+        executeMpv {
+            if (!supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))) {
+                restorePictureTuningNow()
+            }
+        }
+    }
+
+    suspend fun readPictureState(): MpvPictureState? {
+        if (released.get()) return null
+        return withContext(mpvDispatcher) {
+            if (released.get() || !fileLoaded ||
+                !supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))
+            ) return@withContext null
+            readPictureTuningNow()?.let { MpvPictureState(pictureGeneration, it) }
+        }
+    }
+
+    suspend fun applyPictureTuning(generation: Long, requested: MpvPictureTuning): MpvPictureState? {
+        if (released.get()) return null
+        return withContext(mpvDispatcher) {
+            if (released.get() || !fileLoaded || generation != pictureGeneration ||
+                !supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))
+            ) return@withContext null
+            val previous = readPictureTuningNow() ?: return@withContext null
+            val bounded = requested.bounded()
+            if (previous == bounded) return@withContext MpvPictureState(generation, previous)
+            if (originalPictureTuning == null) originalPictureTuning = previous
+            if (!writePictureTuningNow(bounded)) {
+                writePictureTuningNow(previous)
+                return@withContext null
+            }
+            MpvPictureState(generation, bounded)
+        }
     }
 
     fun onFileStarted() {
@@ -2050,6 +2114,11 @@ private class NuvioLibmpvView(
     ): PlayerEngineController =
         object : PlayerEngineController {
             override val playbackEngine = AndroidPlaybackEngine.Libmpv
+
+            override suspend fun readMpvPictureState() = readPictureState()
+
+            override suspend fun applyMpvPictureTuning(generation: Long, requested: MpvPictureTuning) =
+                applyPictureTuning(generation, requested)
 
             override fun play() = setPaused(false)
 

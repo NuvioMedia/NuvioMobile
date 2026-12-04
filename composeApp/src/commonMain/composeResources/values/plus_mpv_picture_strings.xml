@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plus_mpv_picture_description">Manual picture adjustment for the current SDR video in MPV. HDR and unrecognized formats are left unchanged.</string>
+    <string name="plus_mpv_picture_unavailable">Unavailable until a supported SDR video is loaded.</string>
+    <string name="plus_mpv_picture_apply">Apply</string>
+    <string name="plus_mpv_picture_failed">Could not apply picture adjustments. Reopen the panel to try again.</string>
+</resources>

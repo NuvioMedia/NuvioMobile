@@ -463,7 +463,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 refreshTracks()
                 showAudioModal = true
             },
-            onVideoSettingsClick = if (isIos) {
+            onVideoSettingsClick = if (isIos || playerController?.playbackEngine == AndroidPlaybackEngine.Libmpv) {
                 {
                     showVideoSettingsModal = true
                     controlsVisible = true
@@ -776,6 +776,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onAutoSyncReload = { loadSubtitleAutoSyncCues(force = true) },
         onSubtitleModalDismissed = { showSubtitleModal = false },
         showVideoSettingsModal = showVideoSettingsModal,
+        pictureController = playerController,
         playerSettings = playerSettingsUiState,
         onVideoSettingsChanged = {
             playerController?.configureIosVideoOutput(PlayerSettingsRepository.uiState.value)
