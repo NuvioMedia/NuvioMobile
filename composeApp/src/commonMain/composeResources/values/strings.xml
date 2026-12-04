@@ -1722,6 +1722,9 @@
     <string name="profile_remove_pin_for">Remove PIN for %1$s</string>
     <string name="profile_remove_pin_lock">Remove PIN Lock</string>
     <string name="profile_saving">Saving...</string>
+    <string name="profile_create_failed">Couldn’t create the profile. Please try again.</string>
+    <string name="profile_create_limit_reached">All profile slots are in use. Remove a profile before creating another.</string>
+    <string name="profile_create_sign_in_required">Sign in to create a profile.</string>
     <string name="profile_security">Security</string>
     <string name="profile_security_pin_disabled">Add a PIN if you want this profile locked before switching into it.</string>
     <string name="profile_security_pin_enabled">This profile is protected with a PIN.</string>
