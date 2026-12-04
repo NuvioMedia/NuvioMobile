@@ -2553,4 +2553,6 @@
     <string name="subtitle_shadow_opacity">シャドウの不透明度</string>
     <string name="subtitle_shadow_size">シャドウのサイズ</string>
     <string name="subtitle_reset_appearance">外観をリセット</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">より高品質な処理を備えた最新の libmpv レンダラー。</string>
+    <string name="player_android_libmpv_output_gpu_desc">GPU next で問題が発生するデバイス向けの互換性レンダラー。</string>
 </resources>
