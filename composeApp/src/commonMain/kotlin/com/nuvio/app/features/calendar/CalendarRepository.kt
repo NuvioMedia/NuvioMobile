@@ -83,8 +83,15 @@ object CalendarRepository {
     val targets: Flow<List<CalendarTarget>> = combine(
         LibraryRepository.uiState.map { it.items }.distinctUntilChanged(),
         WatchProgressRepository.uiState.map { it.entries }.distinctUntilChanged(),
-    ) { library, progress ->
-        calendarTargets(library, progress, EpisodeReleaseDatePlatform.nowEpochMs(), WatchProgressRepository::isDroppedShow)
+        WatchedRepository.uiState.map { it.items }.distinctUntilChanged(),
+    ) { library, progress, watched ->
+        calendarTargets(
+            library,
+            progress,
+            EpisodeReleaseDatePlatform.nowEpochMs(),
+            WatchProgressRepository::isDroppedShow,
+            watched,
+        )
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS), replay = 1)
 

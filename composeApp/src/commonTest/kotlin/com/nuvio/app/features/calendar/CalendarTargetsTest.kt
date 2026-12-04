@@ -1,6 +1,7 @@
 package com.nuvio.app.features.calendar
 
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,6 +49,40 @@ class CalendarTargetsTest {
     }
 
     @Test
+    fun finishedEpisodesCountAsRecentlyWatched() {
+        val targets = calendarTargets(
+            library = listOf(library("library", savedAt = now - day)),
+            progress = listOf(progress("paused", lastUpdated = now - 3 * day)),
+            nowMs = now,
+            watched = listOf(
+                watched("finished", markedAt = now - day),
+                watched("long-ago", markedAt = now - 200 * day),
+                watched("movie", markedAt = now - day, type = "movie"),
+            ),
+        )
+
+        assertEquals(listOf("finished", "paused", "library"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun simklStatusesOrderTheLibraryAndLeaveOutPausedAndDroppedSeries() {
+        val targets = calendarTargets(
+            library = listOf(
+                library("completed", savedAt = now - 1 * day, status = "simkl:status:completed"),
+                library("plan", savedAt = now - 2 * day, status = "simkl:status:plantowatch"),
+                library("hold", savedAt = now - 3 * day, status = "simkl:status:hold"),
+                library("dropped", savedAt = now - 4 * day, status = "simkl:status:dropped"),
+                library("watching", savedAt = now - 6 * day, status = "simkl:status:watching"),
+                library("plain", savedAt = now - 5 * day),
+            ),
+            progress = listOf(progress("dropped", lastUpdated = now - day)),
+            nowMs = now,
+        )
+
+        assertEquals(listOf("watching", "plain", "plan", "completed"), targets.map { it.contentId })
+    }
+
+    @Test
     fun skipsMoviesServerItemsAndOldProgress() {
         val targets = calendarTargets(
             library = listOf(
@@ -72,12 +107,27 @@ class CalendarTargetsTest {
         assertEquals("tt1", targets.first().contentId)
     }
 
-    private fun library(id: String, type: String = "series", savedAt: Long = now) = LibraryItem(
+    private fun library(
+        id: String,
+        type: String = "series",
+        savedAt: Long = now,
+        status: String? = null,
+    ) = LibraryItem(
         id = id,
         type = type,
         name = id,
         banner = "banner-$id",
+        listKeys = setOfNotNull(status),
         savedAtEpochMs = savedAt,
+    )
+
+    private fun watched(id: String, markedAt: Long, type: String = "series") = WatchedItem(
+        id = id,
+        type = type,
+        name = id,
+        season = 1,
+        episode = 1,
+        markedAtEpochMs = markedAt,
     )
 
     private fun progress(id: String, lastUpdated: Long) = WatchProgressEntry(
