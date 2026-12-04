@@ -195,6 +195,41 @@ class StreamParserTest {
     }
 
     @Test
+    fun `parse keeps stream subtitles and skips invalid entries`() {
+        val streams = StreamParser.parse(
+            payload =
+                """
+                {
+                  "streams": [
+                    {
+                      "url": "https://example.com/video.m3u8",
+                      "subtitles": [
+                        {"url": "https://example.com/episode.srt", "lang": "eng", "label": "Synced English"},
+                        null,
+                        {"url": {}},
+                        {"url": " "},
+                        {"url": "https://example.com/unknown.vtt"}
+                      ]
+                    },
+                    {"url": "https://example.com/another-video.mp4"}
+                  ]
+                }
+                """.trimIndent(),
+            addonName = "Addon",
+            addonId = "addon.id",
+        )
+
+        assertEquals(
+            listOf(
+                StreamSubtitle(url = "https://example.com/episode.srt", language = "eng", name = "Synced English"),
+                StreamSubtitle(url = "https://example.com/unknown.vtt", language = "und"),
+            ),
+            streams[0].externalSubtitles,
+        )
+        assertTrue(streams[1].externalSubtitles.isEmpty())
+    }
+
+    @Test
     fun `parse normalizes streamType casing and whitespace`() {
         val streams = StreamParser.parse(
             payload =
