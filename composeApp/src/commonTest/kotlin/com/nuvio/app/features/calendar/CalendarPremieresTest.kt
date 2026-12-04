@@ -26,6 +26,7 @@ class CalendarPremieresTest {
                 library("watched"),
                 library("dropped"),
                 library("simkl-dropped", listKeys = setOf("simkl:status:dropped")),
+                library("dynamic-list", listKeys = setOf("mdblist:dynamic:1")),
                 library("movie", type = "movie"),
                 library("srv1:connection:item"),
             ),

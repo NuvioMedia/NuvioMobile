@@ -23,7 +23,8 @@ internal fun calendarPremiereCandidates(
     .filter { item ->
         isSeriesLibraryType(item.type) &&
             item.id.isNotBlank() &&
-            !ServerItemRef.isServerId(item.id)
+            !ServerItemRef.isServerId(item.id) &&
+            item.isFollowedList()
     }
     .filter { item -> releaseStartYear(item.releaseInfo)?.let { it >= currentYear - 1 } ?: true }
     .filterNot { item ->

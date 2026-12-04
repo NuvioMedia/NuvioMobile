@@ -61,7 +61,7 @@ class CalendarTargetsTest {
             ),
         )
 
-        assertEquals(listOf("finished", "paused", "library"), targets.map { it.contentId })
+        assertEquals(listOf("finished", "paused", "library", "long-ago"), targets.map { it.contentId })
     }
 
     @Test
@@ -83,7 +83,7 @@ class CalendarTargetsTest {
     }
 
     @Test
-    fun skipsMoviesServerItemsAndOldProgress() {
+    fun skipsMoviesAndServerItemsAndFollowsOldProgressAfterTheLibrary() {
         val targets = calendarTargets(
             library = listOf(
                 library("movie", type = "movie"),
@@ -94,7 +94,69 @@ class CalendarTargetsTest {
             nowMs = now,
         )
 
-        assertEquals(listOf("tv"), targets.map { it.contentId })
+        assertEquals(listOf("tv", "stale"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun seriesOnlyOnReadOnlyMdbListListsAreNotFollowed() {
+        val targets = calendarTargets(
+            library = listOf(
+                library("dynamic", listKeys = setOf("mdblist:dynamic:1")),
+                library("external", listKeys = setOf("mdblist:external:2")),
+                library("liked", listKeys = setOf("mdblist:liked:3")),
+                library("own-list", listKeys = setOf("mdblist:liked:3", "mdblist:list:4")),
+                library("watchlist", listKeys = setOf("mdblist:watchlist")),
+            ),
+            progress = emptyList(),
+            nowMs = now,
+        )
+
+        assertEquals(listOf("own-list", "watchlist"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun watchHistoryFillsThePlacesLeftAfterTheLibraryAndCompletedSeriesComeLast() {
+        val targets = calendarTargets(
+            library = listOf(
+                library("completed", savedAt = now - day, status = "simkl:status:completed"),
+                library("plain", savedAt = now - 2 * day),
+                library("paused", savedAt = now - 3 * day, status = "simkl:status:hold"),
+            ),
+            progress = listOf(
+                progress("older", lastUpdated = now - 300 * day),
+                progress("paused", lastUpdated = now - 200 * day),
+            ),
+            nowMs = now,
+            watched = listOf(watched("between-seasons", markedAt = now - 120 * day)),
+        )
+
+        assertEquals(listOf("plain", "between-seasons", "older", "completed"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun sameSeriesUnderAnotherIdTakesOnePlace() {
+        val targets = calendarTargets(
+            library = listOf(library("tt1", savedAt = now - day), library("tmdb:1", savedAt = now - 2 * day)),
+            progress = listOf(progress("kitsu:1", lastUpdated = now - day)),
+            nowMs = now,
+            siblings = mapOf("tt1" to setOf("tmdb:1", "kitsu:1"), "kitsu:1" to setOf("tt1", "tmdb:1")),
+        )
+
+        assertEquals(listOf("kitsu:1"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun seriesPastTheLimitStaysFollowedWhileAnEpisodeIsAnnounced() {
+        val targets = calendarTargets(
+            library = (1..5).map { library("tt$it", savedAt = now - it) },
+            progress = emptyList(),
+            nowMs = now,
+            siblings = mapOf("tt5" to setOf("kitsu:5")),
+            upcomingIds = setOf("tt4", "kitsu:5"),
+            limit = 2,
+        )
+
+        assertEquals(listOf("tt1", "tt2", "tt4", "tt5"), targets.map { it.contentId })
     }
 
     @Test
@@ -112,12 +174,13 @@ class CalendarTargetsTest {
         type: String = "series",
         savedAt: Long = now,
         status: String? = null,
+        listKeys: Set<String> = setOfNotNull(status),
     ) = LibraryItem(
         id = id,
         type = type,
         name = id,
         banner = "banner-$id",
-        listKeys = setOfNotNull(status),
+        listKeys = listKeys,
         savedAtEpochMs = savedAt,
     )
 
