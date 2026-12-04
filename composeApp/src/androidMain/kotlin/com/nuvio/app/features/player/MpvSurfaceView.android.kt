@@ -72,7 +72,8 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
     protected fun switchGpuNextToGpuNow(): Boolean {
         if (activeVideoOutput != "gpu-next" || !surfaceAttached) return false
         val accepted = runCatching {
-            mpv.setPropertyString("vo", "gpu") >= 0 && mpv.getPropertyString("vo") == "gpu"
+            mpv.setPropertyString("vo", "gpu")
+            mpv.getPropertyString("vo") == "gpu"
         }.getOrDefault(false)
         if (!accepted) {
             runCatching { mpv.setPropertyString("vo", activeVideoOutput) }
