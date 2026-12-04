@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,8 @@ import com.nuvio.app.features.home.components.HomeSkeletonHero
 import com.nuvio.app.features.home.components.HomeSkeletonRow
 import com.nuvio.app.features.home.components.HomeContinueWatchingSectionBottomPadding
 import com.nuvio.app.features.home.components.ContinueWatchingLayout
+import com.nuvio.app.features.simkl.SimklSyncRepository
+import com.nuvio.app.features.tracking.RewatchRunPosition
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watched.WatchedItem
@@ -96,6 +99,7 @@ import com.nuvio.app.core.ui.DisintegrationRequest
 import com.nuvio.app.core.poster.withCustomPosterUrls
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.features.watching.domain.WatchingContentRef
+import com.nuvio.app.features.watching.domain.daysUntilExplicitRelease
 import com.nuvio.app.features.watching.domain.isReleasedBy
 import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -177,6 +181,14 @@ fun HomeScreen(
         TrackingSettingsRepository.ensureLoaded()
         TrackingSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
+    val accountRewatchRuns = SimklSyncRepository.state.collectAsStateWithLifecycle().value.snapshot.rewatchRuns
+    val optimisticRewatchRuns by ContinueWatchingRewatchMarks.state.collectAsStateWithLifecycle()
+    val simklRewatchRuns = remember(accountRewatchRuns, optimisticRewatchRuns) {
+        mergeOptimisticRewatchRuns(
+            accountRewatchRuns,
+            optimisticRewatchRuns.forProfile(ProfileRepository.activeProfileId),
+        )
+    }
     var observedOfflineState by remember { mutableStateOf(false) }
 
     ScreenActivityEffect(scrollToTopRequests) { active ->
@@ -249,6 +261,7 @@ fun HomeScreen(
         nextUpWatchedItems,
         progressProviderOwnsCompletedHistory,
         continueWatchingPreferences.upNextFromFurthestEpisode,
+        simklRewatchRuns,
     ) {
         buildHomeNextUpSeedCandidates(
             progressEntries = watchProgressUiState.entries,
@@ -261,6 +274,21 @@ fun HomeScreen(
                 contentId in watchProgressUiState.hiddenContentIds ||
                     WatchProgressRepository.isDroppedShow(contentId)
             },
+            simklRewatchRuns = simklRewatchRuns,
+        )
+    }
+
+    // Closing a run used to leave a dismissal under the card's content id. A new run of the same title
+    // opened on Simkl is a running run, so it outranks that dismissal. Only a run whose card is on
+    // screen does: the dismissal of a canonical card that is newer than the run holds.
+    val dismissedNextUpKeys = remember(
+        continueWatchingPreferences.dismissedNextUpKeys,
+        allNextUpSeedCandidates,
+        simklRewatchRuns,
+    ) {
+        withoutLiveRewatchDismissals(
+            dismissed = continueWatchingPreferences.dismissedNextUpKeys,
+            runs = runsLeadingTheirSeries(allNextUpSeedCandidates, simklRewatchRuns),
         )
     }
 
@@ -351,10 +379,14 @@ fun HomeScreen(
     var processedNextUpContentIds by remember(activeProfileId, effectiveWatchProgressSource) {
         mutableStateOf<Set<String>>(emptySet())
     }
+    var settledNextUpSeeds by remember(activeProfileId, effectiveWatchProgressSource) {
+        mutableStateOf<Map<String, Pair<Int, Int>>>(emptyMap())
+    }
 
     LaunchedEffect(activeProfileId, effectiveWatchProgressSource, cwCacheGeneration) {
         nextUpItemsBySeries = emptyMap()
         processedNextUpContentIds = emptySet()
+        settledNextUpSeeds = emptyMap()
     }
 
     var cachedSnapshots by remember(activeProfileId, effectiveWatchProgressSource, cwCacheGeneration) {
@@ -395,7 +427,7 @@ fun HomeScreen(
     val cachedNextUpItems = remember(
         cachedNextUpReleases,
         cachedProjectionGeneration,
-        continueWatchingPreferences.dismissedNextUpKeys,
+        dismissedNextUpKeys,
         activeNextUpSeedContentIds,
         currentNextUpSeedByContentId,
         progressProviderOwnsCompletedHistory,
@@ -438,7 +470,7 @@ fun HomeScreen(
             ) {
                 return@mapNotNull null
             }
-            if (nextUpDismissKey(cached.contentId, cached.seedSeason, cached.seedEpisode) in continueWatchingPreferences.dismissedNextUpKeys) {
+            if (nextUpDismissKey(cached.contentId, cached.seedSeason, cached.seedEpisode) in dismissedNextUpKeys) {
                 return@mapNotNull null
             }
             val releaseEpochMs = cachedRelease.epochMs()
@@ -482,7 +514,7 @@ fun HomeScreen(
     val effectivNextUpItems = remember(
         nextUpItemsBySeries,
         cachedNextUpItems,
-        continueWatchingPreferences.dismissedNextUpKeys,
+        dismissedNextUpKeys,
         activeNextUpSeedContentIds,
         currentNextUpSeedByContentId,
         shouldValidateMissingNextUpSeeds,
@@ -498,7 +530,7 @@ fun HomeScreen(
                 item.parentMetaId,
                 item.nextUpSeedSeasonNumber,
                 item.nextUpSeedEpisodeNumber,
-            ) !in continueWatchingPreferences.dismissedNextUpKeys
+            ) !in dismissedNextUpKeys
         }
         mergeHomeNextUpItemsWithCache(
             resolvedItems = liveNextUpItems,
@@ -515,10 +547,35 @@ fun HomeScreen(
         }
     }.collectAsStateWithLifecycle(initialValue = com.nuvio.app.core.poster.CustomPosterUrlRepository.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.CONTINUE_WATCHING))
 
+    val shownContinueWatchingItems = remember(activeProfileId, effectiveWatchProgressSource) {
+        ShownContinueWatchingItems()
+    }
+    val awaitingNextUpItems = remember(
+        visibleContinueWatchingEntries,
+        effectivNextUpItems,
+        completedSeriesCandidates,
+        settledNextUpSeeds,
+        dismissedNextUpKeys,
+        watchProgressUiState.hiddenContentIds,
+    ) {
+        continueWatchingCardsAwaitingNextUp(
+            shownItems = shownContinueWatchingItems.items,
+            placedContentIds = visibleContinueWatchingEntries.mapTo(mutableSetOf()) { it.parentMetaId } +
+                effectivNextUpItems.keys,
+            pendingSeeds = completedSeriesCandidates.nextUpSeeds()
+                .filter { (contentId, seed) -> settledNextUpSeeds[contentId] != seed },
+            dismissedNextUpKeys = dismissedNextUpKeys,
+            hiddenContentIds = watchProgressUiState.hiddenContentIds,
+        ).associate { item ->
+            item.parentMetaId to ((latestCompletedAtBySeries[item.parentMetaId] ?: 0L) to item)
+        }
+    }
+
     val allContinueWatchingItems = remember(
         visibleContinueWatchingEntries,
         cachedInProgressItems,
         effectivNextUpItems,
+        awaitingNextUpItems,
         nextUpSuppressedSeriesIds,
         continueWatchingPreferences.sortMode,
         cloudLibraryUiState,
@@ -527,7 +584,7 @@ fun HomeScreen(
         buildHomeContinueWatchingItems(
             visibleEntries = visibleContinueWatchingEntries,
             cachedInProgressByProgressKey = cachedInProgressItems,
-            nextUpItemsBySeries = effectivNextUpItems,
+            nextUpItemsBySeries = awaitingNextUpItems + effectivNextUpItems,
             nextUpSuppressedSeriesIds = nextUpSuppressedSeriesIds,
             sortMode = continueWatchingPreferences.sortMode,
             todayIsoDate = CurrentDateProvider.todayIsoDate(),
@@ -536,10 +593,13 @@ fun HomeScreen(
             items.withCustomPosterUrls(cwPosterPattern)
         }
     }
-    val shuffleCandidates = remember(completedSeriesCandidates, continueWatchingPreferences.dismissedNextUpKeys) {
+    SideEffect {
+        shownContinueWatchingItems.items = allContinueWatchingItems
+    }
+    val shuffleCandidates = remember(completedSeriesCandidates, dismissedNextUpKeys) {
         completedSeriesCandidates.filter { candidate ->
             nextUpDismissKey(candidate.content.id, candidate.seasonNumber, candidate.episodeNumber) !in
-                continueWatchingPreferences.dismissedNextUpKeys
+                dismissedNextUpKeys
         }
     }
     val rawShuffledContinueWatchingItems = rememberShuffleHomeItems(
@@ -605,7 +665,7 @@ fun HomeScreen(
         networkStatusUiState.condition,
         continueWatchingPreferences.showUnairedNextUp,
         continueWatchingPreferences.upNextFromFurthestEpisode,
-        continueWatchingPreferences.dismissedNextUpKeys,
+        dismissedNextUpKeys,
         cwCacheGeneration,
     ) {
         mutableStateOf(0)
@@ -626,7 +686,7 @@ fun HomeScreen(
         nextUpResolutionRetryAttempt,
         continueWatchingPreferences.showUnairedNextUp,
         continueWatchingPreferences.upNextFromFurthestEpisode,
-        continueWatchingPreferences.dismissedNextUpKeys,
+        dismissedNextUpKeys,
         watchProgressSeedKey,
         visibleContinueWatchingEntries,
         nextUpWatchedItems,
@@ -652,6 +712,7 @@ fun HomeScreen(
         if (completedSeriesCandidates.isEmpty()) {
             nextUpItemsBySeries = emptyMap()
             processedNextUpContentIds = emptySet()
+            settledNextUpSeeds = emptyMap()
             saveContinueWatchingSnapshots(
                 profileId = activeProfileId,
                 source = effectiveWatchProgressSource,
@@ -695,6 +756,7 @@ fun HomeScreen(
                 withContext(Dispatchers.Main) {
                     nextUpItemsBySeries = cachedResults
                     processedNextUpContentIds = cachedResolvedNextUpItems.keys
+                    settledNextUpSeeds = completedSeriesCandidates.nextUpSeeds()
                 }
                 saveContinueWatchingSnapshots(
                     profileId = activeProfileId,
@@ -731,8 +793,17 @@ fun HomeScreen(
                                     todayIsoDate = todayIsoDate,
                                     preferFurthestEpisode = continueWatchingPreferences.upNextFromFurthestEpisode,
                                     showUnairedNextUp = continueWatchingPreferences.showUnairedNextUp,
-                                    dismissedNextUpKeys = continueWatchingPreferences.dismissedNextUpKeys,
+                                    dismissedNextUpKeys = dismissedNextUpKeys,
                                     providerOwnsCompletedHistory = progressProviderOwnsCompletedHistory,
+                                    // Only the run the seed stage kept decides the card: a run an
+                                    // older watch position outranks has already lost there, and the
+                                    // canonical position takes the card back. Without this gate the
+                                    // resolver followed any run the account held, however old it was.
+                                    rewatchRun = simklRewatchRuns.firstOrNull { run ->
+                                        run.matches(completedEntry.content.id) &&
+                                            run.seasonNumber == completedEntry.seasonNumber &&
+                                            run.episodeNumber == completedEntry.episodeNumber
+                                    },
                                 )
                             }
                         } catch (error: Throwable) {
@@ -787,6 +858,7 @@ fun HomeScreen(
                         withContext(Dispatchers.Main) {
                             nextUpItemsBySeries = progressiveResults
                             processedNextUpContentIds = conclusiveContentIds
+                            settledNextUpSeeds = completedSeriesCandidates.nextUpSeeds(conclusiveContentIds)
                         }
                         saveContinueWatchingSnapshots(
                             profileId = activeProfileId,
@@ -815,6 +887,7 @@ fun HomeScreen(
             withContext(Dispatchers.Main) {
                 nextUpItemsBySeries = results
                 processedNextUpContentIds = conclusiveContentIds
+                settledNextUpSeeds = (completedSeriesCandidates - deferredResolutionCandidates.toSet()).nextUpSeeds()
             }
 
             saveContinueWatchingSnapshots(
@@ -842,6 +915,7 @@ fun HomeScreen(
                 withContext(Dispatchers.Main) {
                     nextUpItemsBySeries = deferredResults
                     processedNextUpContentIds = deferredConclusiveContentIds
+                    settledNextUpSeeds = completedSeriesCandidates.nextUpSeeds()
                 }
                 saveContinueWatchingSnapshots(
                     profileId = activeProfileId,
@@ -1320,6 +1394,7 @@ internal fun buildHomeNextUpSeedCandidates(
         entry.shouldUseAsCompletedSeedForContinueWatching()
     },
     isContentHidden: (String) -> Boolean = { false },
+    simklRewatchRuns: List<RewatchRunPosition> = emptyList(),
 ): List<CompletedSeriesCandidate> {
     val hiddenByContentId = HashMap<String, Boolean>()
     val isHidden = { contentId: String -> hiddenByContentId.getOrPut(contentId) { isContentHidden(contentId) } }
@@ -1344,25 +1419,130 @@ internal fun buildHomeNextUpSeedCandidates(
         }
     }
 
-    return WatchingState.latestCompletedBySeries(
-        progressEntries = progressSeeds,
-        watchedItems = watchedSeeds,
-        preferFurthestEpisode = preferFurthestEpisode,
-    ).mapNotNull { (content, completed) ->
-        if (!content.type.isSeriesTypeForContinueWatching()) return@mapNotNull null
-        if (completed.seasonNumber == 0) return@mapNotNull null
-        if (isMalformedNextUpSeedContentId(content.id)) return@mapNotNull null
-        CompletedSeriesCandidate(
-            content = content,
-            seasonNumber = completed.seasonNumber,
-            episodeNumber = completed.episodeNumber,
-            markedAtEpochMs = completed.markedAtEpochMs,
+    return applyRewatchRunPositions(
+        candidates = WatchingState.latestCompletedBySeries(
+            progressEntries = progressSeeds,
+            watchedItems = watchedSeeds,
+            preferFurthestEpisode = preferFurthestEpisode,
+        ).mapNotNull { (content, completed) ->
+            if (!content.type.isSeriesTypeForContinueWatching()) return@mapNotNull null
+            if (completed.seasonNumber == 0) return@mapNotNull null
+            if (isMalformedNextUpSeedContentId(content.id)) return@mapNotNull null
+            CompletedSeriesCandidate(
+                content = content,
+                seasonNumber = completed.seasonNumber,
+                episodeNumber = completed.episodeNumber,
+                markedAtEpochMs = completed.markedAtEpochMs,
+            )
+        }.sortedWith(
+            compareByDescending<CompletedSeriesCandidate> { candidate -> candidate.markedAtEpochMs }
+                .thenByDescending { candidate -> candidate.seasonNumber }
+                .thenByDescending { candidate -> candidate.episodeNumber },
+        ),
+        runs = simklRewatchRuns,
+    )
+}
+
+/**
+ * Moves a series the user is re-watching onto its run.
+ *
+ * Simkl keeps a rewatch in its own session and never moves the canonical watch position, so "next
+ * up" would keep offering the episode after the old position, or nothing at all for a series the
+ * provider owns the history for. While the run is the newer of the two, it decides instead: a run
+ * that reached S01E02 offers S01E03 next. The canonical position takes over again as soon as it is
+ * newer than the run.
+ */
+internal fun applyRewatchRunPositions(
+    candidates: List<CompletedSeriesCandidate>,
+    runs: List<RewatchRunPosition>,
+): List<CompletedSeriesCandidate> {
+    if (runs.isEmpty()) return candidates
+    val withRunPositions = candidates.map { candidate ->
+        val run = runs
+            .filter { run -> run.matches(candidate.content.id) }
+            .maxByOrNull(RewatchRunPosition::markedAtEpochMs)
+            ?: return@map candidate
+        if (run.markedAtEpochMs < candidate.markedAtEpochMs) return@map candidate
+        if (run.seasonNumber == candidate.seasonNumber && run.episodeNumber == candidate.episodeNumber) {
+            return@map candidate
+        }
+        candidate.copy(
+            seasonNumber = run.seasonNumber,
+            episodeNumber = run.episodeNumber,
+            markedAtEpochMs = run.markedAtEpochMs,
         )
-    }.sortedWith(
+    }
+    // A run can be the only reason its series belongs in the row: with a tracking provider owning the
+    // completed history the app holds no local episode entry for that series, so there is no
+    // canonical candidate to move. Build one from the run instead of losing it.
+    val added = runs
+        .filterNot { run -> withRunPositions.any { candidate -> run.matches(candidate.content.id) } }
+        .distinctBy(RewatchRunPosition::contentId)
+        .map { run ->
+            CompletedSeriesCandidate(
+                content = WatchingContentRef(type = SERIES_CONTENT_TYPE, id = run.contentId),
+                seasonNumber = run.seasonNumber,
+                episodeNumber = run.episodeNumber,
+                markedAtEpochMs = run.markedAtEpochMs,
+            )
+        }
+    if (added.isEmpty()) return withRunPositions
+    return (withRunPositions + added).sortedWith(
         compareByDescending<CompletedSeriesCandidate> { candidate -> candidate.markedAtEpochMs }
             .thenByDescending { candidate -> candidate.seasonNumber }
             .thenByDescending { candidate -> candidate.episodeNumber },
     )
+}
+
+/**
+ * The saved next up dismissals without the ones a running rewatch now overrides.
+ *
+ * A dismissal is kept per content id, and closing a run used to save one. A new run of the same
+ * title opened on another device would then be filtered out of Continue Watching even though the
+ * account reports it as running, while the detail screen still shows it. A run wins over the
+ * dismissal of its title; the other dismissals are left alone.
+ */
+internal fun withoutLiveRewatchDismissals(
+    dismissed: Set<String>,
+    runs: List<RewatchRunPosition>,
+): Set<String> {
+    if (dismissed.isEmpty() || runs.isEmpty()) return dismissed
+    return dismissed.filterNotTo(mutableSetOf()) { key ->
+        runs.any { run -> run.matches(key) }
+    }
+}
+
+/** The content type the catalogue uses for series, which is what the next-up resolver fetches by. */
+private const val SERIES_CONTENT_TYPE = "series"
+
+internal class ShownContinueWatchingItems {
+    var items: List<ContinueWatchingItem> = emptyList()
+}
+
+internal fun List<CompletedSeriesCandidate>.nextUpSeeds(
+    contentIds: Set<String>? = null,
+): Map<String, Pair<Int, Int>> =
+    asSequence()
+        .filter { candidate -> contentIds == null || candidate.content.id in contentIds }
+        .distinctBy { candidate -> candidate.content.id }
+        .associate { candidate -> candidate.content.id to (candidate.seasonNumber to candidate.episodeNumber) }
+
+internal fun continueWatchingCardsAwaitingNextUp(
+    shownItems: List<ContinueWatchingItem>,
+    placedContentIds: Set<String>,
+    pendingSeeds: Map<String, Pair<Int, Int>>,
+    dismissedNextUpKeys: Set<String>,
+    hiddenContentIds: Set<String>,
+): List<ContinueWatchingItem> = shownItems.filter { item ->
+    val contentId = item.parentMetaId
+    contentId !in placedContentIds &&
+        contentId in pendingSeeds &&
+        contentId !in hiddenContentIds &&
+        (
+            !item.isNextUp ||
+                nextUpDismissKey(contentId, item.nextUpSeedSeasonNumber, item.nextUpSeedEpisodeNumber) !in
+                dismissedNextUpKeys
+            )
 }
 
 internal fun filterNextUpItemsByCurrentSeeds(
@@ -1477,6 +1657,7 @@ private suspend fun resolveHomeNextUpCandidate(
     showUnairedNextUp: Boolean,
     dismissedNextUpKeys: Set<String>,
     providerOwnsCompletedHistory: Boolean,
+    rewatchRun: RewatchRunPosition? = null,
 ): HomeNextUpResolutionAttempt {
     val contentId = completedEntry.content.id
     val meta = try {
@@ -1517,24 +1698,36 @@ private suspend fun resolveHomeNextUpCandidate(
         )
     }
 
-    val action = meta.seriesPrimaryAction(
-        content = completedEntry.content,
-        entries = resolvedProgressEntries,
-        watchedItems = resolvedWatchedItems,
-        todayIsoDate = todayIsoDate,
-        preferFurthestEpisode = preferFurthestEpisode,
-        showUnairedNextUp = showUnairedNextUp,
-    )
-    if (action == null) {
+    // The run decides only when it is the position the seed stage chose (the run outranked the
+    // canonical position there): the card then offers the first step after the one the user just
+    // rewatched that may be shown, read by the same rule as the canonical position. A run an older
+    // watch position outranks never reaches this call.
+    val runStep = rewatchRun?.let { run ->
+        meta.offerableEpisodeAfterRun(
+            run = run,
+            showUnairedNextUp = showUnairedNextUp,
+            todayIsoDate = todayIsoDate,
+        )
+    }
+    if (runStep == null && rewatchRun != null && meta.hasEpisodeAfterRun(rewatchRun)) {
+        // Steps follow the run but none may be offered yet (an unaired one the user hides, or a
+        // next season too far out): the run ends here instead of falling back to a position the
+        // user has already finished.
         return HomeNextUpResolutionAttempt.conclusiveNone()
     }
-    if (action.resumePositionMs != null) {
-        return HomeNextUpResolutionAttempt.conclusiveNone()
-    }
-
-    val nextEpisode = meta.videoForSeriesAction(action)
-    if (nextEpisode == null) {
-        return HomeNextUpResolutionAttempt.conclusiveNone()
+    val nextEpisode = runStep ?: run {
+        val action = meta.seriesPrimaryAction(
+            content = completedEntry.content,
+            entries = resolvedProgressEntries,
+            watchedItems = resolvedWatchedItems,
+            todayIsoDate = todayIsoDate,
+            preferFurthestEpisode = preferFurthestEpisode,
+            showUnairedNextUp = showUnairedNextUp,
+        ) ?: return HomeNextUpResolutionAttempt.conclusiveNone()
+        if (homeNextUpOffersNothing(action)) {
+            return HomeNextUpResolutionAttempt.conclusiveNone()
+        }
+        meta.videoForSeriesAction(action) ?: return HomeNextUpResolutionAttempt.conclusiveNone()
     }
     val metadataDecision = classifyHomeNextUpCandidateMetadata(
         freshItem = completedEntry.toContinueWatchingSeed(meta)
@@ -1558,6 +1751,70 @@ private suspend fun resolveHomeNextUpCandidate(
     return HomeNextUpResolutionAttempt.success(
         contentId to (sortTimestamp to item),
     )
+}
+
+/**
+ * The first episode of the series that comes after the given coordinates, aired or not. Used by a
+ * rewatch run, which needs "what comes next in the run" rather than the canonical watch position.
+ */
+internal fun MetaDetails.episodeAfter(seasonNumber: Int, episodeNumber: Int): MetaVideo? = videos
+    .filter { video -> video.season != null && video.episode != null }
+    .sortedWith(compareBy({ video -> video.season ?: 0 }, { video -> video.episode ?: 0 }))
+    .firstOrNull { video ->
+        val season = video.season ?: return@firstOrNull false
+        val episode = video.episode ?: return@firstOrNull false
+        season > seasonNumber || (season == seasonNumber && episode > episodeNumber)
+    }
+
+/**
+ * The first episode after the run that may be offered, decided the way the TV client decides the
+ * same step so the two agree about one episode: an aired step always, an unaired step only while
+ * the user allows unaired episodes, a step inside the run's own season with them allowed, and a
+ * step into the next season within the same seven day window the canonical position uses. A dated
+ * next-season step outside that window is skipped instead of ending the run.
+ */
+internal fun MetaDetails.offerableEpisodeAfterRun(
+    run: RewatchRunPosition,
+    showUnairedNextUp: Boolean,
+    todayIsoDate: String,
+): MetaVideo? = videos
+    .filter { video -> video.season != null && video.episode != null }
+    .sortedWith(compareBy({ video -> video.season ?: 0 }, { video -> video.episode ?: 0 }))
+    .firstOrNull { video ->
+        val season = video.season ?: return@firstOrNull false
+        val episode = video.episode ?: return@firstOrNull false
+        val afterRun = season > run.seasonNumber || (season == run.seasonNumber && episode > run.episodeNumber)
+        afterRun && video.isOfferableRunStep(
+            runSeasonNumber = run.seasonNumber,
+            showUnairedNextUp = showUnairedNextUp,
+            todayIsoDate = todayIsoDate,
+        )
+    }
+
+/** Whether the series carries any episode after the run, offerable or not. */
+internal fun MetaDetails.hasEpisodeAfterRun(run: RewatchRunPosition): Boolean = videos.any { video ->
+    val season = video.season ?: return@any false
+    val episode = video.episode ?: return@any false
+    season > run.seasonNumber || (season == run.seasonNumber && episode > run.episodeNumber)
+}
+
+/** The window a dated next-season step of a run may sit in, the same seven days the row uses. */
+private const val RUN_STEP_NEW_SEASON_WINDOW_DAYS = 7
+
+private fun MetaVideo.isOfferableRunStep(
+    runSeasonNumber: Int,
+    showUnairedNextUp: Boolean,
+    todayIsoDate: String,
+): Boolean {
+    val daysUntilRelease = daysUntilExplicitRelease(
+        todayIsoDate = todayIsoDate,
+        releasedDate = released,
+    )
+    if (daysUntilRelease != null && daysUntilRelease <= 0) return true
+    if (!showUnairedNextUp) return false
+    val stepSeason = season ?: return false
+    if (stepSeason == runSeasonNumber) return true
+    return daysUntilRelease == null || daysUntilRelease <= RUN_STEP_NEW_SEASON_WINDOW_DAYS
 }
 
 private fun MetaDetails.videoForSeriesAction(action: SeriesPrimaryAction): MetaVideo? {

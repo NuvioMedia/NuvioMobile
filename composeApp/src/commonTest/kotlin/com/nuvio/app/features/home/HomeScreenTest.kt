@@ -981,6 +981,50 @@ class HomeScreenTest {
         assertEquals(HomeNextUpCandidateMetadataOutcome.Dismissed, decision.outcome)
     }
 
+    @Test
+    fun aShownCardWaitsForTheNextUpOfItsNewSeed() {
+        val shown = listOf(
+            continueWatchingItem(videoId = "show:1:4", subtitle = "S1E4"),
+            continueWatchingItem(videoId = "other:1:2", subtitle = "S1E2"),
+        )
+
+        val awaiting = continueWatchingCardsAwaitingNextUp(
+            shownItems = shown,
+            placedContentIds = setOf("other"),
+            pendingSeeds = mapOf("show" to (1 to 4)),
+            dismissedNextUpKeys = emptySet(),
+            hiddenContentIds = emptySet(),
+        )
+
+        assertEquals(listOf("show:1:4"), awaiting.map { it.videoId })
+    }
+
+    @Test
+    fun aCardLeavesOnceItsSeedIsSettledDismissedOrHidden() {
+        val shown = listOf(continueWatchingItem(videoId = "show:1:4", subtitle = "S1E4"))
+        fun awaiting(
+            pendingSeeds: Map<String, Pair<Int, Int>> = mapOf("show" to (1 to 4)),
+            dismissed: Set<String> = emptySet(),
+            hidden: Set<String> = emptySet(),
+        ) = continueWatchingCardsAwaitingNextUp(shown, emptySet(), pendingSeeds, dismissed, hidden)
+
+        assertTrue(awaiting(pendingSeeds = emptyMap()).isEmpty())
+        assertTrue(awaiting(dismissed = setOf(nextUpDismissKey("show", 1, 3))).isEmpty())
+        assertTrue(awaiting(hidden = setOf("show")).isEmpty())
+    }
+
+    @Test
+    fun nextUpSeedsKeepTheLatestSeedOfEachSeries() {
+        val candidates = listOf(
+            completedSeriesCandidate(1),
+            completedSeriesCandidate(2),
+            completedSeriesCandidate(1).copy(episodeNumber = 0),
+        )
+
+        assertEquals(mapOf("show-1" to (1 to 1), "show-2" to (1 to 2)), candidates.nextUpSeeds())
+        assertEquals(mapOf("show-2" to (1 to 2)), candidates.nextUpSeeds(setOf("show-2")))
+    }
+
     private fun progressEntry(
         videoId: String,
         title: String,

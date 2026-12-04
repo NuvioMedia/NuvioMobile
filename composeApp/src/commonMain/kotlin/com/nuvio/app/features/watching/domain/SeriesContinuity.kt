@@ -3,6 +3,7 @@ package com.nuvio.app.features.watching.domain
 import com.nuvio.app.core.i18n.localizedPlayLabel
 import com.nuvio.app.core.i18n.localizedResumeLabel
 import com.nuvio.app.core.i18n.localizedUpNextLabel
+import com.nuvio.app.core.i18n.localizedWatchAgainLabel
 
 const val DefaultContinueWatchingLimit = 20
 
@@ -125,6 +126,9 @@ fun decideSeriesPrimaryAction(
     showUnairedNextUp: Boolean = false,
     defaultVideoId: String? = null,
     allowRewatch: Boolean = false,
+    rewatchSeasonNumber: Int? = null,
+    rewatchEpisodeNumber: Int? = null,
+    rewatchMarkedAtEpochMs: Long = 0L,
 ): WatchingSeriesPrimaryAction? {
     val resumeRecord = resumeProgressForSeries(
         content = content,
@@ -136,6 +140,67 @@ fun decideSeriesPrimaryAction(
         watchedRecords = watchedRecords,
         preferFurthestEpisode = preferFurthestEpisode,
     )
+
+    // A rewatch run the user is following decides where Play goes while the canonical watch has not
+    // moved past the run's next step. A local mark of that step is part of the run and moves it
+    // forward, while an episode the user watched further after the run retires it. When the run has
+    // no episode after it, or the account holds no run for this series, the canonical position
+    // decides exactly as it does without a run.
+    if (rewatchSeasonNumber != null && rewatchEpisodeNumber != null) {
+        val expectedNext = nextReleasedEpisodeAfter(
+            content = content,
+            episodes = episodes,
+            seasonNumber = rewatchSeasonNumber,
+            episodeNumber = rewatchEpisodeNumber,
+            todayIsoDate = todayIsoDate,
+            showUnairedNextUp = showUnairedNextUp,
+        )
+        val latestMark = latestCompletedCanonicalMark(
+            content = content,
+            progressRecords = progressRecords,
+            watchedRecords = watchedRecords,
+        )
+        val action = rewatchPlayActionFor(
+            runMarkedAtEpochMs = rewatchMarkedAtEpochMs,
+            expectedNextSeason = expectedNext?.seasonNumber,
+            expectedNextEpisode = expectedNext?.episodeNumber,
+            latestMarkSeason = latestMark?.first,
+            latestMarkEpisode = latestMark?.second,
+            latestMarkedAtEpochMs = latestMark?.third ?: 0L,
+        )
+        val runEpisode = when (action) {
+            RewatchPlayAction.KEEP -> expectedNext
+            RewatchPlayAction.ADVANCE -> expectedNext?.let { next ->
+                nextReleasedEpisodeAfter(
+                    content = content,
+                    episodes = episodes,
+                    seasonNumber = next.seasonNumber,
+                    episodeNumber = next.episodeNumber,
+                    todayIsoDate = todayIsoDate,
+                    showUnairedNextUp = showUnairedNextUp,
+                )
+            }
+            RewatchPlayAction.REJECT -> null
+        }
+        if (runEpisode != null) {
+            val runProgress = progressRecords.firstOrNull { record ->
+                record.content.matchesWatchingContent(content) &&
+                    record.seasonNumber == runEpisode.seasonNumber &&
+                    record.episodeNumber == runEpisode.episodeNumber &&
+                    !record.isCompleted &&
+                    record.lastPositionMs > 0L
+            }
+            return content.actionForEpisode(
+                episode = runEpisode,
+                label = if (runProgress != null) {
+                    resumeLabel(runEpisode.seasonNumber, runEpisode.episodeNumber)
+                } else {
+                    upNextLabel(runEpisode.seasonNumber, runEpisode.episodeNumber)
+                },
+                resumePositionMs = runProgress?.lastPositionMs,
+            )
+        }
+    }
 
     if (shouldPreferResume(resumeRecord = resumeRecord, latestCompletedEpisode = latestCompletedEpisode)) {
         return resumeRecord?.toResumeAction()
@@ -151,47 +216,155 @@ fun decideSeriesPrimaryAction(
             showUnairedNextUp = showUnairedNextUp,
         )
     } else {
-        null
-    }
-
-    if (latestCompletedEpisode != null && nextEpisode == null && !allowRewatch) return null
-
-    val playbackEpisode = nextEpisode ?: run {
-        val sorted = episodes
-            .sortedWith(compareBy<WatchingReleasedEpisode>({ normalizeSeasonNumber(it.seasonNumber) }, { it.episodeNumber ?: 0 }))
-        val released = sorted.filter { episode ->
-            isReleasedBy(
-                todayIsoDate = todayIsoDate,
-                releasedDate = episode.releasedDate,
-                available = episode.available,
-            )
-        }
-        defaultVideoId?.takeIf { latestCompletedEpisode == null }
-            ?.let { videoId -> released.firstOrNull { it.videoId == videoId } }
-            ?: released.firstOrNull { normalizeSeasonNumber(it.seasonNumber) > 0 }
-            ?: released.firstOrNull()
-    }
-
-    return playbackEpisode?.let { episode ->
-        WatchingSeriesPrimaryAction(
-            label = if (nextEpisode != null) {
-                upNextLabel(episode.seasonNumber, episode.episodeNumber)
-            } else {
-                playLabel(episode.seasonNumber, episode.episodeNumber)
-            },
-            videoId = buildPlaybackVideoId(
-                content = content,
-                seasonNumber = episode.seasonNumber,
-                episodeNumber = episode.episodeNumber,
-                fallbackVideoId = episode.videoId,
-            ),
-            seasonNumber = episode.seasonNumber,
-            episodeNumber = episode.episodeNumber,
-            episodeTitle = episode.title,
-            episodeThumbnail = episode.thumbnail,
-            resumePositionMs = null,
+        firstReleasedEpisode(
+            episodes = episodes,
+            todayIsoDate = todayIsoDate,
+            defaultVideoId = defaultVideoId,
         )
     }
+
+    if (nextEpisode != null) {
+        return content.actionForEpisode(
+            episode = nextEpisode,
+            label = if (latestCompletedEpisode != null) {
+                upNextLabel(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
+            } else {
+                playLabel(nextEpisode.seasonNumber, nextEpisode.episodeNumber)
+            },
+        )
+    }
+
+    // The series has been watched to its last episode, so there is no next one to offer. Watching it
+    // again from the first episode keeps the button meaningful and, unlike a launch without an
+    // episode, gives progress and tracking something real to record.
+    if (latestCompletedEpisode == null || !allowRewatch) return null
+    val firstEpisode = firstReleasedEpisode(
+        episodes = episodes,
+        todayIsoDate = todayIsoDate,
+        defaultVideoId = null,
+    )
+    return firstEpisode?.let { episode ->
+        content.actionForEpisode(
+            episode = episode,
+            label = watchAgainLabel(episode.seasonNumber, episode.episodeNumber),
+            isWatchAgain = true,
+        )
+    }
+}
+
+/** What the detail Play action does with an open run. */
+internal enum class RewatchPlayAction {
+    KEEP,
+    ADVANCE,
+    REJECT,
+}
+
+/**
+ * What the detail Play action does with an open run, read from the latest completed mark.
+ *
+ * The latest completed canonical mark is the last viewing the user made. When it is newer than the
+ * run and sits on the run's own next step, the run advances to that step: the local mark is the
+ * rewatch the user just made, and Play must offer the episode after it. A mark past that step is a
+ * watch that moved beyond the run, so the run stops deciding. A mark inside the run, an older mark,
+ * or a run with no date leaves the run in place.
+ */
+internal fun rewatchPlayActionFor(
+    runMarkedAtEpochMs: Long,
+    expectedNextSeason: Int?,
+    expectedNextEpisode: Int?,
+    latestMarkSeason: Int?,
+    latestMarkEpisode: Int?,
+    latestMarkedAtEpochMs: Long,
+): RewatchPlayAction {
+    val nextSeason = expectedNextSeason ?: return RewatchPlayAction.REJECT
+    val nextEpisode = expectedNextEpisode ?: return RewatchPlayAction.REJECT
+    val markSeason = latestMarkSeason ?: return RewatchPlayAction.KEEP
+    val markEpisode = latestMarkEpisode ?: return RewatchPlayAction.KEEP
+    if (runMarkedAtEpochMs <= 0L) return RewatchPlayAction.KEEP
+    if (latestMarkedAtEpochMs <= runMarkedAtEpochMs) return RewatchPlayAction.KEEP
+    val pastTheStep = markSeason > nextSeason ||
+        (markSeason == nextSeason && markEpisode > nextEpisode)
+    if (pastTheStep) return RewatchPlayAction.REJECT
+    val onTheStep = markSeason == nextSeason && markEpisode == nextEpisode
+    return if (onTheStep) RewatchPlayAction.ADVANCE else RewatchPlayAction.KEEP
+}
+
+/**
+ * The last completed canonical mark, by time, or null when there is none.
+ *
+ * A mark inside the run and a mark past it both carry the time of the viewing, so the newest mark is
+ * what tells the run where the user is now. The watched records cover batch marks that have not
+ * reached the progress records yet, and the progress records cover playback marks.
+ */
+private fun latestCompletedCanonicalMark(
+    content: WatchingContentRef,
+    progressRecords: List<WatchingProgressRecord>,
+    watchedRecords: List<WatchingWatchedRecord>,
+): Triple<Int, Int, Long>? {
+    val marks = buildMap<Pair<Int, Int>, Long> {
+        watchedRecords.forEach { record ->
+            if (!record.content.matchesWatchingContent(content)) return@forEach
+            val season = record.seasonNumber ?: return@forEach
+            val episode = record.episodeNumber ?: return@forEach
+            val position = season to episode
+            put(position, maxOf(get(position) ?: 0L, record.markedAtEpochMs))
+        }
+        progressRecords.forEach { record ->
+            if (!record.isCompleted || !record.content.matchesWatchingContent(content)) return@forEach
+            val season = record.seasonNumber ?: return@forEach
+            val episode = record.episodeNumber ?: return@forEach
+            val position = season to episode
+            put(position, maxOf(get(position) ?: 0L, record.lastUpdatedEpochMs))
+        }
+    }
+    val latest = marks.maxByOrNull { (_, watchedAt) -> watchedAt } ?: return null
+    return Triple(latest.key.first, latest.key.second, latest.value)
+}
+
+private fun WatchingContentRef.actionForEpisode(
+    episode: WatchingReleasedEpisode,
+    label: String,
+    isWatchAgain: Boolean = false,
+    resumePositionMs: Long? = null,
+): WatchingSeriesPrimaryAction =
+    WatchingSeriesPrimaryAction(
+        label = label,
+        videoId = buildPlaybackVideoId(
+            content = this,
+            seasonNumber = episode.seasonNumber,
+            episodeNumber = episode.episodeNumber,
+            fallbackVideoId = episode.videoId,
+        ),
+        seasonNumber = episode.seasonNumber,
+        episodeNumber = episode.episodeNumber,
+        episodeTitle = episode.title,
+        episodeThumbnail = episode.thumbnail,
+        resumePositionMs = resumePositionMs,
+        isWatchAgain = isWatchAgain,
+    )
+
+/** The first episode the catalogue can actually play, used when a series starts from scratch. */
+private fun firstReleasedEpisode(
+    episodes: List<WatchingReleasedEpisode>,
+    todayIsoDate: String,
+    defaultVideoId: String?,
+): WatchingReleasedEpisode? {
+    val sorted = episodes.sortedWith(
+        compareBy<WatchingReleasedEpisode>(
+            { normalizeSeasonNumber(it.seasonNumber) },
+            { it.episodeNumber ?: 0 },
+        ),
+    )
+    val released = sorted.filter { episode ->
+        isReleasedBy(
+            todayIsoDate = todayIsoDate,
+            releasedDate = episode.releasedDate,
+            available = episode.available,
+        )
+    }
+    return defaultVideoId?.let { videoId -> released.firstOrNull { it.videoId == videoId } }
+        ?: released.firstOrNull { normalizeSeasonNumber(it.seasonNumber) > 0 }
+        ?: released.firstOrNull()
 }
 
 fun buildPlaybackVideoId(
@@ -211,6 +384,9 @@ fun playLabel(seasonNumber: Int?, episodeNumber: Int?): String =
 
 fun upNextLabel(seasonNumber: Int?, episodeNumber: Int?): String =
     localizedUpNextLabel(seasonNumber = seasonNumber, episodeNumber = episodeNumber)
+
+fun watchAgainLabel(seasonNumber: Int?, episodeNumber: Int?): String =
+    localizedWatchAgainLabel(seasonNumber = seasonNumber, episodeNumber = episodeNumber)
 
 fun resumeLabel(seasonNumber: Int?, episodeNumber: Int?): String =
     localizedResumeLabel(seasonNumber = seasonNumber, episodeNumber = episodeNumber)
