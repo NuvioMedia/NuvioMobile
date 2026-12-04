@@ -38,6 +38,42 @@ class CatalogContentLanguagesTest {
     }
 
     @Test
+    fun sharedRawLookupJoinsConcurrentConsumersAndRetriesFailures() = kotlinx.coroutines.test.runTest {
+        val shared = TmdbCombinedDetailsCache()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val finish = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var calls = 0
+        val a = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            shared.get("movie:1:ar") { calls++; started.complete(Unit); finish.await(); "combined" }
+        }
+        started.await()
+        val b = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            shared.get("movie:1:ar") { calls++; "duplicate" }
+        }
+        finish.complete(Unit)
+        assertEquals("combined", a.await())
+        assertEquals("combined", b.await())
+        assertEquals("combined", shared.get("movie:1:ar") { calls++; "duplicate" })
+        assertEquals(1, calls)
+        assertNull(shared.get("movie:1:en") { calls++; null })
+        assertEquals("retry", shared.get("movie:1:en") { calls++; "retry" })
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun sharedQueryUsesActualDescriptionLanguageAndDoesNotGuessOriginalLanguage() {
+        val settings = TmdbSettings(enabled = true, language = "en", contentLanguages =
+            ContentLanguagePreferences(descriptions = ContentLanguage.Arabic, posters = ContentLanguage.Original))
+        val query = combinedContentDetailsQuery(settings)
+        assertEquals("translations,images", query["append_to_response"])
+        assertEquals("ar", query["language"]?.substringBefore('-'))
+        assertNull(query["include_image_language"])
+        val details = CardDetails(overview = "Arabic description")
+        assertEquals("Arabic description", details.toLocalized(settings.contentLanguages, "en",
+            combinedContentDetailsLanguage(settings)).description)
+    }
+
+    @Test
     fun onlyExactIdsAreLookedUp() {
         assertEquals("tt0111161", exactTmdbIdCandidate("tt0111161"))
         assertEquals("tt0944947", exactTmdbIdCandidate("tt0944947:1:2"))

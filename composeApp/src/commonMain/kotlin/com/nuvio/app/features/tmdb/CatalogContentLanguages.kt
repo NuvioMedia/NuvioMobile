@@ -51,6 +51,7 @@ internal object CatalogContentLanguages {
     private class Requests {
         val profileId = ProfileRepository.activeProfileId
         val results = BoundedCache<String, CachedValue>(CACHE_SIZE)
+        val combinedDetails = TmdbCombinedDetailsCache()
         val diskLock = Mutex()
         var diskLoaded = false
         val disk = LinkedHashMap<String, CachedValue>()
@@ -218,31 +219,37 @@ internal object CatalogContentLanguages {
         return "$type:$exact:${normalizeTmdbLanguage(settings.language)}:${prefs.signature()}"
     }
 
+    /** A single exact raw response shared by cards, details and the hero's details pipeline.
+     * The cache belongs to the current profile/settings generation, never to disk.
+     */
+    suspend fun combinedDetails(tmdbId: String, type: String, settings: TmdbSettings): String? {
+        if (!settings.enabled || settings.contentLanguages.isDefault) return null
+        val key = settings.apiKey.ifBlank { TmdbConfig.API_KEY }.takeIf(String::isNotBlank) ?: return null
+        val query = combinedContentDetailsQuery(settings)
+        val url = buildTmdbUrl(endpoint = "$type/$tmdbId", apiKey = key, query = query)
+        val batch = synchronized(lock) { requests }
+        val result = batch.combinedDetails.get(url) {
+            if (synchronized(lock) { requests !== batch }) null
+            else try {
+                withTimeoutOrNull(8_000L) { httpGetText(url) }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                log.w { "Combined TMDB lookup failed (${error::class.simpleName})" }
+                null
+            }
+        }
+        return synchronized(lock) { result.takeIf { requests === batch } }
+    }
+
     private suspend fun lookUp(item: MetaPreview, settings: TmdbSettings): Localized? = withContext(Dispatchers.Default) {
         try {
             val type = mediaType(item.type) ?: return@withContext nothing
             val tmdbId = TmdbService.ensureTmdbId(item.id, type) ?: return@withContext null
-            val apiKey = TmdbSettingsRepository.effectiveApiKey().takeIf(String::isNotBlank) ?: return@withContext null
             val prefs = settings.contentLanguages
             val base = normalizeTmdbLanguage(settings.language)
-            // The original language is not known before the request: when a choice needs it,
-            // the images include the languages titles are most often made in.
-            val wantsOriginal = listOf(prefs.posters, prefs.backdropsAndLogos, prefs.fallback).contains(ContentLanguage.Original)
-            val imageLanguages = imageLanguagesParameter(
-                languageOrder(prefs.posters, prefs, base, null) +
-                    languageOrder(prefs.backdropsAndLogos, prefs, base, null) +
-                    (if (wantsOriginal) ORIGINAL_IMAGE_LANGUAGES else emptyList()),
-                base,
-            )
-            val query = mapOf(
-                "language" to base,
-                "append_to_response" to "translations,images",
-                "include_image_language" to imageLanguages,
-            )
-            val response = json.decodeFromString<CardDetails>(
-                httpGetText(buildTmdbUrl(endpoint = "$type/$tmdbId", apiKey = apiKey, query = query)),
-            )
-            response.toLocalized(prefs, base)
+            val raw = combinedDetails(tmdbId, type, settings) ?: return@withContext null
+            val response = json.decodeFromString<CardDetails>(raw)
+            response.toLocalized(prefs, base, combinedContentDetailsLanguage(settings))
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             log.w { "Card language lookup failed (${error::class.simpleName})" }
@@ -256,12 +263,61 @@ internal object CatalogContentLanguages {
         else -> null
     }
 
-    private val ORIGINAL_IMAGE_LANGUAGES =
-        listOf("en", "ar", "ja", "ko", "zh", "hi", "es", "fr", "de", "it", "pt", "ru", "tr", "th")
     private const val CACHE_SIZE = 600
     private const val CACHE_AGE_MS = 7 * 24 * 60 * 60 * 1000L
     private const val MAX_CACHE_CHARS = 1_000_000
     private const val CONCURRENT_REQUESTS = 4
+}
+
+/** Use exactly the same request language and append set on both paths. Automatic is untouched. */
+internal fun combinedContentDetailsLanguage(settings: TmdbSettings): String {
+    val base = normalizeTmdbLanguage(settings.language)
+    return settings.contentLanguages.descriptions.resolve(base, null) ?: base
+}
+
+internal fun combinedContentDetailsQuery(settings: TmdbSettings): Map<String, String> {
+    val prefs = settings.contentLanguages
+    val base = normalizeTmdbLanguage(settings.language)
+    return buildMap {
+        put("language", combinedContentDetailsLanguage(settings))
+        put("append_to_response", "translations,images")
+        // Original language is unknown before the request: do not guess a finite list.
+        if (ContentLanguage.Original !in listOf(prefs.posters, prefs.backdropsAndLogos, prefs.fallback)) {
+            put("include_image_language", imageLanguagesParameter(
+                languageOrder(prefs.posters, prefs, base, null) +
+                    languageOrder(prefs.backdropsAndLogos, prefs, base, null), base,
+            ))
+        }
+    }
+}
+
+/** Short-lived, bounded, caller-owned request sharing. No detached requests or global IO lock. */
+internal class TmdbCombinedDetailsCache {
+    private data class Entry(val raw: String, val expires: kotlin.time.TimeMark)
+    private class Pending(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private val lock = SynchronizedObject()
+    private val results = BoundedCache<String, Entry>(24)
+    private val pending = mutableMapOf<String, Pending>()
+    private val permits = Semaphore(4)
+
+    suspend fun get(key: String, fetch: suspend () -> String?): String? {
+        val request = synchronized(lock) { pending.getOrPut(key) { Pending() }.also { it.users++ } }
+        try {
+            return request.mutex.withLock {
+                results[key]?.takeIf { it.expires.hasNotPassedNow() }?.raw?.let { return@withLock it }
+                val raw = permits.withPermit { fetch() } ?: return@withLock null
+                // Large responses are usable but not retained. Failed responses are not cached.
+                if (raw.length <= 256_000) {
+                    results[key] = Entry(raw, TimeSource.Monotonic.markNow() + 60.seconds)
+                }
+                raw
+            }
+        } finally {
+            synchronized(lock) {
+                if (--request.users == 0) pending.remove(key)
+            }
+        }
+    }
 }
 
 /** True when a choice affects what a card shows (title, poster, backdrop or logo). */
@@ -318,6 +374,7 @@ internal data class CardDetails(
 internal fun CardDetails.toLocalized(
     prefs: ContentLanguagePreferences,
     baseLanguage: String,
+    detailsLanguage: String = baseLanguage,
 ): CatalogContentLanguages.Localized {
     val original = originalLanguage
     val translations = translations?.translations.orEmpty()
@@ -325,7 +382,7 @@ internal fun CardDetails.toLocalized(
     fun order(choice: ContentLanguage) = languageOrder(choice, prefs, baseLanguage, original)
     return CatalogContentLanguages.Localized(
         title = titleFor(order(prefs.titles), original, originalTitle ?: originalName, translations, title ?: name),
-        description = descriptionFor(order(prefs.descriptions), baseLanguage, overview, translations),
+        description = descriptionFor(order(prefs.descriptions), detailsLanguage, overview, translations),
         poster = images.posters.selectByLanguages(order(prefs.posters)).toImageUrl("w500"),
         backdrop = images.backdrops.selectByLanguages(order(prefs.backdropsAndLogos)).toImageUrl("w1280"),
         logo = images.logos.selectByLanguages(order(prefs.backdropsAndLogos)).toImageUrl("original"),
