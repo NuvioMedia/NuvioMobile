@@ -52,7 +52,11 @@ internal fun CalendarEpisodeRow(
     } else {
         entry.background ?: entry.poster ?: thumbnail
     }
-    val blurThumbnail = blurUnwatched && thumbnail != null && image == thumbnail
+    val blurThumbnail = blurUnwatched &&
+        thumbnail != null &&
+        image == thumbnail &&
+        thumbnail != entry.background &&
+        thumbnail != entry.poster
     Row(
         modifier = modifier
             .fillMaxWidth()

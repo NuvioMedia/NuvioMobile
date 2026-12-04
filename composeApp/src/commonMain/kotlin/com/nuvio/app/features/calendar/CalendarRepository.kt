@@ -4,12 +4,10 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
-import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
-import com.nuvio.app.features.watchprogress.ContinueWatchingSectionStyle
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -103,12 +101,9 @@ object CalendarRepository {
         targets.mapNotNull { byId[it.contentId] }
     }.distinctUntilChanged()
 
-    private val artwork: Flow<CalendarArtwork> = combine(
-        MetaScreenSettingsRepository.uiState.map { it.blurUnwatchedEpisodes },
-        ContinueWatchingPreferencesRepository.uiState.map {
-            it.useEpisodeThumbnails && it.style != ContinueWatchingSectionStyle.Poster
-        },
-    ) { blur, useEpisodeThumbnails -> CalendarArtwork(blur, useEpisodeThumbnails) }.distinctUntilChanged()
+    private val artwork: Flow<CalendarArtwork> = ContinueWatchingPreferencesRepository.uiState
+        .map { CalendarArtwork(blurUnwatchedEpisodes = it.blurNextUp, useEpisodeThumbnails = it.useEpisodeThumbnails) }
+        .distinctUntilChanged()
 
     private val watched: Flow<CalendarWatched> = combine(
         WatchedRepository.uiState.map { it.watchedKeys }.distinctUntilChanged(),
@@ -153,7 +148,6 @@ object CalendarRepository {
         LibraryRepository.ensureLoaded()
         WatchProgressRepository.ensureLoaded()
         WatchedRepository.ensureLoaded()
-        MetaScreenSettingsRepository.ensureLoaded()
         ContinueWatchingPreferencesRepository.ensureLoaded()
     }
 
