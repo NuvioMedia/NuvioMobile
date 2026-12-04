@@ -1890,6 +1890,13 @@ private class NuvioLibmpvView(
         val sourceUrl = currentSourceUrl ?: return
         pictureGeneration++
         restorePictureTuningNow()
+        // A failed experimental shader reset must not carry a filter into an HDR source.
+        if (ownedShadowPath != null) {
+            Log.e(TAG, "libmpv shadow reset failed; refusing to reuse this renderer for a new source")
+            mpv.command("stop")
+            fileLoaded = false
+            return
+        }
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
         mpv.setPropertyString("aid", "auto")
@@ -1918,8 +1925,9 @@ private class NuvioLibmpvView(
         val owned = ownedShadowPath
         if (level == MpvShadowBoost.Off) {
             if (owned == null) return true
-            if (current != owned) return false // Never overwrite an unrelated shader chain.
-            mpv.setPropertyString("glsl-shaders", "")
+            // An empty list is already restored. Never overwrite an unrelated shader chain.
+            if (current != "" && current != owned) return false
+            if (current == owned) mpv.setPropertyString("glsl-shaders", "")
             if (mpv.getPropertyString("glsl-shaders") != "") return false
             ownedShadowPath = null
             ownedShadowLevel = MpvShadowBoost.Off
@@ -1940,11 +1948,25 @@ private class NuvioLibmpvView(
                 throw error
             }
         }
-        mpv.setPropertyString("glsl-shaders", shader.absolutePath)
-        if (mpv.getPropertyString("glsl-shaders") != shader.absolutePath) return false
+        // Keep ownership until readback confirms rollback; an ambiguous JNI failure must
+        // not be mistaken for an inactive shader on the next source.
+        val oldLevel = ownedShadowLevel
         ownedShadowPath = shader.absolutePath
         ownedShadowLevel = level
-        return true
+        val accepted = runCatching {
+            mpv.setPropertyString("glsl-shaders", shader.absolutePath)
+            mpv.getPropertyString("glsl-shaders") == shader.absolutePath
+        }.getOrDefault(false)
+        if (accepted) return true
+        val rolledBack = runCatching {
+            mpv.setPropertyString("glsl-shaders", current.orEmpty())
+            mpv.getPropertyString("glsl-shaders") == current
+        }.getOrDefault(false)
+        if (rolledBack) {
+            ownedShadowPath = owned
+            ownedShadowLevel = oldLevel
+        }
+        return false
     }
 
     private fun readPictureTuningNow(): MpvPictureTuning? {
@@ -1974,6 +1996,11 @@ private class NuvioLibmpvView(
         executeMpv {
             if (!supportsMpvManualSdrTuning(mpv.getPropertyString("video-params/gamma"))) {
                 restorePictureTuningNow()
+                if (ownedShadowPath != null) {
+                    Log.e(TAG, "libmpv shadow reset failed on transfer change; stopping unsafe output")
+                    mpv.command("stop")
+                    fileLoaded = false
+                }
             }
         }
     }
