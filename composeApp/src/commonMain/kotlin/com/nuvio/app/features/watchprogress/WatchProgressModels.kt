@@ -229,6 +229,7 @@ data class ContinueWatchingItem(
     val progressFraction: Float,
     val isReleaseAlert: Boolean = false,
     val isNewSeasonRelease: Boolean = false,
+    val isPremiere: Boolean = false,
     val rawPosterUrl: String? = null,
     val rawBackgroundUrl: String? = null,
     val shufflePlayback: Boolean = false,

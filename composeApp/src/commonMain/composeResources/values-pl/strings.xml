@@ -605,6 +605,8 @@
     <string name="settings_continue_watching_resume_prompt_title">Monit o wznowienie przy uruchomieniu</string>
     <string name="settings_continue_watching_blur_next_up_description">Rozmyj miniatury następnych odcinków w Kontynuuj oglądanie, aby uniknąć spoilerów.</string>
     <string name="settings_continue_watching_blur_next_up_title">Rozmyj nieobejrzane w Kontynuuj oglądanie</string>
+    <string name="settings_continue_watching_blur_calendar_title">Rozmyj nieobejrzane w kalendarzu</string>
+    <string name="settings_continue_watching_calendar_only_description">Karty z plakatami nie pokazują miniatur odcinków, więc to ustawienie dotyczy tylko kalendarza odcinków.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Uwzględnij nadchodzące odcinki w Kontynuuj oglądanie przed ich emisją.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Pokaż niewyemitowane następne odcinki</string>
     <string name="settings_continue_watching_section_sort_order">KOLEJNOŚĆ SORTOWANIA</string>
@@ -638,6 +640,7 @@
     <string name="settings_continue_watching_up_next_title">Następny od najdalszego odcinka</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Preferuj miniatury odcinków, gdy są dostępne.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Preferuj miniatury odcinków w Kontynuuj oglądanie</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Preferuj miniatury odcinków w kalendarzu</string>
     <string name="settings_content_discovery_section_home">EKRAN GŁÓWNY</string>
     <string name="settings_content_discovery_section_sources">ŹRÓDŁA</string>
     <string name="settings_content_discovery_addons_description">Instaluj, usuwaj, odświeżaj i sortuj źródła treści.</string>
@@ -1489,6 +1492,16 @@
     </plurals>
     <string name="cw_new_episode">Nowy odcinek</string>
     <string name="cw_new_season">Nowy sezon</string>
+    <string name="cw_premiere">Premiera</string>
+    <string name="cw_premiere_date">Premiera %1$s</string>
+    <string name="cw_premiere_today">Premiera dzisiaj</string>
+    <string name="cw_premiere_tomorrow">Premiera jutro</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">Premiera za %1$d dzień</item>
+        <item quantity="few">Premiera za %1$d dni</item>
+        <item quantity="many">Premiera za %1$d dni</item>
+        <item quantity="other">Premiera za %1$d dni</item>
+    </plurals>
     <string name="cloud_library_connect_action">Połącz konto</string>
     <string name="cloud_library_connect_message">Połącz konto w ustawieniach Połączonych usług, aby przeglądać odtwarzalne pliki z biblioteki w chmurze.</string>
     <string name="cloud_library_connect_title">Brak połączonego konta chmurowego</string>
@@ -1717,7 +1730,7 @@
     <string name="search_error_no_results_for_catalog">Brak wyników wyszukiwania dla %1$s.</string>
     <string name="settings_advanced_clear_cw_cache">Wyczyść pamięć Kontynuuj oglądanie</string>
     <string name="settings_advanced_clear_cw_cache_done">Pamięć wyczyszczona</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">Usuń dane Kontynuuj oglądanie i odśwież postęp</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">Usuń dane Kontynuuj oglądanie, odśwież postęp i sprawdź ponownie harmonogramy kalendarza</string>
     <string name="settings_advanced_remember_last_profile">Zapamiętaj ostatni profil</string>
     <string name="settings_advanced_remember_last_profile_description">Zapamiętaj ostatnio wybrany profil przy uruchomieniu</string>
     <string name="settings_advanced_section_cache">PAMIĘĆ PODRĘCZNA</string>
@@ -2559,6 +2572,28 @@
     <string name="subtitle_shadow_size">Rozmiar cienia</string>
     <string name="subtitle_outline_width">Grubość obrysu</string>
     <string name="subtitle_reset_appearance">Resetuj wygląd</string>
+    <string name="calendar_title">Kalendarz</string>
+    <string name="calendar_today">Dziś</string>
+    <string name="calendar_tomorrow">Jutro</string>
+    <string name="calendar_yesterday">Wczoraj</string>
+    <string name="calendar_updating">Aktualizowanie…</string>
+    <string name="calendar_empty_title">Brak nadchodzących odcinków</string>
+    <string name="calendar_empty_subtitle">Tutaj pojawiają się nowe odcinki seriali z biblioteki i tych, które oglądasz</string>
+    <string name="calendar_view_month">Miesiąc</string>
+    <string name="calendar_view_agenda">Agenda</string>
+    <string name="calendar_previous_month">Poprzedni miesiąc</string>
+    <string name="calendar_next_month">Następny miesiąc</string>
+    <string name="calendar_day_empty">Brak emisji</string>
+    <string name="calendar_aired">Wyemitowany</string>
+    <string name="calendar_upcoming">Nadchodzący</string>
+    <string name="calendar_premiere">Premiera</string>
+    <string name="calendar_next_airing">Najbliższa emisja: %1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d odcinek</item>
+        <item quantity="few">%1$d odcinki</item>
+        <item quantity="many">%1$d odcinków</item>
+        <item quantity="other">%1$d odcinka</item>
+    </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Nowoczesny renderer libmpv z przetwarzaniem wyższej jakości.</string>
     <string name="player_android_libmpv_output_gpu_desc">Renderer zgodności dla urządzeń mających problemy z GPU next.</string>
 </resources>
