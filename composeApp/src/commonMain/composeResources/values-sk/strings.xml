@@ -43,8 +43,6 @@
     <string name="addons_modal_failure_title">Inštalácia zlyhala</string>
     <string name="addons_modal_success_message">%1$s bol úspešne overený a pridaný.</string>
     <string name="addons_modal_success_title">Doplnok nainštalovaný</string>
-    <string name="addons_move_down">Presunúť doplnok nadol</string>
-    <string name="addons_move_up">Presunúť doplnok nahor</string>
     <string name="addons_overview_active">Aktívny</string>
     <string name="addons_overview_addons">Doplnky</string>
     <string name="addons_overview_catalogs">Katalógy</string>
@@ -358,7 +356,6 @@
     <string name="compose_player_panel_streams">Streamy</string>
     <string name="compose_player_playback_error">Chyba prehrávania</string>
     <string name="compose_player_playing">Prehráva sa</string>
-    <string name="compose_player_fetch_subtitles">Klepnutím načítate titulky</string>
     <string name="compose_player_go_back">Späť</string>
     <string name="compose_player_reload">Znovu načítať</string>
     <string name="compose_player_reset">Resetovať</string>
@@ -2600,4 +2597,6 @@
     <string name="library_watched_filter_watched">Pozreté</string>
     <string name="library_watched_filter_unwatched">Nepozreté</string>
     <string name="subtitle_outline_width">Šírka obrysu</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Moderný renderer libmpv s kvalitnejším spracovaním.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Kompatibilný renderer pre zariadenia s problémami s GPU next.</string>
 </resources>

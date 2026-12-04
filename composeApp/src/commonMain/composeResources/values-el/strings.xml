@@ -48,8 +48,6 @@
     <string name="addons_modal_failure_title">Αποτυχία εγκατάστασης</string>
     <string name="addons_modal_success_message">Το %1$s επικυρώθηκε και προστέθηκε επιτυχώς.</string>
     <string name="addons_modal_success_title">Το πρόσθετο εγκαταστάθηκε</string>
-    <string name="addons_move_down">Μετακίνηση πρόσθετου προς τα κάτω</string>
-    <string name="addons_move_up">Μετακίνηση πρόσθετου προς τα πάνω</string>
     <string name="addons_overview_active">Ενεργά</string>
     <string name="addons_overview_addons">Πρόσθετα</string>
     <string name="addons_overview_catalogs">Κατάλογοι</string>
@@ -236,7 +234,6 @@
     <string name="compose_player_panel_streams">Ροές</string>
     <string name="compose_player_playback_error">Σφάλμα αναπαραγωγής</string>
     <string name="compose_player_playing">Αναπαραγωγή</string>
-    <string name="compose_player_fetch_subtitles">Πατήστε για λήψη υποτίτλων</string>
     <string name="compose_player_go_back">Πίσω</string>
     <string name="compose_player_reset_defaults">Επαναφορά προεπιλογών</string>
     <string name="compose_player_resize_fill">Πλήρωση</string>
@@ -2565,4 +2562,6 @@
     <string name="stream_info_subtitle_source_embedded">Ενσωματωμένο</string>
     <string name="stream_info_player_engine">Μηχανή αναπαραγωγής</string>
     <string name="stream_info_server">Διακομιστής</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Σύγχρονος renderer libmpv με επεξεργασία υψηλότερης ποιότητας.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Renderer συμβατότητας για συσκευές με προβλήματα στο GPU next.</string>
 </resources>

@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Cài đặt thất bại</string>
     <string name="addons_modal_success_message">%1$s đã được xác minh và cài đặt thành công</string>
     <string name="addons_modal_success_title">Đã cài đặt tiện ích</string>
-    <string name="addons_move_down">Chuyển tiện ích xuống</string>
-    <string name="addons_move_up">Chuyển tiện ích lên</string>
     <string name="addons_overview_active">Hoạt động</string>
     <string name="addons_overview_addons">Tiện ích</string>
     <string name="addons_overview_catalogs">Danh mục</string>
@@ -426,6 +424,7 @@
     <string name="compose_player_audio_amplification">Khuếch đại</string>
     <string name="compose_player_audio_amplification_keep">Áp dụng cho các video tiếp theo</string>
     <string name="compose_player_center_mix">Mức trộn kênh trung tâm</string>
+    <string name="compose_player_night_mode">Chế độ ban đêm</string>
     <string name="compose_player_audio">Âm thanh</string>
     <string name="compose_player_auto_sync">Tự đồng bộ</string>
     <string name="compose_player_bold">In đậm</string>
@@ -461,7 +460,6 @@
     <string name="compose_player_panel_streams">Luồng</string>
     <string name="compose_player_playback_error">Lỗi phát lại</string>
     <string name="compose_player_playing">Đang phát</string>
-    <string name="compose_player_fetch_subtitles">Tải phụ đề</string>
     <string name="compose_player_go_back">Quay lại</string>
     <string name="compose_player_reload">Tải lại</string>
     <string name="compose_player_reset">Đặt lại</string>
@@ -693,6 +691,7 @@
     <string name="settings_appearance_app_icon_change_failed">Không thể thay đổi biểu tượng. Vui lòng thử lại.</string>
     <string name="settings_appearance_app_icon_copper">Đồng</string>
     <string name="settings_appearance_app_icon_emerald">Ngọc lục bảo</string>
+    <string name="settings_appearance_app_icon_gold">Vàng</string>
     <string name="settings_appearance_app_icon_graphite">Than chì</string>
     <string name="settings_appearance_app_icon_original">Gốc</string>
     <string name="settings_appearance_app_icon_rose_gold">Vàng Hồng</string>
@@ -734,6 +733,12 @@
     <string name="settings_homescreen_no_sources_selected">Chưa chọn nguồn Khu vực Nổi bật</string>
     <string name="settings_homescreen_not_in_hero">Không có trong Khu vực Nổi bật</string>
     <string name="settings_homescreen_pin_to_move_toast">Bỏ ghim lên đầu khỏi bộ sưu tập để di chuyển.</string>
+    <string name="settings_homescreen_follow_addons_order">Theo thứ tự các tiện ích</string>
+    <string name="settings_homescreen_follow_addons_order_description">Danh mục tuân theo thứ tự tiện ích và tệp kê khai của từng tiện ích. Bộ sưu tập vẫn có thể di chuyển được giữa các tiện ích.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d danh mục</item>
+        <item quantity="other">%1$d danh mục</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Đã ghim</string>
     <string name="settings_homescreen_pinned_to_top">Đã ghim lên đầu</string>
     <string name="settings_homescreen_reorder">Sắp xếp lại</string>
@@ -1102,6 +1107,9 @@
     <string name="settings_playback_auto_play_next_episode_description">Tự động phát tập tiếp theo khi lời nhắc xuất hiện.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Dự phòng khi nhóm phát liên tục bị lỗi</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Tự động chọn luồng đầu tiên có sẵn nếu không tìm thấy nhóm phát liên tục. Khi tắt, trình chọn luồng sẽ được hiển thị.</string>
+    <string name="settings_playback_still_watching">Bạn vẫn đang xem chứ?</string>
+    <string name="settings_playback_still_watching_description">Nhắc nhở sau khi các tập tự động phát liên tiếp.</string>
+    <string name="settings_playback_still_watching_threshold">Ngưỡng tập phim</string>
     <string name="settings_playback_decoder_device_only">Chỉ dùng bộ giải mã thiết bị</string>
     <string name="settings_playback_decoder_prefer_app">Ưu tiên bộ giải mã ứng dụng (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Ưu tiên bộ giải mã thiết bị</string>
@@ -1230,6 +1238,7 @@
     <string name="settings_playback_subtitle_outline_description">Vẽ một đường viền quanh văn bản phụ đề</string>
     <string name="settings_playback_subtitle_show_preferred_only">Chỉ hiển thị ngôn ngữ ưu tiên</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Chỉ hiển thị phụ đề khớp với ngôn ngữ ưu tiên</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Chọn ngôn ngữ phụ đề ưu tiên hoặc thứ hai trước.</string>
     <string name="settings_playback_subtitle_size">Cỡ chữ</string>
     <string name="settings_playback_subtitle_strip_sdh">Loại bỏ chú thích phụ đề</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Ẩn các mô tả âm thanh và nhãn người nói khỏi văn bản phụ đề.</string>
@@ -1302,6 +1311,15 @@
     <string name="settings_playback_exo_chapters_description">Đọc các chương của tệp MKV để đánh dấu trên thanh tiến trình và chuyển đổi qua lại giữa chúng.</string>
     <string name="settings_playback_chapter_title">Hiển thị tên chương</string>
     <string name="settings_playback_chapter_title_description">Hiển thị tên chương hiện tại phía trên thanh tiến trình.</string>
+    <string name="settings_playback_night_mode">Chế độ ban đêm</string>
+    <string name="settings_playback_night_mode_description">Tăng âm lượng lời thoại và các âm thanh nhỏ để bạn có thể giữ mức âm lượng thấp. Hoạt động với ExoPlayer.</string>
+    <string name="settings_playback_night_mode_off">Tắt</string>
+    <string name="settings_playback_night_mode_light">Nhẹ</string>
+    <string name="settings_playback_night_mode_light_desc">Tăng nhẹ, tối đa +6 dB</string>
+    <string name="settings_playback_night_mode_medium">Trung bình</string>
+    <string name="settings_playback_night_mode_medium_desc">Tăng rõ lời thoại, tối đa +10 dB</string>
+    <string name="settings_playback_night_mode_strong">Mạnh</string>
+    <string name="settings_playback_night_mode_strong_desc">Tối đa +15 dB, phù hợp để xem vào ban đêm với âm lượng thấp</string>
     <string name="settings_playback_remember_audio_delay">Ghi nhớ độ trễ âm thanh cho từng thiết bị</string>
     <string name="settings_playback_remember_audio_delay_description">Khôi phục độ trễ âm thanh đã đặt trong trình phát mỗi khi cùng đầu ra được sử dụng lại, ví dụ như loa điện thoại, tai nghe có dây hoặc từng thiết bị Bluetooth</string>
     <string name="settings_playback_downmix_section">Hạ kênh âm thanh</string>
@@ -1493,6 +1511,9 @@
     <string name="player_next_episode_playing_via_countdown">Phát qua %1$s sau %2$d giây…</string>
     <string name="player_next_episode_thumbnail">Ảnh thu nhỏ tập tiếp theo</string>
     <string name="player_next_episode_unaired">Chưa phát sóng</string>
+    <string name="player_still_watching_title">Bạn vẫn đang xem chứ?</string>
+    <string name="player_still_watching_countdown">Dừng sau %1$d</string>
+    <string name="player_still_watching_exit">Thoát</string>
     <string name="player_skip">Bỏ qua</string>
     <string name="player_skip_intro">Bỏ qua Giới thiệu</string>
     <string name="player_skip_outro">Bỏ qua Đoạn kết</string>
@@ -2414,6 +2435,8 @@
     <string name="settings_p2p_profile_balanced_description">Cân bằng được khuyến nghị giữa tốc độ khởi động và độ ổn định kết nối</string>
     <string name="settings_p2p_profile_fast_description">Sử dụng nhiều kết nối người dùng ngang hàng hơn cho torrent khó tải hoặc có bitrate cao</string>
     <string name="settings_p2p_cache_size_title">Dung lượng bộ nhớ đệm torrent</string>
+    <string name="settings_p2p_cache_memory_only">Chỉ bộ nhớ</string>
+    <string name="settings_p2p_cache_memory_only_description">Dữ liệu torrent chỉ giữ trên RAM và không bao giờ ghi vào bộ nhớ lưu trữ. Tua ngược sẽ phải tải xuống lại.</string>
     <string name="settings_p2p_cache_none">Không có bộ nhớ đệm vĩnh viễn</string>
     <string name="settings_p2p_cache_2_gb">2 GB</string>
     <string name="settings_p2p_cache_5_gb">5 GB</string>
@@ -2598,4 +2621,6 @@
     <string name="subtitle_shadow_size">Kích thước bóng</string>
     <string name="subtitle_outline_width">Độ rộng viền</string>
     <string name="subtitle_reset_appearance">Đặt lại giao diện</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Trình kết xuất libmpv hiện đại với xử lý chất lượng cao hơn.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Trình kết xuất tương thích cho thiết bị gặp sự cố với GPU next.</string>
 </resources>

@@ -51,8 +51,6 @@
     <string name="addons_modal_failure_title">Kurulum olmadı</string>
     <string name="addons_modal_success_message">%1$s doğrulandı ve başarıyla eklendi.</string>
     <string name="addons_modal_success_title">Eklenti kuruldu</string>
-    <string name="addons_move_down">Eklentiyi aşağı taşı</string>
-    <string name="addons_move_up">Eklentiyi yukarı taşı</string>
     <string name="addons_overview_active">Aktif</string>
     <string name="addons_overview_addons">Eklentiler</string>
     <string name="addons_overview_catalogs">Kataloglar</string>
@@ -370,7 +368,6 @@
     <string name="compose_player_panel_streams">Yayınlar</string>
     <string name="compose_player_playback_error">Oynatma hatası</string>
     <string name="compose_player_playing">Oynatılıyor</string>
-    <string name="compose_player_fetch_subtitles">Altyazıları almak için dokun</string>
     <string name="compose_player_go_back">Geri dön</string>
     <string name="compose_player_reload">Yeniden Yükle</string>
     <string name="compose_player_reset">Sıfırla</string>
@@ -2592,4 +2589,6 @@ Bu özelliği tamamen kendi sorumluluğunuzda kullanırsınız. P2P istediğiniz
     <string name="library_watched_filter_watched">İzlendi</string>
     <string name="library_watched_filter_unwatched">İzlenmemiş</string>
     <string name="subtitle_outline_width">Dış çizgi genişliği</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Daha yüksek kalitede işleme sahip modern libmpv oluşturucu.</string>
+    <string name="player_android_libmpv_output_gpu_desc">GPU next ile sorun yaşayan cihazlar için uyumluluk oluşturucu.</string>
 </resources>

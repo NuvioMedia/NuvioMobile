@@ -65,8 +65,6 @@
     <string name="addons_modal_failure_title">Installatie mislukt</string>
     <string name="addons_modal_success_message">%1$s is gevalideerd en succesvol toegevoegd.</string>
     <string name="addons_modal_success_title">Add-on geïnstalleerd</string>
-    <string name="addons_move_down">Add-on omlaag verplaatsen</string>
-    <string name="addons_move_up">Add-on omhoog verplaatsen</string>
     <string name="addons_overview_active">Actief</string>
     <string name="addons_overview_addons">Add-ons</string>
     <string name="addons_overview_catalogs">Catalogi</string>
@@ -458,7 +456,6 @@
     <string name="compose_player_panel_streams">Streams</string>
     <string name="compose_player_playback_error">Afspeelfout</string>
     <string name="compose_player_playing">Wordt afgespeeld</string>
-    <string name="compose_player_fetch_subtitles">Tik om ondertitels op te halen</string>
     <string name="compose_player_go_back">Ga terug</string>
     <string name="compose_player_reload">Vernieuwen</string>
     <string name="compose_player_reset">Herstellen</string>
@@ -2557,4 +2554,6 @@
     <string name="subtitle_shadow_opacity">Dekking van de schaduw</string>
     <string name="subtitle_shadow_size">Grootte van de schaduw</string>
     <string name="subtitle_reset_appearance">Uiterlijk herstellen</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Moderne libmpv-renderer met verwerking van hogere kwaliteit.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Compatibiliteitsrenderer voor apparaten met problemen met GPU next.</string>
 </resources>

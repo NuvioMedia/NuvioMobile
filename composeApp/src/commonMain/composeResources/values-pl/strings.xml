@@ -52,8 +52,6 @@
     <string name="addons_modal_failure_title">Instalacja nie powiodła się</string>
     <string name="addons_modal_success_message">%1$s został sprawdzony i dodany pomyślnie.</string>
     <string name="addons_modal_success_title">Dodatek zainstalowany</string>
-    <string name="addons_move_down">Przesuń dodatek w dół</string>
-    <string name="addons_move_up">Przesuń dodatek w górę</string>
     <string name="addons_overview_active">Aktywne</string>
     <string name="addons_overview_addons">Dodatki</string>
     <string name="addons_overview_catalogs">Katalogi</string>
@@ -349,7 +347,6 @@
     <string name="compose_player_panel_streams">Strumienie</string>
     <string name="compose_player_playback_error">Błąd odtwarzania</string>
     <string name="compose_player_playing">Odtwarzanie</string>
-    <string name="compose_player_fetch_subtitles">Dotknij, aby pobrać napisy</string>
     <string name="compose_player_go_back">Wróć</string>
     <string name="compose_player_reload">Odśwież</string>
     <string name="compose_player_reset">Resetuj</string>
@@ -537,6 +534,14 @@
     <string name="settings_homescreen_no_sources_selected">Nie wybrano źródeł hero</string>
     <string name="settings_homescreen_not_in_hero">Nie w hero</string>
     <string name="settings_homescreen_pin_to_move_toast">Usuń przypięcie kolekcji, aby ją przenieść</string>
+    <string name="settings_homescreen_follow_addons_order">Zachowaj kolejność dodatków</string>
+    <string name="settings_homescreen_follow_addons_order_description">Katalogi ułożone według kolejności dodatków i ich manifestów. Kolekcje nadal można przesuwać między dodatkami.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d katalog</item>
+        <item quantity="few">%1$d katalogi</item>
+        <item quantity="many">%1$d katalogów</item>
+        <item quantity="other">%1$d katalogu</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Przypięte</string>
     <string name="settings_homescreen_pinned_to_top">Przypięte na górze</string>
     <string name="settings_homescreen_reorder">Zmień kolejność</string>
@@ -902,6 +907,7 @@
     <string name="settings_playback_subtitle_outline_description">Rysuj obramowanie wokół tekstu napisów.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Pokaż tylko preferowane języki</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Pokaż tylko napisy pasujące do preferowanych języków.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Najpierw wybierz preferowany lub drugi język napisów.</string>
     <string name="settings_playback_subtitle_size">Rozmiar napisów</string>
     <string name="settings_playback_subtitle_text_color">Kolor tekstu</string>
     <string name="settings_playback_subtitle_use_forced">Używaj wymuszonych napisów</string>
@@ -2553,4 +2559,6 @@
     <string name="subtitle_shadow_size">Rozmiar cienia</string>
     <string name="subtitle_outline_width">Grubość obrysu</string>
     <string name="subtitle_reset_appearance">Resetuj wygląd</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Nowoczesny renderer libmpv z przetwarzaniem wyższej jakości.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Renderer zgodności dla urządzeń mających problemy z GPU next.</string>
 </resources>

@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Échec de l’installation</string>
     <string name="addons_modal_success_message">%1$s a été validé et ajouté avec succès.</string>
     <string name="addons_modal_success_title">Addon installé</string>
-    <string name="addons_move_down">Déplacer l’addon vers le bas</string>
-    <string name="addons_move_up">Déplacer l’addon vers le haut</string>
     <string name="addons_overview_active">Actif</string>
     <string name="addons_overview_addons">Addons</string>
     <string name="addons_overview_catalogs">Catalogues</string>
@@ -426,6 +424,7 @@
     <string name="compose_player_audio_amplification">Amplification</string>
     <string name="compose_player_audio_amplification_keep">Conserver pour les prochaines vidéos</string>
     <string name="compose_player_center_mix">Niveau du canal central</string>
+    <string name="compose_player_night_mode">Mode nuit</string>
     <string name="compose_player_audio">Audio</string>
     <string name="compose_player_auto_sync">Synchronisation automatique</string>
     <string name="compose_player_bold">Gras</string>
@@ -461,7 +460,6 @@
     <string name="compose_player_panel_streams">Flux</string>
     <string name="compose_player_playback_error">Erreur de lecture</string>
     <string name="compose_player_playing">En cours de lecture</string>
-    <string name="compose_player_fetch_subtitles">Appuyez pour récupérer les sous-titres</string>
     <string name="compose_player_go_back">Retour</string>
     <string name="compose_player_reload">Recharger</string>
     <string name="compose_player_reset">Réinitialiser</string>
@@ -586,8 +584,8 @@
     <string name="settings_licenses_attributions_section_playback">LICENCE DE LECTURE</string>
     <string name="settings_licenses_attributions_section_ui">BIBLIOTHÈQUES D’INTERFACE</string>
     <string name="settings_licenses_attributions_haze_title">Haze 1.7.2</string>
-    <string name="settings_licenses_attributions_haze_body">Utilisé pour les effets de flou d’arrière-plan. Créé par Chris Banes.</string>
-    <string name="settings_licenses_attributions_haze_license">Distribué sous la licence Apache, version 2.0.</string>
+    <string name="settings_licenses_attributions_haze_body">Utilisée pour les effets de flou d’arrière-plan. Créée par Chris Banes.</string>
+    <string name="settings_licenses_attributions_haze_license">Distribuée sous la licence Apache, version 2.0.</string>
     <string name="settings_licenses_attributions_nuvio_title">Nuvio Mobile</string>
     <string name="settings_licenses_attributions_nuvio_body">Le code source et les termes de la licence sont disponibles dans le dépôt du projet.</string>
     <string name="settings_licenses_attributions_nuvio_license">Distribué sous la licence GNU General Public License v3.0.</string>
@@ -609,7 +607,7 @@
     <string name="settings_licenses_attributions_introdb_body">Nuvio utilise l’API IntroDB pour les repères temporels d’intro, de résumé, de générique et d’aperçu fournis par la communauté et utilisés par les commandes de saut. Nuvio n’est ni affilié à IntroDB ni approuvé par IntroDB.</string>
     <string name="settings_licenses_attributions_mpvkit_title">MPVKit</string>
     <string name="settings_licenses_attributions_mpvkit_body">Utilisé pour la lecture sur les versions iOS.</string>
-    <string name="settings_licenses_attributions_mpvkit_license">Le code source MPVKit seul est distribué sous LGPL v3.0. Les bundles MPVKit, y compris les bibliothèques libmpv et FFmpeg, sont également distribués sous LGPL v3.0.</string>
+    <string name="settings_licenses_attributions_mpvkit_license">Le code source MPVKit seul est distribué sous LGPL v3.0. Les paquets MPVKit, y compris les bibliothèques libmpv et FFmpeg, sont également distribués sous LGPL v3.0.</string>
     <string name="settings_licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>
     <string name="settings_licenses_attributions_exoplayer_body">Utilisé pour la lecture sur les versions Android.</string>
     <string name="settings_licenses_attributions_exoplayer_license">Distribué sous la licence Apache, version 2.0.</string>
@@ -693,6 +691,7 @@
     <string name="settings_appearance_app_icon_change_failed">L’icône n’a pas pu être modifiée. Veuillez réessayer.</string>
     <string name="settings_appearance_app_icon_copper">Cuivre</string>
     <string name="settings_appearance_app_icon_emerald">Émeraude</string>
+    <string name="settings_appearance_app_icon_gold">Or</string>
     <string name="settings_appearance_app_icon_graphite">Graphite</string>
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Or rose</string>
@@ -729,11 +728,17 @@
     <string name="settings_homescreen_load_failed_title">Impossible de charger les catalogues de l’accueil</string>
     <string name="settings_homescreen_hero_source">Source du hero</string>
     <string name="settings_homescreen_hidden">Masqué</string>
-    <string name="settings_homescreen_keep_home_focused">Garder le focus sur l’accueil</string>
+    <string name="settings_homescreen_keep_home_focused">Garder un accueil ciblé</string>
     <string name="settings_homescreen_limit_reached">%1$s • Limite atteinte (max. %2$d)</string>
     <string name="settings_homescreen_no_sources_selected">Aucune source de hero sélectionnée</string>
     <string name="settings_homescreen_not_in_hero">Absent du hero</string>
     <string name="settings_homescreen_pin_to_move_toast">Retirez l’épingle de la collection pour la déplacer</string>
+    <string name="settings_homescreen_follow_addons_order">Suivre l’ordre des addons</string>
+    <string name="settings_homescreen_follow_addons_order_description">Les catalogues suivent l’ordre des addons et le manifeste de chaque addon. Les collections peuvent toujours être déplacées entre les addons.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d catalogue</item>
+        <item quantity="other">%1$d catalogues</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Épinglé</string>
     <string name="settings_homescreen_pinned_to_top">Épinglé en haut</string>
     <string name="settings_homescreen_reorder">Réorganiser</string>
@@ -972,7 +977,7 @@
     <string name="settings_mdb_enable_ratings_description">Récupérer les notes de fournisseurs externes dans l’écran de détail des métadonnées</string>
     <string name="settings_mdb_section_api_key">CLÉ API</string>
     <string name="settings_mdb_section_rating_providers">FOURNISSEURS DE NOTES EXTERNES</string>
-    <string name="settings_mdb_section_title">NOTES MDBLIST</string>
+    <string name="settings_mdb_section_title">NOTES MDBList</string>
     <string name="settings_mdb_show_on_hero">Utiliser les notes dans le hero</string>
     <string name="settings_mdb_show_on_hero_description">Afficher les notes MDBList sur le hero de l’accueil</string>
     <string name="settings_meta_actions">Actions</string>
@@ -1102,6 +1107,9 @@
     <string name="settings_playback_auto_play_next_episode_description">Démarrer automatiquement l’épisode suivant lorsque l’invite apparaît.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Repli si le groupe Binge échoue</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Sélectionner automatiquement le premier flux disponible si le groupe Binge est introuvable. Lorsque cette option est désactivée, le sélecteur de flux s’affiche.</string>
+    <string name="settings_playback_still_watching">Vous regardez toujours&#160;?</string>
+    <string name="settings_playback_still_watching_description">Demander une confirmation après plusieurs épisodes lus automatiquement à la suite.</string>
+    <string name="settings_playback_still_watching_threshold">Seuil d’épisodes</string>
     <string name="settings_playback_decoder_device_only">Décodeurs de l’appareil uniquement</string>
     <string name="settings_playback_decoder_prefer_app">Préférer les décodeurs de l’application (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Préférer les décodeurs de l’appareil</string>
@@ -1186,7 +1194,7 @@
     <string name="settings_playback_render_mode_description">Manière dont les sous-titres ASS/SSA sont affichés sur la vidéo</string>
     <string name="settings_playback_render_mode_tunneled">La lecture tunnelisée contourne la chaîne d’effets vidéo. La superposition est utilisée automatiquement.</string>
     <string name="settings_playback_render_mode_video_effect">Effet vidéo</string>
-    <string name="settings_playback_render_mode_video_effect_description">Incruste les sous-titres directement dans chaque image vidéo. Synchronisation à l’image près sur tous les appareils. Le contenu HDR est converti en SDR par tone mapping.</string>
+    <string name="settings_playback_render_mode_video_effect_description">Incruste les sous-titres directement dans chaque image vidéo. Synchronisation à l’image près sur tous les appareils. Le contenu HDR est converti en SDR par mappage tonal.</string>
     <string name="settings_playback_render_mode_overlay">Superposition</string>
     <string name="settings_playback_render_mode_overlay_description">Affiche les sous-titres sur une couche de surface distincte. Préserve la sortie HDR. La synchronisation des sous-titres peut manquer de précision sur certains appareils.</string>
     <string name="settings_playback_reuse_last_link">Réutiliser le dernier lien</string>
@@ -1230,6 +1238,7 @@
     <string name="settings_playback_subtitle_outline_description">Dessine une bordure autour du texte des sous-titres.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Afficher uniquement les langues préférées</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">N’affiche que les sous-titres correspondant à vos langues de sous-titres préférées.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Choisissez d’abord une langue de sous-titres préférée ou secondaire.</string>
     <string name="settings_playback_subtitle_size">Taille des sous-titres</string>
     <string name="settings_playback_subtitle_strip_sdh">Retirer les annotations SDH</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Masquer les descriptions sonores et les indications de locuteur dans les sous-titres texte.</string>
@@ -1302,6 +1311,15 @@
     <string name="settings_playback_exo_chapters_description">Lire les chapitres des fichiers MKV pour les repérer sur la barre de progression et les lister dans le lecteur.</string>
     <string name="settings_playback_chapter_title">Afficher le titre du chapitre</string>
     <string name="settings_playback_chapter_title_description">Afficher le nom du chapitre en cours au-dessus de la barre de progression.</string>
+    <string name="settings_playback_night_mode">Mode nuit</string>
+    <string name="settings_playback_night_mode_description">Rehausse les dialogues et les sons faibles pour vous permettre de garder le volume bas. Fonctionne avec ExoPlayer.</string>
+    <string name="settings_playback_night_mode_off">Désactivé</string>
+    <string name="settings_playback_night_mode_light">Léger</string>
+    <string name="settings_playback_night_mode_light_desc">Rehaussement léger, jusqu’à +6 dB</string>
+    <string name="settings_playback_night_mode_medium">Moyen</string>
+    <string name="settings_playback_night_mode_medium_desc">Dialogues nettement rehaussés, jusqu’à +10 dB</string>
+    <string name="settings_playback_night_mode_strong">Fort</string>
+    <string name="settings_playback_night_mode_strong_desc">Jusqu’à +15 dB, pour regarder tard le soir à faible volume</string>
     <string name="settings_playback_remember_audio_delay">Mémoriser le délai audio par appareil</string>
     <string name="settings_playback_remember_audio_delay_description">Rétablir le délai audio réglé dans le lecteur chaque fois que la même sortie est de nouveau utilisée, comme le haut-parleur du téléphone, un casque filaire ou chaque appareil Bluetooth</string>
     <string name="settings_playback_downmix_section">Downmix</string>
@@ -1409,7 +1427,7 @@
     <string name="settings_simkl_sign_in_description">Connectez Simkl pour synchroniser vos listes, votre historique de visionnage, votre progression de lecture et vos scrobbles.</string>
     <string name="settings_simkl_missing_credentials">SIMKL_CLIENT_ID manquant</string>
     <string name="settings_simkl_visit">Visiter Simkl</string>
-    <string name="settings_simkl_invalid_callback">Simkl n’a pas accepté le callback de connexion. Veuillez réessayer.</string>
+    <string name="settings_simkl_invalid_callback">Simkl n’a pas accepté le rappel de connexion. Veuillez réessayer.</string>
     <string name="settings_simkl_authorization_expired">Le code Simkl a expiré. Recommencez.</string>
     <string name="settings_simkl_sign_in_failed">Impossible de terminer la connexion à Simkl. Veuillez réessayer.</string>
     <string name="settings_simkl_sync_now">Synchroniser maintenant</string>
@@ -1493,6 +1511,9 @@
     <string name="player_next_episode_playing_via_countdown">Lecture via %1$s dans %2$d s…</string>
     <string name="player_next_episode_thumbnail">Miniature de l’épisode suivant</string>
     <string name="player_next_episode_unaired">Non diffusé</string>
+    <string name="player_still_watching_title">Vous regardez toujours&#160;?</string>
+    <string name="player_still_watching_countdown">Arrêt dans %1$d</string>
+    <string name="player_still_watching_exit">Quitter</string>
     <string name="player_skip">Passer</string>
     <string name="player_skip_intro">Passer l’intro</string>
     <string name="player_skip_outro">Passer l’outro</string>
@@ -1747,7 +1768,7 @@
     <string name="player_loading_building">Initialisation du lecteur…</string>
     <string name="player_loading_starting">Démarrage du flux…</string>
     <string name="player_loading_buffering">Mise en mémoire tampon…</string>
-    <string name="debrid_resolving_stream">Résolution du flux Debrid</string>
+    <string name="debrid_resolving_stream">Résolution du flux debrid</string>
     <string name="youtube_resolving_stream">Chargement de la vidéo YouTube</string>
     <string name="youtube_resolution_failed">Impossible de charger cette vidéo YouTube.</string>
     <string name="streams_loading_subtitles">Chargement des sous-titres depuis les addons…</string>
@@ -1859,8 +1880,8 @@
     <string name="trakt_complete_sign_in_browser">Terminez la connexion à Trakt dans votre navigateur</string>
     <string name="trakt_connected">Connecté à Trakt</string>
     <string name="trakt_disconnected">Déconnecté de Trakt</string>
-    <string name="trakt_invalid_callback">Callback Trakt invalide</string>
-    <string name="trakt_invalid_callback_state">État du callback Trakt invalide</string>
+    <string name="trakt_invalid_callback">Rappel Trakt invalide</string>
+    <string name="trakt_invalid_callback_state">État du rappel Trakt invalide</string>
     <string name="trakt_invalid_token_response">Réponse de jeton Trakt invalide</string>
     <string name="trakt_library_load_failed">Impossible de charger la bibliothèque Trakt</string>
     <string name="trakt_list_fallback_title">Liste %1$d</string>
@@ -2096,7 +2117,7 @@
     <string name="player_video_settings_output_preset">Préréglage de sortie</string>
     <string name="player_video_settings_hdr_peak_detection">Détection du pic HDR</string>
     <string name="player_video_settings_hdr_peak_detection_desc">Estime le pic de luminosité HDR quand les métadonnées sont absentes ou erronées.</string>
-    <string name="player_video_settings_tone_mapping">Tone mapping</string>
+    <string name="player_video_settings_tone_mapping">Mappage tonal</string>
     <string name="player_video_settings_deband">Deband</string>
     <string name="player_video_settings_deband_desc">Réduit le banding des couleurs au prix d’une légère baisse de performances.</string>
     <string name="player_video_settings_interpolation">Interpolation d’images</string>
@@ -2108,7 +2129,7 @@
     <!-- iOS video output presets -->
     <string name="player_ios_preset_native_edr_label">Native EDR</string>
     <string name="player_ios_preset_native_edr_desc">Optimal pour les iPhones et iPads compatibles HDR.</string>
-    <string name="player_ios_preset_sdr_tone_mapped_label">SDR avec tone mapping</string>
+    <string name="player_ios_preset_sdr_tone_mapped_label">SDR avec mappage tonal</string>
     <string name="player_ios_preset_sdr_tone_mapped_desc">Blancs et noirs plus prévisibles sur une sortie de type SDR.</string>
     <string name="player_ios_preset_compatibility_label">Compatibilité</string>
     <string name="player_ios_preset_compatibility_desc">Au plus près de l’ancien comportement mpv iOS.</string>
@@ -2414,6 +2435,8 @@
     <string name="settings_p2p_profile_balanced_description">Compromis recommandé entre vitesse de démarrage et stabilité de la connexion</string>
     <string name="settings_p2p_profile_fast_description">Utilise davantage de connexions de pairs pour les torrents difficiles ou à haut débit binaire</string>
     <string name="settings_p2p_cache_size_title">Taille du cache du torrent</string>
+    <string name="settings_p2p_cache_memory_only">En mémoire uniquement</string>
+    <string name="settings_p2p_cache_memory_only_description">Les données de torrent restent en RAM et ne sont jamais écrites sur le stockage. Un retour arrière les télécharge de nouveau.</string>
     <string name="settings_p2p_cache_none">Aucun cache persistant</string>
     <string name="settings_p2p_cache_2_gb">2 Go</string>
     <string name="settings_p2p_cache_5_gb">5 Go</string>
@@ -2598,4 +2621,6 @@
     <string name="subtitle_shadow_size">Taille de l’ombre</string>
     <string name="subtitle_outline_width">Épaisseur du contour</string>
     <string name="subtitle_reset_appearance">Réinitialiser l’apparence</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Rendu libmpv moderne avec un traitement de meilleure qualité.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Rendu de compatibilité pour les appareils rencontrant des problèmes avec GPU next.</string>
 </resources>

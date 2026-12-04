@@ -66,8 +66,6 @@
     <string name="addons_modal_failure_title">فشل التثبيت</string>
     <string name="addons_modal_success_message">تم التحقق من %1$s وإضافته بنجاح.</string>
     <string name="addons_modal_success_title">تم تثبيت الإضافة</string>
-    <string name="addons_move_down">نقل الإضافة إلى أسفل</string>
-    <string name="addons_move_up">نقل الإضافة إلى أعلى</string>
     <string name="addons_overview_active">نشط</string>
     <string name="addons_overview_addons">الإضافات</string>
     <string name="addons_overview_catalogs">الكتالوجات</string>
@@ -455,7 +453,6 @@
     <string name="compose_player_panel_streams">مصادر البث</string>
     <string name="compose_player_playback_error">خطأ في التشغيل</string>
     <string name="compose_player_playing">قيد التشغيل</string>
-    <string name="compose_player_fetch_subtitles">اضغط لجلب الترجمات</string>
     <string name="compose_player_go_back">رجوع</string>
     <string name="compose_player_reload">إعادة تحميل</string>
     <string name="compose_player_reset">إعادة ضبط</string>
@@ -2527,4 +2524,6 @@
     <string name="subtitle_shadow_opacity">عتامة الظل</string>
     <string name="subtitle_shadow_size">حجم الظل</string>
     <string name="subtitle_reset_appearance">إعادة ضبط المظهر</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">عارض libmpv حديث بمعالجة ذات جودة أعلى.</string>
+    <string name="player_android_libmpv_output_gpu_desc">عارض توافق للأجهزة التي تواجه مشكلات مع GPU next.</string>
 </resources>

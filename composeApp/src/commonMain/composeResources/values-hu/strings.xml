@@ -52,7 +52,7 @@
     <string name="addons_appstore_empty_title">Szabd személyre a Nuviót.</string>
     <string name="addons_appstore_input_placeholder">Kiegészítő URL-je</string>
     <string name="addons_appstore_install_button">Kiegészítő hozzáadása</string>
-    <string name="store_empty_unavailable_title">Itt még nincs semmi</string>
+    <string name="store_empty_unavailable_title">Még nincs itt semmi</string>
     <string name="store_empty_unavailable_message">A jelenlegi kiegészítőidnek nincs itt megjeleníthető tartalma.</string>
     <string name="addons_empty_subtitle">Adj meg egy manifest URL-t, hogy katalógusokat, metaadatokat, streameket vagy feliratokat tölthess be a Nuvióba.</string>
     <string name="addons_empty_title">Még nincsenek kiegészítők telepítve.</string>
@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Sikertelen telepítés</string>
     <string name="addons_modal_success_message">A(z) %1$s sikeresen ellenőrizve és hozzáadva.</string>
     <string name="addons_modal_success_title">Kiegészítő telepítve</string>
-    <string name="addons_move_down">Kiegészítő mozgatása lefelé</string>
-    <string name="addons_move_up">Kiegészítő mozgatása felfelé</string>
     <string name="addons_overview_active">Aktív</string>
     <string name="addons_overview_addons">Kiegészítők</string>
     <string name="addons_overview_catalogs">Katalógusok</string>
@@ -426,6 +424,7 @@
     <string name="compose_player_audio_amplification">Hangerősítés</string>
     <string name="compose_player_audio_amplification_keep">Megtartás a következő videókhoz</string>
     <string name="compose_player_center_mix">Középcsatorna szintje</string>
+    <string name="compose_player_night_mode">Éjszakai mód</string>
     <string name="compose_player_audio">Hang</string>
     <string name="compose_player_auto_sync">Automatikus szinkronizálás</string>
     <string name="compose_player_bold">Félkövér</string>
@@ -461,7 +460,6 @@
     <string name="compose_player_panel_streams">Streamek</string>
     <string name="compose_player_playback_error">Lejátszási hiba</string>
     <string name="compose_player_playing">Lejátszás folyamatban</string>
-    <string name="compose_player_fetch_subtitles">Koppints a feliratok lekéréséhez</string>
     <string name="compose_player_go_back">Visszalépés</string>
     <string name="compose_player_reload">Újratöltés</string>
     <string name="compose_player_reset">Visszaállítás</string>
@@ -692,8 +690,8 @@
     <string name="settings_appearance_app_icon_android_confirmation_title">Módosítod az alkalmazásikont?</string>
     <string name="settings_appearance_app_icon_change_failed">Az ikont nem sikerült módosítani. Kérjük, próbáld újra.</string>
     <string name="settings_appearance_app_icon_copper">Rézvörös</string>
-    <string name="settings_appearance_app_icon_emerald">Smaragdzöld</string>
-    <string name="settings_appearance_app_icon_graphite">Grafitszürke</string>
+    <string name="settings_appearance_app_icon_emerald">Smaragd</string>
+    <string name="settings_appearance_app_icon_graphite">Grafit</string>
     <string name="settings_appearance_app_icon_original">Eredeti</string>
     <string name="settings_appearance_app_icon_rose_gold">Rózsaarany</string>
     <string name="settings_appearance_app_icon_sheet_title">Válassz alkalmazásikont</string>
@@ -1014,7 +1012,7 @@
     <string name="settings_meta_more_like_this_description">TMDB által ajánlott tartalmak az adatlapon</string>
     <string name="settings_meta_none">Nincs</string>
     <string name="settings_meta_overview">Áttekintés</string>
-    <string name="settings_meta_overview_description">Cselekmény, értékelések, műfajok és főbb készítők.</string>
+    <string name="settings_meta_overview_description">Cselekmény, értékelések, műfajok és főbb közreműködők.</string>
     <string name="settings_meta_production">Gyártás</string>
     <string name="settings_meta_production_description">Stúdiók és csatornák.</string>
     <string name="settings_meta_section_appearance">MEGJELENÉS</string>
@@ -1152,7 +1150,7 @@
     <string name="settings_playback_addon_subtitle_startup_fast">Gyors indítás</string>
     <string name="settings_playback_addon_subtitle_startup_fast_description">A lejátszás azonnali indítása. A kiegészítőfeliratok kiválasztása egyszer újratöltheti a lejátszót.</string>
     <string name="settings_playback_addon_subtitle_startup_mode">Kiegészítőfeliratok betöltése</string>
-    <string name="settings_playback_addon_subtitle_startup_preferred">Előnyben részesített nyelvek</string>
+    <string name="settings_playback_addon_subtitle_startup_preferred">Preferált nyelvek</string>
     <string name="settings_playback_addon_subtitle_startup_preferred_description">Kiegészítőfeliratok előtöltése lejátszás előtt, az elsődleges és másodlagos nyelvi sávok csatolásával.</string>
     <string name="settings_playback_prefer_binge_group">Sorozatnézési csoport előnyben részesítése (következő epizód)</string>
     <string name="settings_playback_prefer_binge_group_description">Először ugyanazzal a forrásprofillal (azonos kiegészítő/minőségi csoport) próbálkozik, a szokásos automatikus lejátszási szabályok előtt.</string>
@@ -1302,6 +1300,15 @@
     <string name="settings_playback_exo_chapters_description">Az MKV-fájlok fejezeteinek beolvasása, hogy megjelenjenek az idősávon és a lejátszó fejezetlistájában.</string>
     <string name="settings_playback_chapter_title">Fejezetcím megjelenítése</string>
     <string name="settings_playback_chapter_title_description">Az aktuális fejezet nevének megjelenítése az idősáv felett.</string>
+    <string name="settings_playback_night_mode">Éjszakai mód</string>
+    <string name="settings_playback_night_mode_description">Kiemeli a párbeszédet és a halk hangokat, így alacsonyabb hangerőn is jól hallható minden. Az ExoPlayerrel működik.</string>
+    <string name="settings_playback_night_mode_off">Ki</string>
+    <string name="settings_playback_night_mode_light">Enyhe</string>
+    <string name="settings_playback_night_mode_light_desc">Finom kiemelés, legfeljebb +6 dB</string>
+    <string name="settings_playback_night_mode_medium">Közepes</string>
+    <string name="settings_playback_night_mode_medium_desc">Jól érthető párbeszéd, legfeljebb +10 dB</string>
+    <string name="settings_playback_night_mode_strong">Erős</string>
+    <string name="settings_playback_night_mode_strong_desc">Legfeljebb +15 dB, késő esti nézéshez alacsony hangerőn</string>
     <string name="settings_playback_remember_audio_delay">Hangkésleltetés megjegyzése eszközönként</string>
     <string name="settings_playback_remember_audio_delay_description">A lejátszóban beállított hangkésleltetés visszaállítása, amikor ugyanazon a kimeneten szól újra a hang, például a telefon hangszóróján, vezetékes fülhallgatón vagy az egyes Bluetooth-eszközökön</string>
     <string name="settings_playback_downmix_section">Lekeverés (downmix)</string>
@@ -1646,19 +1653,19 @@
     <string name="meta_section_actions_description">Lejátszási és mentési vezérlők.</string>
     <string name="meta_section_actions_title">Műveletek</string>
     <string name="meta_section_cast_description">Főbb szereplők listája.</string>
-    <string name="meta_section_collection_description">Kapcsolódó gyűjtemény vagy franchise sávja.</string>
+    <string name="meta_section_collection_description">Kapcsolódó gyűjtemények vagy franchise-ok sora.</string>
     <string name="meta_section_collection_title">Gyűjtemény</string>
     <string name="meta_section_comments_description">Trakt-hozzászólások.</string>
     <string name="meta_section_details_description">Játékidő, állapot, megjelenés, nyelv és kapcsolódó információk.</string>
     <string name="meta_section_details_title">Részletek</string>
-    <string name="meta_section_episodes_description">Évadok és epizódok listája sorozatoknál.</string>
+    <string name="meta_section_episodes_description">Évadok és epizódok listája a sorozatoknál.</string>
     <string name="meta_section_more_like_this_description">Ajánlott tartalmak sávja.</string>
     <string name="meta_section_more_like_this_title">Hasonló tartalmak</string>
     <string name="meta_section_overview_description">Cselekmény, értékelések, műfajok és főbb közreműködők.</string>
     <string name="meta_section_overview_title">Áttekintés</string>
     <string name="meta_section_production_description">Stúdiók és csatornák.</string>
     <string name="meta_section_production_title">Gyártás</string>
-    <string name="meta_section_trailers_description">Előzetesek sávja és gyors lejátszási lehetőségek.</string>
+    <string name="meta_section_trailers_description">Előzetesek sora és gyors lejátszási lehetőségek.</string>
     <string name="network_back_online">Ismét online</string>
     <string name="network_cannot_reach_servers">A szerverek nem érhetők el</string>
     <string name="network_error_empty_response_body">Üres választörzs (body)</string>
@@ -1783,7 +1790,7 @@
     <string name="updates_check_failed">Frissítés ellenőrzése sikertelen</string>
     <string name="updates_download_failed">Letöltés sikertelen</string>
     <string name="updates_download_empty_body">Üres letöltési törzs (body)</string>
-    <string name="updates_download_file_missing">A letöltött frissítési fájl hiányzik.</string>
+    <string name="updates_download_file_missing">A letöltött frissítési fájl nem található.</string>
     <string name="updates_downloading_progress">Letöltés: %1$d%</string>
     <string name="updates_debug_test_complete">Bannerteszt befejezve</string>
     <string name="updates_debug_test_description">A banner és a szimulált letöltési állapot előnézete.</string>
@@ -2414,6 +2421,8 @@
     <string name="settings_p2p_profile_balanced_description">Ajánlott egyensúly az indítási sebesség és a kapcsolat stabilitása között</string>
     <string name="settings_p2p_profile_fast_description">Több peer-kapcsolatot használ a nehéz vagy magas bitrátájú torrentekhez</string>
     <string name="settings_p2p_cache_size_title">Torrent-gyorsítótár mérete</string>
+    <string name="settings_p2p_cache_memory_only">Csak memória</string>
+    <string name="settings_p2p_cache_memory_only_description">A torrentadatok a RAM-ban maradnak, és sosem kerülnek a tárhelyre. Visszatekeréskor újra le kell tölteni őket.</string>
     <string name="settings_p2p_cache_none">Nincs tartós gyorsítótár</string>
     <string name="settings_p2p_cache_2_gb">2 GB</string>
     <string name="settings_p2p_cache_5_gb">5 GB</string>
@@ -2598,4 +2607,6 @@
     <string name="subtitle_shadow_size">Árnyék mérete</string>
     <string name="subtitle_outline_width">Körvonal vastagsága</string>
     <string name="subtitle_reset_appearance">Megjelenés visszaállítása</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer jobb minőségű feldolgozással.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Kompatibilitási renderer a GPU next-tel problémázó eszközökhöz.</string>
 </resources>
