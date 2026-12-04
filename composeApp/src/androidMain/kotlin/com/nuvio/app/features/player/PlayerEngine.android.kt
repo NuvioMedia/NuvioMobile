@@ -263,6 +263,9 @@ private fun ExoPlayerSurface(
     // Tracks whether an ASS track was actively selected and video effects need activation.
     // When this flips to true, the player remember key changes and player rebuilds with effects.
     var videoEffectsNeeded by remember(playerSourceKey) { mutableStateOf(false) }
+    // Once a source has unsafe/unknown video formats while effects are active, keep its overlay
+    // for the rest of the source to avoid repeated player rebuilds on adaptive track changes.
+    var forceColorSafeAssOverlay by remember(playerSourceKey) { mutableStateOf(false) }
     val playbackDiagnostics = remember(playerSourceKey) { PlaybackDiagnostics() }
     var subtitleDelayMs by remember(playerSourceKey) { mutableStateOf(0) }
     var selectedExternalSubtitleMimeType by remember(playerSourceKey) { mutableStateOf<String?>(null) }
@@ -539,7 +542,7 @@ private fun ExoPlayerSurface(
                 // detects a selected ASS track, it flips to true which triggers a
                 // player rebuild via the remember key.
                 if (videoEffectsNeeded) {
-                    val effectiveMode = if (playerSettings.tunnelingEnabled) "OVERLAY" else playerSettings.libassRenderMode
+                    val effectiveMode = if (playerSettings.tunnelingEnabled || forceColorSafeAssOverlay) "OVERLAY" else playerSettings.libassRenderMode
                     if (effectiveMode != "OVERLAY") {
                         builtPlayer.getAssHandlerCompat()?.let { handler ->
                             builtPlayer.setVideoEffects(
@@ -873,42 +876,46 @@ private fun ExoPlayerSurface(
                         exoPlayer.selectTrackByIndex(C.TRACK_TYPE_TEXT, idx)
                     }
                 }
-                // Trigger player rebuild with video effects when ASS track becomes selected
-                // and render mode is VIDEO_EFFECT.
-                if (!videoEffectsNeeded && useLibass && libassRenderMode != "OVERLAY") {
+                // Never insert a libass video effect into an HDR/DV or unclassified
+                // color pipeline. Use a separate subtitle surface until SDR is confirmed.
+                if (useLibass && libassRenderMode != "OVERLAY" && !playerSettings.tunnelingEnabled) {
+                    val selectedVideoFormats = tracks.groups
+                        .filter { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
+                        .flatMap { group ->
+                            (0 until group.length).filter(group::isTrackSelected).map(group::getTrackFormat)
+                        }
+                    val allSelectedVideoFormatsAreSdr = selectedVideoFormats.isNotEmpty() &&
+                        selectedVideoFormats.all { it.canUseAssVideoEffects() }
                     val hasSelectedAss = tracks.groups.any { group ->
                         group.isSelected && group.type == C.TRACK_TYPE_TEXT &&
                             (0 until group.length).any { i ->
                                 group.isTrackSelected(i) && group.getTrackFormat(i).isAssSubtitleFormat()
                             }
                     }
-                    val hasDvVideo = tracks.groups.any { group ->
-                        group.isSelected && group.type == C.TRACK_TYPE_VIDEO &&
-                            (0 until group.length).any { i ->
-                                group.getTrackFormat(i).sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
-                            }
-                    }
-                    if (hasSelectedAss && !hasDvVideo) {
-                        Log.d(TAG, "onTracksChanged: ASS track selected, triggering video effect rebuild")
-                        // Save current subtitle selection to restore after rebuild.
-                        // Find the selected text track index in the current tracks.
+                    val mustDisableEffects = videoEffectsNeeded && selectedVideoFormats.isNotEmpty() &&
+                        !allSelectedVideoFormatsAreSdr
+                    val mayEnableEffects = !videoEffectsNeeded && !forceColorSafeAssOverlay &&
+                        hasSelectedAss && allSelectedVideoFormatsAreSdr
+                    if (mustDisableEffects || mayEnableEffects) {
+                        if (mustDisableEffects) {
+                            forceColorSafeAssOverlay = true
+                        }
+                        preserveAudioSelectionForReload("ASS color-safe rendering change")
                         var selectedSubIdx = -1
                         var textIdx = 0
                         for (group in tracks.groups) {
                             if (group.type != C.TRACK_TYPE_TEXT) continue
                             for (i in 0 until group.length) {
-                                if (group.isTrackSelected(i)) {
-                                    selectedSubIdx = textIdx
-                                }
+                                if (group.isTrackSelected(i)) selectedSubIdx = textIdx
                                 textIdx++
                             }
                         }
-                        if (selectedSubIdx >= 0) {
+                        if (textIdx > 0) {
                             pendingSubtitleTrackIndex.clear()
                             pendingSubtitleTrackIndex.add(selectedSubIdx)
                         }
                         fallbackStartPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                        videoEffectsNeeded = true
+                        videoEffectsNeeded = mayEnableEffects
                     }
                 }
                 dispatchExoPlayerSnapshot()
@@ -1318,7 +1325,7 @@ private fun ExoPlayerSurface(
                     syncLibassOverlay(
                         player = exoPlayer,
                         enabled = useLibass,
-                        renderMode = libassRenderMode,
+                        renderMode = if (videoEffectsNeeded && !forceColorSafeAssOverlay) libassRenderMode else "OVERLAY",
                         tunnelingEnabled = playerSettings.tunnelingEnabled,
                     )
                     if (subtitleStyleGuard.shouldApply(this, currentSubtitleStyle, pipVideoHeightPx)) {
@@ -1336,7 +1343,7 @@ private fun ExoPlayerSurface(
                 playerView.syncLibassOverlay(
                     player = exoPlayer,
                     enabled = useLibass,
-                    renderMode = libassRenderMode,
+                    renderMode = if (videoEffectsNeeded && !forceColorSafeAssOverlay) libassRenderMode else "OVERLAY",
                     tunnelingEnabled = playerSettings.tunnelingEnabled,
                 )
                 if (subtitleStyleGuard.shouldApply(playerView, currentSubtitleStyle, pipVideoHeightPx)) {
