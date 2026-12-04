@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.time.isoDateFromEpochDay
@@ -25,21 +28,26 @@ import nuvio.composeapp.generated.resources.calendar_today
 import org.jetbrains.compose.resources.stringResource
 
 private const val PAST_DAY_ALPHA = 0.55f
+private val DayPadding = 10.dp
 
 internal fun LazyListScope.calendarAgendaContent(
     state: CalendarUiState,
+    listState: LazyListState,
     onEntryClick: (CalendarEntry) -> Unit,
 ) {
     val todayIso = isoDateFromEpochDay(state.today)
-    items(state.days, key = { "calendar_agenda_${it.epochDay}" }) { day ->
+    items(state.days, key = { agendaKey(it.epochDay) }) { day ->
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = DayPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DateBadge(
                 epochDay = day.epochDay,
                 today = state.today,
-                modifier = Modifier.width(52.dp).padding(top = 4.dp),
+                modifier = Modifier
+                    .width(52.dp)
+                    .pinnedInDay(listState, agendaKey(day.epochDay))
+                    .padding(top = 4.dp),
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -59,6 +67,26 @@ internal fun LazyListScope.calendarAgendaContent(
                 }
             }
         }
+    }
+}
+
+private fun agendaKey(epochDay: Long): String = "calendar_agenda_$epochDay"
+
+private fun LazyListLayoutInfo.contentTop(): Int =
+    visibleItemsInfo.firstOrNull { it.key == CALENDAR_HEADER_KEY }?.let { it.offset + it.size } ?: viewportStartOffset
+
+private fun Modifier.pinnedInDay(listState: LazyListState, key: Any): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {
+        val info = listState.layoutInfo
+        val day = info.visibleItemsInfo.firstOrNull { it.key == key }
+        val offset = if (day == null) {
+            0
+        } else {
+            val room = (day.size - DayPadding.roundToPx() * 2 - placeable.height).coerceAtLeast(0)
+            (info.contentTop() - day.offset).coerceIn(0, room)
+        }
+        placeable.placeRelative(0, offset)
     }
 }
 

@@ -1,8 +1,10 @@
 package com.nuvio.app.features.calendar
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -20,8 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,8 +33,11 @@ import com.nuvio.app.core.format.firstDayOfWeek
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.nuvioConsumePointerEvents
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -43,6 +50,7 @@ import nuvio.composeapp.generated.resources.calendar_view_month
 import org.jetbrains.compose.resources.stringResource
 
 private const val REFRESH_DEBOUNCE_MS = 500L
+internal const val CALENDAR_HEADER_KEY = "calendar_header"
 
 @OptIn(FlowPreview::class)
 @Composable
@@ -59,7 +67,9 @@ fun CalendarScreen(
     var selectedDay by rememberSaveable { mutableLongStateOf(state.today) }
     val firstDayOfWeek = remember { firstDayOfWeek() }
     val listState = rememberLazyListState()
+    val collapse = remember { MonthCollapse() }
     var headerHeight by remember { mutableIntStateOf(0) }
+    val showMonth = viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
 
     LaunchedEffect(Unit) {
         CalendarRepository.targets
@@ -71,11 +81,31 @@ fun CalendarScreen(
 
     LaunchedEffect(viewMode, state.days.isNotEmpty()) {
         when {
-            viewMode == CalendarViewMode.MONTH -> listState.scrollToItem(0)
+            viewMode == CalendarViewMode.MONTH -> {
+                collapse.reset()
+                listState.scrollToItem(0)
+            }
             state.days.isNotEmpty() -> {
                 listState.scrollToItem(1 + state.focusDayIndex)
                 listState.scrollBy(-headerHeight.toFloat())
             }
+        }
+    }
+
+    LaunchedEffect(showMonth) {
+        if (showMonth) {
+            snapshotFlow { listState.isScrollInProgress }.collectLatest { scrolling ->
+                if (!scrolling) collapse.settle()
+            }
+        }
+    }
+
+    LaunchedEffect(selectedDay) {
+        val pinned = listState.layoutInfo.beforeContentPadding
+        if (viewMode == CalendarViewMode.MONTH &&
+            (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > pinned)
+        ) {
+            listState.scrollToItem(0, pinned)
         }
     }
 
@@ -84,19 +114,46 @@ fun CalendarScreen(
         monthIndex = CalendarMonth.of(day).index
     }
 
-    NuvioScreen(listState = listState) {
-        stickyHeader(key = "calendar_header") {
-            NuvioScreenHeader(
-                title = stringResource(Res.string.calendar_title),
-                modifier = Modifier.onSizeChanged { headerHeight = it.height },
-                onBack = onBack,
-                actions = {
-                    ViewModeButton(viewMode) { mode ->
-                        viewMode = mode
-                        CalendarRepository.setViewMode(mode)
+    NuvioScreen(
+        listState = listState,
+        modifier = if (showMonth) Modifier.nestedScroll(collapse.connection) else Modifier,
+    ) {
+        stickyHeader(key = CALENDAR_HEADER_KEY) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(MaterialTheme.nuvio.colors.background)
+                        .nuvioConsumePointerEvents(),
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    NuvioScreenHeader(
+                        title = stringResource(Res.string.calendar_title),
+                        modifier = Modifier.onSizeChanged { headerHeight = it.height },
+                        onBack = onBack,
+                        actions = {
+                            ViewModeButton(viewMode) { mode ->
+                                viewMode = mode
+                                CalendarRepository.setViewMode(mode)
+                            }
+                        },
+                    )
+                    if (showMonth) {
+                        MonthPanel(
+                            state = state,
+                            month = CalendarMonth.fromIndex(monthIndex),
+                            selectedDay = selectedDay,
+                            firstDayOfWeek = firstDayOfWeek,
+                            collapse = collapse,
+                            onMonthChange = { month ->
+                                monthIndex = month.index
+                                selectedDay = if (month == CalendarMonth.of(state.today)) state.today else month.firstDay
+                            },
+                            onDaySelected = selectDay,
+                        )
                     }
-                },
-            )
+                }
+            }
         }
         when {
             state.isLoading -> item(key = "calendar_loading") {
@@ -115,17 +172,11 @@ fun CalendarScreen(
             }
             viewMode == CalendarViewMode.MONTH -> calendarMonthContent(
                 state = state,
-                month = CalendarMonth.fromIndex(monthIndex),
                 selectedDay = selectedDay,
-                firstDayOfWeek = firstDayOfWeek,
-                onMonthChange = { month ->
-                    monthIndex = month.index
-                    selectedDay = if (month == CalendarMonth.of(state.today)) state.today else month.firstDay
-                },
                 onDaySelected = selectDay,
                 onEntryClick = onOpenSeries,
             )
-            else -> calendarAgendaContent(state = state, onEntryClick = onOpenSeries)
+            else -> calendarAgendaContent(state = state, listState = listState, onEntryClick = onOpenSeries)
         }
     }
 }
