@@ -81,6 +81,7 @@ internal fun DetailsDestination(
     MetaDetailsScreen(
         type = route.type,
         id = route.id,
+        episodeFocus = route.episodeFocus,
         onBack = onBack,
         onPlay = onPlay,
         onPlayManually = onPlayManually,
