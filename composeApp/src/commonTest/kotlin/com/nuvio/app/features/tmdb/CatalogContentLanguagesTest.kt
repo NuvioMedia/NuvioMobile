@@ -74,6 +74,26 @@ class CatalogContentLanguagesTest {
     }
 
     @Test
+    fun coldPreviewDoesNotShowUnresolvedSelectedFields() {
+        val item = MetaPreview(id = "tt1", type = "movie", name = "Original", poster = "original", logo = "logo")
+        val pending = item.awaitingContentLanguages(ContentLanguagePreferences(titles = ContentLanguage.English, posters = ContentLanguage.English))
+        assertEquals("…", pending.name)
+        assertNull(pending.poster)
+        assertEquals("logo", pending.logo)
+        assertEquals(item.id, pending.id)
+    }
+
+    @Test
+    fun explicitCustomPosterWinsAndLocalizedPosterIsFallback() {
+        val item = MetaPreview(id = "tt1", type = "movie", name = "Original", poster = "custom", rawPosterUrl = "original")
+        val prefs = ContentLanguagePreferences(posters = ContentLanguage.English)
+        assertEquals("custom", item.awaitingContentLanguages(prefs).poster)
+        val shown = item.withLocalized(CatalogContentLanguages.Localized(poster = "translated"), prefs)
+        assertEquals("custom", shown.poster)
+        assertEquals("translated", shown.rawPosterUrl)
+    }
+
+    @Test
     fun missingValuesAndAutomaticFieldsKeepTheAddonData() {
         val item = MetaPreview(id = "tt1", type = "movie", name = "Add-on name", poster = "addon-poster", logo = "addon-logo")
         val shown = item.withLocalized(

@@ -20,8 +20,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.nuvio.app.features.downloads.DownloadsClock
+import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
@@ -33,15 +41,20 @@ import kotlinx.serialization.json.Json
  * - Nothing changes, and nothing is requested, while every choice is Automatic.
  * - Only titles with an id TMDB can match exactly (IMDb `tt…` or TMDB ids) are changed; anime or
  *   other ids keep the add-on's data, so no title is ever matched by name.
- * - Only cards that are composed (on screen) are looked up; a few at a time; results, failures
- *   included, are kept in a bounded cache, so scrolling back costs nothing.
+ * - Only visible cards are looked up, at most four at once. Successful localized metadata is
+ *   cached in memory and in bounded device-local storage; failed refreshes retain old data.
  * - A missing translation keeps the add-on's own text or image; nothing is invented.
  */
 internal object CatalogContentLanguages {
     private val log = Logger.withTag("CatalogContentLanguages")
     private val json = Json { ignoreUnknownKeys = true }
     private class Requests {
-        val results = BoundedCache<String, Localized>(CACHE_SIZE)
+        val profileId = ProfileRepository.activeProfileId
+        val results = BoundedCache<String, CachedValue>(CACHE_SIZE)
+        val diskLock = Mutex()
+        var diskLoaded = false
+        val disk = LinkedHashMap<String, CachedValue>()
+        var writeScheduled = false
         val retryAfter = BoundedCache<String, kotlin.time.TimeMark>(CACHE_SIZE)
         val pending = mutableMapOf<String, Pending>()
     }
@@ -52,7 +65,12 @@ internal object CatalogContentLanguages {
     private val revision = androidx.compose.runtime.mutableLongStateOf(0L)
     val generation: Long get() = revision.longValue
     private val permits = Semaphore(CONCURRENT_REQUESTS)
+    private val storageScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    @Serializable
+    private data class CachedValue(val value: Localized, val fetchedAt: Long)
+
+    @Serializable
     data class Localized(
         val title: String? = null,
         val description: String? = null,
@@ -69,12 +87,76 @@ internal object CatalogContentLanguages {
     }
 
     fun cached(item: MetaPreview, settings: TmdbSettings): MetaPreview? =
-        cacheKey(item, settings)?.let { key -> synchronized(lock) { requests.results[key] } }?.let { item.withLocalized(it, settings.contentLanguages) }
+        cacheKey(item, settings)?.let { key -> synchronized(lock) { requests.results[key] } }
+            ?.let { item.withLocalized(it.value, settings.contentLanguages) }
+
+    private fun isFresh(value: CachedValue): Boolean =
+        (DownloadsClock.nowEpochMs() - value.fetchedAt) in 0..CACHE_AGE_MS
+
+    private suspend fun ensureDisk(batch: Requests) = batch.diskLock.withLock {
+        if (batch.diskLoaded) return@withLock
+        val stored = withContext(Dispatchers.Default) {
+            runCatching {
+                TmdbSettingsStorage.loadCardLanguageCache(batch.profileId)
+                    ?.takeIf { it.length <= MAX_CACHE_CHARS }
+                    ?.let { json.decodeFromString<Map<String, CachedValue>>(it) }
+            }.getOrNull()
+        }.orEmpty()
+        synchronized(lock) {
+            if (requests === batch) {
+                stored.entries.toList().takeLast(CACHE_SIZE).forEach { (key, value) ->
+                    batch.disk[key] = value
+                    if (batch.results[key] == null) batch.results[key] = value
+                }
+            }
+        }
+        batch.diskLoaded = true
+    }
+
+    private fun rememberOnDisk(batch: Requests, key: String, entry: CachedValue) {
+        synchronized(lock) {
+            if (requests !== batch) return
+            batch.disk.remove(key)
+            batch.disk[key] = entry
+            while (batch.disk.size > CACHE_SIZE) batch.disk.remove(batch.disk.keys.first())
+            if (batch.writeScheduled) return
+            batch.writeScheduled = true
+        }
+        // Coalesce nearby card responses; never perform storage serialization on the UI thread.
+        storageScope.launch {
+            delay(750)
+            batch.diskLock.withLock {
+                synchronized(lock) {
+                    batch.writeScheduled = false
+                    if (requests !== batch || ProfileRepository.activeProfileId != batch.profileId) return@withLock
+                    var encoded = json.encodeToString(batch.disk.toMap())
+                    while (encoded.length > MAX_CACHE_CHARS && batch.disk.isNotEmpty()) {
+                        batch.disk.remove(batch.disk.keys.first())
+                        encoded = json.encodeToString(batch.disk.toMap())
+                    }
+                    runCatching { TmdbSettingsStorage.saveCardLanguageCache(batch.profileId, encoded) }
+                }
+            }
+        }
+    }
+
+    suspend fun stored(item: MetaPreview, settings: TmdbSettings): MetaPreview? {
+        val key = cacheKey(item, settings) ?: return null
+        val batch = synchronized(lock) { requests }
+        ensureDisk(batch)
+        return synchronized(lock) {
+            if (requests !== batch) null else batch.results[key]?.value?.let { item.withLocalized(it, settings.contentLanguages) }
+        }
+    }
+
+    fun pendingPreview(item: MetaPreview, settings: TmdbSettings): MetaPreview =
+        if (cacheKey(item, settings) == null) item else item.awaitingContentLanguages(settings.contentLanguages)
 
     suspend fun localize(
         item: MetaPreview,
         settings: TmdbSettings,
         lookup: suspend (MetaPreview, TmdbSettings) -> Localized? = ::lookUp,
+        persistent: Boolean = false,
     ): MetaPreview {
         val key = cacheKey(item, settings) ?: return item
         val (batch, pending) = synchronized(lock) {
@@ -84,13 +166,23 @@ internal object CatalogContentLanguages {
             batch to pending
         }
         val localized = try {
+            if (persistent) ensureDisk(batch)
             pending.mutex.withLock {
-                batch.results[key] ?: if (batch.retryAfter[key]?.hasNotPassedNow() == true) null else {
+                val previous = batch.results[key]
+                if (previous != null && isFresh(previous)) previous.value
+                else if (batch.retryAfter[key]?.hasNotPassedNow() == true) previous?.value
+                else {
                     permits.withPermit {
                         if (synchronized(lock) { requests !== batch }) return@withPermit null
-                        lookup(item, settings).also { result ->
-                            if (result == null) batch.retryAfter[key] = TimeSource.Monotonic.markNow() + 15.seconds
-                            else batch.results[key] = result
+                        val result = withTimeoutOrNull(6_000L) { lookup(item, settings) }
+                        if (result == null) {
+                            batch.retryAfter[key] = TimeSource.Monotonic.markNow() + 15.seconds
+                            previous?.value
+                        } else {
+                            val entry = CachedValue(result, DownloadsClock.nowEpochMs())
+                            batch.results[key] = entry
+                            if (persistent) rememberOnDisk(batch, key, entry)
+                            result
                         }
                     }
                 }
@@ -108,8 +200,8 @@ internal object CatalogContentLanguages {
         val prefs = settings.contentLanguages
         if (prefs.isDefault || !settings.enabled || !prefs.changesCards()) return null
         val type = mediaType(item.type) ?: return null
-        if (exactTmdbIdCandidate(item.id) == null) return null
-        return "$type:${item.id}:${normalizeTmdbLanguage(settings.language)}:${prefs.signature()}"
+        val exact = exactTmdbIdCandidate(item.id)?.lowercase() ?: return null
+        return "$type:$exact:${normalizeTmdbLanguage(settings.language)}:${prefs.signature()}"
     }
 
     private suspend fun lookUp(item: MetaPreview, settings: TmdbSettings): Localized? = withContext(Dispatchers.Default) {
@@ -153,6 +245,8 @@ internal object CatalogContentLanguages {
     private val ORIGINAL_IMAGE_LANGUAGES =
         listOf("en", "ar", "ja", "ko", "zh", "hi", "es", "fr", "de", "it", "pt", "ru", "tr", "th")
     private const val CACHE_SIZE = 600
+    private const val CACHE_AGE_MS = 7 * 24 * 60 * 60 * 1000L
+    private const val MAX_CACHE_CHARS = 1_000_000
     private const val CONCURRENT_REQUESTS = 4
 }
 
@@ -170,6 +264,16 @@ internal fun exactTmdbIdCandidate(id: String): String? {
     }
 }
 
+private fun MetaPreview.hasCustomPoster(): Boolean = rawPosterUrl != null && rawPosterUrl != poster
+
+internal fun MetaPreview.awaitingContentLanguages(prefs: ContentLanguagePreferences): MetaPreview = copy(
+    name = if (prefs.titles != ContentLanguage.Auto) "…" else name,
+    description = if (prefs.descriptions != ContentLanguage.Auto) null else description,
+    poster = if (prefs.posters != ContentLanguage.Auto && !hasCustomPoster()) null else poster,
+    banner = if (prefs.backdropsAndLogos != ContentLanguage.Auto) null else banner,
+    logo = if (prefs.backdropsAndLogos != ContentLanguage.Auto) null else logo,
+)
+
 internal fun MetaPreview.withLocalized(
     localized: CatalogContentLanguages.Localized,
     prefs: ContentLanguagePreferences,
@@ -178,7 +282,8 @@ internal fun MetaPreview.withLocalized(
     return copy(
         name = localized.title?.takeIf { chosen(prefs.titles) } ?: name,
         description = localized.description?.takeIf { chosen(prefs.descriptions) } ?: description,
-        poster = localized.poster?.takeIf { chosen(prefs.posters) } ?: poster,
+        poster = localized.poster?.takeIf { chosen(prefs.posters) && !hasCustomPoster() } ?: poster,
+        rawPosterUrl = localized.poster?.takeIf { chosen(prefs.posters) && hasCustomPoster() } ?: rawPosterUrl,
         banner = localized.backdrop?.takeIf { chosen(prefs.backdropsAndLogos) } ?: banner,
         logo = localized.logo?.takeIf { chosen(prefs.backdropsAndLogos) } ?: logo,
     )
@@ -217,9 +322,8 @@ private fun String?.toImageUrl(size: String): String? =
     this?.trim()?.takeIf(String::isNotBlank)?.let { "https://image.tmdb.org/t/p/$size$it" }
 
 /**
- * The card's item in the chosen content languages: the add-on's item at first (or at once from
- * the cache), the TMDB values as soon as they arrive. Returns [item] unchanged while every
- * choice is Automatic.
+ * Resolve selected fields before displaying them; show a neutral placeholder on a cold miss.
+ * A saved result is shown before any network refresh, and retained if refresh fails.
  */
 @Composable
 fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
@@ -229,9 +333,10 @@ fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
     }.collectAsStateWithLifecycle()
     if (settings.contentLanguages.isDefault) return item
     return androidx.compose.runtime.key(item, settings, CatalogContentLanguages.generation) {
-        val initial = remember { CatalogContentLanguages.cached(item, settings) ?: item }
+        val initial = remember { CatalogContentLanguages.cached(item, settings) ?: CatalogContentLanguages.pendingPreview(item, settings) }
         val localized by produceState(initialValue = initial) {
-            value = CatalogContentLanguages.localize(item, settings)
+            CatalogContentLanguages.stored(item, settings)?.let { value = it }
+            value = CatalogContentLanguages.localize(item, settings, persistent = true)
         }
         localized
     }
