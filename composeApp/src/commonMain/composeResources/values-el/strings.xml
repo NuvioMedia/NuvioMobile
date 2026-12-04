@@ -207,6 +207,7 @@
     <string name="compose_player_audio_amplification">Ενίσχυση</string>
     <string name="compose_player_audio_amplification_keep">Διατήρηση για τα επόμενα βίντεο</string>
     <string name="compose_player_center_mix">Επίπεδο Center Mix</string>
+    <string name="compose_player_night_mode">Λειτουργία νύχτας</string>
     <string name="compose_player_audio">Ήχος</string>
     <string name="compose_player_built_in">Ενσωματωμένο</string>
     <string name="compose_player_bottom_offset">Κατώτατη μετατόπιση</string>
@@ -363,6 +364,10 @@
         <item quantity="one">%1$d τίτλος</item>
         <item quantity="other">%1$d τίτλοι</item>
     </plurals>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d κατάλογος</item>
+        <item quantity="other">%1$d κατάλογοι</item>
+    </plurals>
     <string name="episodes_cd_watched">Παρακολουθήθηκε</string>
     <string name="episodes_unavailable">Μη διαθέσιμο</string>
     <string name="episodes_season">Σεζόν %1$d</string>
@@ -413,6 +418,7 @@
     <string name="settings_appearance_app_icon_change_failed">Δεν ήταν δυνατή η αλλαγή του εικονιδίου. Δοκιμάστε ξανά.</string>
     <string name="settings_appearance_app_icon_copper">Χαλκός</string>
     <string name="settings_appearance_app_icon_emerald">Σμαράγδι</string>
+    <string name="settings_appearance_app_icon_gold">Χρυσό</string>
     <string name="settings_appearance_app_icon_graphite">Γραφίτης</string>
     <string name="settings_appearance_app_icon_original">Αρχικό</string>
     <string name="settings_appearance_app_icon_rose_gold">Ροζ χρυσό</string>
@@ -453,6 +459,8 @@
     <string name="settings_homescreen_no_sources_selected">Δεν έχουν επιλεγεί πηγές hero</string>
     <string name="settings_homescreen_not_in_hero">Όχι στο hero</string>
     <string name="settings_homescreen_pin_to_move_toast">Αφαιρέστε την καρφίτσα στην κορυφή από τη συλλογή για μετακίνηση</string>
+    <string name="settings_homescreen_follow_addons_order">Ακολουθεί τη σειρά πρόσθετων</string>
+    <string name="settings_homescreen_follow_addons_order_description">Οι κατάλογοι ακολουθούν τη σειρά των πρόσθετων και το μανιφέστο κάθε πρόσθετου. Οι συλλογές μπορούν ακόμη να μετακινηθούν μεταξύ πρόσθετων.</string>
     <string name="settings_homescreen_pinned">Καρφιτσωμένο</string>
     <string name="settings_homescreen_pinned_to_top">Καρφιτσωμένο στην κορυφή</string>
     <string name="settings_homescreen_reorder">Αναδιάταξη</string>
@@ -610,18 +618,10 @@
     <string name="settings_meta_tab_layout_description">Ομαδοποίηση ενοτήτων σε καρτέλες όπως η εφαρμογή TV. Αντιστοιχίστε έως 3 ενότητες ανά ομάδα καρτελών.</string>
     <string name="settings_meta_trailers">Τρέιλερ</string>
     <string name="settings_meta_trailers_description">Ράγα τρέιλερ και συντομεύσεις αναπαραγωγής.</string>
-    <string name="settings_notifications_disabled_in_app">Οι ειδοποιήσεις είναι απενεργοποιημένες αυτή τη στιγμή στο Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Ειδοποιήσεις κυκλοφορίας επεισοδίων</string>
     <string name="settings_notifications_episode_release_alerts_description">Προγραμματισμός τοπικών ειδοποιήσεων όταν ένα νέο επεισόδιο αποθηκευμένης σειράς γίνει διαθέσιμο.</string>
     <string name="settings_notifications_permission_disabled">Οι ειδοποιήσεις συστήματος είναι απενεργοποιημένες για το Nuvio. Ενεργοποιήστε τες για να λαμβάνετε ειδοποιήσεις και δοκιμαστικές ειδοποιήσεις.</string>
-    <string name="settings_notifications_scheduled_count">%1$d ειδοποιήσεις κυκλοφορίας είναι προγραμματισμένες αυτήν τη στιγμή σε αυτήν τη συσκευή.</string>
     <string name="settings_notifications_section_alerts">ΕΙΔΟΠΟΙΗΣΕΙΣ</string>
-    <string name="settings_notifications_section_test">ΔΟΚΙΜΗ</string>
-    <string name="settings_notifications_send_test">Αποστολή δοκιμαστικής ειδοποίησης</string>
-    <string name="settings_notifications_sending_test">Αποστολή δοκιμαστικής ειδοποίησης...</string>
-    <string name="settings_notifications_test_for_title">Αποστολή τοπικής δοκιμαστικής ειδοποίησης για %1$s.</string>
-    <string name="settings_notifications_test_requires_saved_show">Αποθηκεύστε πρώτα μια σειρά στη βιβλιοθήκη σας για να δοκιμάσετε τις ειδοποιήσεις.</string>
-    <string name="settings_notifications_test_title">Δοκιμαστική ειδοποίηση</string>
     <string name="community_section_title">Κοινότητα</string>
     <string name="community_section_description">Δείτε τους ανθρώπους που κατασκευάζουν και υποστηρίζουν το Nuvio σε Mobile, TV και Web.</string>
     <string name="community_membership_title">Συνδρομή υποστηρικτή Nuvio</string>
@@ -680,6 +680,9 @@
     <string name="settings_playback_auto_play_next_episode_description">Αυτόματη εύρεση και αναπαραγωγή του επόμενου επεισοδίου όταν φτάνει το κατώφλι.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Εναλλακτική όταν αποτυγχάνει η ομάδα binge</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Αυτόματη επιλογή της πρώτης διαθέσιμης ροής αν δεν βρεθεί η ομάδα binge. Όταν είναι απενεργοποιημένο, εμφανίζεται ο επιλογέας ροών.</string>
+    <string name="settings_playback_still_watching">Παρακολουθείτε ακόμα;</string>
+    <string name="settings_playback_still_watching_description">Ερώτηση μετά από διαδοχικά αυτόματα αναπαραχθέντα επεισόδια.</string>
+    <string name="settings_playback_still_watching_threshold">Όριο επεισοδίων</string>
     <string name="settings_playback_decoder_device_only">Μόνο συσκευή</string>
     <string name="settings_playback_decoder_prefer_app">Προτίμηση εφαρμογής (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Προτίμηση συσκευής</string>
@@ -839,6 +842,15 @@
     <string name="settings_playback_exo_chapters_description">Ανάγνωση των κεφαλαίων των αρχείων MKV για σήμανσή τους στη γραμμή προόδου και εμφάνισή τους στη λίστα του προγράμματος αναπαραγωγής.</string>
     <string name="settings_playback_chapter_title">Εμφάνιση τίτλου κεφαλαίου</string>
     <string name="settings_playback_chapter_title_description">Εμφάνιση του ονόματος του τρέχοντος κεφαλαίου πάνω από τη γραμμή προόδου.</string>
+    <string name="settings_playback_night_mode">Λειτουργία νύχτας</string>
+    <string name="settings_playback_night_mode_description">Ανεβάζει τους διαλόγους και τους ήσυχους ήχους, ώστε να κρατάτε χαμηλή την ένταση. Λειτουργεί με ExoPlayer.</string>
+    <string name="settings_playback_night_mode_off">Απενεργοποιημένη</string>
+    <string name="settings_playback_night_mode_light">Ήπια</string>
+    <string name="settings_playback_night_mode_light_desc">Ήπια ενίσχυση, έως +6 dB</string>
+    <string name="settings_playback_night_mode_medium">Μέτρια</string>
+    <string name="settings_playback_night_mode_medium_desc">Σαφής ενίσχυση διαλόγων, έως +10 dB</string>
+    <string name="settings_playback_night_mode_strong">Ισχυρή</string>
+    <string name="settings_playback_night_mode_strong_desc">Έως +15 dB, για προβολή αργά το βράδυ σε χαμηλή ένταση</string>
     <string name="settings_playback_remember_audio_delay">Απομνημόνευση καθυστέρησης ήχου ανά συσκευή</string>
     <string name="settings_playback_remember_audio_delay_description">Επαναφορά της καθυστέρησης ήχου που ορίστηκε στο πρόγραμμα αναπαραγωγής κάθε φορά που παίζει ξανά η ίδια έξοδος, όπως το ηχείο του τηλεφώνου, τα ενσύρματα ακουστικά ή κάθε συσκευή Bluetooth</string>
     <string name="settings_playback_downmix_section">Downmix</string>
@@ -994,6 +1006,22 @@
     <string name="subtitle_shadow_size">Μέγεθος σκιάς</string>
     <string name="subtitle_outline_width">Πάχος περιγράμματος</string>
     <string name="subtitle_reset_appearance">Επαναφορά εμφάνισης</string>
+    <string name="calendar_title">Ημερολόγιο</string>
+    <string name="calendar_today">Σήμερα</string>
+    <string name="calendar_tomorrow">Αύριο</string>
+    <string name="calendar_yesterday">Χθες</string>
+    <string name="calendar_updating">Ενημέρωση…</string>
+    <string name="calendar_empty_title">Δεν υπάρχουν επερχόμενα επεισόδια</string>
+    <string name="calendar_empty_subtitle">Τα νέα επεισόδια των σειρών της βιβλιοθήκης σας και όσων παρακολουθείτε εμφανίζονται εδώ</string>
+    <string name="calendar_view_month">Μήνας</string>
+    <string name="calendar_view_agenda">Ατζέντα</string>
+    <string name="calendar_previous_month">Προηγούμενος μήνας</string>
+    <string name="calendar_next_month">Επόμενος μήνας</string>
+    <string name="calendar_day_empty">Καμία προβολή</string>
+    <string name="calendar_aired">Προβλήθηκε</string>
+    <string name="calendar_upcoming">Επερχόμενο</string>
+    <string name="calendar_premiere">Πρεμιέρα</string>
+    <string name="calendar_next_airing">Επόμενο: %1$s</string>
     <string name="subtitle_language_unknown">Άγνωστο</string>
     <string name="theme_amber">Κεχριμπάρι</string>
     <string name="theme_arctic_blue">Παγωμένο μπλε</string>
@@ -1029,6 +1057,9 @@
     <string name="player_next_episode_playing_via_countdown">Αναπαραγωγή μέσω %1$s σε %2$ds…</string>
     <string name="player_next_episode_thumbnail">Μικρογραφία επόμενου επεισοδίου</string>
     <string name="player_next_episode_unaired">Δεν έχει προβληθεί</string>
+    <string name="player_still_watching_title">Παρακολουθείτε ακόμα;</string>
+    <string name="player_still_watching_countdown">Διακοπή σε %1$d</string>
+    <string name="player_still_watching_exit">Έξοδος</string>
     <string name="player_seek_position">Θέση αναπαραγωγής</string>
     <string name="player_skip">Παράλειψη</string>
     <string name="player_skip_intro">Παράλειψη εισαγωγής</string>
@@ -1346,9 +1377,6 @@
     <string name="library_remove_title">Αφαίρεση από βιβλιοθήκη;</string>
     <string name="media_movie">Ταινία</string>
     <string name="notifications_channel_episode_releases_description">Ειδοποιήσεις όταν κυκλοφορεί νέο επεισόδιο αποθηκευμένης σειράς.</string>
-    <string name="notifications_test_preview_body">Προεπισκόπηση ειδοποίησης κυκλοφορίας επεισοδίου.</string>
-    <string name="notifications_test_send_failed">Αποτυχία αποστολής δοκιμαστικής ειδοποίησης.</string>
-    <string name="notifications_test_sent_for">Η δοκιμαστική ειδοποίηση στάλθηκε για %1$s.</string>
     <string name="player_unable_to_play_stream">Αδυναμία αναπαραγωγής αυτής της ροής.</string>
     <string name="player_error_stream_expired">Ο σύνδεσμος ροής έληξε. Δοκιμάστε διαφορετική πηγή.</string>
     <string name="player_error_stream_removed">Ο σύνδεσμος ροής έληξε ή αφαιρέθηκε. Δοκιμάστε διαφορετική πηγή.</string>
@@ -1520,8 +1548,20 @@
         <item quantity="one">Σε %1$d ημέρα</item>
         <item quantity="other">Σε %1$d ημέρες</item>
     </plurals>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">Πρεμιέρα σε %1$d ημέρα</item>
+        <item quantity="other">Πρεμιέρα σε %1$d ημέρες</item>
+    </plurals>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d επεισόδιο</item>
+        <item quantity="other">%1$d επεισόδια</item>
+    </plurals>
     <string name="cw_new_episode">Νέο επεισόδιο</string>
     <string name="cw_new_season">Νέα σεζόν</string>
+    <string name="cw_premiere">Πρεμιέρα</string>
+    <string name="cw_premiere_date">Πρεμιέρα %1$s</string>
+    <string name="cw_premiere_today">Πρεμιέρα σήμερα</string>
+    <string name="cw_premiere_tomorrow">Πρεμιέρα αύριο</string>
     <string name="about_licenses_attributions_subtitle">Πηγές δεδομένων, αναγνωρίσεις και άδειες πλατφόρμας</string>
     <string name="action_saving">Αποθήκευση…</string>
     <string name="action_switch">Εναλλαγή</string>
@@ -1999,7 +2039,7 @@
     <string name="search_error_no_results_for_catalog">Δεν επιστράφηκαν αποτελέσματα αναζήτησης για %1$s.</string>
     <string name="settings_advanced_clear_cw_cache">Εκκαθάριση προσωρινής μνήμης Συνέχειας παρακολούθησης</string>
     <string name="settings_advanced_clear_cw_cache_done">Η προσωρινή μνήμη εκκαθαρίστηκε</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">Κατάργηση αποθηκευμένων δεδομένων Συνέχειας παρακολούθησης και ανανέωση προόδου παρακολούθησης</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">Κατάργηση αποθηκευμένων δεδομένων Συνέχειας παρακολούθησης, ανανέωση προόδου παρακολούθησης και επανέλεγχος των προγραμμάτων του ημερολογίου</string>
     <string name="settings_advanced_remember_last_profile">Απομνημόνευση τελευταίου προφίλ</string>
     <string name="settings_advanced_remember_last_profile_description">Απομνημόνευση του τελευταίου επιλεγμένου προφίλ κατά την εκκίνηση</string>
     <string name="settings_advanced_section_cache">ΠΡΟΣΩΡΙΝΗ ΜΝΗΜΗ</string>
@@ -2010,6 +2050,8 @@
     <string name="settings_content_discovery_addons_description_appstore">Προσθέστε και διαχειριστείτε τα πρόσθετα που χρησιμοποιείτε με το Nuvio.</string>
     <string name="settings_continue_watching_blur_next_up_description">Θόλωμα μικρογραφιών επεισοδίων που δεν έχετε παρακολουθήσει στη Συνέχεια παρακολούθησης για αποφυγή σπόιλερ.</string>
     <string name="settings_continue_watching_blur_next_up_title">Θόλωμα μη προβληθέντων στη Συνέχεια παρακολούθησης</string>
+    <string name="settings_continue_watching_blur_calendar_title">Θόλωμα μη προβληθέντων στο Ημερολόγιο</string>
+    <string name="settings_continue_watching_calendar_only_description">Οι κάρτες αφίσας δεν εμφανίζουν μικρογραφίες επεισοδίων, οπότε αυτό ισχύει μόνο για το ημερολόγιο επεισοδίων.</string>
     <string name="settings_continue_watching_section_sort_order">ΣΕΙΡΑ ΤΑΞΙΝΟΜΗΣΗΣ</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Συμπερίληψη επερχόμενων επεισοδίων στη Συνέχεια παρακολούθησης πριν προβληθούν.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Εμφάνιση επερχόμενων επεισοδίων στο Επόμενο</string>
@@ -2033,6 +2075,7 @@
     <string name="settings_continue_watching_style_card_description">Οριζόντια κάρτα σε στυλ τηλεόρασης</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Προτίμηση μικρογραφιών επεισοδίου όταν είναι διαθέσιμες.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Προτίμηση μικρογραφιών επεισοδίου στη Συνέχεια παρακολούθησης</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Προτίμηση μικρογραφιών επεισοδίου στο Ημερολόγιο</string>
     <string name="settings_debrid_add_key_first">Συνδέστε πρώτα έναν λογαριασμό.</string>
     <string name="settings_debrid_cloud_library">Βιβλιοθήκη Cloud</string>
     <string name="settings_debrid_cloud_library_description">Περιήγηση και αναπαραγωγή αρχείων που υπάρχουν ήδη στους συνδεδεμένους λογαριασμούς σας.</string>
@@ -2227,6 +2270,8 @@
     <string name="settings_p2p_profile_fast">Γρήγορο</string>
     <string name="settings_p2p_profile_fast_description">Χρησιμοποιεί περισσότερες συνδέσεις ομότιμων για δύσκολα torrent ή torrent υψηλού ρυθμού μετάδοσης</string>
     <string name="settings_p2p_cache_size_title">Μέγεθος προσωρινής μνήμης torrent</string>
+    <string name="settings_p2p_cache_memory_only">Μόνο στη μνήμη</string>
+    <string name="settings_p2p_cache_memory_only_description">Τα δεδομένα torrent παραμένουν στη μνήμη RAM και δεν εγγράφονται ποτέ στον χώρο αποθήκευσης. Αν μετακινηθείτε προς τα πίσω, γίνεται ξανά λήψη τους.</string>
     <string name="settings_p2p_cache_none">Χωρίς μόνιμη προσωρινή μνήμη</string>
     <string name="settings_p2p_cache_2_gb">2 GB</string>
     <string name="settings_p2p_cache_5_gb">5 GB</string>
@@ -2317,6 +2362,7 @@
     <string name="settings_playback_subtitle_outline_description">Σχεδίαση περιγράμματος γύρω από το κείμενο υποτίτλων.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Εμφάνιση μόνο προτιμώμενων γλωσσών</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Εμφάνιση μόνο υποτίτλων που ταιριάζουν με τις προτιμώμενες γλώσσες υποτίτλων σας.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Επιλέξτε πρώτα μια προτιμώμενη ή δευτερεύουσα γλώσσα υποτίτλων.</string>
     <string name="settings_playback_subtitle_size">Μέγεθος υποτίτλων</string>
     <string name="settings_playback_subtitle_strip_sdh">Αφαίρεση υποτίτλων SDH</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Απόκρυψη περιγραφών ήχου και ετικετών ομιλητών από τους υποτίτλους κειμένου.</string>
