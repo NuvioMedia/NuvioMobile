@@ -4,4 +4,9 @@
     <string name="plus_mpv_picture_unavailable">غير متاح حتى تحميل فيديو SDR مدعوم.</string>
     <string name="plus_mpv_picture_apply">تطبيق</string>
     <string name="plus_mpv_picture_failed">تعذر تطبيق ضبط الصورة. أعد فتح اللوحة للمحاولة.</string>
+    <string name="plus_shadow_title">تفتيح الظلال (تجريبي SDR)</string>
+    <string name="plus_shadow_off">إيقاف</string>
+    <string name="plus_shadow_low">خفيف</string>
+    <string name="plus_shadow_medium">متوسط</string>
+    <string name="plus_shadow_high">قوي</string>
 </resources>
