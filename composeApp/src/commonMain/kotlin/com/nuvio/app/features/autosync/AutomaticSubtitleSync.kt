@@ -555,6 +555,9 @@ internal object AutomaticSubtitleSync {
                     waitMs = when {
                         useSparseLiveReference -> SPARSE_LIVE_REFERENCE_WAIT_MS
                         indexedTimeline?.skipLiveFallbackWait == true -> 0L
+                        // A Blu-ray clip has no subtitle index: its embedded lines never make a
+                        // near-complete reference, so the audio fallback starts at once.
+                        BdavAutoSyncSources.contains(sourceKey) -> 0L
                         else -> LIVE_REFERENCE_WAIT_MS
                     },
                     allowSparseLiveReference = useSparseLiveReference,

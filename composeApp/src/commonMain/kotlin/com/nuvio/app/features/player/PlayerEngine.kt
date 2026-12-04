@@ -2,6 +2,7 @@ package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.StateFlow
 
 interface PlayerEngineController {
     val playbackEngine: AndroidPlaybackEngine? get() = null
@@ -54,6 +55,12 @@ interface PlayerEngineController {
     suspend fun getMediaInfo(): PlayerMediaInfo = PlayerMediaInfo()
     /** The loaded file's chapters, unsorted; empty when the engine cannot read them. */
     suspend fun getChapters(): List<PlayerChapter> = emptyList()
+    /** The titles of the Blu-ray disc the clip belongs to; null when the engine plays only the stream. */
+    val discState: StateFlow<PlayerDiscState>? get() = null
+    /** Plays another title of the disc from its start, or the feature from where it was left. */
+    fun selectDiscTitle(name: String) {}
+    /** Reads each disc title's audio and subtitle languages, once, for the titles panel. */
+    fun loadDiscTitleLanguages() {}
 }
 
 internal fun sanitizePlaybackHeaders(headers: Map<String, String>?): Map<String, String> {

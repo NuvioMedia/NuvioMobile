@@ -374,6 +374,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
+    val discState = collectDiscState()
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -446,6 +447,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 null
             },
             onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
+            // A disc's extras sit in the main actions, where they are not missed.
+            onDiscTitlesClick = if (discState.offersTitles) { { openDiscTitlesPanel() } } else null,
             onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
@@ -635,6 +638,18 @@ private fun BoxScope.RenderPlaybackOverlays(
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
+    val discState = collectDiscState()
+    DiscTitleFailureFeedback(discState)
+    PlayerDiscTitlesPanel(
+        visible = showDiscTitlesPanel && discState.offersTitles,
+        titles = discState.titles,
+        currentTitle = discState.currentTitle,
+        onTitleSelected = { selectDiscTitle(it) },
+        onDismiss = {
+            showDiscTitlesPanel = false
+            controlsVisible = true
+        },
+    )
     PlayerChaptersPanel(
         visible = showChaptersPanel && chapters.isNotEmpty(),
         chapters = chapters,

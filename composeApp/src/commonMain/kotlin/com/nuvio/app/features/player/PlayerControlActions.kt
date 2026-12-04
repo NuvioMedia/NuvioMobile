@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
@@ -112,6 +113,7 @@ internal fun PlayerControlActions(
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
     onSourcesClick: (() -> Unit)?,
+    onDiscTitlesClick: (() -> Unit)?,
     onEpisodesClick: (() -> Unit)?,
     onChaptersClick: (() -> Unit)?,
     onNextEpisodeClick: (() -> Unit)?,
@@ -129,6 +131,7 @@ internal fun PlayerControlActions(
         onSubtitleClick = onSubtitleClick,
         onAudioClick = onAudioClick,
         onSourcesClick = onSourcesClick,
+        onDiscTitlesClick = onDiscTitlesClick,
         onEpisodesClick = onEpisodesClick,
         onChaptersClick = onChaptersClick,
         onNextEpisodeClick = onNextEpisodeClick,
@@ -230,6 +233,7 @@ internal fun playerControlActions(
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
     onSourcesClick: (() -> Unit)?,
+    onDiscTitlesClick: (() -> Unit)?,
     onEpisodesClick: (() -> Unit)?,
     onChaptersClick: (() -> Unit)?,
     onNextEpisodeClick: (() -> Unit)?,
@@ -265,6 +269,12 @@ internal fun playerControlActions(
             PlayerControlAction(
                 stringResource(Res.string.compose_player_sources), it,
                 painter = appIconPainter(AppIconResource.PlayerSource),
+            )
+        },
+        onDiscTitlesClick?.let {
+            PlayerControlAction(
+                stringResource(Res.string.player_disc_titles), it,
+                icon = Icons.Rounded.Album,
             )
         },
         onEpisodesClick?.let {
