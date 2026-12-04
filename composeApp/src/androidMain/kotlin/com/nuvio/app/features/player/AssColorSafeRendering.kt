@@ -16,3 +16,13 @@ internal fun Format.canUseAssVideoEffects(): Boolean {
     if (listOf("dvhe", "dvh1", "dvav", "dva1", "dav1").any(codec::contains)) return false
     return colorInfo?.colorTransfer == C.COLOR_TRANSFER_SDR
 }
+
+/** Inspect the display actually hosting playback, not a default or external display guessed by ID. */
+internal fun logHdrDisplayCapabilities(view: android.view.View?, engine: String) {
+    val caps = runCatching { view?.display?.hdrCapabilities }.getOrNull() ?: return
+    val supported = caps.supportedHdrTypes
+    val peak = caps.desiredMaxLuminance.takeIf { it.isFinite() && it > 0f }
+    android.util.Log.i("NuvioPlayerDiag", "hdr_display engine=$engine hdr10=${android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 in supported} " +
+        "hlg=${android.view.Display.HdrCapabilities.HDR_TYPE_HLG in supported} dv=${android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in supported} " +
+        "reportedPeakNits=${peak ?: "unknown"}")
+}

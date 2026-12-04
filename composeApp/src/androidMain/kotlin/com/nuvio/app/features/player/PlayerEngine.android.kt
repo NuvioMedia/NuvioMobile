@@ -827,6 +827,7 @@ private fun ExoPlayerSurface(
             }
 
             override fun onRenderedFirstFrame() {
+                logHdrDisplayCapabilities(playerViewRef?.videoSurfaceView, "exo")
                 Log.i(
                     PLAYER_DIAGNOSTIC_TAG,
                     "firstFrame attempt=${playbackDiagnostics.attempt} " +
@@ -1510,7 +1511,7 @@ private fun LibmpvPlayerSurface(
             override fun event(eventId: Int, data: MPVNode) {
                 when (eventId) {
                     MPV.mpvEvent.MPV_EVENT_START_FILE -> {
-                        view.onFileStarted()
+                        view.onFileStarted(data.nodeInt("playlist_entry_id"))
                         errorLog.clear()
                         Log.i(
                             PLAYER_DIAGNOSTIC_TAG,
@@ -1529,6 +1530,8 @@ private fun LibmpvPlayerSurface(
                         if (eventId == MPV.mpvEvent.MPV_EVENT_FILE_LOADED) {
                             view.onFileLoaded()
                             view.attachStartupSubtitles()
+                        } else {
+                            view.onPlaybackRestarted()
                         }
                         coroutineScope.launch(Dispatchers.Main.immediate) {
                             latestOnError.value(null)
@@ -1548,6 +1551,8 @@ private fun LibmpvPlayerSurface(
                     MPV.mpvEvent.MPV_EVENT_END_FILE -> {
                         val endReason = data.nodeString("reason")
                         val fileError = data.nodeString("file_error")
+                        val failedEntryId = data.nodeInt("playlist_entry_id")
+                        val failedGeneration = view.currentPictureGeneration()
                         val endFileJson = data.toJson()
                         coroutineScope.launch(Dispatchers.Main.immediate) {
                             val snapshot = view.snapshot()
@@ -1563,6 +1568,11 @@ private fun LibmpvPlayerSurface(
                             nowPlayingController?.syncPlayback(snapshot)
                             view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
                             if (endReason.equals("error", ignoreCase = true)) {
+                                if (view.tryVideoOutputFallback(failedGeneration, failedEntryId, fileError, latestPlayWhenReady.value)) {
+                                    Log.i(PLAYER_DIAGNOSTIC_TAG, "mpv_renderer_fallback=gpu")
+                                    latestOnError.value(null)
+                                    return@launch
+                                }
                                 Log.e(
                                     PLAYER_DIAGNOSTIC_TAG,
                                     "mpv_error attempt=${playbackDiagnostics.attempt} " +
@@ -1889,6 +1899,8 @@ private class NuvioLibmpvView(
     private fun loadCurrentSourceNow(playWhenReady: Boolean) {
         val sourceUrl = currentSourceUrl ?: return
         pictureGeneration++
+        currentPlaylistEntryId = null
+        playbackStarted = false
         restorePictureTuningNow()
         applyRequestHeadersNow(currentRequestHeaders)
         setPausedNow(!playWhenReady)
@@ -1903,7 +1915,26 @@ private class NuvioLibmpvView(
         setPausedNow(!playWhenReady)
     }
 
-    private var pictureGeneration = 0L
+    @Volatile private var pictureGeneration = 0L
+    @Volatile private var currentPlaylistEntryId: Int? = null
+    @Volatile private var playbackStarted = false
+    private var videoOutputFallbackAttempted = false
+
+    fun currentPictureGeneration(): Long = pictureGeneration
+
+    suspend fun tryVideoOutputFallback(generation: Long, failedEntryId: Int?, fileError: String?, playWhenReady: Boolean): Boolean {
+        if (released.get()) return false
+        return withContext(mpvDispatcher) {
+            if (released.get() || generation != pictureGeneration || currentSourceUrl == null ||
+                !shouldFallbackMpvVideoOutput(activeVideoOutput, fileError, playbackStarted,
+                    videoOutputFallbackAttempted, currentPlaylistEntryId, failedEntryId)
+            ) return@withContext false
+            videoOutputFallbackAttempted = true
+            if (!switchGpuNextToGpuNow()) return@withContext false
+            loadCurrentSourceNow(playWhenReady)
+            true
+        }
+    }
     private var originalPictureTuning: MpvPictureTuning? = null
 
     private fun readPictureTuningNow(): MpvPictureTuning? {
@@ -1962,12 +1993,18 @@ private class NuvioLibmpvView(
         }
     }
 
-    fun onFileStarted() {
+    fun onFileStarted(entryId: Int?) {
+        currentPlaylistEntryId = entryId
         fileLoaded = false
+    }
+
+    fun onPlaybackRestarted() {
+        playbackStarted = true
     }
 
     fun onFileLoaded() {
         fileLoaded = true
+        post { if (!released.get()) logHdrDisplayCapabilities(this, "mpv") }
     }
 
     fun attachStartupSubtitles() {

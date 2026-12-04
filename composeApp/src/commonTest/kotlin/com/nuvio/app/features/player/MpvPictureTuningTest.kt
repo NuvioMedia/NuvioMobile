@@ -11,6 +11,21 @@ class MpvPictureTuningTest {
         assertEquals(MpvPictureTuning(50, -50, 25), MpvPictureTuning(100, -100, 25).bounded())
     }
 
+    @Test fun gpuFallbackIsOneShotAndLimitedToMatchingRendererInitFailure() {
+        fun eligible(renderer: String = "gpu-next", error: String? = "video output initialization failed",
+                     started: Boolean = false, attempted: Boolean = false, active: Int? = 7, failed: Int? = 7) =
+            shouldFallbackMpvVideoOutput(renderer, error, started, attempted, active, failed)
+        assertTrue(eligible())
+        assertFalse(eligible(renderer = "gpu"))
+        assertFalse(eligible(error = "loading failed"))
+        assertFalse(eligible(error = "HTTP error 403"))
+        assertFalse(eligible(error = "audio output initialization failed"))
+        assertFalse(eligible(started = true))
+        assertFalse(eligible(attempted = true))
+        assertFalse(eligible(active = 8))
+        assertFalse(eligible(active = null, failed = null))
+    }
+
     @Test fun onlyRecognizedSdrTransfersAreEligible() {
         listOf("bt.1886", "srgb", "gamma2.2", "gamma2.8", "bt.709").forEach {
             assertTrue(supportsMpvManualSdrTuning(it), it)
