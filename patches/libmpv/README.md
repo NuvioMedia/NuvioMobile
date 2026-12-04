@@ -15,7 +15,7 @@ audio-based subtitle sync through continuous playback audio on both iOS (`MPVKit
   stereo downmix, ignores user `--af` / `softvol` / `mute`, and survives `ao-reload` and
   Bluetooth route switches.
 - **Lock-free & low-end friendly:** Fixed power-of-two mono float32 ring buffer (default
-  262,144 samples = 1 MiB, ~5.46 s @ 48 kHz; 1,024 chunk slots), downmixed with center-channel
+  262,144 samples = 1 MiB, ~5.46 s @ 48 kHz; 4,096 chunk slots), downmixed with center-channel
   weighting (`0.7 * FC + 0.15 * (FL + FR)`) and LFE exclusion in C. Skips `hr-seek` pre-roll
   frames ahead of `hrseek_pts` and never blocks, locks, or allocates on mpv's core/playback
   thread. Consumer-side `mpv_audio_tap_read()` coalesces consecutive contiguous chunks up to
@@ -49,4 +49,6 @@ audio-based subtitle sync through continuous playback audio on both iOS (`MPVKit
    - `int audioTapRead(long tapHandle, float[] outSamples, int maxSamples, long[] outMeta)`
      writing `[sampleRate, sampleCount, generation, ptsUs, flags]` into `outMeta[0..4]`
    - `void audioTapSetPaused(long tapHandle, boolean paused)` -> `mpv_audio_tap_set_paused(...)`
-   - `void audioTapDestroy(long tapHandle)` -> `mpv_audio_tap_destroy(...)`
+   - `void audioTapDestroy(long tapHandle)` -> `mpv_audio_tap_destroy(...)` (must only call
+     `mpv_audio_tap_destroy` on `tapHandle` without dereferencing `mpv_handle`, so concurrent
+     teardown remains safe before or after `mpv_terminate_destroy`)

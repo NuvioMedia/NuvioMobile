@@ -39,7 +39,7 @@ index 0000000..933af84
 +#include "filters/frame.h"
 +#include "player/core.h"
 +
-+#define MPV_AUDIO_TAP_RING_CHUNKS 1024u
++#define MPV_AUDIO_TAP_RING_CHUNKS 4096u
 +#define MPV_AUDIO_TAP_RING_CHUNKS_MASK (MPV_AUDIO_TAP_RING_CHUNKS - 1u)
 +#define MPV_AUDIO_TAP_MAX_SLICE_SAMPLES 4096u
 +#define MPV_AUDIO_TAP_COALESCE_TOLERANCE_US 2000LL
@@ -882,6 +882,18 @@ index fb10be5..36917f5 100644
      'audio/chmap.c',
      'audio/chmap_avchannel.c',
      'audio/chmap_sel.c',
+@@ -1795,8 +1796,9 @@ if get_option('libmpv')
+     pkg.generate(libmpv, version: client_api_version,
+                  description: 'mpv media player client library')
+ 
+-    headers = ['include/mpv/client.h', 'include/mpv/render.h',
+-               'include/mpv/render_gl.h', 'include/mpv/stream_cb.h']
++    headers = ['include/mpv/audio_tap.h', 'include/mpv/client.h',
++               'include/mpv/render.h', 'include/mpv/render_gl.h',
++               'include/mpv/stream_cb.h']
+     install_headers(headers, subdir: 'mpv')
+ 
+     # Allow projects to build with libmpv by cloning into ./subprojects/mpv
 diff --git a/player/audio.c b/player/audio.c
 index b3e975d..4d8ba6b 100644
 --- a/player/audio.c
