@@ -1,6 +1,7 @@
 package com.nuvio.app.features.calendar
 
 import com.nuvio.app.core.time.isoUtcTimestamp
+import com.nuvio.app.core.time.parseEpisodeReleaseEpochMs
 import com.nuvio.app.core.time.parseZonedIsoDateTimeToEpochMs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -44,7 +45,12 @@ internal fun CalendarSnapshot.withResults(
                     logo = schedule.logo ?: target.logo,
                     episodes = episodes,
                     fetchedAt = nowMs,
-                    nextRefreshAt = nextCalendarRefreshAt(episodes, nowMs),
+                    nextRefreshAt = nextCalendarRefreshAt(
+                        episodes,
+                        nowMs,
+                        hasOlderEpisodes = episodes.isEmpty() &&
+                            schedule.episodes.any { parseEpisodeReleaseEpochMs(it.released) != null },
+                    ),
                 )
                 nextPending += id
                 nextRetries -= id

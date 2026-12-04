@@ -35,6 +35,22 @@ class CalendarSnapshotTest {
     }
 
     @Test
+    fun scheduleWhoseEpisodesAllAiredLongAgoIsCheckedMonthlyAndOneWithoutDatesEveryTwoWeeks() {
+        val ended = EpisodeSchedule(null, null, null, null, listOf(CalendarEpisode("tt1:1:1", 1, 1, released = "2025-01-10")))
+        val undated = EpisodeSchedule(null, null, null, null, emptyList())
+
+        val endedSeries = CalendarSnapshot()
+            .withResults(listOf(target to EpisodeScheduleResult.Found(ended)), now)
+            .series.single()
+        val undatedSeries = CalendarSnapshot()
+            .withResults(listOf(target to EpisodeScheduleResult.Found(undated)), now)
+            .series.single()
+
+        assertEquals(now + CALENDAR_ENDED_RECHECK_MS, endedSeries.nextRefreshAt)
+        assertEquals(now + CALENDAR_IDLE_RECHECK_MS, undatedSeries.nextRefreshAt)
+    }
+
+    @Test
     fun failuresKeepTheSeriesAndCountRetries() {
         val existing = series("tt1", fetchedAt = now - 1)
 
