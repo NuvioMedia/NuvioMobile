@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
@@ -46,6 +47,7 @@ import nuvio.composeapp.generated.resources.downloads_speed
 import nuvio.composeapp.generated.resources.downloads_status_downloading
 import nuvio.composeapp.generated.resources.downloads_status_failed
 import nuvio.composeapp.generated.resources.downloads_status_paused
+import nuvio.composeapp.generated.resources.downloads_status_pending_external
 import nuvio.composeapp.generated.resources.episodes_cd_watched
 import nuvio.composeapp.generated.resources.home_continue_watching_watched
 import nuvio.composeapp.generated.resources.media_movie
@@ -82,7 +84,17 @@ internal fun ActiveDownloadRow(
             }
         },
         trailing = {
-            TransferButton(item = item, progress = progress, onClick = onToggle)
+            if (item.status == DownloadStatus.PendingExternalSync) {
+                IconButton(onClick = onOpenActions) {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = tokens.colors.textSecondary,
+                    )
+                }
+            } else {
+                TransferButton(item = item, progress = progress, onClick = onToggle)
+            }
         },
     )
 }
@@ -321,6 +333,12 @@ private fun StatusText(
 
 @Composable
 private fun activeStatusText(item: DownloadItem, speedBytesPerSecond: Long?): String {
+    if (item.status == DownloadStatus.PendingExternalSync) {
+        return stringResource(
+            Res.string.downloads_status_pending_external,
+            item.engine.displayName(),
+        )
+    }
     val total = item.totalBytes?.takeIf { it > 0L }
     val transferred = if (total != null) {
         "${formatBytes(item.downloadedBytes)} / ${formatBytes(total)}"

@@ -51,6 +51,8 @@ import nuvio.composeapp.generated.resources.downloads_delete_title
 import nuvio.composeapp.generated.resources.downloads_empty_message
 import nuvio.composeapp.generated.resources.downloads_empty_title
 import nuvio.composeapp.generated.resources.downloads_episodes
+import nuvio.composeapp.generated.resources.downloads_file_linked
+import nuvio.composeapp.generated.resources.downloads_link_file_failed
 import nuvio.composeapp.generated.resources.downloads_open_directory
 import nuvio.composeapp.generated.resources.downloads_open_directory_failed
 import nuvio.composeapp.generated.resources.downloads_pause_all
@@ -78,6 +80,10 @@ fun DownloadsScreen(
         DownloadsRepository.ensureLoaded()
         DownloadsRepository.uiState
     }.collectAsStateWithLifecycle()
+    val downloadsSettings by remember {
+        DownloadsSettingsRepository.ensureLoaded()
+        DownloadsSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
     val watchProgressState by remember {
         WatchProgressRepository.ensureLoaded()
         WatchProgressRepository.uiState
@@ -89,11 +95,28 @@ fun DownloadsScreen(
     LaunchedEffect(uiState.completedItems.size) {
         DownloadsRepository.markCompletedSeen()
     }
+    val pendingExternalCount = uiState.items.count { it.status == DownloadStatus.PendingExternalSync }
+    LaunchedEffect(pendingExternalCount, downloadsSettings.folderUri, downloadsSettings.scanExternalFiles) {
+        if (pendingExternalCount > 0) {
+            DownloadsRepository.scanExternalFolder()
+        }
+    }
 
     var selectedShowId by rememberSaveable(initialShowId) { mutableStateOf(initialShowId) }
     var actionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var linkItemId by rememberSaveable { mutableStateOf<String?>(null) }
     val speeds = rememberDownloadSpeeds(uiState.items)
+    val fileLinkedText = stringResource(Res.string.downloads_file_linked)
+    val linkFailedText = stringResource(Res.string.downloads_link_file_failed)
+    val pickLocalVideo = rememberLocalVideoPicker { picked ->
+        val itemId = linkItemId
+        if (picked != null && itemId != null) {
+            val linked = DownloadsRepository.linkLocalFile(itemId, picked.uri)
+            NuvioToastController.show(if (linked) fileLinkedText else linkFailedText)
+        }
+        linkItemId = null
+    }
     val watchStatusOf = remember(watchProgressState, watchedState) {
         { item: DownloadItem -> item.watchStatus(watchProgressState) }
     }
@@ -173,6 +196,12 @@ fun DownloadsScreen(
         onDismiss = { actionsItemId = null },
         onPlay = { actionsItem?.let(onOpenDownload) },
         onToggleTransfer = { actionsItem?.toggleTransfer() },
+        onLinkFile = {
+            actionsItem?.let { item ->
+                linkItemId = item.id
+                pickLocalVideo()
+            }
+        },
         onOpenDetails = { actionsItem?.let(onOpenDetails) },
         onDelete = { deleteItemId = actionsItem?.id },
     )
@@ -489,5 +518,6 @@ private fun DownloadItem.toggleTransfer() {
         DownloadStatus.Paused -> DownloadsRepository.resumeDownload(id)
         DownloadStatus.Failed -> DownloadsRepository.retryDownload(id)
         DownloadStatus.Completed -> Unit
+        DownloadStatus.PendingExternalSync -> Unit
     }
 }

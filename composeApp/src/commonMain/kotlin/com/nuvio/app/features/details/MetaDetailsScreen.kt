@@ -122,6 +122,9 @@ import com.nuvio.app.features.details.components.formatRating
 import com.nuvio.app.features.details.components.ratingReference
 import com.nuvio.app.features.details.components.rememberRatingState
 import com.nuvio.app.features.details.components.SeasonWatchedActionSheet
+import com.nuvio.app.features.downloads.SeriesDownloadEpisode
+import com.nuvio.app.features.downloads.SeriesDownloadRequest
+import com.nuvio.app.features.downloads.SeriesDownloads
 import com.nuvio.app.features.details.components.TabletArtworkBackdropAlignment
 import com.nuvio.app.features.details.components.TabletDetailBackdrop
 import com.nuvio.app.features.details.components.TabletDetailHero
@@ -1505,6 +1508,29 @@ fun MetaDetailsScreen(
                                         meta = meta,
                                         episodes = previousSeasonEpisodes,
                                         areCurrentlyWatched = false,
+                                    )
+                                },
+                                onDownloadSeason = {
+                                    SeriesDownloads.start(
+                                        SeriesDownloadRequest(
+                                            contentType = meta.type,
+                                            parentMetaId = meta.id,
+                                            parentMetaType = meta.type,
+                                            title = meta.name,
+                                            logo = meta.logo,
+                                            poster = meta.poster,
+                                            background = meta.background,
+                                            episodes = seasonEpisodes.mapNotNull { episode ->
+                                                val episodeNumber = episode.episode ?: return@mapNotNull null
+                                                SeriesDownloadEpisode(
+                                                    videoId = episode.id,
+                                                    seasonNumber = episode.season ?: selectedSeason,
+                                                    episodeNumber = episodeNumber,
+                                                    title = episode.title,
+                                                    thumbnail = episode.thumbnail,
+                                                )
+                                            },
+                                        ),
                                     )
                                 },
                             )
