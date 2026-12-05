@@ -1,5 +1,6 @@
 package com.nuvio.app.features.usenet
 
+import com.nuvio.app.features.debrid.DebridSettings
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.player.skip.SimklIdResolver
@@ -166,6 +167,31 @@ class BuiltInUsenetServiceTest {
         val remux = streams.single { it.title!!.contains("REMUX") }
         assertTrue(remux.badges.isEmpty())
         assertNull(remux.behaviorHints.videoSize)
+    }
+
+    @Test fun `with Debrid formatting on, the formatter's templates name and describe each result`() = runTest {
+        val indexer = UsenetIndexer(id = "a", name = "A", apiUrl = "https://a.test/api")
+        val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider), indexers = listOf(indexer))
+        val client = mockk<NewznabClient>()
+        coEvery { client.capabilities(any()) } returns NewznabCapabilities()
+        coEvery { client.search(indexer, any(), any(), any()) } returns
+            listOf(release(indexer, "Movie.2020.2160p.WEB-DL.DV.HDR10.DDP5.1-GRP"))
+        var templates = DebridSettings(streamNameTemplate = "{stream.resolution} {stream.visualTags::join(' ')}",
+            streamDescriptionTemplate = "{stream.audioTags::join(' ')} {stream.audioChannels::join(' ')} • {stream.releaseGroup}")
+        val service = BuiltInUsenetService(client, FakeMetadata(), streamTemplates = { templates })
+        suspend fun result(config: UsenetSourceConfiguration) =
+            service.search(config, "movie", "tt1", null, null).toList().lastGroup().streams.single()
+        val usual = result(config)
+        val formatted = result(config.copy(useStreamFormatter = true))
+        assertEquals("2160p DV HDR10", formatted.name)
+        assertEquals("DD+ 5.1 • GRP", formatted.description)
+        // A template that renders nothing keeps the usual text.
+        templates = templates.copy(streamNameTemplate = "{stream.network}")
+        val blank = result(config.copy(useStreamFormatter = true))
+        assertEquals(usual.name, blank.name)
+        assertEquals("DD+ 5.1 • GRP", blank.description)
+        templates = templates.copy(streamDescriptionTemplate = "")
+        assertEquals(usual.description, result(config.copy(useStreamFormatter = true)).description)
     }
 
     @Test fun `a release that failed for good goes last, labelled, and stays selectable`() = runTest {

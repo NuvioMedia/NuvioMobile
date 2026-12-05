@@ -23,19 +23,7 @@ internal data class UsenetReleaseLabels(
                 ?: SERVICES.firstNotNullOfOrNull { (name, pattern) -> name.takeIf { pattern.containsMatchIn(tags) } }
             return UsenetReleaseLabels(service, audio(tags),
                 StreamRankingFacts.languagesOf(ITUNES.replace(tags, " ")).map { it.uppercase() },
-                group(title.take(2048)))
-        }
-
-        /** ROEN for Movie.2024.BDRip.x264-ROEN-xpost; null when the name ends in no group. */
-        fun group(title: String): String? {
-            var name = EXTENSION.replace(title.trim(), "").trimEnd('-', ' ')
-            while (true) {
-                val shorter = REPOST.replace(name, "").trimEnd('-', ' ')
-                if (shorter == name) break
-                name = shorter
-            }
-            // A name ending in WEB-DL has no group.
-            return GROUP.find(name)?.groupValues?.get(1)?.takeUnless { name.endsWith("WEB-DL", ignoreCase = true) }
+                ReleaseNameValues.releaseGroup(title))
         }
 
         /** The name from its year, episode or resolution on; the whole name when it has none of them. */
@@ -93,11 +81,6 @@ internal data class UsenetReleaseLabels(
         private val EPISODE = Regex("(?i)(?<![a-z0-9])s[0-9]{1,3}(?:[ ._-]?e[0-9]{1,4})?(?![a-z0-9])")
         private val RESOLUTION = Regex("(?i)(?<![0-9a-z])(?:2160|1440|1080|720|576|480|360)[pi](?![a-z0-9])|(?<![a-z0-9])(?:4k|uhd)(?![a-z0-9])")
         private val ITUNES = Regex("(?<![A-Za-z0-9])iT(?![A-Za-z0-9])")
-        private val EXTENSION = Regex("(?i)\\.(?:mkv|mp4|m2ts|ts|nzb)$")
-        /** What reposts and obfuscated uploads add after the group, and a bracketed tag such as [TGx]. */
-        private val REPOST = Regex("(?i)(?:-(?:xpost|repost|postbot|xsp|obfuscated|scrambled|asrequested|" +
-            "alternativetorequested|rakuv[a-z0-9]*|buymore|4p|4planet|chamele0n|whiterev)|\\[[^\\]]{1,20}\\])$")
-        private val GROUP = Regex("(?i)-((?:D-Z0N3)|[a-z0-9][a-z0-9._]{1,31})$")
         private val SERVICES = listOf(
             "Prime" to token("amzn"), "Netflix" to token("nf"), "Apple TV+" to token("atvp"),
             "Disney+" to token("dsnp"), "Max" to token("hmax|max"), "Hulu" to token("hulu"),

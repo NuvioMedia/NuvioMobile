@@ -111,6 +111,8 @@ import nuvio.composeapp.generated.resources.usenet_self_hosted
 import nuvio.composeapp.generated.resources.usenet_self_hosted_description
 import nuvio.composeapp.generated.resources.usenet_show_release_names
 import nuvio.composeapp.generated.resources.usenet_show_release_names_description
+import nuvio.composeapp.generated.resources.usenet_stream_formatter
+import nuvio.composeapp.generated.resources.usenet_stream_formatter_description
 import nuvio.composeapp.generated.resources.usenet_sort_indexer
 import nuvio.composeapp.generated.resources.usenet_sort_largest
 import nuvio.composeapp.generated.resources.usenet_sort_newest
@@ -300,6 +302,8 @@ internal fun LazyListScope.usenetSettingsContent(
                     sources.indexerFallback, isTablet) { value -> updateSources { it.copy(indexerFallback = value) } }
                 Switch(stringResource(Res.string.usenet_hide_duplicates), stringResource(Res.string.usenet_hide_duplicates_description),
                     sources.hideDuplicates, isTablet) { value -> updateSources { it.copy(hideDuplicates = value) } }
+                Switch(stringResource(Res.string.usenet_stream_formatter), stringResource(Res.string.usenet_stream_formatter_description),
+                    sources.useStreamFormatter, isTablet) { value -> updateSources { it.copy(useStreamFormatter = value) } }
                 Switch(stringResource(Res.string.usenet_show_release_names), stringResource(Res.string.usenet_show_release_names_description),
                     sources.showReleaseNames, isTablet) { value -> updateSources { it.copy(showReleaseNames = value) } }
                 Switch(stringResource(Res.string.usenet_available_first), stringResource(Res.string.usenet_available_first_description),

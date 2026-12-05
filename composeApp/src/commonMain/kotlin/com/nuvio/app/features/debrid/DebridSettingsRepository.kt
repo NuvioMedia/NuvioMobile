@@ -390,6 +390,8 @@ object DebridSettingsRepository {
         return when {
             trimmed.isBlank() -> ""
             kind == DebridTemplateKind.NAME && trimmed == DebridStreamFormatterDefaults.LEGACY_NAME_TEMPLATE -> ""
+            kind == DebridTemplateKind.NAME && trimmed == DebridStreamFormatterDefaults.PREVIOUS_NAME_TEMPLATE ->
+                DebridStreamFormatterDefaults.NAME_TEMPLATE
             kind == DebridTemplateKind.DESCRIPTION && trimmed == DebridStreamFormatterDefaults.LEGACY_DESCRIPTION_TEMPLATE -> ""
             else -> value
         }
