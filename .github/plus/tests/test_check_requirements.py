@@ -203,6 +203,50 @@ class Gate(unittest.TestCase):
         self.assertRejects("not in this branch's history")
 
     # 8. Online: the run itself.
+    def test_shared_run_is_fetched_once(self):
+        other = next(i for i in self.register["items"] if i["id"] == "P0-02")
+        other.update(status="VERIFIED", evidence=copy.deepcopy(self.p001()["evidence"]))
+        calls = []
+        self.assertEqual([], gate.check(self.register, self.repo,
+                                        lambda run: calls.append(run) or self.runs[run]))
+        self.assertEqual([1], calls)
+
+    def test_live_proof_does_not_accept_a_noop_portkit_job(self):
+        name = "Transfer, build and test (upstream and a fork)"
+        steps = ["Plan checks", "Portable features into upstream 1.0.0",
+                 "Portable features into fork fixture A", "Evidence of verified features"]
+        job = {"name": name, "conclusion": "success",
+               "steps": [{"name": n, "conclusion": "success"} for n in steps]}
+        self.assertTrue(gate.workflow_jobs_pass("portkit.yml", [job]))
+        job["steps"][1]["conclusion"] = "skipped"
+        self.assertFalse(gate.workflow_jobs_pass("portkit.yml", [job]))
+
+    def test_live_proof_requires_every_device_api(self):
+        jobs = [{"name": "Build the debug app and its device tests", "conclusion": "success",
+                 "steps": [{"name": n, "conclusion": "success"} for n in ("Build", "Keep the APKs")]}]
+        for api in (28, 34, 36):
+            jobs.append({"name": f"Nuvio device tests (Android {api})", "conclusion": "success",
+                         "steps": [{"name": "Run", "conclusion": "success"}]})
+        self.assertTrue(gate.workflow_jobs_pass("nuvio-device-tests.yml", jobs))
+        self.assertFalse(gate.workflow_jobs_pass("nuvio-device-tests.yml", jobs[:-1]))
+
+    def test_live_evidence_must_cover_current_paths(self):
+        workflow = "portkit.yml"
+        job = {"name": "Transfer, build and test (upstream and a fork)", "conclusion": "success",
+               "steps": [{"name": n, "conclusion": "success"} for n in
+                         ("Plan checks", "Portable features into upstream 1.0.0",
+                          "Portable features into fork fixture A", "Evidence of verified features")]}
+        run = {"id": 2, "head_sha": self.first, "path": ".github/workflows/" + workflow,
+               "head_repository": {"full_name": "Mohammed4421/NuvioMobile"},
+               "event": "pull_request", "status": "completed", "conclusion": "success"}
+        def fetch(path):
+            return {"jobs": [job]} if "/jobs?" in path else {"workflow_runs": [run]}
+        self.assertEqual(run, gate.LiveEvidence(self.repo, get=fetch)("P7-01", ["app/"]))
+        (self.repo / "app/Feature.kt").write_text("fun feature() = 3\n")
+        git(self.repo, "commit", "-qam", "change")
+        self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)("P7-01", ["app/"]))
+        self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)("P6-05", ["app/"]))
+
     def test_a_run_that_did_not_succeed_fails_online(self):
         self.runs[1]["conclusion"] = "failure"
         self.assertRejects("run 1 concluded 'failure'", online=True)

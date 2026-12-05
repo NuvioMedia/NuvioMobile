@@ -1,6 +1,7 @@
 # Build 15 requirements gate: the register (docs/plus/build15/requirements.json) may not claim more
 # than its evidence shows. Runs the gate's own tests, then the gate against the whole branch history
 # (stale evidence) and against GitHub (every cited run succeeded, on the commit the register names).
+# Selected stale claims may use real current regression jobs without rewriting the historical register.
 # Meant as a required check of custom-subtitles. Reads only; no secret, no Gradle, no write permission.
 name: Build 15 requirements gate
 
@@ -21,7 +22,7 @@ permissions:
 jobs:
   gate:
     name: Build 15 requirements gate
-    timeout-minutes: 10
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -54,4 +55,4 @@ jobs:
       - name: Gate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I .github/plus/check-requirements.py --online
+        run: python3 -I .github/plus/check-requirements.py --online --live-evidence

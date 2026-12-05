@@ -25,6 +25,8 @@ Usage: check-requirements.py [--repo DIR] [--online]          Exit status 1 on a
 """
 import argparse
 import fnmatch
+import functools
+import time
 import json
 import os
 import re
@@ -100,9 +102,12 @@ def matches(path, patterns):
     return any(fnmatch.fnmatch(path, p) or path == p or path.startswith(p.rstrip("/") + "/") for p in patterns)
 
 
-def check(register, repo, fetch_run=None):
+def check(register, repo, fetch_run=None, refresh=None):
     """Problems in [register] (empty when it holds), against the repository at [repo]."""
     problems = []
+    if fetch_run is not None:
+        # Many requirements cite the same run. Check it once per gate execution.
+        fetch_run = functools.lru_cache(maxsize=None)(fetch_run)
     items = register.get("items")
     if not isinstance(items, list):
         return ["the register has no list of items"]
@@ -157,7 +162,7 @@ def check(register, repo, fetch_run=None):
     problems += check_side(repo, seen)
     for item in items:
         if isinstance(item, dict) and all(isinstance(item.get(f), k) for f, k in FIELDS.items()):
-            problems += check_item(item, repo, fetch_run)
+            problems += check_item(item, repo, fetch_run, refresh)
     return problems
 
 
@@ -219,7 +224,7 @@ def check_side(repo, seen):
     return problems
 
 
-def check_item(item, repo, fetch_run):
+def check_item(item, repo, fetch_run, refresh=None):
     problems = []
     rid, status = item["id"], item["status"]
     claimed = status in ("VERIFIED", "ACCEPTED")
@@ -267,7 +272,20 @@ def check_item(item, repo, fetch_run):
         if not (isinstance(accepted, dict) and accepted.get("by") in ("owner", "delegated") and accepted.get("on") and accepted.get("ref")):
             problems.append(f"{rid}: ACCEPTED without the owner's acceptance (by, on, ref)")
     if claimed and runs and item["paths"]:
-        problems += stale(rid, item["paths"], runs, repo)
+        stale_problems = stale(rid, item["paths"], runs, repo)
+        # Keep the original register/evidence truthful. Only a previously verified claim
+        # with changed paths can obtain separate, live regression evidence.
+        if (stale_problems and refresh is not None and rid in LIVE_WORKFLOWS
+                and all("changed after its evidence" in p for p in stale_problems)):
+            try:
+                proof = refresh(rid, item["paths"])
+            except Exception as error:
+                problems.append(f"{rid}: live evidence could not be checked: {error}")
+            else:
+                if proof:
+                    print(f"{rid}: current regression evidence run {proof['id']} on {proof['head_sha']}; historical record unchanged")
+                    stale_problems = []
+        problems += stale_problems
     if fetch_run is not None:
         for proof in runs:
             problems += check_run(rid, proof, fetch_run)
@@ -307,7 +325,10 @@ def stale(rid, paths, runs, repo):
     if not known:
         return [f"{rid}: evidence commit(s) {', '.join(missing)} not in this branch's history"]
     newest = max(known, key=lambda c: int(git(repo, "rev-list", "--count", c).stdout.strip() or 0))
-    changed = git(repo, "diff", "--name-only", newest, "HEAD").stdout.split()
+    diff = git(repo, "diff", "--name-only", newest, "HEAD")
+    if diff.returncode != 0:
+        return [f"{rid}: could not compare evidence commit {newest[:8]} with HEAD"]
+    changed = diff.stdout.splitlines()
     touched = sorted(p for p in changed if matches(p, paths))
     if touched:
         return [f"{rid}: changed after its evidence ({newest[:8]}): {', '.join(touched[:5])}"
@@ -328,9 +349,9 @@ def check_run(rid, proof, fetch_run):
     return problems
 
 
-def github_run(run_id, urlopen=urllib.request.urlopen):
-    """The run from GitHub's API: with the job's token first, without it if the token is refused."""
-    url = f"https://api.github.com/repos/Mohammed4421/NuvioMobile/actions/runs/{run_id}"
+def github_get(path, urlopen=urllib.request.urlopen):
+    """Read repository evidence from GitHub; no write permission or external service."""
+    url = f"https://api.github.com/repos/Mohammed4421/NuvioMobile/{path}"
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     error = None
     for use_token in ([True, False] if token else [False]):
@@ -347,12 +368,113 @@ def github_run(run_id, urlopen=urllib.request.urlopen):
     raise error
 
 
+def github_run(run_id, urlopen=urllib.request.urlopen):
+    return github_get(f"actions/runs/{run_id}", urlopen)
+
+
+# Deliberately narrow: historical review/PortKit output claims that repeatedly required
+# a manual evidence-only commit. All other requirements, especially CRITICAL, retain
+# the original strict rules. A live proof is regression evidence, not a new deep audit.
+LIVE_WORKFLOWS = {
+    "P1-02": "nuvio-device-tests.yml",
+    "P7-01": "portkit.yml",
+    "P7-06": "portkit.yml",
+    "P7-09": "portkit.yml",
+}
+
+
+def workflow_jobs_pass(workflow, jobs):
+    by_name = {job.get("name"): job for job in jobs}
+
+    def passed(name, steps):
+        job = by_name.get(name, {})
+        done = {step.get("name"): step.get("conclusion") for step in job.get("steps", [])}
+        return job.get("conclusion") == "success" and all(done.get(step) == "success" for step in steps)
+
+    if workflow == "nuvio-device-tests.yml":
+        return (passed("Build the debug app and its device tests", ["Build", "Keep the APKs"])
+                and all(passed(f"Nuvio device tests (Android {api})", ["Run"]) for api in (28, 34, 36)))
+    if workflow == "portkit.yml":
+        return passed("Transfer, build and test (upstream and a fork)", [
+            "Plan checks", "Portable features into upstream 1.0.0",
+            "Portable features into fork fixture A", "Evidence of verified features",
+        ])
+    return False
+
+
+class LiveEvidence:
+    """Resolve current CI evidence without a second commit to the historical register.
+
+    A candidate must be from the repository, the expected workflow and branch history,
+    with the covered paths and workflow definition unchanged since that run. The actual
+    required jobs/steps must have run and passed; a path-filtered no-op is not proof.
+    A pending relevant run may finish in parallel with this gate. Timeout or API failure
+    leaves the stale requirement blocked. No status, review, or record is rewritten.
+    """
+    def __init__(self, repo, get=github_get, wait_seconds=1800, sleep=time.sleep, clock=time.monotonic):
+        self.repo = repo
+        self.get = get
+        self.deadline = clock() + wait_seconds
+        self.sleep = sleep
+        self.clock = clock
+        self.job_cache = {}
+        self.path_cache = {}
+
+    def covers(self, sha, paths):
+        key = (sha, tuple(paths))
+        if key not in self.path_cache:
+            self.path_cache[key] = not stale("live", paths, [{"commit": sha}], self.repo)
+        return self.path_cache[key]
+
+    def __call__(self, rid, paths):
+        workflow = LIVE_WORKFLOWS.get(rid)
+        if workflow is None or rid in CRITICAL:
+            return None
+        workflow_path = ".github/workflows/" + workflow
+        paths = list(paths) + [workflow_path]
+        if workflow == "portkit.yml":
+            paths += [".github/plus/features.json"]
+        while True:
+            data = self.get(f"actions/workflows/{workflow}/runs?per_page=50")
+            pending = False
+            seen = set()
+            for run in data["workflow_runs"]:
+                sha = str(run.get("head_sha", ""))
+                if (not SHA.fullmatch(sha) or sha in seen
+                        or (run.get("head_repository") or {}).get("full_name") != "Mohammed4421/NuvioMobile"
+                        or str(run.get("path", "")).split("@", 1)[0] != workflow_path
+                        or run.get("event") not in ("pull_request", "push", "workflow_dispatch")):
+                    continue
+                seen.add(sha)
+                if not self.covers(sha, paths):
+                    continue
+                if run.get("status") != "completed":
+                    pending = True
+                    continue
+                if run.get("conclusion") != "success":
+                    continue
+                run_id = run["id"]
+                key = (run_id, run.get("run_attempt"))
+                if key not in self.job_cache:
+                    jobs = self.get(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
+                    self.job_cache[key] = workflow_jobs_pass(workflow, jobs)
+                if self.job_cache[key]:
+                    return run
+            if not pending or self.clock() >= self.deadline:
+                return None
+            self.sleep(min(20, max(0, self.deadline - self.clock())))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", default=".")
     parser.add_argument("--online", action="store_true", help="also read every cited run from GitHub")
+    parser.add_argument("--live-evidence", action="store_true",
+                        help="resolve supported stale regression evidence from successful actual CI jobs")
     parser.add_argument("--matrix", action="store_true", help="print the traceability matrix (CSV) and exit")
     args = parser.parse_args()
+    if args.live_evidence and not args.online:
+        parser.error("--live-evidence requires --online")
     path = Path(args.repo, REGISTER)
     try:
         register = json.loads(path.read_text())
@@ -370,7 +492,8 @@ def main():
                              " ".join(str(e.get("commit", ""))[:12] for e in ev),
                              len(i.get("untested", [])), i.get("needs_physical_device")])
         return 0
-    problems = check(register, args.repo, github_run if args.online else None)
+    problems = check(register, args.repo, github_run if args.online else None,
+                     LiveEvidence(args.repo) if args.live_evidence else None)
     for problem in problems:
         print(f"::error::{problem}")
     items = [i for i in register["items"] if isinstance(i, dict)]
