@@ -247,6 +247,45 @@ class Gate(unittest.TestCase):
         self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)("P7-01", ["app/"]))
         self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)("P6-05", ["app/"]))
 
+    def test_comparison_requires_both_real_emulator_runs(self):
+        def job(name, steps):
+            return {"name": name, "conclusion": "success",
+                    "steps": [{"name": n, "conclusion": "success"} for n in steps]}
+        jobs = [job("Build the Build 14 and head debug apps",
+                    ["Head", "Build 14 (release tag custom-14) with the head's playback test", "Keep the APKs"])]
+        for api in (28, 34):
+            jobs.append(job(f"Playback (Android {api})", ["Play in alternating blocks", "Compare", "Keep the measurements"]))
+        self.assertTrue(gate.workflow_jobs_pass("playback-compare.yml", jobs))
+        self.assertFalse(gate.workflow_jobs_pass("playback-compare.yml", jobs[:-1]))
+        jobs[-1]["steps"][1]["conclusion"] = "skipped"
+        self.assertFalse(gate.workflow_jobs_pass("playback-compare.yml", jobs))
+
+    def test_current_workflows_follow_existing_comparison_triggers(self):
+        self.assertEqual(list(gate.CORE_WORKFLOWS),
+                         gate.required_current_workflows(ROOT, ["README.md"]))
+        self.assertIn("playback-compare.yml", gate.required_current_workflows(
+            ROOT, [".github/workflows/playback-compare.yml"]))
+        self.assertIn("download-compare.yml", gate.required_current_workflows(
+            ROOT, ["composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt"]))
+
+    def test_unified_quality_rejects_missing_or_failed_exact_candidate(self):
+        def fetch(path):
+            return {"workflow_runs": [{"id": 2, "head_sha": self.first, "status": "completed",
+                    "conclusion": "failure", "event": "pull_request",
+                    "path": ".github/workflows/plus-ci.yml",
+                    "head_repository": {"full_name": "Mohammed4421/NuvioMobile"}}]}
+        errors = gate.unified_quality(ROOT, self.first, [], get=fetch, wait_seconds=0)
+        self.assertTrue(any("plus-ci.yml: run 2 failure" in error for error in errors))
+        errors = gate.unified_quality(ROOT, "1" * 40, [], get=fetch, wait_seconds=0)
+        self.assertTrue(any("not verified" in error for error in errors))
+
+    def test_critical_signing_is_not_waived_by_unrelated_green_workflow(self):
+        self.assertEqual("plus-ci.yml", gate.LIVE_WORKFLOWS["P6-08"])
+        self.assertFalse(gate.workflow_jobs_pass("plus-ci.yml", [
+            {"name": "checks / Tests of the review gate and release scripts", "conclusion": "success",
+             "steps": [{"name": "Run", "conclusion": "success"}]}]))
+        self.assertIsNone(gate.LiveEvidence(self.repo, get=lambda _: self.fail("must not fetch"))("P6-05", ["app/"]))
+
     def test_a_run_that_did_not_succeed_fails_online(self):
         self.runs[1]["conclusion"] = "failure"
         self.assertRejects("run 1 concluded 'failure'", online=True)

@@ -372,15 +372,24 @@ def github_run(run_id, urlopen=urllib.request.urlopen):
     return github_get(f"actions/runs/{run_id}", urlopen)
 
 
-# Deliberately narrow: historical review/PortKit output claims that repeatedly required
-# a manual evidence-only commit. All other requirements, especially CRITICAL, retain
-# the original strict rules. A live proof is regression evidence, not a new deep audit.
+# Central quality policy: explicit requirement-to-test ownership. No generic "any green
+# run" substitution. The historic register remains intact; live evidence is supplemental.
+# P6-08 is critical: only the actual full workflow-policy suite can revalidate it.
 LIVE_WORKFLOWS = {
     "P1-02": "nuvio-device-tests.yml",
+    "P5-05": "playback-compare.yml",
+    "P5-06": "playback-compare.yml",
+    "P5-07": "download-compare.yml",
+    "P5-08": "playback-compare.yml",
+    "P6-07": "plus-ci.yml",
+    "P6-08": "plus-ci.yml",
     "P7-01": "portkit.yml",
     "P7-06": "portkit.yml",
     "P7-09": "portkit.yml",
 }
+CORE_WORKFLOWS = ("plus-ci.yml", "static-analysis.yml", "nuvio-device-tests.yml",
+                  "download-notification-test.yml", "portkit.yml")
+COMPARE_WORKFLOWS = ("playback-compare.yml", "download-compare.yml")
 
 
 def workflow_jobs_pass(workflow, jobs):
@@ -399,7 +408,150 @@ def workflow_jobs_pass(workflow, jobs):
             "Plan checks", "Portable features into upstream 1.0.0",
             "Portable features into fork fixture A", "Evidence of verified features",
         ])
+    if workflow in COMPARE_WORKFLOWS:
+        playback = workflow == "playback-compare.yml"
+        baseline = ("Build 14 (release tag custom-14) with the head's playback test" if playback
+                    else "Build 14 (release tag custom-14), unchanged")
+        name = "Playback" if playback else "Background download"
+        exercise = "Play in alternating blocks" if playback else "Download in alternating blocks"
+        return (passed("Build the Build 14 and head debug apps", ["Head", baseline, "Keep the APKs"])
+                and all(passed(f"{name} (Android {api})", [exercise, "Compare", "Keep the measurements"])
+                        for api in (28, 34)))
+    if workflow == "plus-ci.yml":
+        return all(passed("checks / " + name, steps) for name, steps in (
+            ("Tests of the review gate and release scripts", ["Run", "Evidence of PortKit's verified features"]),
+            ("Nuvio merge reviews complete", ["Check the review records"]),
+            ("Unit tests of Nuvio Plus", ["Unit tests (all of them)", "Profile-race scenarios of the season queue"]),
+            ("All unit tests pass", ["Compare"]),
+            ("Build APKs", ["Build APKs", "Known vulnerabilities in the libraries of the release APK (OSV)"]),
+            ("Sign APKs (no Gradle, no secret)", ["Sign with the current public identity (no secret)"]),
+            ("Update check (signature, package, version)", ["Compare with the latest published build",
+                                                              "Attack surface against the reviewed list (P6)"]),
+            ("Install, update and launch on an emulator", ["Emulator test",
+                                                           "In-app update check on Android 9 (the oldest Android the release supports)"]),
+            ("Report the result on the commit", ["Set the commit statuses"]),
+        ))
+    if workflow == "static-analysis.yml":
+        return (all(passed(f"Lint ({side})", ["Lint", "Detekt (Kotlin code of composeApp, which lint does not reach)"])
+                    for side in ("build14", "head"))
+                and passed("Lint findings against Build 14", ["Compare"]))
+    if workflow == "download-notification-test.yml":
+        return (passed("Build the debug app and its device tests", ["Build", "Keep the APKs"])
+                and all(passed(f"Notification pause/resume (Android {api}{suffix})", ["Run"])
+                        for api, suffix in ((28, ""), (34, ", pause only"), (36, ", pause only"))))
     return False
+
+
+def valid_workflow_run(run, workflow):
+    return ((run.get("head_repository") or {}).get("full_name") == "Mohammed4421/NuvioMobile"
+            and str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/" + workflow
+            and run.get("event") in ("pull_request", "push", "workflow_dispatch"))
+
+
+def required_current_workflows(repo, changed):
+    """Use the existing comparison trigger lists, rather than running two expensive
+    comparisons for unrelated edits. Unexpected/missing path lists fail closed.
+    """
+    required = list(CORE_WORKFLOWS)
+    for workflow in COMPARE_WORKFLOWS:
+        source = Path(repo, ".github/workflows", workflow).read_text()
+        match = re.search(r"(?m)^    paths:\s*\n((?:      - [^\n]+\n)+)", source)
+        if not match:
+            raise ValueError(f"cannot read comparison paths in {workflow}")
+        patterns = [line.strip()[2:].strip().strip("'\"") for line in match.group(1).splitlines()]
+        if not patterns or any(p.startswith("!") for p in patterns):
+            raise ValueError(f"unsupported comparison paths in {workflow}")
+        if any(matches(path, patterns) for path in changed):
+            required.append(workflow)
+    return required
+
+
+def current_jobs_pass(workflow, jobs):
+    if workflow != "portkit.yml":
+        return workflow_jobs_pass(workflow, jobs)
+    # A genuinely unaffected PortKit PR may use its existing path-selective job.
+    # It is NOT accepted as live proof of a changed portability requirement.
+    if workflow_jobs_pass(workflow, jobs):
+        return True
+    name = "Transfer, build and test (upstream and a fork)"
+    for job in jobs:
+        if job.get("name") != name or job.get("conclusion") != "success":
+            continue
+        steps = {s.get("name"): s.get("conclusion") for s in job.get("steps", [])}
+        if (steps.get("Does this pull request touch PortKit or a feature it tests?") == "success"
+                and all(steps.get(s) == "skipped" for s in (
+                    "Plan checks", "Portable features into upstream 1.0.0",
+                    "Portable features into fork fixture A", "Evidence of verified features"))):
+            return True
+    return False
+
+
+def unified_quality(repo, head, changed, get=github_get, wait_seconds=5400,
+                    sleep=time.sleep, clock=time.monotonic):
+    """One current-candidate verdict, using the existing test workflows, not duplicate builds.
+    Missing, failed, cancelled, skipped required jobs never count as green.
+    """
+    if not SHA.fullmatch(head):
+        return ["unified quality: invalid candidate SHA"]
+    required = required_current_workflows(repo, changed)
+    deadline = clock() + wait_seconds
+    completed = {}
+    while True:
+        data = get(f"actions/runs?head_sha={head}&per_page=100")
+        pending, failures = [], []
+        for workflow in required:
+            if workflow in completed:
+                continue
+            candidates = [r for r in data["workflow_runs"]
+                          if r.get("head_sha") == head and valid_workflow_run(r, workflow)
+                          and r.get("event") == "pull_request"]
+            if not candidates:
+                pending.append(workflow)
+                continue
+            run = max(candidates, key=lambda r: r["id"])
+            if run.get("status") != "completed":
+                pending.append(workflow)
+                continue
+            if run.get("conclusion") != "success":
+                failures.append(f"{workflow}: run {run['id']} {run.get('conclusion')}")
+                continue
+            jobs = get(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100")["jobs"]
+            if not current_jobs_pass(workflow, jobs):
+                failures.append(f"{workflow}: run {run['id']} lacks required successful jobs/steps")
+                continue
+            completed[workflow] = run["id"]
+            print(f"Unified quality: {workflow} PASS run {run['id']} on {head}")
+        if failures:
+            return failures
+        if not pending:
+            return []
+        if clock() >= deadline:
+            return ["unified quality: not verified before deadline: " + ", ".join(pending)]
+        sleep(min(20, max(0, deadline - clock())))
+
+
+def quality_candidate(repo):
+    """PR head or the identical tested PR source of a stable merge.
+    Refuse to certify a changed merge tree using an older PR's result.
+    """
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    if event == "pull_request":
+        data = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]
+        if data.get("draft"):
+            raise ValueError("draft: full release quality is not yet applicable")
+        head, base = data["head"]["sha"], data["base"]["sha"]
+    else:
+        parent = git(repo, "rev-parse", "HEAD^2")
+        first = git(repo, "rev-parse", "HEAD^1")
+        if parent.returncode or first.returncode:
+            raise ValueError("stable source has no tested PR merge parent")
+        head, base = parent.stdout.strip(), first.stdout.strip()
+        if git(repo, "diff", "--quiet", head, "HEAD").returncode:
+            raise ValueError("stable merge differs from the tested PR source")
+    diff = git(repo, "diff", "--name-only", f"{base}...{head}")
+    if diff.returncode:
+        raise ValueError("cannot determine changed paths for current quality")
+    return head, diff.stdout.splitlines()
 
 
 class LiveEvidence:
@@ -428,12 +580,25 @@ class LiveEvidence:
 
     def __call__(self, rid, paths):
         workflow = LIVE_WORKFLOWS.get(rid)
-        if workflow is None or rid in CRITICAL:
+        if workflow is None or (rid in CRITICAL and rid != "P6-08"):
             return None
         workflow_path = ".github/workflows/" + workflow
         paths = list(paths) + [workflow_path]
         if workflow == "portkit.yml":
             paths += [".github/plus/features.json"]
+        elif workflow in COMPARE_WORKFLOWS:
+            paths += [".github/plus/gradle-retry.sh", ".github/plus/plugins-from-central.init.gradle",
+                      ".github/plus/measure-compare.py", "gradle", "settings.gradle.kts", "build.gradle.kts",
+                      "composeApp/build.gradle.kts", "androidApp/build.gradle.kts"]
+            paths += (["composeApp/src/commonMain/kotlin/com/nuvio/app/features/player",
+                       "composeApp/src/androidMain/kotlin/com/nuvio/app/features/player",
+                       "composeApp/src/commonMain/kotlin/com/nuvio/app/features/autosync"]
+                      if workflow == "playback-compare.yml" else
+                      ["composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads",
+                       "composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads",
+                       ".github/plus/slow-fixture-server.py"])
+        elif workflow == "plus-ci.yml":
+            paths += [".github/plus", ".github/workflows"]
         while True:
             data = self.get(f"actions/workflows/{workflow}/runs?per_page=50")
             pending = False
@@ -441,9 +606,7 @@ class LiveEvidence:
             for run in data["workflow_runs"]:
                 sha = str(run.get("head_sha", ""))
                 if (not SHA.fullmatch(sha) or sha in seen
-                        or (run.get("head_repository") or {}).get("full_name") != "Mohammed4421/NuvioMobile"
-                        or str(run.get("path", "")).split("@", 1)[0] != workflow_path
-                        or run.get("event") not in ("pull_request", "push", "workflow_dispatch")):
+                        or not valid_workflow_run(run, workflow)):
                     continue
                 seen.add(sha)
                 if not self.covers(sha, paths):
@@ -471,10 +634,12 @@ def main():
     parser.add_argument("--online", action="store_true", help="also read every cited run from GitHub")
     parser.add_argument("--live-evidence", action="store_true",
                         help="resolve supported stale regression evidence from successful actual CI jobs")
+    parser.add_argument("--unified-quality", action="store_true",
+                        help="verify the current PR/release candidate's applicable actual workflow jobs")
     parser.add_argument("--matrix", action="store_true", help="print the traceability matrix (CSV) and exit")
     args = parser.parse_args()
-    if args.live_evidence and not args.online:
-        parser.error("--live-evidence requires --online")
+    if (args.live_evidence or args.unified_quality) and not args.online:
+        parser.error("live evidence and unified quality require --online")
     path = Path(args.repo, REGISTER)
     try:
         register = json.loads(path.read_text())
@@ -492,6 +657,16 @@ def main():
                              " ".join(str(e.get("commit", ""))[:12] for e in ev),
                              len(i.get("untested", [])), i.get("needs_physical_device")])
         return 0
+    if args.unified_quality:
+        try:
+            head, changed = quality_candidate(args.repo)
+            quality_problems = unified_quality(args.repo, head, changed)
+        except (OSError, ValueError, KeyError, RuntimeError) as error:
+            quality_problems = [f"unified quality: {error}"]
+        if quality_problems:
+            for problem in quality_problems:
+                print(f"::error::{problem}")
+            return 1
     problems = check(register, args.repo, github_run if args.online else None,
                      LiveEvidence(args.repo) if args.live_evidence else None)
     for problem in problems:
