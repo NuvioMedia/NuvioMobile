@@ -322,6 +322,7 @@ private fun ExoPlayerSurface(
     val subtitleStyleGuard = remember { SubtitleStyleGuard() }
     var decoderPriorityOverride by remember(playerSourceKey) { mutableStateOf<Int?>(null) }
     var fallbackStartPositionMs by remember(playerSourceKey) { mutableStateOf<Long?>(null) }
+    var audioDisabledFallback by remember(playerSourceKey) { mutableStateOf(false) }
     var playbackResumeGeneration by remember(playerSourceKey) { mutableStateOf(0) }
     val stallSession = remember(playerSourceKey) { PlaybackReopenSession(initialPositionMs) }
     val effectiveDecoderPriority = decoderPriorityOverride ?: playerSettings.decoderPriority
@@ -455,6 +456,7 @@ private fun ExoPlayerSurface(
         normalizedStreamType,
         useYoutubeChunkedPlayback,
         effectiveDecoderPriority,
+        audioDisabledFallback,
         initialPositionRequestKey,
         playerSettings.exoNativeMemoryEnabled,
         playerSettings.bufferEngineEnabled,
@@ -528,6 +530,9 @@ private fun ExoPlayerSurface(
                 runCatching { captioningManager.locale }.getOrNull()?.let { locale ->
                     parameters = parameters.setPreferredTextLanguage(locale.isO3Language)
                 }
+            }
+            if (audioDisabledFallback) {
+                parameters = parameters.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             }
             if (playerSettings.subtitleStyle.useForcedSubtitles) {
                 parameters = parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -1086,6 +1091,11 @@ private fun ExoPlayerSurface(
                 override fun retry() {
                     exoPlayer.prepare()
                     exoPlayer.playWhenReady = true
+                }
+
+                override fun playWithoutAudio() {
+                    audioDisabledFallback = true
+                    fallbackStartPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 }
 
                 override fun setPlaybackSpeed(speed: Float) {
@@ -2107,14 +2117,18 @@ private class NuvioLibmpvView(
         }
     }
 
-    private fun loadCurrentSourceNow(playWhenReady: Boolean, resumePositionMs: Long = 0L) {
+    private fun loadCurrentSourceNow(
+        playWhenReady: Boolean,
+        resumePositionMs: Long = 0L,
+        disableAudio: Boolean = false,
+    ) {
         val sourceUrl = currentSourceUrl ?: return
         startupAttemptId.incrementAndGet()
         applyRequestHeadersNow(currentRequestHeaders)
         // Global like the headers, so it is set again (or cleared) before every file.
         mpv.setPropertyString("demuxer-lavf-o", currentClearKeys?.let(::clearKeyLavfOptions).orEmpty())
         setPausedNow(!playWhenReady)
-        mpv.setPropertyString("aid", "auto")
+        mpv.setPropertyString("aid", if (disableAudio) "no" else "auto")
         fileLoaded = false
         if (resumePositionMs > 0L) {
             val startOption = String.format(Locale.US, "start=+%.3f", resumePositionMs / 1000.0)
@@ -2122,8 +2136,10 @@ private class NuvioLibmpvView(
         } else {
             mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
         }
-        currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
-            mpv.command("audio-add", sourceAudioUrl.toMpvSource(), "auto")
+        if (!disableAudio) {
+            currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
+                mpv.command("audio-add", sourceAudioUrl.toMpvSource(), "auto")
+            }
         }
         setPausedNow(!playWhenReady)
     }
@@ -2316,6 +2332,12 @@ private class NuvioLibmpvView(
             override fun seekBy(offsetMs: Long) = this@NuvioLibmpvView.seekByMs(offsetMs)
 
             override suspend fun getChapters(): List<PlayerChapter> = this@NuvioLibmpvView.readChapters()
+
+            override fun playWithoutAudio() {
+                executeMpv {
+                    loadCurrentSourceNow(playWhenReady = true, disableAudio = true)
+                }
+            }
 
             override fun retry() {
                 onRetry()
