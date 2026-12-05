@@ -2031,6 +2031,7 @@ private class NuvioLibmpvView(
         mpv.setPropertyBoolean("keep-open", true)
         mpv.setPropertyBoolean("input-default-bindings", true)
         mpv.setPropertyBoolean("audio-fallback-to-null", true)
+        mpv.setOptionString("stop-playback-on-init-failure", "no").logIfMpvError("stop-playback-on-init-failure")
     }
 
     override fun observeProperties() {
