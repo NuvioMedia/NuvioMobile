@@ -334,6 +334,13 @@
   <string name="settings_homescreen_no_sources_selected">Nessuna sorgente Hero selezionata</string>
   <string name="settings_homescreen_not_in_hero">Non nel carosello Hero</string>
   <string name="settings_homescreen_pin_to_move_toast">Rimuovi il blocco in alto dalla collezione per spostarla</string>
+  <string name="settings_homescreen_follow_addons_order">Segui l'ordine degli addon</string>
+  <string name="settings_homescreen_follow_addons_order_description">I cataloghi seguono l'ordine degli addon e il manifest di ciascun addon. Le collezioni possono comunque essere spostate tra gli addon.</string>
+  <plurals name="settings_homescreen_addon_catalog_count">
+    <item quantity="one">%1$d catalogo</item>
+    <item quantity="many">%1$d cataloghi</item>
+    <item quantity="other">%1$d cataloghi</item>
+  </plurals>
   <string name="settings_homescreen_pinned">Fissato</string>
   <string name="settings_homescreen_pinned_to_top">Fissato in alto</string>
   <string name="settings_homescreen_reorder">Riordina</string>
@@ -497,6 +504,9 @@
   <string name="settings_playback_anime_skip_description">Cerca anche su AnimeSkip i timestamp per saltare le sigle (richiede ID client).</string>
   <string name="settings_playback_auto_play_next_episode">Riproduzione automatica prossimo episodio</string>
   <string name="settings_playback_auto_play_next_episode_description">Trova e riproduce automaticamente l'episodio successivo al raggiungimento della soglia.</string>
+  <string name="settings_playback_still_watching">Stai ancora guardando?</string>
+  <string name="settings_playback_still_watching_description">Chiedi conferma dopo episodi riprodotti automaticamente in sequenza.</string>
+  <string name="settings_playback_still_watching_threshold">Soglia episodi</string>
   <string name="settings_playback_decoder_device_only">Solo dispositivo</string>
   <string name="settings_playback_decoder_prefer_app">Preferisci App (FFmpeg)</string>
   <string name="settings_playback_decoder_prefer_device">Preferisci dispositivo</string>
@@ -584,6 +594,7 @@
   <string name="settings_playback_subtitle_outline_description">Aggiunge un bordo al testo dei sottotitoli per renderlo più leggibile.</string>
   <string name="settings_playback_subtitle_show_preferred_only">Mostra solo sottotitoli nelle Lingue Preferite</string>
   <string name="settings_playback_subtitle_show_preferred_only_description">Mostra solo i sottotitoli che corrispondono alle tue lingue preferite per i sottotitoli.</string>
+  <string name="settings_playback_subtitle_show_preferred_only_needs_language">Scegli prima una lingua preferita o secondaria per i sottotitoli.</string>
   <string name="settings_playback_subtitle_size">Dimensione Sottotitoli</string>
   <string name="settings_playback_subtitle_text_color">Colore del Testo</string>
   <string name="settings_playback_subtitle_use_forced">Usa Sottotitoli Forzati</string>
@@ -704,6 +715,9 @@
   <string name="player_next_episode_playing_via_countdown">In riproduzione tramite %1$s tra %2$ds…</string>
   <string name="player_next_episode_thumbnail">Miniatura prossimo episodio</string>
   <string name="player_next_episode_unaired">Non ancora trasmesso</string>
+  <string name="player_still_watching_title">Stai ancora guardando?</string>
+  <string name="player_still_watching_countdown">Arresto tra %1$d</string>
+  <string name="player_still_watching_exit">Esci</string>
   <string name="player_skip">Salta</string>
   <string name="player_skip_intro">Salta Intro</string>
   <string name="player_skip_outro">Salta Finale</string>
@@ -1317,6 +1331,8 @@
   <string name="settings_show_secret">Mostra valore</string>
   <string name="settings_continue_watching_blur_next_up_description">Sfoca le miniature del prossimo episodio in Inizia a guardare per evitare spoiler.</string>
   <string name="settings_continue_watching_blur_next_up_title">Sfoca non visti in Inizia a guardare</string>
+  <string name="settings_continue_watching_blur_calendar_title">Sfoca non visti nel Calendario</string>
+  <string name="settings_continue_watching_calendar_only_description">Le schede poster non mostrano le miniature degli episodi, quindi vale solo per il calendario degli episodi.</string>
   <string name="settings_continue_watching_show_unaired_next_up_description">Includi i prossimi episodi in Inizia a guardare prima che vadano in onda.</string>
   <string name="settings_continue_watching_show_unaired_next_up_title">Mostra prossimi episodi non trasmessi</string>
   <string name="settings_continue_watching_section_sort_order">ORDINE DI ORDINAMENTO</string>
@@ -1327,6 +1343,7 @@
   <string name="settings_continue_watching_sort_mode_streaming_desc">Prima gli elementi rilasciati, i prossimi in arrivo alla fine</string>
   <string name="settings_continue_watching_use_episode_thumbnails_description">Prediligi le miniature dell'episodio quando disponibili.</string>
   <string name="settings_continue_watching_use_episode_thumbnails_title">Prediligi miniature episodio in Inizia a guardare</string>
+  <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Prediligi miniature episodio nel Calendario</string>
   <string name="settings_integrations_debrid_description">Connetti gli account per i link e l'accesso alla libreria</string>
   <string name="settings_debrid_section_title">SERVIZI CONNESSI</string>
   <string name="settings_debrid_experimental_notice">Queste integrazioni sono sperimentali e potrebbero essere mantenute, modificate o rimosse in seguito.</string>
@@ -1515,6 +1532,15 @@
   </plurals>
   <string name="cw_new_episode">Nuovo episodio</string>
   <string name="cw_new_season">Nuova stagione</string>
+  <string name="cw_premiere">Prima TV</string>
+  <string name="cw_premiere_date">Prima TV il %1$s</string>
+  <string name="cw_premiere_today">Prima TV oggi</string>
+  <string name="cw_premiere_tomorrow">Prima TV domani</string>
+  <plurals name="cw_premiere_in_days">
+    <item quantity="one">Prima TV tra %1$d giorno</item>
+    <item quantity="many">Prima TV tra %1$d giorni</item>
+    <item quantity="other">Prima TV tra %1$d giorni</item>
+  </plurals>
   <string name="settings_meta_hero_trailer_playback">Riproduci Trailer in Hero</string>
   <string name="settings_meta_hero_trailer_playback_description">Riproduci l'anteprima dei trailer nella sezione hero quando un trailer è disponibile.</string>
   <string name="settings_fusion_badges_empty">Nessun URL di badge Fusion importato.</string>
@@ -2064,6 +2090,7 @@
     <string name="settings_appearance_app_icon_graphite">Grafite</string>
     <string name="settings_appearance_app_icon_original">Originale</string>
     <string name="settings_appearance_app_icon_rose_gold">Oro rosa</string>
+    <string name="settings_appearance_app_icon_gold">Oro</string>
     <string name="settings_nav_bar_style_classic">Classico</string>
     <string name="layout_catalog_type">Mostra tipo di catalogo</string>
     <string name="layout_catalog_type_sub">Mostra il suffisso del tipo accanto al nome del catalogo (Film/Serie).</string>
@@ -2597,4 +2624,25 @@
     <string name="subtitle_outline_width">Spessore bordo</string>
     <string name="player_android_libmpv_output_gpu_next_desc">Renderer libmpv moderno con elaborazione di qualità superiore.</string>
     <string name="player_android_libmpv_output_gpu_desc">Renderer di compatibilità per dispositivi con problemi con GPU next.</string>
+    <string name="calendar_title">Calendario</string>
+    <string name="calendar_today">Oggi</string>
+    <string name="calendar_tomorrow">Domani</string>
+    <string name="calendar_yesterday">Ieri</string>
+    <string name="calendar_updating">Aggiornamento…</string>
+    <string name="calendar_empty_title">Nessun episodio in arrivo</string>
+    <string name="calendar_empty_subtitle">Qui compaiono i nuovi episodi delle serie nella tua libreria e delle serie che stai guardando</string>
+    <string name="calendar_view_month">Mese</string>
+    <string name="calendar_view_agenda">Agenda</string>
+    <string name="calendar_previous_month">Mese precedente</string>
+    <string name="calendar_next_month">Mese successivo</string>
+    <string name="calendar_day_empty">Niente in programmazione</string>
+    <string name="calendar_aired">Trasmesso</string>
+    <string name="calendar_upcoming">In arrivo</string>
+    <string name="calendar_premiere">Prima TV</string>
+    <string name="calendar_next_airing">Prossimo: %1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d episodio</item>
+        <item quantity="many">%1$d episodi</item>
+        <item quantity="other">%1$d episodi</item>
+    </plurals>
 </resources>
