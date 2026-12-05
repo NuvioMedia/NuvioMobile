@@ -6014,19 +6014,12 @@
           "name": "test_every_source_file_is_in_an_area_with_a_result",
           "what": "every non-test source file is in an area with an initial-pass result",
           "result": "PASS"
-        },
-        {
-          "kind": "test",
-          "file": ".github/plus/tests/test_initial_pass.py",
-          "name": "test_the_committed_table_is_current",
-          "what": "initial-pass.md matches the code",
-          "result": "PASS"
         }
       ],
       "untested": [],
       "needs_physical_device": false,
       "acceptance": "inventory.md covers every file: examined (initial or deep) or excluded with a reason; none left unexamined silently.",
-      "next": "Regenerate when areas change; the test fails otherwise.",
+      "next": "Generate the current source-area report during tests and review any new pattern increases. Original exact-table evidence is retained in the Git history before 211a23b2; the replacement screening test must pass in current CI.",
       "nvp15": "NVP15-REQ-0136",
       "release_class": "PRE-RELEASE REQUIRED"
     },
