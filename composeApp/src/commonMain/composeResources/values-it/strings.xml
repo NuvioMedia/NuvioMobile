@@ -176,6 +176,8 @@
   <string name="compose_player_panel_sources">Sorgenti</string>
   <string name="compose_player_panel_streams">Flussi</string>
   <string name="compose_player_playback_error">Errore di riproduzione</string>
+    <string name="compose_player_play_without_audio">Riproduci comunque senza audio</string>
+    <string name="compose_player_audio_unavailable_hint">La traccia audio di questo stream non può essere decifrata perché manca la chiave DRM. Puoi comunque guardare il video senza audio.</string>
   <string name="compose_player_playing">In riproduzione</string>
   <string name="compose_player_go_back">Torna indietro</string>
   <string name="compose_player_reload">Ricarica</string>

@@ -54,6 +54,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     dockPartyPanel: Boolean,
 ) {
     val runtime = this
+    val audioUnavailableHint = org.jetbrains.compose.resources.stringResource(
+        nuvio.composeapp.generated.resources.Res.string.compose_player_audio_unavailable_hint,
+    )
     val isInPip = rememberIsInPictureInPicture()
     val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
     val isEpisode = activeSeasonNumber != null && activeEpisodeNumber != null
@@ -278,7 +281,13 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         if (message != null && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
                             return@PlatformPlayerSurface
                         }
-                        errorMessage = message
+                        val hasClearKeys = activeStream?.behaviorHints?.clearKeys != null
+                        audioOnlyFallbackAvailable = message != null && hasClearKeys
+                        errorMessage = if (message != null && hasClearKeys) {
+                            "$message\n\n$audioUnavailableHint"
+                        } else {
+                            message
+                        }
                         if (message != null) {
                             scrubbingPositionMs = null
                             controlsVisible = !playerControlsLocked
@@ -625,10 +634,19 @@ private fun BoxScope.RenderPlaybackOverlays(
         onContinueStillWatching = { if (!partyBlocksControl()) onStillWatchingContinue() },
         onExitStillWatching = { exitFromStillWatching() },
         errorMessage = errorMessage,
-            onDismissError = {
-                flushWatchProgress()
-                args.onBack()
-            },
+        onPlayWithoutAudio = if (audioOnlyFallbackAvailable) {
+            {
+                playerController?.playWithoutAudio()
+                errorMessage = null
+                audioOnlyFallbackAvailable = false
+            }
+        } else {
+            null
+        },
+        onDismissError = {
+            flushWatchProgress()
+            args.onBack()
+        },
         )
     }
 }

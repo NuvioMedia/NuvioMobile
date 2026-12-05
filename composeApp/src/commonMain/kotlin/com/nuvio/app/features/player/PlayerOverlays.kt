@@ -49,6 +49,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_episode_code_full
 import nuvio.composeapp.generated.resources.compose_player_go_back
 import nuvio.composeapp.generated.resources.compose_player_playback_error
+import nuvio.composeapp.generated.resources.compose_player_play_without_audio
 import nuvio.composeapp.generated.resources.compose_player_youre_watching
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -282,6 +283,7 @@ internal fun PauseMetadataOverlay(
 @Composable
 internal fun ErrorModal(
     message: String,
+    onPlayWithoutAudio: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     Box(
@@ -311,6 +313,25 @@ internal fun ErrorModal(
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (onPlayWithoutAudio != null) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(min = 180.dp, max = 260.dp)
+                        .clickable(onClick = onPlayWithoutAudio),
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.compose_player_play_without_audio),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        style = MaterialTheme.nuvioTypeScale.bodyLg.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             Surface(
                 modifier = Modifier
                     .padding(top = 4.dp)

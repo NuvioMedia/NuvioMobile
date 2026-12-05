@@ -66,6 +66,7 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         playerVC?.keepsPlaybackInBackground ?? false
     }
     func retry() { playerVC?.retryPlayback() }
+    func reloadVideoOnly() { playerVC?.reloadVideoOnly() }
     func updateNowPlayingMetadata(
         title: String,
         subtitle: String?,
@@ -276,7 +277,9 @@ private struct PendingLoadRequest {
     let requestHeaders: [String: String]
     let subtitles: [PluginSubtitle]
     let lavfOptions: String
-    let queuedAtUptime: TimeInterval
+    var queuedAtUptime: TimeInterval
+    /// ClearKey stream whose audio key is missing: keep the video, drop audio.
+    var disableAudio: Bool = false
 }
 
 // MARK: - MPV Player View Controller
@@ -292,6 +295,8 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private let errorStateLock = NSLock()
+    private var lastLoadRequest: PendingLoadRequest?
+    private var audioFallbackAttempted = false
     private var metalLayer = MetalLayer()
     var subtitleTextHandler: SubtitleTextHandler?
     private var usesStyledSubtitles = false
@@ -697,18 +702,28 @@ final class MPVPlayerViewController: UIViewController {
         guard mpv != nil else { return }
         layoutMetalLayer()
         clearPlaybackError()
+        lastLoadRequest = request
+        if !request.disableAudio {
+            audioFallbackAttempted = false
+        }
         let sanitizedHeaders = sanitizeRequestHeaders(request.requestHeaders)
         activeRequestHeaders = sanitizedHeaders
         applyRequestHeaders(sanitizedHeaders)
         // ClearKey keys for FFmpeg's DASH/MP4 demuxers; global like the headers, so set (or cleared) per file.
         checkError(mpv_set_property_string(mpv, "demuxer-lavf-o", request.lavfOptions))
+        checkError(mpv_set_option_string(mpv, "audio", request.disableAudio ? "no" : "auto"))
+        setStringProperty("aid", request.disableAudio ? "no" : "auto")
         isPlayerLoading = true
         isPlayerEnded = false
         isFileLoaded = false
-        applyAudioLanguagePreferences(preferredAudioLanguages)
+        if !request.disableAudio {
+            applyAudioLanguagePreferences(preferredAudioLanguages)
+        }
         startupSubtitles = request.subtitles
         command("loadfile", args: [request.urlString, "replace"])
-        if let audioUrl = request.audioUrl, !audioUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !request.disableAudio,
+           let audioUrl = request.audioUrl,
+           !audioUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 self?.command("audio-add", args: [audioUrl, "select"], checkForErrors: false)
             }
@@ -824,6 +839,16 @@ final class MPVPlayerViewController: UIViewController {
         setVideoEqualizer("contrast", contrast)
         setVideoEqualizer("saturation", saturation)
         setVideoEqualizer("gamma", gamma)
+    }
+
+    func reloadVideoOnly() {
+        guard let request = lastLoadRequest else { return }
+        var retry = request
+        retry.disableAudio = true
+        retry.queuedAtUptime = ProcessInfo.processInfo.systemUptime
+        audioFallbackAttempted = true
+        clearPlaybackError()
+        queueLoad(retry)
     }
 
     func configureAudioOutput(audioOutput: String) {
@@ -1411,8 +1436,11 @@ final class MPVPlayerViewController: UIViewController {
                         let endFile = UnsafePointer<mpv_event_end_file>(OpaquePointer(data)).pointee
                         if endFile.reason == MPV_END_FILE_REASON_ERROR {
                             let errorText = String(cString: mpv_error_string(endFile.error))
-                            self.setPlaybackError("[mpv] \(errorText)")
-                            print("[MPV] End file error: \(errorText)")
+                            DispatchQueue.main.async { [weak self] in
+                                guard let self else { return }
+                                self.setPlaybackError("[mpv] \(errorText)")
+                                print("[MPV] End file error: \(errorText)")
+                            }
                         }
                     }
                 case MPV_EVENT_SHUTDOWN:
