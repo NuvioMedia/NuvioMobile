@@ -495,6 +495,13 @@
           "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
           "result": "PASS",
           "what": "PR #160: debug app and instrumentation suites completed successfully on API 28, 34 and 36 after the MPV picture and ASS safety changes. Reviewed the changed engine and surface paths; this is emulator regression evidence, not physical HDR, actual GPU fallback or complete Build 21 acceptance."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472056,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: device suite passed on the source after automatic renderer fallback removal and SDR tuning hardening. Emulator regression evidence only; no owner-device HDR accuracy or complete Build 21 audit claim."
         }
       ],
       "untested": [
@@ -3348,6 +3355,13 @@
           "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
           "result": "PASS",
           "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472300,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
         }
       ],
       "untested": [],
@@ -3768,6 +3782,13 @@
           "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
           "result": "PASS",
           "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472300,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
         }
       ],
       "untested": [],
@@ -4021,6 +4042,13 @@
           "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
           "result": "PASS",
           "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472300,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
         }
       ],
       "untested": [],

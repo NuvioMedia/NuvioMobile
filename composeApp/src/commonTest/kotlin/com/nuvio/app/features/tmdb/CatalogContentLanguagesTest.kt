@@ -61,6 +61,28 @@ class CatalogContentLanguagesTest {
     }
 
     @Test
+    fun oversizedRawResponseIsSharedWithWaitersButNotKeptInTheCache() = kotlinx.coroutines.test.runTest {
+        val shared = TmdbCombinedDetailsCache()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val finish = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val body = "x".repeat(256_001)
+        var calls = 0
+        val a = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            shared.get("large") { calls++; started.complete(Unit); finish.await(); body }
+        }
+        started.await()
+        val b = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            shared.get("large") { calls++; "duplicate" }
+        }
+        finish.complete(Unit)
+        assertEquals(body, a.await())
+        assertEquals(body, b.await())
+        assertEquals(1, calls)
+        assertEquals("new", shared.get("large") { calls++; "new" })
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun sharedQueryUsesActualDescriptionLanguageAndDoesNotGuessOriginalLanguage() {
         val settings = TmdbSettings(enabled = true, language = "en", contentLanguages =
             ContentLanguagePreferences(descriptions = ContentLanguage.Arabic, posters = ContentLanguage.Original))

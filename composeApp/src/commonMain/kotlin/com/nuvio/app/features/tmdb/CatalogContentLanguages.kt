@@ -124,7 +124,8 @@ internal object CatalogContentLanguages {
 
     private fun rememberOnDisk(batch: Requests, key: String, entry: CachedValue) {
         synchronized(lock) {
-            if (requests !== batch) return
+            if (requests !== batch || ProfileRepository.activeProfileId != batch.profileId) return
+            if (batch.disk[key] == entry) return
             batch.disk.remove(key)
             batch.disk[key] = entry
             while (batch.disk.size > CACHE_SIZE) batch.disk.remove(batch.disk.keys.first())
@@ -184,8 +185,10 @@ internal object CatalogContentLanguages {
             if (persistent) ensureDisk(batch)
             pending.mutex.withLock {
                 val previous = batch.results[key]
-                if (previous != null && isFresh(previous)) previous.value
-                else if (batch.retryAfter[key]?.hasNotPassedNow() == true) previous?.value
+                if (previous != null && isFresh(previous)) {
+                    if (persistent) rememberOnDisk(batch, key, previous)
+                    previous.value
+                } else if (batch.retryAfter[key]?.hasNotPassedNow() == true) previous?.value
                 else {
                     permits.withPermit {
                         if (synchronized(lock) { requests !== batch }) return@withPermit null
@@ -294,7 +297,10 @@ internal fun combinedContentDetailsQuery(settings: TmdbSettings): Map<String, St
 /** Short-lived, bounded, caller-owned request sharing. No detached requests or global IO lock. */
 internal class TmdbCombinedDetailsCache {
     private data class Entry(val raw: String, val expires: kotlin.time.TimeMark)
-    private class Pending(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private class Pending(val mutex: Mutex = Mutex(), var users: Int = 0) {
+        // Only live consumers of this request can reuse a response too large for the LRU.
+        var raw: String? = null
+    }
     private val lock = SynchronizedObject()
     private val results = BoundedCache<String, Entry>(24)
     private val pending = mutableMapOf<String, Pending>()
@@ -305,8 +311,10 @@ internal class TmdbCombinedDetailsCache {
         try {
             return request.mutex.withLock {
                 results[key]?.takeIf { it.expires.hasNotPassedNow() }?.raw?.let { return@withLock it }
+                request.raw?.let { return@withLock it }
                 val raw = permits.withPermit { fetch() } ?: return@withLock null
-                // Large responses are usable but not retained. Failed responses are not cached.
+                request.raw = raw
+                // Large responses are shared only with current waiters, not retained in the LRU. Failed responses are not cached.
                 if (raw.length <= 256_000) {
                     results[key] = Entry(raw, TimeSource.Monotonic.markNow() + 60.seconds)
                 }
