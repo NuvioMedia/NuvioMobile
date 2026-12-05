@@ -1,56 +1,60 @@
 <div align="center">
-
-  <img src="https://nuvio.tv/assets/nuvio-app-logo-wordmark.webp" alt="Nuvio" width="320" />
-
-  <p>
-    A free, open-source media app for your phone, your desktop, and the TV you already own.
-    <br />
-    Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
-  </p>
-
-  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioMobile/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
-
+  <img src="assets/brand/icon.svg" alt="Streamplus" width="160" />
+  <h1>Streamplus</h1>
+  <p>A media app for your own sources.</p>
 </div>
 
-## Get Nuvio Mobile
+Streamplus is a modified version of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile),
+rebranded in December 2026. It is not affiliated with or endorsed by the Nuvio project.
 
-- [Android on Google Play](https://play.google.com/store/apps/details?id=com.nuvio.app)
-- [Android APK](https://github.com/NuvioMedia/NuvioMobile/releases/latest)
-- iOS via AltStore or SideStore: add [this source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store.json) in the app's Sources section, then install Nuvio.
-- iOS beta builds: add [the beta source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store-beta.json) instead to get pre-releases as well.
+## Get the app
 
-## Build from source
+Releases are published on [this repository's releases page](https://github.com/alejandrokundrah/Streamplus--android/releases).
+The in-app updater checks the same place.
 
-```bash
-git clone https://github.com/NuvioMedia/NuvioMobile.git
-cd NuvioMobile
-```
+## Build
 
-### Android
+On GitHub: **Actions → Build APK → Run workflow**, then download the `streamplus-debug-apk` artifact.
 
-Android development requires Android Studio and the Android SDK.
+Locally (needs Android Studio and the Android SDK):
 
 ```bash
 ./gradlew :androidApp:assembleFullDebug
 ```
 
-### iOS
+## Configuration
 
-iOS development requires macOS and Xcode.
+Optional keys go in `local.properties` (never commit it):
 
-```bash
-env NUVIO_IOS_DISTRIBUTION=full xcodebuild \
-  -project iosApp/iosApp.xcodeproj \
-  -scheme iosApp \
-  -configuration Debug \
-  -sdk iphonesimulator \
-  -derivedDataPath build/ios-derived-full-simulator \
-  CODE_SIGNING_ALLOWED=NO \
-  build
-```
+| Key | Enables |
+| --- | --- |
+| `TMDB_API_KEY` | Movie and TV metadata and artwork |
+| `NUVIO_SUPABASE_URL`, `NUVIO_SUPABASE_ANON_KEY` | Accounts and sync, using your own backend |
+| `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET` | Trakt (redirect URI `streamplus://auth/trakt`) |
+| `SIMKL_CLIENT_ID` | Simkl (redirect URI `streamplus://auth/simkl`) |
+| `SENTRY_DSN` | Crash reporting |
 
-The shared app is built with Kotlin Multiplatform and Compose Multiplatform.
+The `NUVIO_` prefixes are internal property names kept from upstream.
+
+Some components are still downloaded from upstream's public GitHub releases: the Usenet engine,
+the iOS torrent engine and the speech models used by audio subtitle sync.
+
+## Brand assets
+
+Sources are in `assets/brand/`. Regenerate icons with `python3 scripts/generate_brand_assets.py`.
+
+## Privacy
+
+No privacy policy has been published yet. Add one here before distributing the app.
+
+## Terms
+
+No terms of use have been published yet.
+
+## FAQ
+
+Nothing here yet.
 
 ## License
 
-[GNU General Public License v3.0](./LICENSE)
+[GNU General Public License v3.0](./LICENSE), the same as the original project.

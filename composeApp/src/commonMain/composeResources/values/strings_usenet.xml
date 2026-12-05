@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="compose_settings_page_usenet">Usenet</string>
-    <string name="settings_licenses_attributions_usenet_title">Nuvio Usenet engine</string>
+    <string name="settings_licenses_attributions_usenet_title">Streamplus Usenet engine</string>
     <string name="settings_licenses_attributions_usenet_body">Streams NZB releases from your NNTP providers. Runs as a separate program on this device; its third-party notices are bundled with the app.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Providers, indexers, playback and diagnostics</string>
@@ -11,7 +11,7 @@
     <string name="usenet_builtin_enabled">Search built-in indexers</string>
     <string name="usenet_builtin_description">Find NZBs and play them directly with your providers. Credentials stay on this device, in this profile.</string>
     <string name="usenet_notice_title">Built-in Usenet</string>
-    <string name="usenet_notice_body">Nuvio connects to your indexers and Usenet providers directly from this device, with your own accounts. Nothing goes through a Nuvio or shared server.\n\n• Your indexers and providers see this device’s IP address, like any other app you use.\n• API keys and logins stay on this device, in this profile.\n• Every search uses API hits on each enabled indexer. For indexers with low limits, give them a lower priority and turn on Search lower priorities only as fallback.\n• Each indexer and provider still applies its own rules and limits.</string>
+    <string name="usenet_notice_body">Streamplus connects to your indexers and Usenet providers directly from this device, with your own accounts. Nothing goes through a Streamplus or shared server.\n\n• Your indexers and providers see this device’s IP address, like any other app you use.\n• API keys and logins stay on this device, in this profile.\n• Every search uses API hits on each enabled indexer. For indexers with low limits, give them a lower priority and turn on Search lower priorities only as fallback.\n• Each indexer and provider still applies its own rules and limits.</string>
     <string name="usenet_notice_turn_on">Turn on</string>
     <string name="usenet_sources_needed">Add and enable at least one provider and one indexer to search.</string>
     <string name="usenet_sources_save_error">Could not load or save Usenet sources. Check device storage and try again.</string>
@@ -166,9 +166,9 @@
     <string name="usenet_prewarm_description">Keeps the engine ready while you browse. Uses extra memory; it does not connect to your providers.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">Search User-Agent</string>
-    <string name="usenet_search_user_agent_description">How Nuvio names itself for indexer searches, capability checks and connection tests. Change it only if an indexer asks for a different one.</string>
+    <string name="usenet_search_user_agent_description">How Streamplus names itself for indexer searches, capability checks and connection tests. Change it only if an indexer asks for a different one.</string>
     <string name="usenet_download_user_agent">NZB download User-Agent</string>
-    <string name="usenet_download_user_agent_description">How Nuvio names itself when it downloads NZBs. An addon’s own User-Agent takes precedence. Change it only if an indexer asks for a different one.</string>
+    <string name="usenet_download_user_agent_description">How Streamplus names itself when it downloads NZBs. An addon’s own User-Agent takes precedence. Change it only if an indexer asks for a different one.</string>
     <string name="usenet_user_agent_default">%1$s (default)</string>
     <string name="usenet_user_agent_invalid">Use plain text on one line, up to 256 characters.</string>
     <string name="usenet_user_agent_reset">Reset to default</string>
@@ -232,7 +232,7 @@
     <string name="usenet_ranking_score">Score</string>
     <string name="usenet_ranking_score_value">Score: %1$s</string>
     <string name="usenet_ranking_import_export">Import / export profile</string>
-    <string name="usenet_ranking_import_hint">Share native Nuvio profiles, the same files NuvioTV uses, without provider passwords or indexer keys. Copy puts the profile on the clipboard; Paste loads a copied profile as a draft. Review and Save to apply it.</string>
+    <string name="usenet_ranking_import_hint">Share native Streamplus profiles, the same files StreamplusTV uses, without provider passwords or indexer keys. Copy puts the profile on the clipboard; Paste loads a copied profile as a draft. Review and Save to apply it.</string>
     <string name="usenet_ranking_export">Copy profile</string>
     <string name="usenet_ranking_import">Paste profile</string>
     <string name="usenet_ranking_copied">Sorting profile copied</string>

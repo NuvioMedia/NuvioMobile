@@ -3,13 +3,13 @@
     <string name="party_start_title">Közös mozizás</string>
     <string name="party_start_description">Hívd meg a barátaidat. Mindenki a saját forrásából nézi, és a lejátszás szinkronban marad.</string>
     <string name="party_start_action">Nézőparti indítása</string>
-    <string name="party_sign_in_required">Lépj be a Nuvio-fiókodba a nézőparti használatához.</string>
+    <string name="party_sign_in_required">Lépj be a Streamplus-fiókodba a nézőparti használatához.</string>
     <string name="party_unavailable">A nézőparti jelenleg nem érhető el.</string>
     <string name="party_experimental">A nézőparti még kísérleti fázisban van, így előfordulhatnak hibák.</string>
     <string name="party_code_label">Partikód</string>
     <string name="party_copy_invite">Meghívó másolása</string>
     <string name="party_invite_copied">Meghívó másolva</string>
-    <string name="party_invite_message">Csatlakozz a Nuvio-nézőpartimhoz ezzel a kóddal: %1$s\n%2$s</string>
+    <string name="party_invite_message">Csatlakozz a Streamplus-nézőpartimhoz ezzel a kóddal: %1$s\n%2$s</string>
     <string name="party_seats">%1$d / %2$d hely foglalt</string>
     <string name="party_host">Házigazda</string>
     <string name="party_you">Te</string>

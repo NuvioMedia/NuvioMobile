@@ -61,7 +61,7 @@
     <string name="servers_failure_incomplete">Γίνεται ακόμα έλεγχος της βιβλιοθήκης αυτού του διακομιστή. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="servers_failure_remote_playback">Το Plex επιτρέπει αναπαραγωγή από αυτόν τον διακομιστή εκτός του οικιακού δικτύου μόνο με Plex Pass ή Remote Watch Pass.</string>
     <string name="plex_add_description">Συνδεθείτε με τον λογαριασμό σας Plex.</string>
-    <string name="plex_sign_in_subtitle">Συνδεθείτε στο plex.tv. Ο κωδικός πρόσβασης του Plex δεν εισάγεται ποτέ στο Nuvio.</string>
+    <string name="plex_sign_in_subtitle">Συνδεθείτε στο plex.tv. Ο κωδικός πρόσβασης του Plex δεν εισάγεται ποτέ στο Streamplus.</string>
     <string name="plex_continue">Συνέχεια με Plex</string>
     <string name="plex_browser_waiting">Ολοκληρώστε τη σύνδεση στο plex.tv και μετά επιστρέψτε εδώ.</string>
     <string name="plex_use_code">Σύνδεση από άλλη συσκευή</string>

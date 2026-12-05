@@ -62,7 +62,7 @@
     <string name="servers_failure_incomplete">Il controllo della libreria del server è ancora in corso. Riprova tra poco.</string>
     <string name="servers_failure_remote_playback">Plex consente la riproduzione da questo server fuori dalla rete di casa solo con Plex Pass o un Remote Watch Pass.</string>
     <string name="plex_add_description">Accedi con il tuo account Plex.</string>
-    <string name="plex_sign_in_subtitle">Accedi su plex.tv. La tua password Plex non viene mai inserita in Nuvio.</string>
+    <string name="plex_sign_in_subtitle">Accedi su plex.tv. La tua password Plex non viene mai inserita in Streamplus.</string>
     <string name="plex_continue">Continua con Plex</string>
     <string name="plex_browser_waiting">Completa l'accesso su plex.tv, poi torna qui.</string>
     <string name="plex_use_code">Accedi da un altro dispositivo</string>

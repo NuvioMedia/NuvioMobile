@@ -61,7 +61,7 @@ internal class FetchBridge : HostModule {
         val headers = parseHeaders(headersJson).toMutableMap()
         if (!headers.containsKey("User-Agent")) {
             headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" +
-                " Nuvio/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
+                " Streamplus/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
         }
 
         val response = httpRequestRaw(

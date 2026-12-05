@@ -1,4 +1,4 @@
-name: Build Mobile Release
+name: Build Streamplus Release
 
 on:
   workflow_dispatch:
@@ -16,6 +16,11 @@ on:
         description: Optional comma-separated commit hashes to omit from the notes
         required: false
         type: string
+      include_ios:
+        description: Also build the iOS IPA (needs a self-hosted runner labelled xcode-27)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,8 +40,8 @@ jobs:
       prerelease: ${{ steps.release.outputs.prerelease }}
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
-      RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_PROPERTIES_BASE64: ${{ secrets.STREAMPLUS_LOCAL_PROPERTIES_BASE64 }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.STREAMPLUS_RELEASE_KEYSTORE_BASE64 }}
 
     steps:
       - name: Check out full history
@@ -160,8 +165,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.tag }}
-      RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
-      RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_PROPERTIES_BASE64: ${{ secrets.STREAMPLUS_LOCAL_PROPERTIES_BASE64 }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.STREAMPLUS_RELEASE_KEYSTORE_BASE64 }}
 
     steps:
       - name: Check out source
@@ -178,7 +183,7 @@ jobs:
 
       - name: Configure release properties
         run: |
-          keystore_path="${RUNNER_TEMP}/nuvio-release.jks"
+          keystore_path="${RUNNER_TEMP}/streamplus-release.jks"
           printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
           printf '%s' "${RELEASE_PROPERTIES_BASE64}" | base64 --decode > local.properties
 
@@ -189,8 +194,6 @@ jobs:
             NUVIO_RELEASE_STORE_PASSWORD
             NUVIO_RELEASE_KEY_ALIAS
             NUVIO_RELEASE_KEY_PASSWORD
-            TRAKT_CLIENT_ID
-            TRAKT_CLIENT_SECRET
           )
           for property_name in "${required_properties[@]}"; do
             if ! grep -Eq "^${property_name}=.+" local.properties; then
@@ -205,13 +208,13 @@ jobs:
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: nuvio-${{ needs.prepare.outputs.version }}-android-full-release
+          name: streamplus-${{ needs.prepare.outputs.version }}-android-full-release
           path: androidApp/build/outputs/apk/full/release/*.apk
           if-no-files-found: error
 
   ios:
     name: Build iOS IPA
-    if: inputs.mode != 'dry-run'
+    if: inputs.mode != 'dry-run' && inputs.include_ios
     needs: prepare
     runs-on: xcode-27
     timeout-minutes: 120
@@ -221,7 +224,7 @@ jobs:
       KOTLIN_DAEMON_JVMARGS: -Xmx2048M
       NUVIO_GRADLE_JVMARGS: -Xmx4608M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M
       NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx4608M
-      RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+      RELEASE_PROPERTIES_BASE64: ${{ secrets.STREAMPLUS_LOCAL_PROPERTIES_BASE64 }}
 
     steps:
       - name: Check out source
@@ -275,13 +278,13 @@ jobs:
       - name: Upload iOS artifact
         uses: actions/upload-artifact@v7
         with:
-          name: nuvio-${{ needs.prepare.outputs.version }}-ios-full-release
+          name: streamplus-${{ needs.prepare.outputs.version }}-ios-full-release
           path: build/ios-ipa/*-full-release.ipa
           if-no-files-found: error
 
   release:
     name: Create ${{ inputs.mode }} release
-    if: inputs.mode != 'dry-run'
+    if: ${{ !cancelled() && inputs.mode != 'dry-run' && needs.prepare.result == 'success' && needs.android.result == 'success' && needs.ios.result != 'failure' }}
     needs:
       - prepare
       - android
@@ -331,7 +334,7 @@ jobs:
 
   store:
     name: Update sideload source
-    if: inputs.mode == 'publish'
+    if: ${{ !cancelled() && inputs.mode == 'publish' && inputs.include_ios && needs.release.result == 'success' }}
     needs:
       - prepare
       - release

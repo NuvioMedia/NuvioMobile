@@ -66,7 +66,7 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="servers_failure_incomplete">הספרייה של שרת זה עדיין נבדקת. יש לנסות שוב בעוד רגע.</string>
     <string name="servers_failure_remote_playback">Plex מתירה הפעלה מהשרת הזה מחוץ לרשת הביתית שלו רק עם Plex Pass או עם Remote Watch Pass.</string>
     <string name="plex_add_description">התחברות באמצעות חשבון Plex שלך.</string>
-    <string name="plex_sign_in_subtitle">יש להתחבר ב-plex.tv. סיסמת Plex שלך לעולם אינה מוזנת ב-Nuvio.</string>
+    <string name="plex_sign_in_subtitle">יש להתחבר ב-plex.tv. סיסמת Plex שלך לעולם אינה מוזנת ב-Streamplus.</string>
     <string name="plex_continue">המשך עם Plex</string>
     <string name="plex_browser_waiting">יש לסיים את ההתחברות ב-plex.tv ואז לחזור לכאן.</string>
     <string name="plex_use_code">התחברות במכשיר אחר</string>

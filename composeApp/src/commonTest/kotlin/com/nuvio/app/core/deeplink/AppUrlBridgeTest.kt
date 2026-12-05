@@ -7,10 +7,9 @@ import kotlin.test.assertNull
 class AppUrlBridgeTest {
 
     @Test
-    fun `parses party invites from the app and the website`() {
-        assertEquals(AppDeepLink.Party("K7M2QX"), parseAppDeepLink("nuvio://party/k7m-2qx"))
-        assertEquals(AppDeepLink.Party("K7M2QX"), parseAppDeepLink("https://nuvio.tv/party/K7M2QX"))
-        assertEquals(AppDeepLink.Party("K7M2QX"), parseAppDeepLink("https://NUVIO.tv/party/K7M2QX/"))
+    fun `parses party invites from the app only`() {
+        assertEquals(AppDeepLink.Party("K7M2QX"), parseAppDeepLink("streamplus://party/k7m-2qx"))
+        assertNull(parseAppDeepLink("https://nuvio.tv/party/K7M2QX"))
         assertNull(parseAppDeepLink("https://nuvio.tv/party/K7M2Q"))
         assertNull(parseAppDeepLink("https://nuvio.tv/link?code=K7M2QX"))
         assertNull(parseAppDeepLink("https://evil.example/party/K7M2QX"))
@@ -21,7 +20,7 @@ class AppUrlBridgeTest {
     fun `parses existing notification meta deeplink`() {
         assertEquals(
             AppDeepLink.Meta(type = "series", id = "tt0944947"),
-            parseAppDeepLink("nuvio://meta?type=series&id=tt0944947"),
+            parseAppDeepLink("streamplus://meta?type=series&id=tt0944947"),
         )
     }
 
@@ -29,7 +28,7 @@ class AppUrlBridgeTest {
     fun `parses direct nuvio addon install deeplink`() {
         assertEquals(
             AppDeepLink.AddonInstall("https://free.nebulapro.xyz/sports/i/free/manifest.json"),
-            parseAppDeepLink("nuvio://free.nebulapro.xyz/sports/i/free/manifest.json"),
+            parseAppDeepLink("streamplus://free.nebulapro.xyz/sports/i/free/manifest.json"),
         )
     }
 
@@ -45,7 +44,7 @@ class AppUrlBridgeTest {
     fun `parses direct imdb detail deeplink`() {
         assertEquals(
             AppDeepLink.Meta(type = "series", id = "tt0944947"),
-            parseAppDeepLink("nuvio://series/tt0944947"),
+            parseAppDeepLink("streamplus://series/tt0944947"),
         )
     }
 
@@ -53,7 +52,7 @@ class AppUrlBridgeTest {
     fun `parses provider imdb detail deeplink`() {
         assertEquals(
             AppDeepLink.Meta(type = "series", id = "tt0944947"),
-            parseAppDeepLink("nuvio://imdb/series/tt0944947"),
+            parseAppDeepLink("streamplus://imdb/series/tt0944947"),
         )
     }
 
@@ -61,13 +60,13 @@ class AppUrlBridgeTest {
     fun `parses provider tmdb detail deeplink`() {
         assertEquals(
             AppDeepLink.Meta(type = "series", id = "tmdb:1399"),
-            parseAppDeepLink("nuvio://tmdb/tv/1399"),
+            parseAppDeepLink("streamplus://tmdb/tv/1399"),
         )
     }
 
     @Test
     fun `does not treat reserved auth link as addon install`() {
-        assertNull(parseAppDeepLink("nuvio://auth/trakt?code=abc"))
+        assertNull(parseAppDeepLink("streamplus://auth/trakt?code=abc"))
     }
 
     @Test

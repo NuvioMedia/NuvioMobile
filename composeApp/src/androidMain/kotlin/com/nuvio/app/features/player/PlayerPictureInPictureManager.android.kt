@@ -22,7 +22,7 @@ import com.nuvio.app.R
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 
-internal const val PIP_ACTION_TOGGLE_PLAY_PAUSE = "com.nuvio.app.action.PIP_TOGGLE_PLAY_PAUSE"
+internal const val PIP_ACTION_TOGGLE_PLAY_PAUSE = "com.streamplus.app.action.PIP_TOGGLE_PLAY_PAUSE"
 
 internal object PlayerPictureInPictureManager {
     private data class SessionState(

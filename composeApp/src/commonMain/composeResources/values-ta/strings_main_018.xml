@@ -48,7 +48,7 @@
     <string name="updates_debug_test_title">புதுப்பிப்பு பேனரைச் சோதிக்கவும்</string>
     <string name="updates_install_failed">நிறுவலைத் தொடங்க முடியவில்லை</string>
     <string name="updates_latest_version">நீங்கள் சமீபத்திய பதிப்பைப் பயன்படுத்துகிறீர்கள்.</string>
-    <string name="updates_message_allow_installs">Nuvio-விற்கான பயன்பாட்டு நிறுவல்களை இயக்கி, மீண்டும் வந்து தொடரவும்.</string>
+    <string name="updates_message_allow_installs">Streamplus-விற்கான பயன்பாட்டு நிறுவல்களை இயக்கி, மீண்டும் வந்து தொடரவும்.</string>
     <string name="updates_message_downloading">புதுப்பிப்பைப் பதிவிறக்குகிறது...</string>
     <string name="updates_message_no_updates">புதுப்பிப்புகள் எதுவும் இல்லை.</string>
     <string name="updates_message_ready">புதிய பதிப்பு நிறுவத் தயாராக உள்ளது.</string>
@@ -62,7 +62,7 @@
     <string name="addon_already_installed">இந்தத் துணைநிரல் ஏற்கனவே நிறுவப்பட்டுள்ளது.</string>
     <string name="addon_invalid_url">சரியான துணைநிரல் URL-ஐ உள்ளிடவும்</string>
     <string name="addon_load_manifest_failed">manifest-ஐ ஏற்ற முடியவில்லை</string>
-    <string name="app_brand_name">Nuvio</string>
+    <string name="app_brand_name">Streamplus</string>
     <string name="auth_account_deletion_failed">கணக்கை நீக்க முடியவில்லை</string>
     <string name="auth_sign_in_failed">உள்நுழைவு தோல்வியடைந்தது</string>
     <string name="auth_sign_out_failed">வெளியேற முடியவில்லை</string>

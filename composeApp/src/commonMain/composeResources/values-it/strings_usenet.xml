@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="compose_settings_page_usenet">Usenet</string>
-    <string name="settings_licenses_attributions_usenet_title">Motore Usenet di Nuvio</string>
+    <string name="settings_licenses_attributions_usenet_title">Motore Usenet di Streamplus</string>
     <string name="settings_licenses_attributions_usenet_body">Riproduce in streaming le release NZB dai tuoi provider NNTP. Funziona come programma separato su questo dispositivo; le note di terze parti sono incluse nell'app.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Provider, indexer, riproduzione e diagnostica</string>
@@ -11,7 +11,7 @@
     <string name="usenet_builtin_enabled">Cerca negli indexer integrati</string>
     <string name="usenet_builtin_description">Trova gli NZB e riproducili direttamente con i tuoi provider. Le credenziali restano su questo dispositivo, in questo profilo.</string>
     <string name="usenet_notice_title">Usenet integrato</string>
-    <string name="usenet_notice_body">Nuvio si collega ai tuoi indexer e provider Usenet direttamente da questo dispositivo, con i tuoi account. Nulla passa da server di Nuvio o condivisi.\n\n• I tuoi indexer e provider vedono l'indirizzo IP di questo dispositivo, come qualsiasi altra app che usi.\n• Chiavi API e credenziali restano su questo dispositivo, in questo profilo.\n• Ogni ricerca consuma richieste API su ogni indexer abilitato. Agli indexer con limiti bassi assegna una priorità più bassa e attiva Cerca nelle priorità inferiori solo come riserva.\n• Ogni indexer e provider applica comunque le proprie regole e i propri limiti.</string>
+    <string name="usenet_notice_body">Streamplus si collega ai tuoi indexer e provider Usenet direttamente da questo dispositivo, con i tuoi account. Nulla passa da server di Streamplus o condivisi.\n\n• I tuoi indexer e provider vedono l'indirizzo IP di questo dispositivo, come qualsiasi altra app che usi.\n• Chiavi API e credenziali restano su questo dispositivo, in questo profilo.\n• Ogni ricerca consuma richieste API su ogni indexer abilitato. Agli indexer con limiti bassi assegna una priorità più bassa e attiva Cerca nelle priorità inferiori solo come riserva.\n• Ogni indexer e provider applica comunque le proprie regole e i propri limiti.</string>
     <string name="usenet_notice_turn_on">Attiva</string>
     <string name="usenet_sources_needed">Aggiungi e abilita almeno un provider e un indexer per cercare.</string>
     <string name="usenet_sources_save_error">Impossibile caricare o salvare le sorgenti Usenet. Controlla lo spazio del dispositivo e riprova.</string>
@@ -166,9 +166,9 @@
     <string name="usenet_prewarm_description">Tiene il motore pronto mentre navighi. Usa memoria aggiuntiva; non si connette ai tuoi provider.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent di ricerca</string>
-    <string name="usenet_search_user_agent_description">Come Nuvio si identifica nelle ricerche sugli indexer, nelle verifiche delle funzionalità e nei test di connessione. Cambialo solo se un indexer ne chiede uno diverso.</string>
+    <string name="usenet_search_user_agent_description">Come Streamplus si identifica nelle ricerche sugli indexer, nelle verifiche delle funzionalità e nei test di connessione. Cambialo solo se un indexer ne chiede uno diverso.</string>
     <string name="usenet_download_user_agent">User-Agent per il download NZB</string>
-    <string name="usenet_download_user_agent_description">Come Nuvio si identifica quando scarica gli NZB. Lo User-Agent di un addon ha la precedenza. Cambialo solo se un indexer ne chiede uno diverso.</string>
+    <string name="usenet_download_user_agent_description">Come Streamplus si identifica quando scarica gli NZB. Lo User-Agent di un addon ha la precedenza. Cambialo solo se un indexer ne chiede uno diverso.</string>
     <string name="usenet_user_agent_default">%1$s (predefinito)</string>
     <string name="usenet_user_agent_invalid">Usa testo semplice su una riga, fino a 256 caratteri.</string>
     <string name="usenet_user_agent_reset">Ripristina predefinito</string>
@@ -232,7 +232,7 @@
     <string name="usenet_ranking_score">Punteggio</string>
     <string name="usenet_ranking_score_value">Punteggio: %1$s</string>
     <string name="usenet_ranking_import_export">Importa / esporta profilo</string>
-    <string name="usenet_ranking_import_hint">Condividi i profili Nuvio nativi, gli stessi file usati da NuvioTV, senza password dei provider o chiavi degli indexer. Copia mette il profilo negli appunti; Incolla carica un profilo copiato come bozza. Controllalo e premi Salva per applicarlo.</string>
+    <string name="usenet_ranking_import_hint">Condividi i profili Streamplus nativi, gli stessi file usati da StreamplusTV, senza password dei provider o chiavi degli indexer. Copia mette il profilo negli appunti; Incolla carica un profilo copiato come bozza. Controllalo e premi Salva per applicarlo.</string>
     <string name="usenet_ranking_export">Copia profilo</string>
     <string name="usenet_ranking_import">Incolla profilo</string>
     <string name="usenet_ranking_copied">Profilo di ordinamento copiato</string>

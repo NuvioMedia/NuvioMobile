@@ -31,7 +31,7 @@ import nuvio.composeapp.generated.resources.updates_debug_test_description
 import nuvio.composeapp.generated.resources.updates_debug_test_title
 import org.jetbrains.compose.resources.stringResource
 
-private const val PRIVACY_POLICY_URL = "https://nuvio.tv/privacy-policy"
+private const val PRIVACY_POLICY_URL = "https://github.com/alejandrokundrah/Streamplus--android#privacy"
 
 internal fun LazyListScope.aboutSettingsContent(
     isTablet: Boolean,

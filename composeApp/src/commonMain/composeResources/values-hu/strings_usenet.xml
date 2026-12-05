@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="compose_settings_page_usenet">Usenet</string>
-    <string name="settings_licenses_attributions_usenet_title">Nuvio Usenet-motor</string>
+    <string name="settings_licenses_attributions_usenet_title">Streamplus Usenet-motor</string>
     <string name="settings_licenses_attributions_usenet_body">NZB-kiadásokat streamel az NNTP-szolgáltatóidtól. Különálló programként fut ezen az eszközön; a harmadik felektől származó összetevők licencszövegei az alkalmazással együtt érkeznek.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Szolgáltatók, indexelők, lejátszás és diagnosztika</string>
@@ -11,7 +11,7 @@
     <string name="usenet_builtin_enabled">Keresés a beépített indexelőkkel</string>
     <string name="usenet_builtin_description">NZB-k keresése és közvetlen lejátszása a szolgáltatóiddal. A hitelesítési adatok ezen az eszközön, ebben a profilban maradnak.</string>
     <string name="usenet_notice_title">Beépített Usenet</string>
-    <string name="usenet_notice_body">A Nuvio közvetlenül erről az eszközről, a saját fiókjaiddal csatlakozik az indexelőidhez és a Usenet-szolgáltatóidhoz. Semmi sem megy át a Nuvio vagy más közös szerverén.\n\n• Az indexelőid és a szolgáltatóid látják az eszköz IP-címét, mint bármely más alkalmazás esetén.\n• Az API-kulcsok és a bejelentkezési adatok ezen az eszközön, ebben a profilban maradnak.\n• Minden keresés API-lekéréseket használ minden bekapcsolt indexelőnél. A szigorú korlátú indexelőknek adj alacsonyabb prioritást, és kapcsold be az Alacsonyabb prioritásúak csak tartalékként beállítást.\n• Minden indexelőre és szolgáltatóra továbbra is a saját szabályai és korlátai vonatkoznak.</string>
+    <string name="usenet_notice_body">A Streamplus közvetlenül erről az eszközről, a saját fiókjaiddal csatlakozik az indexelőidhez és a Usenet-szolgáltatóidhoz. Semmi sem megy át a Streamplus vagy más közös szerverén.\n\n• Az indexelőid és a szolgáltatóid látják az eszköz IP-címét, mint bármely más alkalmazás esetén.\n• Az API-kulcsok és a bejelentkezési adatok ezen az eszközön, ebben a profilban maradnak.\n• Minden keresés API-lekéréseket használ minden bekapcsolt indexelőnél. A szigorú korlátú indexelőknek adj alacsonyabb prioritást, és kapcsold be az Alacsonyabb prioritásúak csak tartalékként beállítást.\n• Minden indexelőre és szolgáltatóra továbbra is a saját szabályai és korlátai vonatkoznak.</string>
     <string name="usenet_notice_turn_on">Bekapcsolás</string>
     <string name="usenet_sources_needed">A kereséshez adj hozzá és kapcsolj be legalább egy szolgáltatót és egy indexelőt.</string>
     <string name="usenet_sources_save_error">Nem sikerült betölteni vagy menteni a Usenet-forrásokat. Ellenőrizd az eszköz tárhelyét, és próbáld újra.</string>
@@ -166,9 +166,9 @@
     <string name="usenet_prewarm_description">Böngészés közben készenlétben tartja a motort. Több memóriát használ, de nem csatlakozik a szolgáltatóidhoz.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">Keresési User-Agent</string>
-    <string name="usenet_search_user_agent_description">Ezzel a névvel azonosítja magát a Nuvio az indexelőkeresésekhez, a képességellenőrzésekhez és a kapcsolattesztekhez. Csak akkor módosítsd, ha egy indexelő mást kér.</string>
+    <string name="usenet_search_user_agent_description">Ezzel a névvel azonosítja magát a Streamplus az indexelőkeresésekhez, a képességellenőrzésekhez és a kapcsolattesztekhez. Csak akkor módosítsd, ha egy indexelő mást kér.</string>
     <string name="usenet_download_user_agent">NZB-letöltési User-Agent</string>
-    <string name="usenet_download_user_agent_description">Ezzel a névvel azonosítja magát a Nuvio az NZB-k letöltésekor. A kiegészítő saját User-Agentje elsőbbséget élvez. Csak akkor módosítsd, ha egy indexelő mást kér.</string>
+    <string name="usenet_download_user_agent_description">Ezzel a névvel azonosítja magát a Streamplus az NZB-k letöltésekor. A kiegészítő saját User-Agentje elsőbbséget élvez. Csak akkor módosítsd, ha egy indexelő mást kér.</string>
     <string name="usenet_user_agent_default">%1$s (alapértelmezett)</string>
     <string name="usenet_user_agent_invalid">Egysoros, egyszerű szöveget adj meg, legfeljebb 256 karakterrel.</string>
     <string name="usenet_user_agent_reset">Visszaállítás alapértelmezettre</string>
@@ -232,7 +232,7 @@
     <string name="usenet_ranking_score">Pontszám</string>
     <string name="usenet_ranking_score_value">Pontszám: %1$s</string>
     <string name="usenet_ranking_import_export">Profil importálása/exportálása</string>
-    <string name="usenet_ranking_import_hint">Natív Nuvio-profilok megosztása – ugyanazok a fájlok, amelyeket a NuvioTV is használ –, a szolgáltatói jelszavak és az indexelőkulcsok nélkül. A Másolás a vágólapra helyezi a profilt; a Beillesztés piszkozatként tölti be a másolt profilt. Ellenőrizd, majd a Mentéssel alkalmazd.</string>
+    <string name="usenet_ranking_import_hint">Natív Streamplus-profilok megosztása – ugyanazok a fájlok, amelyeket a StreamplusTV is használ –, a szolgáltatói jelszavak és az indexelőkulcsok nélkül. A Másolás a vágólapra helyezi a profilt; a Beillesztés piszkozatként tölti be a másolt profilt. Ellenőrizd, majd a Mentéssel alkalmazd.</string>
     <string name="usenet_ranking_export">Profil másolása</string>
     <string name="usenet_ranking_import">Profil beillesztése</string>
     <string name="usenet_ranking_copied">Rendezési profil másolva</string>

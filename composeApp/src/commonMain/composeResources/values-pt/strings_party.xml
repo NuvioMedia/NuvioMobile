@@ -3,13 +3,13 @@
     <string name="party_start_title">Ver em conjunto</string>
     <string name="party_start_description">Convidar amigos. Cada um reproduz a partir das suas próprias fontes e mantém-se sincronizado.</string>
     <string name="party_start_action">Iniciar sessão de visualização</string>
-    <string name="party_sign_in_required">Inicia sessão na tua conta Nuvio para utilizar as sessões de visualização.</string>
+    <string name="party_sign_in_required">Inicia sessão na tua conta Streamplus para utilizar as sessões de visualização.</string>
     <string name="party_unavailable">As sessões de visualização não estão disponíveis de momento.</string>
     <string name="party_experimental">As sessões de visualização são experimentais e podem não funcionar conforme esperado.</string>
     <string name="party_code_label">Código da sessão</string>
     <string name="party_copy_invite">Copiar convite</string>
     <string name="party_invite_copied">Convite copiado</string>
-    <string name="party_invite_message">Junta-te à minha sessão de visualização Nuvio com o código %1$s\n%2$s</string>
+    <string name="party_invite_message">Junta-te à minha sessão de visualização Streamplus com o código %1$s\n%2$s</string>
     <string name="party_seats">%1$d de %2$d lugares</string>
     <string name="party_host">Anfitrião</string>
     <string name="party_you">Tu</string>

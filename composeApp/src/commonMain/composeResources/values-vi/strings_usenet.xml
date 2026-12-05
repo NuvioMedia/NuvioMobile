@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="compose_settings_page_usenet">Usenet</string>
-    <string name="settings_licenses_attributions_usenet_title">Lõi Usenet Nuvio</string>
+    <string name="settings_licenses_attributions_usenet_title">Lõi Usenet Streamplus</string>
     <string name="settings_licenses_attributions_usenet_body">Phát trực tuyến các bản phát hành NZB từ nhà cung cấp NNTP của bạn. Chạy dưới dạng một chương trình riêng biệt trên thiết bị này; thông báo của bên thứ ba được đính kèm theo ứng dụng.</string>
     <string name="settings_licenses_attributions_usenet_license">Giấy phép Công cộng GNU v3.0</string>
     <string name="settings_integrations_usenet_description">Nhà cung cấp, trình chỉ mục, phát lại và chẩn đoán</string>
@@ -11,7 +11,7 @@
     <string name="usenet_builtin_enabled">Tìm kiếm trên trình chỉ mục tích hợp sẵn</string>
     <string name="usenet_builtin_description">Tìm NZB và phát trực tiếp bằng nhà cung cấp của bạn. Thông tin xác thực được lưu trên thiết bị và trong hồ sơ này.</string>
     <string name="usenet_notice_title">Usenet tích hợp sẵn</string>
-    <string name="usenet_notice_body">Nuvio kết nối trực tiếp từ thiết bị này tới các trình chỉ mục và nhà cung cấp Usenet bằng tài khoản của riêng bạn. Không có dữ liệu nào đi qua Nuvio hay máy chủ dùng chung.\n\n• Các trình chỉ mục và nhà cung cấp sẽ thấy địa chỉ IP của thiết bị này, giống như bất kỳ ứng dụng nào khác bạn sử dụng.\n• Mã khóa API và thông tin đăng nhập được lưu trên thiết bị và trong hồ sơ này.\n• Mỗi lần tìm kiếm sử dụng các lượt gọi API trên từng trình chỉ mục được bật. Với trình chỉ mục có giới hạn thấp, đặt mức ưu tiên thấp hơn và bật Tìm kiếm mức ưu tiên thấp hơn chỉ khi dự phòng.\n• Mỗi trình chỉ mục và nhà cung cấp vẫn áp dụng quy tắc và giới hạn riêng.</string>
+    <string name="usenet_notice_body">Streamplus kết nối trực tiếp từ thiết bị này tới các trình chỉ mục và nhà cung cấp Usenet bằng tài khoản của riêng bạn. Không có dữ liệu nào đi qua Streamplus hay máy chủ dùng chung.\n\n• Các trình chỉ mục và nhà cung cấp sẽ thấy địa chỉ IP của thiết bị này, giống như bất kỳ ứng dụng nào khác bạn sử dụng.\n• Mã khóa API và thông tin đăng nhập được lưu trên thiết bị và trong hồ sơ này.\n• Mỗi lần tìm kiếm sử dụng các lượt gọi API trên từng trình chỉ mục được bật. Với trình chỉ mục có giới hạn thấp, đặt mức ưu tiên thấp hơn và bật Tìm kiếm mức ưu tiên thấp hơn chỉ khi dự phòng.\n• Mỗi trình chỉ mục và nhà cung cấp vẫn áp dụng quy tắc và giới hạn riêng.</string>
     <string name="usenet_notice_turn_on">Bật</string>
     <string name="usenet_sources_needed">Thêm và bật ít nhất một nhà cung cấp và một trình chỉ mục để tìm kiếm.</string>
     <string name="usenet_sources_save_error">Không thể tải hoặc lưu các nguồn Usenet. Vui lòng kiểm tra dung lượng lưu trữ của thiết bị rồi thử lại.</string>
@@ -166,9 +166,9 @@
     <string name="usenet_prewarm_description">Giữ lõi xử lý sẵn sàng khi bạn đang duyệt. Tính năng này sử dụng thêm bộ nhớ và không kết nối tới nhà cung cấp của bạn.</string>
     <string name="usenet_user_agent">Tác nhân người dùng</string>
     <string name="usenet_search_user_agent">Tác nhân người dùng cho tìm kiếm</string>
-    <string name="usenet_search_user_agent_description">Cách Nuvio tự định danh khi tìm kiếm trên trình chỉ mục, kiểm tra tính năng và thử kết nối. Chỉ thay đổi nếu trình chỉ mục yêu cầu giá trị khác.</string>
+    <string name="usenet_search_user_agent_description">Cách Streamplus tự định danh khi tìm kiếm trên trình chỉ mục, kiểm tra tính năng và thử kết nối. Chỉ thay đổi nếu trình chỉ mục yêu cầu giá trị khác.</string>
     <string name="usenet_download_user_agent">Tác nhân người dùng tải xuống NZB</string>
-    <string name="usenet_download_user_agent_description">Cách Nuvio tự định danh khi tải xuống NZB. Tác nhân người dùng riêng của tiện ích sẽ được ưu tiên hơn. Chỉ thay đổi nếu trình chỉ mục yêu cầu giá trị khác.</string>
+    <string name="usenet_download_user_agent_description">Cách Streamplus tự định danh khi tải xuống NZB. Tác nhân người dùng riêng của tiện ích sẽ được ưu tiên hơn. Chỉ thay đổi nếu trình chỉ mục yêu cầu giá trị khác.</string>
     <string name="usenet_user_agent_default">%1$s (mặc định)</string>
     <string name="usenet_user_agent_invalid">Sử dụng văn bản thuần trên một dòng, tối đa 256 ký tự.</string>
     <string name="usenet_user_agent_reset">Đặt lại mặc định</string>
@@ -232,7 +232,7 @@
     <string name="usenet_ranking_score">Điểm</string>
     <string name="usenet_ranking_score_value">Điểm: %1$s</string>
     <string name="usenet_ranking_import_export">Nhập / xuất hồ sơ</string>
-    <string name="usenet_ranking_import_hint">Chia sẻ hồ sơ Nuvio gốc, giống tệp NuvioTV dùng, không bao gồm mật khẩu nhà cung cấp hay các khóa trình chỉ mục. Sao chép để lưu hồ sơ vào bảng nhớ tạm; Dán để tải hồ sơ đã sao chép thành bản nháp. Xem lại và Lưu để áp dụng.</string>
+    <string name="usenet_ranking_import_hint">Chia sẻ hồ sơ Streamplus gốc, giống tệp StreamplusTV dùng, không bao gồm mật khẩu nhà cung cấp hay các khóa trình chỉ mục. Sao chép để lưu hồ sơ vào bảng nhớ tạm; Dán để tải hồ sơ đã sao chép thành bản nháp. Xem lại và Lưu để áp dụng.</string>
     <string name="usenet_ranking_export">Sao chép hồ sơ</string>
     <string name="usenet_ranking_import">Dán hồ sơ</string>
     <string name="usenet_ranking_copied">Đã sao chép hồ sơ sắp xếp</string>

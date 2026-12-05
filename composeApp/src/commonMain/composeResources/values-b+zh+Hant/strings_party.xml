@@ -3,13 +3,13 @@
     <string name="party_start_title">一起觀看</string>
     <string name="party_start_description">邀請好友加入，大家各自從自己的片源播放並保持進度同步。</string>
     <string name="party_start_action">建立同樂派對</string>
-    <string name="party_sign_in_required">請登入您的 Nuvio 帳號以使用同樂派對功能。</string>
+    <string name="party_sign_in_required">請登入您的 Streamplus 帳號以使用同樂派對功能。</string>
     <string name="party_unavailable">目前無法使用同樂派對功能。</string>
     <string name="party_experimental">同樂派對為實驗性功能，可能無法如預期運作。</string>
     <string name="party_code_label">派對代碼</string>
     <string name="party_copy_invite">複製邀請</string>
     <string name="party_invite_copied">已複製邀請</string>
-    <string name="party_invite_message">使用代碼 %1$s 加入我的 Nuvio 同樂派對\n%2$s</string>
+    <string name="party_invite_message">使用代碼 %1$s 加入我的 Streamplus 同樂派對\n%2$s</string>
     <string name="party_seats">%1$d / %2$d 個席位</string>
     <string name="party_host">主持人</string>
     <string name="party_you">你</string>

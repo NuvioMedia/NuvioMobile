@@ -2,5 +2,5 @@
 
 TEAM_ID=
 
-PRODUCT_NAME=Nuvio
-PRODUCT_BUNDLE_IDENTIFIER=com.nuvio.app.Nuvio$(TEAM_ID)
+PRODUCT_NAME=Streamplus
+PRODUCT_BUNDLE_IDENTIFIER=com.streamplus.app$(TEAM_ID)

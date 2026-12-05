@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="compose_settings_page_usenet">Usenet</string>
-    <string name="settings_licenses_attributions_usenet_title">Moteur Usenet de Nuvio</string>
+    <string name="settings_licenses_attributions_usenet_title">Moteur Usenet de Streamplus</string>
     <string name="settings_licenses_attributions_usenet_body">Lit en continu les releases NZB de vos fournisseurs NNTP. S’exécute comme un programme distinct sur cet appareil&#160;; ses mentions relatives aux composants tiers sont incluses dans l’application.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Fournisseurs, indexeurs, lecture et diagnostics</string>
@@ -11,7 +11,7 @@
     <string name="usenet_builtin_enabled">Rechercher dans les indexeurs intégrés</string>
     <string name="usenet_builtin_description">Trouvez des NZB et lisez-les directement avec vos fournisseurs. Les identifiants restent sur cet appareil, dans ce profil.</string>
     <string name="usenet_notice_title">Usenet intégré</string>
-    <string name="usenet_notice_body">Nuvio se connecte à vos indexeurs et à vos fournisseurs Usenet directement depuis cet appareil, avec vos propres comptes. Rien ne passe par un serveur Nuvio ou partagé.\n\n• Vos indexeurs et vos fournisseurs voient l’adresse IP de cet appareil, comme n’importe quelle autre application que vous utilisez.\n• Les clés API et les identifiants de connexion restent sur cet appareil, dans ce profil.\n• Chaque recherche consomme des appels API sur chaque indexeur activé. Pour les indexeurs aux limites basses, donnez-leur une priorité plus faible et activez «&#160;Rechercher les priorités plus basses uniquement en repli&#160;».\n• Chaque indexeur et chaque fournisseur applique toujours ses propres règles et limites.</string>
+    <string name="usenet_notice_body">Streamplus se connecte à vos indexeurs et à vos fournisseurs Usenet directement depuis cet appareil, avec vos propres comptes. Rien ne passe par un serveur Streamplus ou partagé.\n\n• Vos indexeurs et vos fournisseurs voient l’adresse IP de cet appareil, comme n’importe quelle autre application que vous utilisez.\n• Les clés API et les identifiants de connexion restent sur cet appareil, dans ce profil.\n• Chaque recherche consomme des appels API sur chaque indexeur activé. Pour les indexeurs aux limites basses, donnez-leur une priorité plus faible et activez «&#160;Rechercher les priorités plus basses uniquement en repli&#160;».\n• Chaque indexeur et chaque fournisseur applique toujours ses propres règles et limites.</string>
     <string name="usenet_notice_turn_on">Activer</string>
     <string name="usenet_sources_needed">Ajoutez et activez au moins un fournisseur et un indexeur pour effectuer une recherche.</string>
     <string name="usenet_sources_save_error">Impossible de charger ou d’enregistrer les sources Usenet. Vérifiez le stockage de l’appareil, puis réessayez.</string>
@@ -166,9 +166,9 @@
     <string name="usenet_prewarm_description">Garde le moteur prêt pendant la navigation. Utilise de la mémoire supplémentaire&#160;; il ne se connecte pas à vos fournisseurs.</string>
     <string name="usenet_user_agent">User-Agent</string>
     <string name="usenet_search_user_agent">User-Agent de recherche</string>
-    <string name="usenet_search_user_agent_description">Nom sous lequel Nuvio se présente lors des recherches auprès des indexeurs, des vérifications de capacités et des tests de connexion. Ne le modifiez que si un indexeur en demande un autre.</string>
+    <string name="usenet_search_user_agent_description">Nom sous lequel Streamplus se présente lors des recherches auprès des indexeurs, des vérifications de capacités et des tests de connexion. Ne le modifiez que si un indexeur en demande un autre.</string>
     <string name="usenet_download_user_agent">User-Agent de téléchargement NZB</string>
-    <string name="usenet_download_user_agent_description">Nom sous lequel Nuvio se présente lors du téléchargement des NZB. Le User-Agent propre à un addon est prioritaire. Ne le modifiez que si un indexeur en demande un autre.</string>
+    <string name="usenet_download_user_agent_description">Nom sous lequel Streamplus se présente lors du téléchargement des NZB. Le User-Agent propre à un addon est prioritaire. Ne le modifiez que si un indexeur en demande un autre.</string>
     <string name="usenet_user_agent_default">%1$s (par défaut)</string>
     <string name="usenet_user_agent_invalid">Utilisez du texte brut sur une seule ligne, 256 caractères maximum.</string>
     <string name="usenet_user_agent_reset">Rétablir la valeur par défaut</string>
@@ -232,7 +232,7 @@
     <string name="usenet_ranking_score">Score</string>
     <string name="usenet_ranking_score_value">Score&#160;: %1$s</string>
     <string name="usenet_ranking_import_export">Importer / exporter le profil</string>
-    <string name="usenet_ranking_import_hint">Partagez des profils Nuvio natifs, les mêmes fichiers que ceux utilisés par NuvioTV, sans mots de passe de fournisseurs ni clés d’indexeurs. «&#160;Copier le profil&#160;» place le profil dans le presse-papiers&#160;; «&#160;Coller le profil&#160;» charge un profil copié comme brouillon. Vérifiez-le, puis enregistrez-le pour l’appliquer.</string>
+    <string name="usenet_ranking_import_hint">Partagez des profils Streamplus natifs, les mêmes fichiers que ceux utilisés par StreamplusTV, sans mots de passe de fournisseurs ni clés d’indexeurs. «&#160;Copier le profil&#160;» place le profil dans le presse-papiers&#160;; «&#160;Coller le profil&#160;» charge un profil copié comme brouillon. Vérifiez-le, puis enregistrez-le pour l’appliquer.</string>
     <string name="usenet_ranking_export">Copier le profil</string>
     <string name="usenet_ranking_import">Coller le profil</string>
     <string name="usenet_ranking_copied">Profil de tri copié</string>

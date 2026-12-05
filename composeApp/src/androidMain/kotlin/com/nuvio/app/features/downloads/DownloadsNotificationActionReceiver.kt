@@ -37,8 +37,8 @@ class DownloadsNotificationActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val actionPause = "com.nuvio.app.downloads.action.PAUSE"
-        const val actionResume = "com.nuvio.app.downloads.action.RESUME"
+        const val actionPause = "com.streamplus.app.downloads.action.PAUSE"
+        const val actionResume = "com.streamplus.app.downloads.action.RESUME"
         const val extraDownloadId = "download_id"
     }
 }

@@ -222,7 +222,7 @@ class StreamAutoPlaySelectorTest {
     fun `first stream mode auto selects nuvio app link`() {
         val link = stream(
             addonName = "Link Addon",
-            externalUrl = "nuvio://tmdb/movie/603",
+            externalUrl = "streamplus://tmdb/movie/603",
             name = "Open details",
         )
 

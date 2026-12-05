@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  * follows every update.
  */
 internal val NUVIO_USER_AGENT: String
-    get() = "Nuvio/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
+    get() = "Streamplus/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}"
 
 internal const val USER_AGENT = "User-Agent"
 

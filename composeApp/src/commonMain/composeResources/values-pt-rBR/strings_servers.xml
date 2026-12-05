@@ -83,7 +83,7 @@
     <string name="plex_use_code">Entrar em outro dispositivo</string>
     <string name="plex_browser_waiting">Conclua o login em plex.tv e volte aqui.</string>
     <string name="plex_continue">Continuar com o Plex</string>
-    <string name="plex_sign_in_subtitle">Entre em plex.tv. Sua senha do Plex nunca é digitada no Nuvio.</string>
+    <string name="plex_sign_in_subtitle">Entre em plex.tv. Sua senha do Plex nunca é digitada no Streamplus.</string>
     <string name="plex_add_description">Entre com sua conta Plex.</string>
     <string name="plex_users_subtitle">Quem está assistindo em %1$s?</string>
     <string name="plex_user_managed">Usuário gerenciado</string>
