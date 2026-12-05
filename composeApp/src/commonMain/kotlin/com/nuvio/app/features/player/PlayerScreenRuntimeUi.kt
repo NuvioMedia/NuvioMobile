@@ -47,6 +47,8 @@ import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+private const val AUDIO_DRM_ERROR_PREFIX = "[audio-drm] "
+
 @Composable
 internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     partyPanelWidth: Dp,
@@ -281,10 +283,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         if (message != null && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
                             return@PlatformPlayerSurface
                         }
-                        val hasClearKeys = activeStream?.behaviorHints?.clearKeys != null
-                        audioOnlyFallbackAvailable = message != null && hasClearKeys
-                        errorMessage = if (message != null && hasClearKeys) {
-                            "$message\n\n$audioUnavailableHint"
+                        val audioDrmError = message?.startsWith(AUDIO_DRM_ERROR_PREFIX) == true
+                        val displayMessage = message?.removePrefix(AUDIO_DRM_ERROR_PREFIX)
+                        audioOnlyFallbackAvailable = audioDrmError
+                        errorMessage = if (audioDrmError && displayMessage != null) {
+                            "$displayMessage\n\n$audioUnavailableHint"
                         } else {
                             message
                         }

@@ -297,6 +297,7 @@ final class MPVPlayerViewController: UIViewController {
     private let errorStateLock = NSLock()
     private var lastLoadRequest: PendingLoadRequest?
     private var audioFallbackAttempted = false
+    private var audioErrorSeen = false
     private var metalLayer = MetalLayer()
     var subtitleTextHandler: SubtitleTextHandler?
     private var usesStyledSubtitles = false
@@ -703,6 +704,7 @@ final class MPVPlayerViewController: UIViewController {
         layoutMetalLayer()
         clearPlaybackError()
         lastLoadRequest = request
+        audioErrorSeen = false
         if !request.disableAudio {
             audioFallbackAttempted = false
         }
@@ -1438,7 +1440,8 @@ final class MPVPlayerViewController: UIViewController {
                             let errorText = String(cString: mpv_error_string(endFile.error))
                             DispatchQueue.main.async { [weak self] in
                                 guard let self else { return }
-                                self.setPlaybackError("[mpv] \(errorText)")
+                                let marker = self.audioErrorSeen ? "[audio-drm] " : ""
+                                self.setPlaybackError("\(marker)[mpv] \(errorText)")
                                 print("[MPV] End file error: \(errorText)")
                             }
                         }
@@ -1450,6 +1453,17 @@ final class MPVPlayerViewController: UIViewController {
                         let prefix = String(cString: msg.pointee.prefix!)
                         let level = String(cString: msg.pointee.level!)
                         let text = String(cString: msg.pointee.text!)
+                        let lowerPrefix = prefix.lowercased()
+                        let lowerText = text.lowercased()
+                        if level == "error" || level == "fatal" {
+                            let isAudioLog = lowerPrefix.hasPrefix("ad") ||
+                                lowerPrefix.hasPrefix("ao") ||
+                                lowerText.contains("audio decoder") ||
+                                lowerText.contains("audio output")
+                            if isAudioLog {
+                                DispatchQueue.main.async { self.audioErrorSeen = true }
+                            }
+                        }
                         self.appendPlaybackLog(prefix: prefix, level: level, text: text)
                         print("[MPV][\(prefix)] \(level): \(text)", terminator: "")
                     }
