@@ -23,9 +23,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal abstract class MpvSurfaceView(context: Context, private val vo: String) : FrameLayout(context) {
     val mpv = MPV()
-    // Accessed only on the MPV dispatcher after initialization. Fallback is session-local.
-    protected var activeVideoOutput: String = vo
-        private set
     protected val mpvDispatcher = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "NuvioLibmpv").apply { isDaemon = true }
     }.asCoroutineDispatcher()
@@ -64,23 +61,8 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
         mpv.attachSurface(surface)
         surfaceAttached = true
         mpv.setOptionString("force-window", "yes")
-        mpv.setPropertyString("vo", activeVideoOutput)
+        mpv.setPropertyString("vo", vo)
         surfaceReady.complete(Unit)
-    }
-
-    /** Called on mpvDispatcher. Keep the same attached surface and do not persist the fallback. */
-    protected fun switchGpuNextToGpuNow(): Boolean {
-        if (activeVideoOutput != "gpu-next" || !surfaceAttached) return false
-        val accepted = runCatching {
-            mpv.setPropertyString("vo", "gpu")
-            mpv.getPropertyString("vo") == "gpu"
-        }.getOrDefault(false)
-        if (!accepted) {
-            runCatching { mpv.setPropertyString("vo", activeVideoOutput) }
-            return false
-        }
-        activeVideoOutput = "gpu"
-        return true
     }
 
     private fun resize(width: Int, height: Int) = executeMpv {

@@ -53,7 +53,6 @@
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerModels.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt",
-        "androidMain/kotlin/com/nuvio/app/features/player/MpvSurfaceView.android.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/AssColorSafeRendering.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/MpvPictureSettingsModal.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/MpvPictureTuning.kt",

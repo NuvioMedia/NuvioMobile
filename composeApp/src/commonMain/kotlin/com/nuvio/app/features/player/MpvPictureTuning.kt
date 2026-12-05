@@ -55,11 +55,3 @@ internal class MpvPictureTuningSession(
         return null
     }
 }
-
-/** Retry a renderer-init failure only before playback; never treat network/decoder errors as GPU faults. */
-internal fun shouldFallbackMpvVideoOutput(
-    renderer: String, fileError: String?, hasStartedPlayback: Boolean, alreadyAttempted: Boolean,
-    activeEntryId: Int?, failedEntryId: Int?,
-): Boolean = renderer == "gpu-next" && !hasStartedPlayback && !alreadyAttempted &&
-    activeEntryId != null && activeEntryId == failedEntryId &&
-    fileError?.trim()?.equals("video output initialization failed", ignoreCase = true) == true
