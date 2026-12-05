@@ -2927,28 +2927,6 @@ private fun ExoPlayer.restoreTrackSelection(selection: TrackSelectionSnapshot): 
     return selectTrackByIndex(selection.trackType, selection.index)
 }
 
-internal fun isAudioDrmFailure(errorCode: Int, failingMimeType: String?, details: String): Boolean {
-    if (errorCode != PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR) return false
-    if (failingMimeType != null) return MimeTypes.isAudio(failingMimeType)
-    val message = details.lowercase()
-    return message.contains("mediacodecaudiorenderer") ||
-        message.contains("media codec audio renderer") ||
-        message.contains("audiotrack")
-}
-
-private fun PlaybackException.isAudioDrmFailure(): Boolean {
-    val failingMime = (this as? androidx.media3.exoplayer.ExoPlaybackException)
-        ?.rendererFormat?.sampleMimeType
-    val details = buildString {
-        append(message ?: "")
-        append(' ')
-        append(cause?.message ?: "")
-        append(' ')
-        append(cause?.cause?.message ?: "")
-    }
-    return isAudioDrmFailure(errorCode, failingMime, details)
-}
-
 private fun PlaybackException.isDecoderFailure(): Boolean =
     errorCode in setOf(
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
