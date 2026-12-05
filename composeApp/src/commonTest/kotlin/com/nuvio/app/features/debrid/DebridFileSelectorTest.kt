@@ -276,6 +276,81 @@ class DebridFileSelectorTest {
         assertEquals("large.mkv", selected?.path)
     }
 
+    @Test
+    fun `single playable video is selected when filename hint does not match`() {
+        val files = listOf(
+            TorboxTorrentFileDto(id = 0, name = "Release/Info.nfo", size = 2_000),
+            TorboxTorrentFileDto(id = 1, name = "Release/movie.2026.2160p.mkv", size = 19_000),
+        )
+
+        val selected = TorboxFileSelector().selectFile(
+            files = files,
+            resolve = resolve(filename = "Some.Other.Name.2160p.mkv"),
+            season = null,
+            episode = null,
+        )
+
+        assertEquals(1, selected?.id)
+    }
+
+    @Test
+    fun `MediaFusion folder name hint without extension selects nested video`() {
+        // Recorded: MediaFusion behaviorHints.filename vs TorBox mylist file name.
+        val addonFilename = "Raja Shivaji 2026 4K 2160p ÑF WEB DL DUAL DDP5.1 H 265-Spidey"
+        val files = listOf(
+            TorboxTorrentFileDto(
+                id = 0,
+                name = "$addonFilename/$addonFilename.mkv",
+                mimeType = "video/x-matroska",
+                size = 19_142_082_624,
+            ),
+        )
+
+        val selected = TorboxFileSelector().selectFile(
+            files = files,
+            resolve = resolve(filename = addonFilename),
+            season = null,
+            episode = null,
+        )
+
+        assertEquals(0, selected?.id)
+    }
+
+    @Test
+    fun `extensionless release hint picks main video over sample`() {
+        val release = "Movie.2026.2160p.WEB-DL.DDP5.1.H.265-GRP"
+        val files = listOf(
+            TorboxTorrentFileDto(id = 0, name = "$release/Sample/$release.sample.mkv", size = 50_000_000),
+            TorboxTorrentFileDto(id = 1, name = "$release/$release.mkv", size = 19_000_000_000),
+        )
+
+        val selected = TorboxFileSelector().selectFile(
+            files = files,
+            resolve = resolve(filename = release),
+            season = null,
+            episode = null,
+        )
+
+        assertEquals(1, selected?.id)
+    }
+
+    @Test
+    fun `extensionless hint matching no file stays ambiguous across multiple videos`() {
+        val files = listOf(
+            TorboxTorrentFileDto(id = 0, name = "Pack/Movie.One.mkv", size = 900),
+            TorboxTorrentFileDto(id = 1, name = "Pack/Movie.Two.mkv", size = 800),
+        )
+
+        assertNull(TorboxFileSelector().selectFile(files, resolve(filename = "Unrelated.Release"), null, null))
+    }
+
+    @Test
+    fun `single video of another episode is not selected for an episode request`() {
+        val files = listOf(TorboxTorrentFileDto(id = 0, name = "Show.S01E01.mkv", size = 900))
+
+        assertNull(TorboxFileSelector().selectFile(files, resolve(filename = "Show.S01E05.mkv"), 1, 5))
+    }
+
     private fun resolve(
         fileIdx: Int? = null,
         season: Int? = null,
