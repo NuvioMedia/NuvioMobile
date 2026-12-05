@@ -27,6 +27,19 @@ class PlusDownloadsMigrationTest {
     }
 
     @Test
+    fun duplicateAndLateProgressDoNotChangeDownloadState() {
+        val completed = DownloadsCodec.decodeItems(officialItem).single()
+        assertEquals(completed, completed.withTransferProgress(20, 30, 999))
+        val active = completed.copy(status = DownloadStatus.Downloading)
+        assertEquals(active, active.withTransferProgress(10, 10, 999))
+        val changed = active.withTransferProgress(11, 20, 999)
+        assertEquals(11L, changed.downloadedBytes)
+        assertEquals(20L, changed.totalBytes)
+        assertEquals(999L, changed.updatedAtEpochMs)
+        assertEquals(changed, changed.withTransferProgress(11, 20, 1000))
+    }
+
+    @Test
     fun plusFieldsSurviveSavingAndLoading() {
         val item = DownloadsCodec.decodeItems(officialItem).single()
             .copy(targetFolderUri = "content://tree/primary%3AMovies", wifiOnly = true)
