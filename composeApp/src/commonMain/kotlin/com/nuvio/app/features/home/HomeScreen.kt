@@ -546,11 +546,20 @@ fun HomeScreen(
         }
     }.collectAsStateWithLifecycle(initialValue = com.nuvio.app.core.poster.CustomPosterUrlRepository.patternForScreen(com.nuvio.app.core.poster.CustomPosterScreen.CONTINUE_WATCHING))
 
+    val showIdSiblings = remember(
+        watchProgressUiState,
+        watchedUiState,
+        trackingSettingsUiState.simklAnimeIdPreference,
+    ) {
+        WatchProgressRepository.showIdSiblings()
+    }
+
     val allContinueWatchingItems = remember(
         visibleContinueWatchingEntries,
         cachedInProgressItems,
         effectivNextUpItems,
         libraryPremiereItems,
+        showIdSiblings,
         nextUpSuppressedSeriesIds,
         continueWatchingPreferences.sortMode,
         cloudLibraryUiState,
@@ -559,7 +568,12 @@ fun HomeScreen(
         buildHomeContinueWatchingItems(
             visibleEntries = visibleContinueWatchingEntries,
             cachedInProgressByProgressKey = cachedInProgressItems,
-            nextUpItemsBySeries = effectivNextUpItems.withLibraryPremieres(libraryPremiereItems),
+            nextUpItemsBySeries = effectivNextUpItems.withLibraryPremieres(
+                premieres = libraryPremiereItems,
+                inProgressEntries = visibleContinueWatchingEntries,
+                cachedInProgressByProgressKey = cachedInProgressItems,
+                siblings = showIdSiblings,
+            ),
             nextUpSuppressedSeriesIds = nextUpSuppressedSeriesIds,
             sortMode = continueWatchingPreferences.sortMode,
             todayIsoDate = CurrentDateProvider.todayIsoDate(),

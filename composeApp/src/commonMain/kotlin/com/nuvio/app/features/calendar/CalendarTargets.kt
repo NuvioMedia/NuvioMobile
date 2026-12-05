@@ -27,7 +27,7 @@ internal fun calendarTargets(
     val targets = ArrayList<CalendarTarget>()
     val followedIds = HashSet<String>()
     fun follow(target: CalendarTarget) {
-        val ids = siblings[target.contentId].orEmpty() + target.contentId
+        val ids = validSiblingIds(target.contentId, siblings)
         if (ids.any { it in followedIds }) return
         followedIds += ids
         targets += target
@@ -75,7 +75,7 @@ internal fun calendarTargets(
     history.forEach { (_, target) -> follow(target) }
     completedLibrary.forEach { follow(it.toCalendarTarget()) }
     val upcomingPastLimit = targets.drop(limit).filter { target ->
-        (siblings[target.contentId].orEmpty() + target.contentId).any { it in upcomingIds }
+        validSiblingIds(target.contentId, siblings).any { it in upcomingIds }
     }
     return targets.take(limit) + upcomingPastLimit
 }
@@ -100,7 +100,7 @@ internal fun LibraryItem.isFollowedList(): Boolean =
 
 private val simklStatusByListKey = simklLibraryStatusDefinitions.associate { it.key to it.status }
 
-private fun LibraryItem.simklStatus(): SimklListStatus? = listKeys.firstNotNullOfOrNull(simklStatusByListKey::get)
+internal fun LibraryItem.simklStatus(): SimklListStatus? = listKeys.firstNotNullOfOrNull(simklStatusByListKey::get)
 
 internal fun LibraryItem.isPausedOrDropped(): Boolean =
     simklStatus() == SimklListStatus.DROPPED || simklStatus() == SimklListStatus.ON_HOLD

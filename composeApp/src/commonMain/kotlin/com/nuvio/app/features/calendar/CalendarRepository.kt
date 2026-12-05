@@ -7,6 +7,7 @@ import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.core.time.parseEpisodeReleaseEpochMs
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
@@ -90,22 +91,85 @@ object CalendarRepository {
         }
     }.filterNotNull().distinctUntilChanged()
 
+    private data class PremiereWatchedRef(
+        val contentId: String,
+        val normalizedTitle: String,
+        val releaseStartYear: Int? = null,
+    )
+
+    private data class PremiereProgressSnapshot(
+        val source: WatchProgressSource,
+        val hasLoadedRemoteProgress: Boolean,
+        val hiddenContentIds: Set<String>,
+        val refs: Set<PremiereWatchedRef>,
+    )
+
     val premiereTargets: Flow<List<CalendarTarget>> = combine(
         LibraryRepository.uiState.map { it.items }.distinctUntilChanged(),
         WatchProgressRepository.uiState
-            .map { state -> state.entries.mapTo(HashSet()) { it.parentMetaId } }
+            .map { state ->
+                PremiereProgressSnapshot(
+                    source = state.source,
+                    hasLoadedRemoteProgress = state.hasLoadedRemoteProgress,
+                    hiddenContentIds = state.hiddenContentIds,
+                    refs = state.entries.asSequence()
+                        .filter { entry ->
+                            entry.parentMetaType.isEpisodicPremiereType() &&
+                                entry.seasonNumber != 0 &&
+                                (entry.isEffectivelyCompleted ||
+                                    entry.lastPositionMs > 0L ||
+                                    (entry.normalizedProgressPercent?.let { it > 0f } == true))
+                        }
+                        .mapTo(HashSet()) { entry ->
+                            PremiereWatchedRef(
+                                contentId = entry.parentMetaId,
+                                normalizedTitle = normalizePremiereTitle(entry.title),
+                            )
+                        },
+                )
+            }
             .distinctUntilChanged(),
         WatchedRepository.uiState
-            .map { state -> state.items.asSequence().filter { it.season != null }.mapTo(HashSet()) { it.id } }
+            .map { state ->
+                state.items.asSequence()
+                    .filter { item -> item.type.isEpisodicPremiereType() && item.season != 0 }
+                    .mapTo(HashSet()) { item ->
+                        PremiereWatchedRef(
+                            contentId = item.id,
+                            normalizedTitle = normalizePremiereTitle(item.name),
+                            releaseStartYear = releaseStartYear(item.releaseInfo),
+                        )
+                    }
+            }
             .distinctUntilChanged(),
-    ) { library, progressContentIds, watchedContentIds ->
+    ) { library, progressSnapshot, watchedRefs ->
+        val progressRefs = progressSnapshot.refs
+        val currentYear = CurrentDateProvider.todayIsoDate().take(4).toIntOrNull() ?: 0
+        val siblings = WatchProgressRepository.showIdSiblings()
+        val progressContentIds = HashSet<String>(progressRefs.size)
+        val watchedContentIds = HashSet<String>(watchedRefs.size)
+        val watchedIdsByTitle = HashMap<String, MutableList<Set<String>>>()
+        fun collect(refs: Set<PremiereWatchedRef>, targetIds: MutableSet<String>) {
+            for (ref in refs) {
+                val ids = validSiblingIds(ref.contentId, siblings)
+                targetIds += ids
+                val eligibleForTitleFallback = ref.normalizedTitle.isNotEmpty() &&
+                    (ref.releaseStartYear == null || ref.releaseStartYear >= currentYear - 1)
+                if (eligibleForTitleFallback) {
+                    watchedIdsByTitle.getOrPut(ref.normalizedTitle) { ArrayList() }.add(ids)
+                }
+            }
+        }
+        collect(progressRefs, progressContentIds)
+        collect(watchedRefs, watchedContentIds)
         calendarPremiereCandidates(
             library = library,
             progressContentIds = progressContentIds,
             watchedContentIds = watchedContentIds,
-            siblings = WatchProgressRepository.showIdSiblings(),
+            siblings = siblings,
             isDropped = WatchProgressRepository::isDroppedShow,
-            currentYear = CurrentDateProvider.todayIsoDate().take(4).toIntOrNull() ?: 0,
+            currentYear = currentYear,
+            watchedIdsByTitle = watchedIdsByTitle,
         )
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS), replay = 1)
@@ -156,9 +220,9 @@ object CalendarRepository {
             siblings,
             upcoming,
         )
-        val followedIds = followed.flatMapTo(HashSet()) { siblings[it.contentId].orEmpty() + it.contentId }
+        val followedIds = followed.flatMapTo(HashSet()) { validSiblingIds(it.contentId, siblings) }
         followed + premieres.filter { premiere ->
-            (siblings[premiere.contentId].orEmpty() + premiere.contentId).none { it in followedIds }
+            validSiblingIds(premiere.contentId, siblings).none { it in followedIds }
         }
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS), replay = 1)
