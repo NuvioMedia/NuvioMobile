@@ -56,6 +56,20 @@ class RankingPreviewerTest {
     }
 
     @Test
+    fun theCurrentSortingPreviewMixesEqualPrioritiesBySizeAsResultsDo() {
+        val samples = listOf(
+            RankingSample("Film.2160p.WEB-DL-A1", 30.0, indexer = "First"),
+            RankingSample("Film.2160p.WEB-DL-A2", 10.0, indexer = "First"),
+            RankingSample("Film.2160p.WEB-DL-B1", 20.0, indexer = "Second"),
+        )
+        fun titles(priorities: Map<String, Int>) = RankingPreviewer.preview(
+            StreamRankingEditing.original(UsenetSort.QUALITY), samples, mediaType = "movie", indexerOrder = priorities,
+        ).results.map { it.title.takeLast(2) }
+        assertEquals(listOf("A1", "B1", "A2"), titles(mapOf("first" to 1, "second" to 1)))
+        assertEquals(listOf("A1", "B1", "A2"), titles(mapOf("first" to 2, "second" to 1)))
+    }
+
+    @Test
     fun anInvalidProfileIsRejected() {
         assertFailsWith<IllegalArgumentException> {
             RankingPreviewer.preview(StreamRankingProfile(version = 2), listOf(RankingSample("Film")), "movie")

@@ -249,9 +249,9 @@ internal actual object UsenetPlatform {
     }
 
     actual fun previewRanking(profile: StreamRankingProfile, samples: List<RankingSample>, mediaType: String): RankingPreview? {
-        // Indexer names sort by their priority, as the indexers of real results do.
-        val indexerOrder = UsenetRepository.sources().indexers.sortedBy { it.priority }
-            .mapIndexed { index, indexer -> indexer.name.lowercase(java.util.Locale.ROOT) to index }.toMap()
+        // Indexer names sort by their priority, as the indexers of real results do; equal priorities tie.
+        val indexerOrder = UsenetRepository.sources().indexers.groupBy { it.name.lowercase(java.util.Locale.ROOT) }
+            .mapValues { (_, entries) -> entries.minOf { it.priority } }
         return RankingPreviewer.preview(profile, samples, mediaType, indexerOrder)
     }
 
