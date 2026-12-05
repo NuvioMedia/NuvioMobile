@@ -2644,6 +2644,13 @@
           "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
           "what": "Reviewed performance-compare.yml: workflow contents:read, artifact job actions:read. The Build 19 comparison validated a numeric baseline input and downloaded the published baseline and test artifact on these permissions.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47531132191,
+          "commit": "44b2808c3ca0a71700e4408167e2b8dd6e3c5a59",
+          "result": "PASS",
+          "what": "Exact head: job 145708481228 passed 401-test suite with all eight named workflow permission and signing isolation assertions passing. Requirements workflow timing and evidence resolution changed; read-only permissions and signing separation remain verified. No waiver of critical security evidence."
         }
       ],
       "untested": [],
@@ -2767,6 +2774,13 @@
           "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
           "what": "The comparison job reads a published APK and a pull-request test-key APK. It does not enter the protected signing environment or use a release private key. Both emulator jobs completed with this separation.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47531132191,
+          "commit": "44b2808c3ca0a71700e4408167e2b8dd6e3c5a59",
+          "result": "PASS",
+          "what": "Exact head: job 145708481228 passed 401-test suite with all eight named workflow permission and signing isolation assertions passing. Requirements workflow timing and evidence resolution changed; read-only permissions and signing separation remain verified. No waiver of critical security evidence."
         }
       ],
       "untested": [],
