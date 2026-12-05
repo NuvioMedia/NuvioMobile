@@ -870,7 +870,7 @@
     <string name="settings_continue_watching_style_wide_description">Thẻ ngang hiển thị nhiều thông tin hơn</string>
     <string name="settings_continue_watching_up_next_description">Hiển thị tập tiếp theo dựa trên tập xa nhất đã xem. Tắt khi xem lại để dùng tập vừa xem gần nhất.</string>
     <string name="settings_continue_watching_up_next_title">Tiếp theo từ tập xa nhất</string>
-    <string name="settings_continue_watching_use_episode_thumbnails_description">Ưu tiên ảnh thu nhỏ của từng tập khi có sẵn</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_description">Ưu tiên ảnh thu nhỏ của từng tập phim khi có sẵn</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Ưu tiên ảnh thu nhỏ trong Tiếp tục xem</string>
     <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Ưu tiên ảnh thu nhỏ tập phim trong Lịch</string>
     <string name="settings_content_discovery_section_home">TRANG CHỦ</string>
