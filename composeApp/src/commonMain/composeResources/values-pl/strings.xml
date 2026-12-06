@@ -608,6 +608,8 @@
     <string name="settings_continue_watching_blur_calendar_title">Rozmyj nieobejrzane w kalendarzu</string>
     <string name="settings_continue_watching_calendar_only_description">Karty z plakatami nie pokazują miniatur odcinków, więc to ustawienie dotyczy tylko kalendarza odcinków.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Uwzględnij nadchodzące odcinki w Kontynuuj oglądanie przed ich emisją.</string>
+    <string name="settings_continue_watching_show_premieres_title">Pokaż premiery w Kontynuuj oglądanie</string>
+    <string name="settings_continue_watching_show_premieres_description">Pokaż pierwszy odcinek nowych seriali z biblioteki w Kontynuuj oglądanie.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Pokaż niewyemitowane następne odcinki</string>
     <string name="settings_continue_watching_section_sort_order">KOLEJNOŚĆ SORTOWANIA</string>
     <string name="settings_continue_watching_sort_mode_title">Kolejność sortowania</string>
@@ -1826,6 +1828,7 @@
     <string name="settings_fusion_badge_url_status_summary">%1$s, %2$d włączonych badge, %3$d grup</string>
     <string name="settings_meta_hero_trailer_playback">Odtwarzanie zwiastuna w tle</string>
     <string name="settings_meta_hero_trailer_playback_description">Odtwarzaj podgląd zwiastuna w tle szczegółów gdy dostępny.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Odtwarzaj podgląd zwiastuna w tle szczegółów gdy dostępny. Wymaga addonu meta, który zwraca bezpośrednie strumienie zwiastunów, zwiastuny z YouTube nie są obsługiwane w tej wersji.</string>
     <string name="settings_p2p_hide_stats_subtitle">Ukryj bufor, seedy, peery i prędkość pobierania podczas ładowania i odtwarzania</string>
     <string name="settings_p2p_hide_stats_title">Ukryj statystyki torrenta</string>
     <string name="settings_p2p_subtitle">Zezwalaj na strumienie peer-to-peer (torrent)</string>
