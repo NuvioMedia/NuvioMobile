@@ -2,17 +2,11 @@ package com.nuvio.app.features.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -29,12 +23,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.time.isoDateFromEpochDay
-import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.core.ui.nuvioPlatformExtraTopPadding
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
-import com.nuvio.app.core.ui.withVerticalBar
 
 private val DayPanelWidth = 320.dp
 private val PaneGap = 20.dp
@@ -56,32 +47,20 @@ internal fun CalendarWideLayout(
 ) {
     val tokens = MaterialTheme.nuvio
     val horizontal = tokens.spacing.screenHorizontal
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = nuvioSafeBottomPadding(tokens.spacing.screenBottom)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(tokens.colors.background)
-            .padding(top = tokens.spacing.screenTop + statusBarTop + nuvioPlatformExtraTopPadding)
-            .padding(PaddingValues().withVerticalBar()),
-    ) {
-        CalendarHeader(
-            viewMode = viewMode,
-            onViewModeChange = onViewModeChange,
-            onBack = onBack,
-            modifier = Modifier.padding(horizontal = horizontal),
-        )
-        when {
-            state.isLoading -> Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                NuvioLoadingIndicator()
-            }
-            state.daysByDate.isEmpty() -> CalendarEmptyState(
-                modifier = Modifier.padding(start = horizontal, top = ContentTop, end = horizontal),
+    CalendarPage(
+        state = state,
+        header = {
+            CalendarHeader(
+                viewMode = viewMode,
+                onViewModeChange = onViewModeChange,
+                onBack = onBack,
+                modifier = Modifier.padding(horizontal = horizontal),
             )
-            viewMode == CalendarViewMode.MONTH -> Row(
+        },
+    ) {
+        if (viewMode == CalendarViewMode.MONTH) {
+            Row(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = horizontal, top = ContentTop, end = horizontal, bottom = bottom),
@@ -97,47 +76,27 @@ internal fun CalendarWideLayout(
                     onDaySelected = onDaySelected,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
-                DayPanel(
+                DayList(
                     state = state,
                     selectedDay = selectedDay,
                     onDaySelected = onDaySelected,
                     onEntryClick = onEntryClick,
-                    modifier = Modifier.width(DayPanelWidth).fillMaxHeight(),
+                    contentPadding = PaddingValues(NuvioTokens.Space.s16),
+                    modifier = Modifier
+                        .width(DayPanelWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(NuvioTokens.Radius.xl))
+                        .background(tokens.colors.surface),
                 )
             }
-            else -> AgendaRows(
+        } else {
+            AgendaRows(
                 state = state,
                 bottomPadding = bottom,
                 onEntryClick = onEntryClick,
                 modifier = Modifier.weight(1f),
             )
         }
-    }
-}
-
-@Composable
-private fun DayPanel(
-    state: CalendarUiState,
-    selectedDay: Long,
-    onDaySelected: (Long) -> Unit,
-    onEntryClick: (CalendarEntry) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = MaterialTheme.nuvio
-    LazyColumn(
-        modifier = modifier
-            .clip(RoundedCornerShape(NuvioTokens.Radius.xl))
-            .background(tokens.colors.surface),
-        contentPadding = PaddingValues(NuvioTokens.Space.s16),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
-    ) {
-        calendarMonthContent(
-            state = state,
-            selectedDay = selectedDay,
-            onDaySelected = onDaySelected,
-            onEntryClick = onEntryClick,
-            thumbnailWidth = 104.dp,
-        )
     }
 }
 
