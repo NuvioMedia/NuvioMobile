@@ -1066,7 +1066,7 @@ private struct CalendarViewModeButton: View {
         Button {
             showsAgenda = CalendarRepository.shared.toggleViewMode() == CalendarViewMode.agenda
         } label: {
-            Image(systemName: showsAgenda ? "calendar" : "list.bullet")
+            Image(showsAgenda ? "CalendarMonth" : "ViewAgenda")
         }
     }
 }
