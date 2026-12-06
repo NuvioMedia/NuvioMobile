@@ -4,9 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -25,6 +28,8 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioConsumePointerEvents
+import com.nuvio.app.navigation.LocalNativeNavigationBarHidden
+import com.nuvio.app.navigation.LocalUseNativeNavigation
 import kotlinx.coroutines.flow.collectLatest
 
 @Composable
@@ -45,6 +50,11 @@ internal fun CalendarPhoneLayout(
     val collapse = remember { MonthCollapse() }
     var headerHeight by remember { mutableIntStateOf(0) }
     val showMonth = viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
+    val nativeBarTop = if (LocalUseNativeNavigation.current && !LocalNativeNavigationBarHidden.current) {
+        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    } else {
+        null
+    }
 
     LaunchedEffect(viewMode, state.days.isNotEmpty()) {
         when {
@@ -78,7 +88,16 @@ internal fun CalendarPhoneLayout(
 
     NuvioScreen(
         listState = listState,
-        modifier = if (showMonth) Modifier.nestedScroll(collapse.connection) else Modifier,
+        topPadding = if (nativeBarTop != null) tokens.spacing.screenTop else null,
+        modifier = Modifier
+            .then(
+                if (nativeBarTop != null) {
+                    Modifier.background(tokens.colors.background).padding(top = nativeBarTop)
+                } else {
+                    Modifier
+                },
+            )
+            .then(if (showMonth) Modifier.nestedScroll(collapse.connection) else Modifier),
     ) {
         stickyHeader(key = CALENDAR_HEADER_KEY) {
             Box(modifier = Modifier.fillMaxWidth()) {
