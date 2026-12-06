@@ -342,12 +342,13 @@ internal fun exactTmdbIdCandidate(id: String): String? {
     }
 }
 
-private fun MetaPreview.hasCustomPoster(): Boolean = rawPosterUrl != null && rawPosterUrl != poster
+private fun MetaPreview.hasCustomPoster(): Boolean = poster != null && rawPosterUrl != null && rawPosterUrl != poster
 
 internal fun MetaPreview.awaitingContentLanguages(prefs: ContentLanguagePreferences): MetaPreview = copy(
     name = if (prefs.titles != ContentLanguage.Auto) "…" else name,
     description = if (prefs.descriptions != ContentLanguage.Auto) null else description,
     poster = if (prefs.posters != ContentLanguage.Auto && !hasCustomPoster()) null else poster,
+    rawPosterUrl = if (prefs.posters != ContentLanguage.Auto && !hasCustomPoster()) null else rawPosterUrl,
     banner = if (prefs.backdropsAndLogos != ContentLanguage.Auto) null else banner,
     logo = if (prefs.backdropsAndLogos != ContentLanguage.Auto) null else logo,
 )
@@ -357,11 +358,20 @@ internal fun MetaPreview.withLocalized(
     prefs: ContentLanguagePreferences,
 ): MetaPreview {
     fun chosen(choice: ContentLanguage) = choice != ContentLanguage.Auto
+    val selectedPoster = localized.poster?.takeIf { chosen(prefs.posters) }
+    val customPoster = hasCustomPoster()
     return copy(
         name = localized.title?.takeIf { chosen(prefs.titles) } ?: name,
         description = localized.description?.takeIf { chosen(prefs.descriptions) } ?: description,
-        poster = localized.poster?.takeIf { chosen(prefs.posters) && !hasCustomPoster() } ?: poster,
-        rawPosterUrl = localized.poster?.takeIf { chosen(prefs.posters) && hasCustomPoster() } ?: rawPosterUrl,
+        poster = selectedPoster?.takeUnless { customPoster } ?: poster,
+        // A restored (raw == poster) item is not a custom overlay. Keep its fallback
+        // in step with the selected poster, rather than making the next pass think
+        // that the newly localized poster is a custom URL.
+        rawPosterUrl = when {
+            selectedPoster == null -> rawPosterUrl
+            customPoster || rawPosterUrl != null -> selectedPoster
+            else -> null
+        },
         banner = localized.backdrop?.takeIf { chosen(prefs.backdropsAndLogos) } ?: banner,
         logo = localized.logo?.takeIf { chosen(prefs.backdropsAndLogos) } ?: logo,
     )

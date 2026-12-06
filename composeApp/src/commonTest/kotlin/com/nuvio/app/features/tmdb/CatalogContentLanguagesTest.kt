@@ -152,6 +152,33 @@ class CatalogContentLanguagesTest {
     }
 
     @Test
+    fun restoredPosterDoesNotBecomeACustomOverlayAfterLocalization() {
+        val item = MetaPreview(id = "tt1", type = "movie", name = "Title",
+            poster = "original", rawPosterUrl = "original")
+        val prefs = ContentLanguagePreferences(posters = ContentLanguage.English)
+        val pending = item.awaitingContentLanguages(prefs)
+        assertNull(pending.poster)
+        assertNull(pending.rawPosterUrl)
+        val english = item.withLocalized(CatalogContentLanguages.Localized(poster = "en"), prefs)
+        assertEquals("en", english.poster)
+        assertEquals("en", english.rawPosterUrl)
+        val arabic = english.withLocalized(CatalogContentLanguages.Localized(poster = "ar"),
+            ContentLanguagePreferences(posters = ContentLanguage.Arabic))
+        assertEquals("ar", arabic.poster)
+        assertEquals("ar", arabic.rawPosterUrl)
+    }
+
+    @Test
+    fun missingPrimaryPosterIsNotACustomOverlay() {
+        val item = MetaPreview(id = "tt1", type = "movie", name = "Title",
+            rawPosterUrl = "old")
+        val prefs = ContentLanguagePreferences(posters = ContentLanguage.English)
+        val result = item.withLocalized(CatalogContentLanguages.Localized(poster = "en"), prefs)
+        assertEquals("en", result.poster)
+        assertEquals("en", result.rawPosterUrl)
+    }
+
+    @Test
     fun missingValuesAndAutomaticFieldsKeepTheAddonData() {
         val item = MetaPreview(id = "tt1", type = "movie", name = "Add-on name", poster = "addon-poster", logo = "addon-logo")
         val shown = item.withLocalized(
