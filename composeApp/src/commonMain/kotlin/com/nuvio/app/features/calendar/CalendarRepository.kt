@@ -93,15 +93,19 @@ object CalendarRepository {
     val premiereTargets: Flow<List<CalendarTarget>> = combine(
         LibraryRepository.uiState.map { it.items }.distinctUntilChanged(),
         WatchProgressRepository.uiState
-            .map { state -> state.entries.mapTo(HashSet()) { it.parentMetaId } }
+            .map { state ->
+                state.entries.mapTo(HashSet()) { it.parentMetaId } to
+                    state.entries.mapNotNullTo(HashSet()) { videoSeriesId(it.videoId) }
+            }
             .distinctUntilChanged(),
         WatchedRepository.uiState
             .map { state -> state.items.asSequence().filter { it.season != null }.mapTo(HashSet()) { it.id } }
             .distinctUntilChanged(),
-    ) { library, progressContentIds, watchedContentIds ->
+    ) { library, (progressContentIds, progressSeriesIds), watchedContentIds ->
         calendarPremiereCandidates(
             library = library,
             progressContentIds = progressContentIds,
+            progressSeriesIds = progressSeriesIds,
             watchedContentIds = watchedContentIds,
             siblings = WatchProgressRepository.showIdSiblings(),
             isDropped = WatchProgressRepository::isDroppedShow,
@@ -156,9 +160,9 @@ object CalendarRepository {
             siblings,
             upcoming,
         )
-        val followedIds = followed.flatMapTo(HashSet()) { siblings[it.contentId].orEmpty() + it.contentId }
+        val followedIds = followed.flatMapTo(HashSet()) { siblings.validSiblingIds(it.contentId) }
         followed + premieres.filter { premiere ->
-            (siblings[premiere.contentId].orEmpty() + premiere.contentId).none { it in followedIds }
+            siblings.validSiblingIds(premiere.contentId).none { it in followedIds }
         }
     }.distinctUntilChanged()
         .shareIn(scope, SharingStarted.WhileSubscribed(TARGETS_SHARE_TIMEOUT_MS), replay = 1)

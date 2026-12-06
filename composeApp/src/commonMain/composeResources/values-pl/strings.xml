@@ -608,6 +608,8 @@
     <string name="settings_continue_watching_blur_calendar_title">Rozmyj nieobejrzane w kalendarzu</string>
     <string name="settings_continue_watching_calendar_only_description">Karty z plakatami nie pokazują miniatur odcinków, więc to ustawienie dotyczy tylko kalendarza odcinków.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Uwzględnij nadchodzące odcinki w Kontynuuj oglądanie przed ich emisją.</string>
+    <string name="settings_continue_watching_show_premieres_title">Pokaż premiery w Kontynuuj oglądanie</string>
+    <string name="settings_continue_watching_show_premieres_description">Pokaż pierwszy odcinek nowych seriali z biblioteki w Kontynuuj oglądanie.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Pokaż niewyemitowane następne odcinki</string>
     <string name="settings_continue_watching_section_sort_order">KOLEJNOŚĆ SORTOWANIA</string>
     <string name="settings_continue_watching_sort_mode_title">Kolejność sortowania</string>

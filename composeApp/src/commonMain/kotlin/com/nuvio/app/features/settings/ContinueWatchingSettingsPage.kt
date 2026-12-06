@@ -77,6 +77,8 @@ import nuvio.composeapp.generated.resources.settings_continue_watching_up_next_d
 import nuvio.composeapp.generated.resources.settings_continue_watching_up_next_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_use_episode_thumbnails_calendar_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_use_episode_thumbnails_description
+import nuvio.composeapp.generated.resources.settings_continue_watching_show_premieres_description
+import nuvio.composeapp.generated.resources.settings_continue_watching_show_premieres_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_use_episode_thumbnails_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -88,6 +90,7 @@ internal fun LazyListScope.continueWatchingSettingsContent(
     upNextFromFurthestEpisode: Boolean,
     useEpisodeThumbnails: Boolean,
     showUnairedNextUp: Boolean,
+    showPremieresInCw: Boolean,
     blurNextUp: Boolean,
     showResumePromptOnLaunch: Boolean,
     sortMode: ContinueWatchingSortMode,
@@ -163,6 +166,14 @@ internal fun LazyListScope.continueWatchingSettingsContent(
                     checked = showUnairedNextUp,
                     isTablet = isTablet,
                     onCheckedChange = ContinueWatchingPreferencesRepository::setShowUnairedNextUp,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_continue_watching_show_premieres_title),
+                    description = stringResource(Res.string.settings_continue_watching_show_premieres_description),
+                    checked = showPremieresInCw,
+                    isTablet = isTablet,
+                    onCheckedChange = ContinueWatchingPreferencesRepository::setShowPremieresInCw,
                 )
                 if (useEpisodeThumbnails) {
                     SettingsGroupDivider(isTablet = isTablet)

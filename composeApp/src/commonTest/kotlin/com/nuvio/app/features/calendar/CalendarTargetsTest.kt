@@ -146,6 +146,44 @@ class CalendarTargetsTest {
     }
 
     @Test
+    fun seasonsSharingAnAmbiguousIdStaySeparateTargets() {
+        val targets = calendarTargets(
+            library = listOf(library("tmdb:1", savedAt = now - day), library("tmdb:2", savedAt = now - 2 * day)),
+            progress = emptyList(),
+            nowMs = now,
+            siblings = mapOf(
+                "tt-anthology" to setOf("__ambiguous__"),
+                "tmdb:1" to setOf("tt-anthology", "trakt:1"),
+                "tmdb:2" to setOf("tt-anthology", "trakt:2"),
+            ),
+        )
+
+        assertEquals(listOf("tmdb:1", "tmdb:2"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun validSiblingIdsSkipTheAmbiguousMarkerAndAmbiguousSiblings() {
+        val siblings = mapOf(
+            "tt-anthology" to setOf("__ambiguous__"),
+            "tmdb:1" to setOf("tt-anthology", "trakt:1"),
+        )
+
+        assertEquals(setOf("tt-anthology"), siblings.validSiblingIds("tt-anthology"))
+        assertEquals(setOf("tmdb:1", "trakt:1"), siblings.validSiblingIds("tmdb:1"))
+        assertEquals(setOf("tt-other"), siblings.validSiblingIds("tt-other"))
+    }
+
+    @Test
+    fun seriesIdIsReadFromKnownVideoIdNamespaces() {
+        assertEquals("tt7441658", videoSeriesId("tt7441658:1:2"))
+        assertEquals("kitsu:13209", videoSeriesId("kitsu:13209:42"))
+        assertEquals("mal:63292", videoSeriesId("mal:63292:1"))
+        assertEquals(null, videoSeriesId("tt7441658"))
+        assertEquals(null, videoSeriesId("custom:abc:1"))
+        assertEquals(null, videoSeriesId("kitsu::1"))
+    }
+
+    @Test
     fun seriesPastTheLimitStaysFollowedWhileAnEpisodeIsAnnounced() {
         val targets = calendarTargets(
             library = (1..5).map { library("tt$it", savedAt = now - it) },
