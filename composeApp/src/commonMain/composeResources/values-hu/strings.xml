@@ -577,7 +577,7 @@
     <string name="sentry_turn_off">Kikapcsolás</string>
     <string name="sentry_turn_on">Bekapcsolás</string>
     <string name="settings_advanced_clear_cw_cache">„Nézés folytatása” gyorsítótár törlése</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">A gyorsítótárazott „Nézés folytatása” adatok eltávolítása és a megtekintési előrehaladás frissítése</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">A gyorsítótárazott „Nézés folytatása” adatok eltávolítása, a megtekintési előrehaladás frissítése és a naptár ütemezéseinek újraellenőrzése</string>
     <string name="settings_advanced_clear_cw_cache_done">Gyorsítótár törölve</string>
     <string name="settings_licenses_attributions_section_app">ALKALMAZÁSLICENC</string>
     <string name="settings_licenses_attributions_section_data">ADATOK ÉS SZOLGÁLTATÁSOK</string>
@@ -691,6 +691,7 @@
     <string name="settings_appearance_app_icon_change_failed">Az ikont nem sikerült módosítani. Kérjük, próbáld újra.</string>
     <string name="settings_appearance_app_icon_copper">Rézvörös</string>
     <string name="settings_appearance_app_icon_emerald">Smaragd</string>
+    <string name="settings_appearance_app_icon_gold">Arany</string>
     <string name="settings_appearance_app_icon_graphite">Grafit</string>
     <string name="settings_appearance_app_icon_original">Eredeti</string>
     <string name="settings_appearance_app_icon_rose_gold">Rózsaarany</string>
@@ -732,6 +733,12 @@
     <string name="settings_homescreen_no_sources_selected">Nincs kiválasztva kiemelt forrás</string>
     <string name="settings_homescreen_not_in_hero">Nincs a kiemeltek között</string>
     <string name="settings_homescreen_pin_to_move_toast">A mozgatáshoz szüntesd meg a gyűjtemény felülre kitűzését</string>
+    <string name="settings_homescreen_follow_addons_order">Kiegészítők sorrendjének követése</string>
+    <string name="settings_homescreen_follow_addons_order_description">A katalógusok a kiegészítők sorrendjét és az egyes kiegészítők manifestjét követik. A gyűjtemények továbbra is áthelyezhetők a kiegészítők között.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d katalógus</item>
+        <item quantity="other">%1$d katalógus</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Kitűzött</string>
     <string name="settings_homescreen_pinned_to_top">Felülre kitűzve</string>
     <string name="settings_homescreen_reorder">Átrendezés</string>
@@ -828,7 +835,11 @@
     <string name="settings_continue_watching_resume_prompt_title">Folytatás felajánlása indításkor</string>
     <string name="settings_continue_watching_blur_next_up_description">A nem látott epizódok bélyegképeinek elhomályosítása a Nézés folytatása sorban a spoilerek elkerülése érdekében.</string>
     <string name="settings_continue_watching_blur_next_up_title">Nem látottak elhomályosítása a Nézés folytatásában</string>
+    <string name="settings_continue_watching_blur_calendar_title">Nem látottak elhomályosítása a Naptárban</string>
+    <string name="settings_continue_watching_calendar_only_description">A poszterkártyák nem mutatnak epizód-bélyegképet, ezért ez csak az epizódnaptárra vonatkozik.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">A még adásba nem került, közelgő epizódok megjelenítése a Nézés folytatása sorban.</string>
+    <string name="settings_continue_watching_show_premieres_title">Premierek megjelenítése a Nézés folytatásában</string>
+    <string name="settings_continue_watching_show_premieres_description">A könyvtáradban lévő új sorozatok első epizódjának megjelenítése a Nézés folytatása sorban.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Még le nem adott következő epizódok megjelenítése</string>
     <string name="settings_continue_watching_section_sort_order">RENDEZÉSI SORREND</string>
     <string name="settings_continue_watching_sort_mode_title">Rendezési sorrend</string>
@@ -863,6 +874,7 @@
     <string name="settings_continue_watching_up_next_title">Folytatás a legtovább jutott résztől</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Az epizódok saját bélyegképeinek előnyben részesítése, ha elérhetők.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Epizód-bélyegképek előnyben részesítése a Nézés folytatásában</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Epizód-bélyegképek előnyben részesítése a Naptárban</string>
     <string name="settings_content_discovery_section_home">KEZDŐLAP</string>
     <string name="settings_content_discovery_section_sources">FORRÁSOK</string>
     <string name="settings_content_discovery_section_search">KERESÉS</string>
@@ -997,6 +1009,7 @@
     <string name="settings_meta_details_description">Játékidő, állapot, megjelenés, nyelv és kapcsolódó információk.</string>
     <string name="settings_meta_hero_trailer_playback">Kiemelt előzetes lejátszása</string>
     <string name="settings_meta_hero_trailer_playback_description">Előzetesek automatikus lejátszása a fejlécben, ha elérhető előzetes.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Előzetesek automatikus lejátszása a fejlécben, ha elérhető előzetes. Olyan metaadat-kiegészítő kell hozzá, amely közvetlen előzetes-streameket ad vissza, a YouTube-előzeteseket ez a verzió nem támogatja.</string>
     <string name="settings_meta_episode_cards">Epizódkártyák</string>
     <string name="settings_meta_episode_cards_description">Válaszd ki, hogyan jelenjenek meg az epizódok az adatlapon.</string>
     <string name="settings_meta_episode_style_horizontal">Vízszintes</string>
@@ -1022,18 +1035,10 @@
     <string name="settings_meta_tab_layout_description">Szakaszok csoportosítása lapfülekre, a TV-alkalmazáshoz hasonlóan. Lapfülcsoportonként legfeljebb 3 szakasz rendelhető hozzá.</string>
     <string name="settings_meta_trailers">Előzetesek</string>
     <string name="settings_meta_trailers_description">Előzetesek sora és gyors lejátszási lehetőségek.</string>
-    <string name="settings_notifications_disabled_in_app">Az értesítések jelenleg ki vannak kapcsolva a Nuvióban.</string>
     <string name="settings_notifications_episode_release_alerts">Értesítés új epizódokról</string>
     <string name="settings_notifications_episode_release_alerts_description">Helyi értesítések ütemezése, amikor egy elmentett sorozathoz új epizód válik elérhetővé.</string>
     <string name="settings_notifications_permission_disabled">A rendszerértesítések le vannak tiltva a Nuvio számára. Engedélyezd őket az értesítések és a tesztértesítések fogadásához.</string>
-    <string name="settings_notifications_scheduled_count">Jelenleg %1$d megjelenési értesítés van ütemezve ezen az eszközön.</string>
     <string name="settings_notifications_section_alerts">ÉRTESÍTÉSEK</string>
-    <string name="settings_notifications_section_test">TESZT</string>
-    <string name="settings_notifications_send_test">Tesztértesítés küldése</string>
-    <string name="settings_notifications_sending_test">Tesztértesítés küldése...</string>
-    <string name="settings_notifications_test_for_title">Helyi tesztértesítés küldése a következőről: %1$s.</string>
-    <string name="settings_notifications_test_requires_saved_show">Az értesítések teszteléséhez előbb ments el egy sorozatot a könyvtáradba.</string>
-    <string name="settings_notifications_test_title">Tesztértesítés</string>
     <string name="community_section_title">Közösség</string>
     <string name="community_section_description">Ismerd meg azokat, akik a Nuviót építik és támogatják mobilon, TV-n és weben.</string>
     <string name="community_membership_title">Nuvio-támogatói tagság</string>
@@ -1100,6 +1105,9 @@
     <string name="settings_playback_auto_play_next_episode_description">A következő epizód automatikus indítása, amikor megjelenik az ajánlója.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Tartalék megoldás, ha nincs sorozatnézési csoport</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Automatikusan az első elérhető stream kiválasztása, ha nem található sorozatnézési csoport. Ha ki van kapcsolva, a stream-választó jelenik meg helyette.</string>
+    <string name="settings_playback_still_watching">Még nézed?</string>
+    <string name="settings_playback_still_watching_description">Rákérdez, ha egymás után több epizód indult el automatikusan.</string>
+    <string name="settings_playback_still_watching_threshold">Epizódok száma a rákérdezésig</string>
     <string name="settings_playback_decoder_device_only">Csak eszközdekóderek</string>
     <string name="settings_playback_decoder_prefer_app">Alkalmazásdekóderek előnyben részesítése (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Eszközdekóderek előnyben részesítése</string>
@@ -1228,6 +1236,7 @@
     <string name="settings_playback_subtitle_outline_description">Körvonal rajzolása a felirat szövege köré.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Csak a preferált nyelvek megjelenítése</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Csak a preferált feliratnyelveidnek megfelelő feliratok megjelenítése.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Előbb válassz előnyben részesített vagy másodlagos feliratnyelvet.</string>
     <string name="settings_playback_subtitle_size">Felirat mérete</string>
     <string name="settings_playback_subtitle_strip_sdh">SDH-feliratok tisztítása</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Hangeffektek és beszélőnevek elrejtése a szöveges feliratokból.</string>
@@ -1500,6 +1509,9 @@
     <string name="player_next_episode_playing_via_countdown">Lejátszás %2$d másodperc múlva, forrás: %1$s...</string>
     <string name="player_next_episode_thumbnail">Következő epizód bélyegképe</string>
     <string name="player_next_episode_unaired">Még nem került adásba</string>
+    <string name="player_still_watching_title">Még nézed?</string>
+    <string name="player_still_watching_countdown">Leállítás %1$d mp múlva</string>
+    <string name="player_still_watching_exit">Kilépés</string>
     <string name="player_skip">Átugrás</string>
     <string name="player_skip_intro">Intró átugrása</string>
     <string name="player_skip_outro">Outró átugrása</string>
@@ -1839,9 +1851,6 @@
     <string name="library_remove_title">Eltávolítás a könyvtárból?</string>
     <string name="media_movie">Film</string>
     <string name="notifications_channel_episode_releases_description">Értesítés, ha egy mentett sorozat új epizódja megjelenik.</string>
-    <string name="notifications_test_preview_body">Új epizódról szóló értesítés előnézete.</string>
-    <string name="notifications_test_send_failed">Nem sikerült elküldeni a tesztértesítést.</string>
-    <string name="notifications_test_sent_for">Tesztértesítés elküldve: %1$s.</string>
     <string name="player_unable_to_play_stream">Nem sikerült lejátszani ezt a streamet.</string>
     <string name="player_error_stream_expired">A streamlink lejárt. Próbálj meg egy másik forrást.</string>
     <string name="player_error_stream_removed">A streamlink lejárt, vagy eltávolították. Próbálj meg egy másik forrást.</string>
@@ -2400,6 +2409,14 @@
     </plurals>
     <string name="cw_new_episode">Új epizód</string>
     <string name="cw_new_season">Új évad</string>
+    <string name="cw_premiere">Premier</string>
+    <string name="cw_premiere_date">Premier: %1$s</string>
+    <string name="cw_premiere_today">Ma lesz a premier</string>
+    <string name="cw_premiere_tomorrow">Holnap lesz a premier</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">%1$d nap múlva lesz a premier</item>
+        <item quantity="other">%1$d nap múlva lesz a premier</item>
+    </plurals>
     <!-- Pass 4 — platform stubs and dynamic title fallbacks -->
     <string name="collections_editor_trakt_list_title_format">Trakt-lista (%1$s)</string>
     <string name="external_player_android_system">Android-rendszerlejátszó</string>
@@ -2607,6 +2624,26 @@
     <string name="subtitle_shadow_size">Árnyék mérete</string>
     <string name="subtitle_outline_width">Körvonal vastagsága</string>
     <string name="subtitle_reset_appearance">Megjelenés visszaállítása</string>
+    <string name="calendar_title">Naptár</string>
+    <string name="calendar_today">Ma</string>
+    <string name="calendar_tomorrow">Holnap</string>
+    <string name="calendar_yesterday">Tegnap</string>
+    <string name="calendar_updating">Frissítés...</string>
+    <string name="calendar_empty_title">Nincsenek közelgő epizódok</string>
+    <string name="calendar_empty_subtitle">A könyvtáradban lévő és az általad nézett sorozatok új epizódjai itt jelennek meg</string>
+    <string name="calendar_view_month">Hónap</string>
+    <string name="calendar_view_agenda">Napirend</string>
+    <string name="calendar_previous_month">Előző hónap</string>
+    <string name="calendar_next_month">Következő hónap</string>
+    <string name="calendar_day_empty">Nincs adásba kerülő epizód</string>
+    <string name="calendar_aired">Leadva</string>
+    <string name="calendar_upcoming">Közelgő</string>
+    <string name="calendar_premiere">Premier</string>
+    <string name="calendar_next_airing">Következő: %1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d epizód</item>
+        <item quantity="other">%1$d epizód</item>
+    </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer jobb minőségű feldolgozással.</string>
     <string name="player_android_libmpv_output_gpu_desc">Kompatibilitási renderer a GPU next-tel problémázó eszközökhöz.</string>
 </resources>
