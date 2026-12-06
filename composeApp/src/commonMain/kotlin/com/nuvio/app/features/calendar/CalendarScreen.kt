@@ -38,6 +38,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioPlatformExtraTopPadding
 import com.nuvio.app.core.ui.withVerticalBar
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
+import com.nuvio.app.navigation.nativeNavigationBarVisible
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_empty_subtitle
 import nuvio.composeapp.generated.resources.calendar_empty_title
@@ -64,6 +65,10 @@ fun CalendarScreen(
 
     LaunchedEffect(Unit) {
         CalendarRepository.refreshOnTargetChanges()
+    }
+
+    LaunchedEffect(Unit) {
+        CalendarRepository.viewModeChanges.collect { viewMode = it }
     }
 
     val month = CalendarMonth.fromIndex(monthIndex)
@@ -133,11 +138,16 @@ internal fun CalendarPage(
     val tokens = MaterialTheme.nuvio
     val horizontal = tokens.spacing.screenHorizontal
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val top = if (nativeNavigationBarVisible()) {
+        statusBarTop
+    } else {
+        tokens.spacing.screenTop + statusBarTop + nuvioPlatformExtraTopPadding
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(tokens.colors.background)
-            .padding(top = tokens.spacing.screenTop + statusBarTop + nuvioPlatformExtraTopPadding)
+            .padding(top = top)
             .padding(PaddingValues().withVerticalBar()),
     ) {
         header()
@@ -163,6 +173,7 @@ internal fun CalendarHeader(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (nativeNavigationBarVisible()) return
     NuvioScreenHeader(
         title = stringResource(Res.string.calendar_title),
         modifier = modifier,

@@ -20,14 +20,17 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -73,6 +76,11 @@ object CalendarRepository {
     private val loaded = MutableStateFlow<Loaded?>(null)
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val pendingRefresh = MutableStateFlow(PendingRefresh())
+    private val viewModeUpdates = MutableSharedFlow<CalendarViewMode>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val viewModeChanges: Flow<CalendarViewMode> = viewModeUpdates.asSharedFlow()
     private val fetchPermits = Semaphore(CALENDAR_FETCH_CONCURRENCY)
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -245,6 +253,13 @@ object CalendarRepository {
 
     fun setViewMode(mode: CalendarViewMode) {
         CalendarStorage.saveViewMode(mode.name)
+        viewModeUpdates.tryEmit(mode)
+    }
+
+    fun toggleViewMode(): CalendarViewMode {
+        val mode = if (viewMode() == CalendarViewMode.MONTH) CalendarViewMode.AGENDA else CalendarViewMode.MONTH
+        setViewMode(mode)
+        return mode
     }
 
     fun refresh() {

@@ -3,7 +3,6 @@ package com.nuvio.app.features.calendar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,8 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
-import com.nuvio.app.navigation.LocalNativeNavigationBarHidden
-import com.nuvio.app.navigation.LocalUseNativeNavigation
+import com.nuvio.app.navigation.nativeNavigationBarVisible
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_back
 import nuvio.composeapp.generated.resources.calendar_title
@@ -117,7 +115,9 @@ private fun CompactToolbar(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.nuvio.colors
-    val nativeBar = LocalUseNativeNavigation.current && !LocalNativeNavigationBarHidden.current
+    val nativeBar = nativeNavigationBarVisible()
+    val showMonth = viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
+    if (nativeBar && !showMonth) return
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -132,8 +132,8 @@ private fun CompactToolbar(
                 )
             }
         }
-        when {
-            viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty() -> MonthNavigation(
+        if (showMonth) {
+            MonthNavigation(
                 state = state,
                 month = month,
                 selectedDay = selectedDay,
@@ -141,8 +141,8 @@ private fun CompactToolbar(
                 onDaySelected = onDaySelected,
                 modifier = Modifier.weight(1f),
             )
-            nativeBar -> Spacer(modifier = Modifier.weight(1f))
-            else -> Text(
+        } else {
+            Text(
                 text = stringResource(Res.string.calendar_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
@@ -150,7 +150,9 @@ private fun CompactToolbar(
                 modifier = Modifier.weight(1f),
             )
         }
-        ViewModeButton(viewMode, onViewModeChange)
+        if (!nativeBar) {
+            ViewModeButton(viewMode, onViewModeChange)
+        }
     }
 }
 
