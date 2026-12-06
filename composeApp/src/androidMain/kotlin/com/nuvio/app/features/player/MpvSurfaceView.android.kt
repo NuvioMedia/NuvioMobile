@@ -11,6 +11,7 @@ import android.view.SurfaceView
 import android.view.TextureView
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import com.nuvio.app.features.audiosync.AudioSyncTaps
 import `is`.xyz.mpv.MPV
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
         // Keep libmpv alive after an end-file error so UA fallback and manual retries can loadfile.
         mpv.setOptionString("idle", "yes")
         observeProperties()
+        AudioSyncTaps.attachMpv(mpv, this)
         addView(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) createSurfaceView() else createTextureView())
     }
 
@@ -91,7 +93,10 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
         destroyJob = mpvScope.launch {
             try {
                 detachSurface()
-                if (mpvInstance.isInitialized()) runCatching { mpv.close() }.onFailure(::logFailure)
+                if (mpvInstance.isInitialized()) {
+                    AudioSyncTaps.detachMpv(mpv)
+                    runCatching { mpv.close() }.onFailure(::logFailure)
+                }
             } finally {
                 mpvDispatcher.close()
             }
