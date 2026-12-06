@@ -71,6 +71,7 @@ internal object AddonManifestParser {
                 type = catalog.requiredString("type"),
                 id = catalog.requiredString("id"),
                 name = catalog.optionalString("name").orEmpty().ifBlank { catalog.requiredString("id") },
+                showInHome = catalog.boolean("showInHome", defaultValue = true),
                 extra = catalog.array("extra").mapNotNull { extraElement ->
                     extraElement.jsonObject.optionalString("name")?.takeIf { it.isNotBlank() }?.let { name ->
                         AddonExtraProperty(
@@ -111,8 +112,8 @@ internal object AddonManifestParser {
     private fun JsonObject.array(name: String): JsonArray =
         (this[name] as? JsonArray) ?: JsonArray(emptyList())
 
-    private fun JsonObject.boolean(name: String): Boolean =
-        this[name]?.jsonPrimitive?.booleanOrNull == true
+    private fun JsonObject.boolean(name: String, defaultValue: Boolean = false): Boolean =
+        this[name]?.jsonPrimitive?.booleanOrNull ?: defaultValue
 
     private fun JsonObject.int(name: String): Int? =
         this[name]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
