@@ -838,6 +838,8 @@
     <string name="settings_continue_watching_blur_calendar_title">Làm mờ Chưa xem trong Lịch</string>
     <string name="settings_continue_watching_calendar_only_description">Thẻ poster không hiển thị ảnh thu nhỏ của tập phim, nên tùy chọn này chỉ áp dụng cho lịch phát sóng tập phim.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Bao gồm các tập sắp phát sóng trong Tiếp tục xem trước khi phát sóng.</string>
+    <string name="settings_continue_watching_show_premieres_title">Hiển thị mục Ra mắt trong Tiếp tục xem</string>
+    <string name="settings_continue_watching_show_premieres_description">Hiển thị tập đầu tiên của các loạt phim mới từ thư viện của bạn trong Tiếp tục xem.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Hiển thị tập tiếp theo chưa phát sóng</string>
     <string name="settings_continue_watching_section_sort_order">THỨ TỰ SẮP XẾP</string>
     <string name="settings_continue_watching_sort_mode_title">Thứ tự sắp xếp</string>
@@ -1007,6 +1009,7 @@
     <string name="settings_meta_details_description">Thời lượng, trạng thái, ngày phát hành, ngôn ngữ và thông tin liên quan</string>
     <string name="settings_meta_hero_trailer_playback">Phát trailer trong Khu vực Nổi bật</string>
     <string name="settings_meta_hero_trailer_playback_description">Tự động phát xem trước trailer trong Khu vực Nổi bật khi có sẵn trailer</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Phát bản xem trước trailer trong khu vực nổi bật khi có sẵn trailer. Yêu cầu tiện ích siêu dữ liệu trả về luồng trailer trực tiếp; phiên bản này chưa hỗ trợ trailer từ YouTube.</string>
     <string name="settings_meta_episode_cards">Thẻ tập phim</string>
     <string name="settings_meta_episode_cards_description">Chọn cách các tập phim được hiển thị trên màn hình siêu dữ liệu.</string>
     <string name="settings_meta_episode_style_horizontal">Ngang</string>
