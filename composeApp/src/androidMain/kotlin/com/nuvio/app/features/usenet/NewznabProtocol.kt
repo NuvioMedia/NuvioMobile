@@ -31,13 +31,22 @@ internal data class UsenetSearchRequest(
     val namesakes: List<UsenetNamesake>? = null,
     /** A series' vote count, which a namesake's is weighed against. */
     val votes: Int? = null,
+    /** The searched episode's air day and name; looked up only when a namesake has that episode too. */
+    val episodeFacts: UsenetEpisodeFacts? = null,
     val season: Int? = null,
     val episode: Int? = null,
     val series: Boolean = false
 )
 
-/** Another series of a series' name: its first air year, origin countries and vote count. */
-internal data class UsenetNamesake(val year: Int?, val countries: Set<String> = emptySet(), val votes: Int = 0)
+/**
+ * Another series of a series' name: its first air year, origin countries and vote count, and its
+ * episode of the searched number when it has one.
+ */
+internal data class UsenetNamesake(val year: Int?, val countries: Set<String> = emptySet(), val votes: Int = 0,
+    val episode: UsenetEpisodeFacts? = null)
+
+/** An episode's air day, as the millisecond it starts at (UTC), and its name; each null when unknown. */
+internal data class UsenetEpisodeFacts(val aired: Long? = null, val name: String? = null)
 
 @kotlinx.serialization.Serializable
 internal data class NewznabCapabilities(
@@ -276,9 +285,10 @@ internal object NewznabProtocol {
      * The [releases] of a series' episode that its name does not give to another series of its
      * name: by years none of which is within one of its first air year or its season's (any year
      * of its run when the season's is unknown), or, when another series of its name is known, by
-     * another country's tag (The.Office.US). Indexers file both under either show, and searching
-     * by title finds both. Every name passes when its year is unknown, and a pack of several
-     * seasons keeps its years, which may be any of theirs.
+     * another country's tag (The.Office.US), or, when one of them has the same episode, by that
+     * episode's name or the day a bare name was posted. Indexers file both under either show, and
+     * searching by title finds both. Every name passes when its year is unknown, and a pack of
+     * several seasons keeps its years, which may be any of theirs.
      */
     fun seriesResultsOf(show: UsenetSearchRequest, releases: List<UsenetRelease>): List<UsenetRelease> {
         if (show.year == null) return releases
@@ -316,13 +326,13 @@ internal object NewznabProtocol {
 
     /** What a release name says of the series it is of. */
     private enum class SeriesName {
-        /** Named after the series with its year or country next to its title. */
+        /** Named after the series with its year or country next to its title, or with its episode's name. */
         OWN,
         /** Named after the series, with only a year after its episode number that fits it: kept, but no proof. */
         DATED,
         /** Named after the series, with no year or country. */
         BARE,
-        /** Named with another series' year or country. */
+        /** Named with another series' year, country or episode name, or bare and posted when only another's episode was out. */
         ANOTHER,
         /** Not named after the series (obfuscated, or another name), with no year or country against it. */
         UNKNOWN
@@ -381,8 +391,54 @@ internal object NewznabProtocol {
             titles.none { isNamedAs(name, it, series = true) } -> SeriesName.UNKNOWN
             titleYears.any(fits) || countryOwn -> SeriesName.OWN
             years.isNotEmpty() -> SeriesName.DATED
-            else -> SeriesName.BARE
+            else -> bareName(release, show, name, marker)
         }
+    }
+
+    /**
+     * Whose a bare name is when a series of its name has the searched episode too: groups leave
+     * the names of both bare when neither is far better known (Dark.Matter.S02E01 is posted for
+     * the 2015 series and for the 2024 one). The episode's name after its number tells, when it
+     * gives only one of theirs. Without it, the day it was posted does, once the two episodes aired
+     * days apart: a release posted before an episode aired is not of it, and one posted in the
+     * [NEW_RELEASES_MS] after the later episode aired, while its new releases come out, is taken for
+     * that one, so a re-post of the earlier episode then is lost. That holds only when the later one
+     * is about as well known as [show], with at least 1/[LATER_NAMESAKE_VOTE_RATIO] of its votes:
+     * groups name a less known series with its year (Gossip.Girl.2021.S01E01), and the bare names
+     * posted since are re-posts of the better known one. Bare names posted later still are re-posts
+     * of either (a Blu-ray remux of the earlier episode, a year on), and are the later one's only
+     * when it has [BETTER_KNOWN_LATER_RATIO] times the votes of [show]. Packs of several seasons stay bare.
+     */
+    private fun bareName(release: UsenetRelease, show: UsenetSearchRequest, name: List<String>, marker: Int): SeriesName {
+        val own = show.episodeFacts ?: return SeriesName.BARE
+        val namesakes = show.namesakes.orEmpty().filter { it.episode != null }
+        val others = namesakes.mapNotNull { it.episode }
+        if (others.isEmpty()) return SeriesName.BARE
+        // Release names give the episode's name right after its number.
+        val after = if (marker < 0 || release.packSeasons.isNotEmpty()) emptyList()
+            else name.drop(marker).dropWhile { EPISODE_NUMBER.matches(it) }
+        fun named(episode: UsenetEpisodeFacts): Boolean {
+            val title = episode.name?.let { words(it) }?.takeIf { it.isNotEmpty() && !PLACEHOLDER_EPISODE.matches(it) }
+                ?.split(' ') ?: return false
+            return after.size >= title.size && after.subList(0, title.size) == title
+        }
+        val ownName = named(own)
+        if (ownName != others.any(::named)) return if (ownName) SeriesName.OWN else SeriesName.ANOTHER
+        val aired = own.aired ?: return SeriesName.BARE
+        val posted = release.publishedAt.takeIf { it > 0 } ?: return SeriesName.BARE
+        if (release.packSeasons.size > 1) return SeriesName.BARE
+        val votes = show.votes
+        val another = namesakes.any { other ->
+            val otherAired = other.episode?.aired ?: return@any false
+            when {
+                otherAired - aired > AIR_DAY_MARGIN_MS -> posted >= otherAired - AIR_DAY_MARGIN_MS && votes != null &&
+                    (other.votes.toLong() >= votes.toLong() * BETTER_KNOWN_LATER_RATIO || posted < otherAired + NEW_RELEASES_MS &&
+                        other.votes.toLong() * LATER_NAMESAKE_VOTE_RATIO >= votes)
+                aired - otherAired > AIR_DAY_MARGIN_MS -> posted < aired - AIR_DAY_MARGIN_MS
+                else -> false
+            }
+        }
+        return if (another) SeriesName.ANOTHER else SeriesName.BARE
     }
 
     /**
@@ -409,15 +465,19 @@ internal object NewznabProtocol {
      * the title only articles may come; after it, the year, the episode or release tags.
      *
      * Series names often keep a prefix the metadata title drops (Marvels Daredevil); the episode
-     * number vouches for those, except an article before a one-word title (The Batman is not Batman),
-     * and the title must come before that number: after it comes the episode's own name
-     * (Supernoobs.S01E02.Super.Noob.Suits is not Suits).
+     * number vouches for those, and the title must come before that number: after it comes the
+     * episode's own name (Supernoobs.S01E02.Super.Noob.Suits is not Suits). A one-word title takes
+     * one such word at most, and never an article: a longer name is another show's that ends with
+     * it (The Batman is not Batman, Chief of War is not War). Numbers before it, such as an
+     * upload's part count ([1/2] "War.S01E02.mkv"), are not words of a name.
      * A movie may carry a subtitle before its year (Star Wars Episode IV A New Hope 1977), which the
      * year check then judges, so a sequel only passes if it came out within a year.
      */
     private fun isNamedAs(name: List<String>, title: List<String>, series: Boolean): Boolean =
         (0..name.size - title.size).any { i ->
             if (name.subList(i, i + title.size) != title) return@any false
+            if (series && title.size == 1 && name.subList(0, i).filterNot { word -> word.all(Char::isDigit) }
+                    .let { prefix -> prefix.size > 1 || prefix.size == 1 && prefix[0] in ARTICLES }) return@any false
             val before = name.subList(0, i)
             val leading = if (series) before.none { EPISODE_NUMBER.matches(it) } &&
                 (title.size > 1 || before.isEmpty() || before.any { it !in ARTICLES })
@@ -521,6 +581,16 @@ internal object NewznabProtocol {
     const val MIN_NAMESAKE_VOTES = 10
     /** How many times the votes of a newer series of its name an older one needs for bare names to be its. */
     const val NAMESAKE_VOTE_RATIO = 10
+    /** How many times a later namesake's votes a series may have for bare names posted since its episode to be the namesake's. */
+    private const val LATER_NAMESAKE_VOTE_RATIO = 2
+    /** How long after an episode aired its new releases come out; bare names posted later are re-posts. */
+    private const val NEW_RELEASES_MS = 90 * 24 * 60 * 60 * 1000L
+    /** How many times a series' votes a later namesake needs for re-posts since its episode to be its. */
+    private const val BETTER_KNOWN_LATER_RATIO = 2
+    /** How far a release may be posted from the day its episode aired: time zones, and evening releases. */
+    private const val AIR_DAY_MARGIN_MS = 2 * 24 * 60 * 60 * 1000L
+    /** The name TMDB gives an episode it has no name for. */
+    private val PLACEHOLDER_EPISODE = Regex("episode \\d+")
     private val RELEASE_MARKER = Regex("(?:19|20)\\d{2}|s\\d{1,3}(?:e\\d{1,4})*|e\\d{1,4}|\\d{1,2}x\\d{1,3}|" +
         "\\d{3,4}[pi]|[48]k|\\d{1,2}bit|season|complete")
     /** Words that start the tags of a release name: language, edition, source, codec, country. */
@@ -607,7 +677,8 @@ internal object NewznabProtocol {
     fun arrange(releases: List<UsenetRelease>, config: UsenetSourceConfiguration,
         now: Long = System.currentTimeMillis(), seasonEpisodes: Map<Int, Int>? = null, series: Boolean = false,
         rank: (UsenetRelease) -> Int = { 0 }): List<UsenetRelease> {
-        val priority = config.indexers.mapIndexed { i, indexer -> indexer.id to i }.toMap()
+        // Indexers of equal priority tie, so their results mix; list order only picks the copy kept by [withoutDuplicates].
+        val priority = config.indexers.associate { it.id to it.priority }
         val filtered = releases.filter {
             !it.passworded && (!config.excludeLowQuality || !it.lowQuality) && (!config.excludeFullDisc || !it.fullDisc) &&
                 (config.minResolution == 0 || it.resolution >= config.minResolution) &&
@@ -630,11 +701,13 @@ internal object NewznabProtocol {
             }
             return StreamRankingEngines.get(profile).rank(candidates, now).take(config.resultLimit).map { it.candidate.value }
         }
+        fun shownSize(release: UsenetRelease) = StreamRankingEngine.sizeAsShown(release.episodeSize(seasonEpisodes))
         val primary = when (config.sort) {
-            UsenetSort.QUALITY -> compareByDescending<UsenetRelease> { it.resolution }
-            UsenetSort.LARGEST -> compareByDescending<UsenetRelease> { it.episodeSize(seasonEpisodes) }
+            // Within a resolution the larger release first, as with Largest first; indexer priority only breaks ties.
+            UsenetSort.QUALITY -> compareByDescending<UsenetRelease> { it.resolution }.thenByDescending(::shownSize)
+            UsenetSort.LARGEST -> compareByDescending(::shownSize)
             UsenetSort.SMALLEST -> compareBy<UsenetRelease> {
-                it.episodeSize(seasonEpisodes).takeIf { size -> size > 0 } ?: Long.MAX_VALUE
+                if (it.episodeSize(seasonEpisodes) > 0) shownSize(it) else Long.MAX_VALUE
             }
             UsenetSort.NEWEST -> compareByDescending<UsenetRelease> { it.publishedAt }
             UsenetSort.INDEXER -> compareBy<UsenetRelease> { priority[it.indexerId] ?: Int.MAX_VALUE }

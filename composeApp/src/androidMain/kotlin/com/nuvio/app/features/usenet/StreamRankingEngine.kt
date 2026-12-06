@@ -130,6 +130,7 @@ private object StreamReleaseParser {
     }
 }
 
+/** [indexerOrder] is the indexer's priority, lowest first; indexers of equal priority tie. */
 internal data class StreamRankingCandidate<T>(val value: T, val facts: StreamRankingFacts, val key: String,
     val reliability: Int = 1, val indexerOrder: Int = 0)
 internal data class StreamRankingResult<T>(val candidate: StreamRankingCandidate<T>, val score: Int,
@@ -213,7 +214,7 @@ internal class StreamRankingEngine(val profile: StreamRankingProfile) {
                 StreamRankingKey.SIZE_PREFERENCE to (if (preferredSize > 0 && facts.sizeBytes != null && facts.sizeBytes > preferredSize * GIB) 0.0 else 1.0),
                 StreamRankingKey.RESOLUTION to facts.resolution.takeIf { it > 0 }?.toDouble(),
                 StreamRankingKey.QUALITY to QUALITY_VALUES[facts.quality]?.toDouble(),
-                StreamRankingKey.SIZE to facts.sizeBytes?.toDouble(),
+                StreamRankingKey.SIZE to facts.sizeBytes?.let { sizeAsShown(it).toDouble() },
                 StreamRankingKey.AGE to facts.publishedAt?.toDouble(),
                 StreamRankingKey.INDEXER to -candidate.indexerOrder.toDouble()
             )
@@ -248,6 +249,12 @@ internal class StreamRankingEngine(val profile: StreamRankingProfile) {
 
     companion object {
         const val GIB = 1073741824.0
+
+        /**
+         * A size in hundredths of a GB, as results show it. Indexers report the same release a few
+         * bytes apart, so sizes that look equal are ordered by the next key rather than by those bytes.
+         */
+        fun sizeAsShown(bytes: Long): Long = Math.round(bytes / (GIB / 100))
         private val NUMERIC_FIELDS = setOf(StreamRankingField.SIZE_GB, StreamRankingField.AGE_DAYS, StreamRankingField.RESOLUTION)
         private val QUALITY_VALUES = mapOf(StreamReleaseQuality.REMUX to 7, StreamReleaseQuality.BLURAY to 6,
             StreamReleaseQuality.WEB_DL to 5, StreamReleaseQuality.WEBRIP to 4, StreamReleaseQuality.HDTV to 3,
