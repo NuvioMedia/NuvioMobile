@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
@@ -118,6 +119,7 @@ internal fun PlayerControlsShell(
     onAudioClick: () -> Unit,
     onVideoSettingsClick: (() -> Unit)? = null,
     onSourcesClick: (() -> Unit)? = null,
+    onDiscTitlesClick: (() -> Unit)? = null,
     onEpisodesClick: (() -> Unit)? = null,
     chapters: List<PlayerChapter> = emptyList(),
     onChaptersClick: (() -> Unit)? = null,
@@ -162,6 +164,7 @@ internal fun PlayerControlsShell(
             onSubtitleClick = onSubtitleClick,
             onAudioClick = onAudioClick,
             onSourcesClick = onSourcesClick,
+            onDiscTitlesClick = onDiscTitlesClick,
             onEpisodesClick = onEpisodesClick,
             onChaptersClick = onChaptersClick,
             chapters = chapters,
@@ -317,6 +320,7 @@ internal fun PlayerControlsShell(
                     onSubtitleClick = onSubtitleClick,
                     onAudioClick = onAudioClick,
                     onSourcesClick = onSourcesClick,
+                    onDiscTitlesClick = onDiscTitlesClick,
                     onEpisodesClick = onEpisodesClick,
                     chapters = chapters,
                     onChaptersClick = onChaptersClick,
@@ -368,6 +372,7 @@ internal fun PlayerControlsShell(
                         onSubtitleClick = onSubtitleClick,
                         onAudioClick = onAudioClick,
                         onSourcesClick = onSourcesClick,
+                        onDiscTitlesClick = onDiscTitlesClick,
                         onEpisodesClick = onEpisodesClick,
                         onChaptersClick = onChaptersClick,
                         onNextEpisodeClick = onNextEpisodeClick,
@@ -692,6 +697,7 @@ private fun ProgressControls(
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
     onSourcesClick: (() -> Unit)? = null,
+    onDiscTitlesClick: (() -> Unit)? = null,
     onEpisodesClick: (() -> Unit)? = null,
     chapters: List<PlayerChapter> = emptyList(),
     onChaptersClick: (() -> Unit)? = null,
@@ -767,6 +773,13 @@ private fun ProgressControls(
                             label = stringResource(Res.string.compose_player_sources),
                             painter = sourcePainter,
                             onClick = onSourcesClick,
+                        )
+                    }
+                    if (onDiscTitlesClick != null) {
+                        PlayerActionPillButton(
+                            label = stringResource(Res.string.player_disc_titles),
+                            icon = Icons.Rounded.Album,
+                            onClick = onDiscTitlesClick,
                         )
                     }
                     if (onEpisodesClick != null) {
