@@ -577,7 +577,7 @@
     <string name="sentry_turn_off">Désactiver</string>
     <string name="sentry_turn_on">Activer</string>
     <string name="settings_advanced_clear_cw_cache">Vider le cache de Continuer à regarder</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">Supprimer les données en cache de Continuer à regarder et actualiser la progression de visionnage.</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">Supprimer les données en cache de Continuer à regarder, actualiser la progression de visionnage et vérifier à nouveau les programmations du calendrier.</string>
     <string name="settings_advanced_clear_cw_cache_done">Cache vidé</string>
     <string name="settings_licenses_attributions_section_app">LICENCE DE L’APPLICATION</string>
     <string name="settings_licenses_attributions_section_data">DONNÉES ET SERVICES</string>
@@ -835,6 +835,8 @@
     <string name="settings_continue_watching_resume_prompt_title">Invite de reprise au démarrage</string>
     <string name="settings_continue_watching_blur_next_up_description">Flouter les miniatures des épisodes non vus dans Continuer à regarder pour éviter les spoilers.</string>
     <string name="settings_continue_watching_blur_next_up_title">Flouter les non vus dans Continuer à regarder</string>
+    <string name="settings_continue_watching_blur_calendar_title">Flouter les non vus dans le calendrier</string>
+    <string name="settings_continue_watching_calendar_only_description">Les cartes d’affiche n’affichent pas les miniatures d’épisodes, donc ce réglage s’applique uniquement au calendrier des épisodes.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Inclure les épisodes à venir dans Continuer à regarder avant leur diffusion.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Afficher les prochains épisodes non diffusés</string>
     <string name="settings_continue_watching_section_sort_order">ORDRE DE TRI</string>
@@ -870,6 +872,7 @@
     <string name="settings_continue_watching_up_next_title">Suite à partir de l’épisode le plus avancé</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Préfère les miniatures d’épisodes lorsqu’elles sont disponibles.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Préférer les miniatures d’épisodes dans Continuer à regarder</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Préférer les miniatures d’épisodes dans le calendrier</string>
     <string name="settings_content_discovery_section_home">ACCUEIL</string>
     <string name="settings_content_discovery_section_sources">SOURCES</string>
     <string name="settings_content_discovery_section_search">RECHERCHE</string>
@@ -1029,18 +1032,10 @@
     <string name="settings_meta_tab_layout_description">Regroupe les sections en onglets comme dans l’application TV. Attribue jusqu’à 3 sections par groupe d’onglets.</string>
     <string name="settings_meta_trailers">Bandes-annonces</string>
     <string name="settings_meta_trailers_description">Rangée de bandes-annonces et raccourcis de lecture</string>
-    <string name="settings_notifications_disabled_in_app">Les notifications sont actuellement désactivées dans Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Alertes de sortie d’épisodes</string>
     <string name="settings_notifications_episode_release_alerts_description">Programme des notifications locales lorsqu’un nouvel épisode d’une série enregistrée devient disponible.</string>
     <string name="settings_notifications_permission_disabled">Les notifications système sont désactivées pour Nuvio. Activez-les pour recevoir des alertes et des notifications de test.</string>
-    <string name="settings_notifications_scheduled_count">Il y a actuellement %1$d alertes de sortie programmées sur cet appareil.</string>
     <string name="settings_notifications_section_alerts">ALERTES</string>
-    <string name="settings_notifications_section_test">TEST</string>
-    <string name="settings_notifications_send_test">Envoyer une notification de test</string>
-    <string name="settings_notifications_sending_test">Envoi de la notification de test…</string>
-    <string name="settings_notifications_test_for_title">Envoyer une notification locale de test pour %1$s.</string>
-    <string name="settings_notifications_test_requires_saved_show">Enregistrez d’abord une série dans votre bibliothèque pour tester les notifications.</string>
-    <string name="settings_notifications_test_title">Notification de test</string>
     <string name="community_section_title">Communauté</string>
     <string name="community_section_description">Découvrez les personnes qui construisent et soutiennent Nuvio sur Mobile, TV et Web.</string>
     <string name="community_membership_title">Adhésion Supporter Nuvio</string>
@@ -1853,9 +1848,6 @@
     <string name="library_remove_title">Retirer de la bibliothèque&#160;?</string>
     <string name="media_movie">Film</string>
     <string name="notifications_channel_episode_releases_description">Alertes lorsqu’un nouvel épisode d’une série enregistrée est disponible.</string>
-    <string name="notifications_test_preview_body">Aperçu de l’alerte de sortie d’épisode</string>
-    <string name="notifications_test_send_failed">Impossible d’envoyer une notification de test.</string>
-    <string name="notifications_test_sent_for">Notification de test envoyée pour %1$s.</string>
     <string name="player_unable_to_play_stream">Impossible de lire ce flux.</string>
     <string name="player_error_stream_expired">Le lien du flux a expiré. Essayez une autre source.</string>
     <string name="player_error_stream_removed">Le lien du flux a expiré ou a été supprimé. Essayez une autre source.</string>
@@ -2414,6 +2406,14 @@
     </plurals>
     <string name="cw_new_episode">Nouvel épisode</string>
     <string name="cw_new_season">Nouvelle saison</string>
+    <string name="cw_premiere">Première</string>
+    <string name="cw_premiere_date">Première le %1$s</string>
+    <string name="cw_premiere_today">Première aujourd’hui</string>
+    <string name="cw_premiere_tomorrow">Première demain</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">Première dans %1$d jour</item>
+        <item quantity="other">Première dans %1$d jours</item>
+    </plurals>
     <!-- Pass 4 — platform stubs and dynamic title fallbacks -->
     <string name="collections_editor_trakt_list_title_format">Liste Trakt %1$s</string>
     <string name="external_player_android_system">Lecteur système Android</string>
@@ -2621,6 +2621,26 @@
     <string name="subtitle_shadow_size">Taille de l’ombre</string>
     <string name="subtitle_outline_width">Épaisseur du contour</string>
     <string name="subtitle_reset_appearance">Réinitialiser l’apparence</string>
-    <string name="player_android_libmpv_output_gpu_next_desc">Rendu libmpv moderne avec un traitement de meilleure qualité.</string>
-    <string name="player_android_libmpv_output_gpu_desc">Rendu de compatibilité pour les appareils rencontrant des problèmes avec GPU next.</string>
+    <string name="calendar_title">Calendrier</string>
+    <string name="calendar_today">Aujourd’hui</string>
+    <string name="calendar_tomorrow">Demain</string>
+    <string name="calendar_yesterday">Hier</string>
+    <string name="calendar_updating">Mise à jour…</string>
+    <string name="calendar_empty_title">Aucun épisode à venir</string>
+    <string name="calendar_empty_subtitle">Les nouveaux épisodes des séries de votre bibliothèque et de celles que vous regardez apparaissent ici.</string>
+    <string name="calendar_view_month">Mois</string>
+    <string name="calendar_view_agenda">Agenda</string>
+    <string name="calendar_previous_month">Mois précédent</string>
+    <string name="calendar_next_month">Mois suivant</string>
+    <string name="calendar_day_empty">Aucune diffusion</string>
+    <string name="calendar_aired">Diffusé</string>
+    <string name="calendar_upcoming">À venir</string>
+    <string name="calendar_premiere">Première</string>
+    <string name="calendar_next_airing">Suivant&#160;: %1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d épisode</item>
+        <item quantity="other">%1$d épisodes</item>
+    </plurals>
+    <string name="player_android_libmpv_output_gpu_next_desc">Rendu libmpv moderne avec un traitement de meilleure qualité</string>
+    <string name="player_android_libmpv_output_gpu_desc">Rendu de compatibilité pour les appareils rencontrant des problèmes avec GPU next</string>
 </resources>
