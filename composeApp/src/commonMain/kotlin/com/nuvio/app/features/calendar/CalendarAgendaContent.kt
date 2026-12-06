@@ -3,6 +3,7 @@ package com.nuvio.app.features.calendar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ internal fun LazyListScope.calendarAgendaContent(
     state: CalendarUiState,
     listState: LazyListState,
     onEntryClick: (CalendarEntry) -> Unit,
+    columns: Int = 1,
 ) {
     val todayIso = isoDateFromEpochDay(state.today)
     items(state.days, key = { agendaKey(it.epochDay) }) { day ->
@@ -53,16 +55,24 @@ internal fun LazyListScope.calendarAgendaContent(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                day.entries.forEach { entry ->
-                    key(entry.key) {
-                        CalendarEpisodeRow(
-                            entry = entry,
-                            todayIso = todayIso,
-                            blurUnwatched = state.blurUnwatchedEpisodes && entry.key !in state.watchedKeys,
-                            useEpisodeThumbnails = state.useEpisodeThumbnails,
-                            onClick = { onEntryClick(entry) },
-                            thumbnailWidth = 104.dp,
-                        )
+                day.entries.chunked(columns).forEach { line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        line.forEach { entry ->
+                            key(entry.key) {
+                                CalendarEpisodeRow(
+                                    entry = entry,
+                                    todayIso = todayIso,
+                                    blurUnwatched = state.blurUnwatchedEpisodes && entry.key !in state.watchedKeys,
+                                    useEpisodeThumbnails = state.useEpisodeThumbnails,
+                                    onClick = { onEntryClick(entry) },
+                                    modifier = Modifier.weight(1f),
+                                    thumbnailWidth = 104.dp,
+                                )
+                            }
+                        }
+                        repeat(columns - line.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -91,7 +101,7 @@ private fun Modifier.pinnedInDay(listState: LazyListState, key: Any): Modifier =
 }
 
 @Composable
-private fun DateBadge(epochDay: Long, today: Long, modifier: Modifier = Modifier) {
+internal fun DateBadge(epochDay: Long, today: Long, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.nuvio.colors
     val isToday = epochDay == today
     val weekday = if (isToday) stringResource(Res.string.calendar_today) else rememberDateText(epochDay, "EEE")

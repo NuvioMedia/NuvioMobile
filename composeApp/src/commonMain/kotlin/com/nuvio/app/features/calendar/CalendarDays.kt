@@ -60,7 +60,8 @@ data class CalendarMonthCell(
     val dayOfMonth: Int,
     val inMonth: Boolean,
     val isToday: Boolean,
-    val artwork: String?,
+    val poster: String?,
+    val background: String?,
     val overflow: Int,
 )
 
@@ -172,12 +173,14 @@ internal fun buildMonthGrid(
     return List(CALENDAR_GRID_CELLS) { index ->
         val epochDay = start + index
         val shows = daysByDate[epochDay]?.entries?.distinctBy { it.contentId }.orEmpty()
+        val lead = shows.firstOrNull()
         CalendarMonthCell(
             epochDay = epochDay,
             dayOfMonth = isoDateFromEpochDay(epochDay).substring(8, 10).toInt(),
             inMonth = epochDay in first until end,
             isToday = epochDay == today,
-            artwork = shows.firstOrNull()?.let { it.poster ?: it.background },
+            poster = lead?.poster,
+            background = lead?.background,
             overflow = (shows.size - 1).coerceAtLeast(0),
         )
     }

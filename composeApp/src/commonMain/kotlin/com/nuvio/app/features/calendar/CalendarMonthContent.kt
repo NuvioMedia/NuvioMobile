@@ -1,14 +1,20 @@
 package com.nuvio.app.features.calendar
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.time.isoDateFromEpochDay
 import com.nuvio.app.core.ui.Chip
@@ -26,6 +32,7 @@ internal fun LazyListScope.calendarMonthContent(
     selectedDay: Long,
     onDaySelected: (Long) -> Unit,
     onEntryClick: (CalendarEntry) -> Unit,
+    thumbnailWidth: Dp = 128.dp,
 ) {
     val entries = state.daysByDate[selectedDay]?.entries.orEmpty()
     item(key = "calendar_day_header") {
@@ -57,8 +64,38 @@ internal fun LazyListScope.calendarMonthContent(
                 useEpisodeThumbnails = state.useEpisodeThumbnails,
                 onClick = { onEntryClick(entry) },
                 modifier = Modifier.padding(vertical = 4.dp),
+                thumbnailWidth = thumbnailWidth,
             )
         }
+    }
+}
+
+@Composable
+internal fun DayList(
+    state: CalendarUiState,
+    selectedDay: Long,
+    onDaySelected: (Long) -> Unit,
+    onEntryClick: (CalendarEntry) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(selectedDay) {
+        listState.scrollToItem(0)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.nuvio.spacing.listGap),
+    ) {
+        calendarMonthContent(
+            state = state,
+            selectedDay = selectedDay,
+            onDaySelected = onDaySelected,
+            onEntryClick = onEntryClick,
+            thumbnailWidth = 104.dp,
+        )
     }
 }
 
