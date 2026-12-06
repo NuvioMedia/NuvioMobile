@@ -838,6 +838,8 @@
     <string name="settings_continue_watching_blur_calendar_title">Nem látottak elhomályosítása a Naptárban</string>
     <string name="settings_continue_watching_calendar_only_description">A poszterkártyák nem mutatnak epizód-bélyegképet, ezért ez csak az epizódnaptárra vonatkozik.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">A még adásba nem került, közelgő epizódok megjelenítése a Nézés folytatása sorban.</string>
+    <string name="settings_continue_watching_show_premieres_title">Premierek megjelenítése a Nézés folytatásában</string>
+    <string name="settings_continue_watching_show_premieres_description">A könyvtáradban lévő új sorozatok első epizódjának megjelenítése a Nézés folytatása sorban.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Még le nem adott következő epizódok megjelenítése</string>
     <string name="settings_continue_watching_section_sort_order">RENDEZÉSI SORREND</string>
     <string name="settings_continue_watching_sort_mode_title">Rendezési sorrend</string>
@@ -1007,6 +1009,7 @@
     <string name="settings_meta_details_description">Játékidő, állapot, megjelenés, nyelv és kapcsolódó információk.</string>
     <string name="settings_meta_hero_trailer_playback">Kiemelt előzetes lejátszása</string>
     <string name="settings_meta_hero_trailer_playback_description">Előzetesek automatikus lejátszása a fejlécben, ha elérhető előzetes.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Előzetesek automatikus lejátszása a fejlécben, ha elérhető előzetes. Olyan metaadat-kiegészítő kell hozzá, amely közvetlen előzetes-streameket ad vissza, a YouTube-előzeteseket ez a verzió nem támogatja.</string>
     <string name="settings_meta_episode_cards">Epizódkártyák</string>
     <string name="settings_meta_episode_cards_description">Válaszd ki, hogyan jelenjenek meg az epizódok az adatlapon.</string>
     <string name="settings_meta_episode_style_horizontal">Vízszintes</string>
