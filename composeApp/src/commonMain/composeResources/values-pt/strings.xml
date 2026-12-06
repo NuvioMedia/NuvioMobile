@@ -2594,4 +2594,6 @@
     <string name="subtitle_shadow_size">Tamanho da sombra</string>
     <string name="subtitle_outline_width">Largura do contorno</string>
     <string name="subtitle_reset_appearance">Repor aparência</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Renderer libmpv moderno com processamento de maior qualidade.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Renderer de compatibilidade para dispositivos com problemas com GPU next.</string>
 </resources>

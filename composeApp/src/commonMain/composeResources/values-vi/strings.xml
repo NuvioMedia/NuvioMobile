@@ -691,6 +691,7 @@
     <string name="settings_appearance_app_icon_change_failed">Không thể thay đổi biểu tượng. Vui lòng thử lại.</string>
     <string name="settings_appearance_app_icon_copper">Đồng</string>
     <string name="settings_appearance_app_icon_emerald">Ngọc lục bảo</string>
+    <string name="settings_appearance_app_icon_gold">Vàng</string>
     <string name="settings_appearance_app_icon_graphite">Than chì</string>
     <string name="settings_appearance_app_icon_original">Gốc</string>
     <string name="settings_appearance_app_icon_rose_gold">Vàng Hồng</string>
@@ -732,6 +733,12 @@
     <string name="settings_homescreen_no_sources_selected">Chưa chọn nguồn Khu vực Nổi bật</string>
     <string name="settings_homescreen_not_in_hero">Không có trong Khu vực Nổi bật</string>
     <string name="settings_homescreen_pin_to_move_toast">Bỏ ghim lên đầu khỏi bộ sưu tập để di chuyển.</string>
+    <string name="settings_homescreen_follow_addons_order">Theo thứ tự các tiện ích</string>
+    <string name="settings_homescreen_follow_addons_order_description">Danh mục tuân theo thứ tự tiện ích và tệp kê khai của từng tiện ích. Bộ sưu tập vẫn có thể di chuyển được giữa các tiện ích.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d danh mục</item>
+        <item quantity="other">%1$d danh mục</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Đã ghim</string>
     <string name="settings_homescreen_pinned_to_top">Đã ghim lên đầu</string>
     <string name="settings_homescreen_reorder">Sắp xếp lại</string>
@@ -1100,6 +1107,9 @@
     <string name="settings_playback_auto_play_next_episode_description">Tự động phát tập tiếp theo khi lời nhắc xuất hiện.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Dự phòng khi nhóm phát liên tục bị lỗi</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Tự động chọn luồng đầu tiên có sẵn nếu không tìm thấy nhóm phát liên tục. Khi tắt, trình chọn luồng sẽ được hiển thị.</string>
+    <string name="settings_playback_still_watching">Bạn vẫn đang xem chứ?</string>
+    <string name="settings_playback_still_watching_description">Nhắc nhở sau khi các tập tự động phát liên tiếp.</string>
+    <string name="settings_playback_still_watching_threshold">Ngưỡng tập phim</string>
     <string name="settings_playback_decoder_device_only">Chỉ dùng bộ giải mã thiết bị</string>
     <string name="settings_playback_decoder_prefer_app">Ưu tiên bộ giải mã ứng dụng (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Ưu tiên bộ giải mã thiết bị</string>
@@ -1228,6 +1238,7 @@
     <string name="settings_playback_subtitle_outline_description">Vẽ một đường viền quanh văn bản phụ đề</string>
     <string name="settings_playback_subtitle_show_preferred_only">Chỉ hiển thị ngôn ngữ ưu tiên</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Chỉ hiển thị phụ đề khớp với ngôn ngữ ưu tiên</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Chọn ngôn ngữ phụ đề ưu tiên hoặc thứ hai trước.</string>
     <string name="settings_playback_subtitle_size">Cỡ chữ</string>
     <string name="settings_playback_subtitle_strip_sdh">Loại bỏ chú thích phụ đề</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Ẩn các mô tả âm thanh và nhãn người nói khỏi văn bản phụ đề.</string>
@@ -1500,6 +1511,9 @@
     <string name="player_next_episode_playing_via_countdown">Phát qua %1$s sau %2$d giây…</string>
     <string name="player_next_episode_thumbnail">Ảnh thu nhỏ tập tiếp theo</string>
     <string name="player_next_episode_unaired">Chưa phát sóng</string>
+    <string name="player_still_watching_title">Bạn vẫn đang xem chứ?</string>
+    <string name="player_still_watching_countdown">Dừng sau %1$d</string>
+    <string name="player_still_watching_exit">Thoát</string>
     <string name="player_skip">Bỏ qua</string>
     <string name="player_skip_intro">Bỏ qua Giới thiệu</string>
     <string name="player_skip_outro">Bỏ qua Đoạn kết</string>
@@ -2607,4 +2621,6 @@
     <string name="subtitle_shadow_size">Kích thước bóng</string>
     <string name="subtitle_outline_width">Độ rộng viền</string>
     <string name="subtitle_reset_appearance">Đặt lại giao diện</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Trình kết xuất libmpv hiện đại với xử lý chất lượng cao hơn.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Trình kết xuất tương thích cho thiết bị gặp sự cố với GPU next.</string>
 </resources>

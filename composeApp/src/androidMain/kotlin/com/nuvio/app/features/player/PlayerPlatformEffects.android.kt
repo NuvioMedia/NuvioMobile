@@ -8,6 +8,7 @@ import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import android.os.Build
 import android.provider.Settings
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,14 +63,22 @@ actual fun HidePlayerSystemBars() {
     val window = (view.parent as? DialogWindowProvider)?.window ?: activity.window
 
     DisposableEffect(window) {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val decorView = window.decorView
+        val controller = WindowCompat.getInsetsController(window, decorView)
         val previousBehavior = controller.systemBarsBehavior
+        val observer = decorView.viewTreeObserver
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus) controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
 
         controller.hide(WindowInsetsCompat.Type.systemBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        observer.addOnWindowFocusChangeListener(focusListener)
 
         onDispose {
+            val activeObserver = if (observer.isAlive) observer else decorView.viewTreeObserver
+            activeObserver.removeOnWindowFocusChangeListener(focusListener)
             controller.show(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = previousBehavior
         }

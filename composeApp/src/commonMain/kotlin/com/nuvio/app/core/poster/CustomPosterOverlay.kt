@@ -141,9 +141,13 @@ fun com.nuvio.app.features.watchprogress.ContinueWatchingItem.withCustomPosterUr
         background = resolvedLandscape ?: background,
         imageUrl = if (imageUrl == originalPoster && resolvedPoster != null) resolvedPoster else imageUrl,
         rawPosterUrl = rawPosterUrl ?: originalPoster,
-        rawBackgroundUrl = if (resolvedLandscape != null) (rawBackgroundUrl ?: originalBackground) else rawBackgroundUrl,
+        // A blank raw value records that there was no backdrop before the overlay.
+        rawBackgroundUrl = if (resolvedLandscape != null) (rawBackgroundUrl ?: originalBackground.orEmpty()) else rawBackgroundUrl,
     )
 }
+
+internal fun com.nuvio.app.features.watchprogress.ContinueWatchingItem.playbackBackground(): String? =
+    (rawBackgroundUrl ?: background)?.takeIf(String::isNotBlank)
 
 @JvmName("withCustomPosterUrlsCw")
 fun List<com.nuvio.app.features.watchprogress.ContinueWatchingItem>.withCustomPosterUrls(

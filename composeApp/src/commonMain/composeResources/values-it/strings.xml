@@ -2595,4 +2595,6 @@
     <string name="settings_p2p_cache_memory_only_description">I dati torrent restano nella RAM e non vengono mai scritti in memoria di archiviazione. Tornando indietro vengono scaricati di nuovo.</string>
     <string name="subtitle_customize_ass">Personalizza lo stile ASS/SSA</string>
     <string name="subtitle_outline_width">Spessore bordo</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Renderer libmpv moderno con elaborazione di qualità superiore.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Renderer di compatibilità per dispositivi con problemi con GPU next.</string>
 </resources>

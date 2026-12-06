@@ -5,5 +5,4 @@ internal expect object EpisodeReleaseNotificationPlatform {
     suspend fun requestAuthorization(): Boolean
     suspend fun scheduleEpisodeReleaseNotifications(requests: List<EpisodeReleaseNotificationRequest>)
     suspend fun clearScheduledEpisodeReleaseNotifications()
-    suspend fun showTestNotification(request: EpisodeReleaseNotificationRequest)
 }
