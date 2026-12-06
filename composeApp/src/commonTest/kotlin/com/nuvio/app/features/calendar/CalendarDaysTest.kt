@@ -58,7 +58,7 @@ class CalendarDaysTest {
 
         val cell = buildMonthGrid(CalendarMonth(2026, 11), 1, today, mapOf(today to day)).single { it.isToday }
 
-        assertEquals("two", cell.artwork)
+        assertEquals("two", cell.poster)
         assertEquals(1, cell.overflow)
         assertEquals(listOf("tt2", "tt2", "tt1"), day.entries.map { it.contentId })
     }

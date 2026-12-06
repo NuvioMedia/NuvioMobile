@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,16 +58,20 @@ internal fun MonthPanel(
     month: CalendarMonth,
     selectedDay: Long,
     firstDayOfWeek: Int,
-    collapse: MonthCollapse,
+    collapse: MonthCollapse?,
     onMonthChange: (CalendarMonth) -> Unit,
     onDaySelected: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val weeks = remember(month, firstDayOfWeek, state.today, state.daysByDate) {
         buildMonthGrid(month, firstDayOfWeek, state.today, state.daysByDate)
             .chunked(7)
             .filter { week -> week.any { it.inMonth } }
     }
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp)) {
+    val onDayClick: (Long) -> Unit = { day ->
+        if (CalendarMonth.of(day) in state.firstMonth..state.lastMonth) onDaySelected(day)
+    }
+    Column(modifier = modifier.fillMaxWidth()) {
         MonthNavigation(
             month = month,
             canGoBack = month > state.firstMonth,
@@ -78,14 +83,27 @@ internal fun MonthPanel(
         )
         WeekdayRow(firstDayOfWeek)
         Spacer(modifier = Modifier.height(GridGap))
-        MonthGrid(
-            weeks = weeks,
-            selectedDay = selectedDay,
-            collapse = collapse,
-            onDayClick = { day ->
-                if (CalendarMonth.of(day) in state.firstMonth..state.lastMonth) onDaySelected(day)
-            },
-        )
+        if (collapse != null) {
+            MonthGrid(
+                weeks = weeks,
+                selectedDay = selectedDay,
+                collapse = collapse,
+                wideArtwork = false,
+                onDayClick = onDayClick,
+            )
+        } else {
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val cellWidth = (maxWidth - GridGap * 6) / 7
+                val cellHeight = (maxHeight - GridGap * (weeks.size - 1)) / weeks.size
+                MonthGrid(
+                    weeks = weeks,
+                    selectedDay = selectedDay,
+                    collapse = null,
+                    wideArtwork = cellWidth > cellHeight,
+                    onDayClick = onDayClick,
+                )
+            }
+        }
     }
 }
 
@@ -162,7 +180,8 @@ private fun WeekdayRow(firstDayOfWeek: Int) {
 private fun MonthGrid(
     weeks: List<List<CalendarMonthCell>>,
     selectedDay: Long,
-    collapse: MonthCollapse,
+    collapse: MonthCollapse?,
+    wideArtwork: Boolean,
     onDayClick: (Long) -> Unit,
 ) {
     val selectedRow = weeks.indexOfFirst { week -> week.any { it.epochDay == selectedDay } }.coerceAtLeast(0)
@@ -174,6 +193,7 @@ private fun MonthGrid(
                         MonthCell(
                             cell = cell,
                             selected = cell.epochDay == selectedDay,
+                            wideArtwork = wideArtwork,
                             onClick = { onDayClick(cell.epochDay) },
                         )
                     }
@@ -182,11 +202,19 @@ private fun MonthGrid(
         },
         modifier = Modifier.fillMaxWidth().clipToBounds(),
     ) { measurables, constraints ->
-        val metrics = GridMetrics(constraints.maxWidth.toFloat(), GridGap.toPx())
+        val gap = GridGap.toPx()
+        val cellWidth = (constraints.maxWidth - gap * 6f) / 7f
+        val cellHeight = if (collapse == null) {
+            (constraints.maxHeight - gap * (weeks.size - 1)) / weeks.size
+        } else {
+            cellWidth / CELL_ASPECT
+        }
+        val metrics = GridMetrics(cellWidth, cellHeight, gap)
+        val fraction = collapse?.fraction ?: 0f
         val range = (weeks.size - 1).coerceAtLeast(0) * metrics.rowStride
-        collapse.range = range
-        val shift = minOf(collapse.fraction * range, selectedRow * metrics.rowStride).roundToInt()
-        val height = (weeks.size * metrics.rowStride - metrics.gap - collapse.fraction * range).roundToInt()
+        collapse?.range = range
+        val shift = minOf(fraction * range, selectedRow * metrics.rowStride).roundToInt()
+        val height = (weeks.size * metrics.rowStride - metrics.gap - fraction * range).roundToInt()
         val placeables = measurables.mapIndexed { index, measurable ->
             val column = index % 7
             val row = index / 7
@@ -201,7 +229,7 @@ private fun MonthGrid(
             placeables.forEachIndexed { index, placeable ->
                 val row = index / 7
                 placeable.placeRelativeWithLayer(metrics.left(index % 7), metrics.top(row) - shift) {
-                    alpha = 1f - collapse.fraction * abs(row - selectedRow).coerceAtMost(1) * (1f - FOLDED_ROW_ALPHA)
+                    alpha = 1f - fraction * abs(row - selectedRow).coerceAtMost(1) * (1f - FOLDED_ROW_ALPHA)
                 }
             }
         }
@@ -209,9 +237,10 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, onClick: () -> Unit) {
+private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, wideArtwork: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.nuvio.colors
     val shape = RoundedCornerShape(10.dp)
+    val artwork = if (wideArtwork) cell.background ?: cell.poster else cell.poster ?: cell.background
     Box(
         modifier = Modifier
             .clip(shape)
@@ -219,9 +248,9 @@ private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, onClick: () ->
             .then(if (selected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
             .clickable(onClick = onClick),
     ) {
-        if (cell.artwork != null) {
+        if (artwork != null) {
             AsyncImage(
-                model = cell.artwork,
+                model = artwork,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -265,9 +294,7 @@ private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, onClick: () ->
     }
 }
 
-private class GridMetrics(width: Float, val gap: Float) {
-    private val cellWidth = (width - gap * 6f) / 7f
-    private val cellHeight = cellWidth / CELL_ASPECT
+private class GridMetrics(private val cellWidth: Float, private val cellHeight: Float, val gap: Float) {
     private val columnStride = cellWidth + gap
     val rowStride = cellHeight + gap
 

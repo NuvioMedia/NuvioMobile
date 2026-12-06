@@ -91,7 +91,7 @@ private fun Modifier.pinnedInDay(listState: LazyListState, key: Any): Modifier =
 }
 
 @Composable
-private fun DateBadge(epochDay: Long, today: Long, modifier: Modifier = Modifier) {
+internal fun DateBadge(epochDay: Long, today: Long, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.nuvio.colors
     val isToday = epochDay == today
     val weekday = if (isToday) stringResource(Res.string.calendar_today) else rememberDateText(epochDay, "EEE")
