@@ -68,8 +68,6 @@
     <string name="addons_modal_failure_title">Install Failed</string>
     <string name="addons_modal_success_message">%1$s was validated and added successfully.</string>
     <string name="addons_modal_success_title">Addon Installed</string>
-    <string name="addons_move_down">Move addon down</string>
-    <string name="addons_move_up">Move addon up</string>
     <string name="addons_overview_active">Active</string>
     <string name="addons_overview_addons">Addons</string>
     <string name="addons_overview_catalogs">Catalogs</string>
@@ -462,7 +460,6 @@
     <string name="compose_player_panel_streams">Streams</string>
     <string name="compose_player_playback_error">Playback error</string>
     <string name="compose_player_playing">Playing</string>
-    <string name="compose_player_fetch_subtitles">Tap to fetch subtitles</string>
     <string name="compose_player_go_back">Go back</string>
     <string name="compose_player_reload">Reload</string>
     <string name="compose_player_reset">Reset</string>
@@ -580,7 +577,7 @@
     <string name="sentry_turn_off">Turn off</string>
     <string name="sentry_turn_on">Turn on</string>
     <string name="settings_advanced_clear_cw_cache">Clear Continue Watching Cache</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">Remove cached Continue Watching data and refresh watch progress</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">Remove cached Continue Watching data, refresh watch progress and check the calendar schedules again</string>
     <string name="settings_advanced_clear_cw_cache_done">Cache cleared</string>
     <string name="settings_licenses_attributions_section_app">APP LICENSE</string>
     <string name="settings_licenses_attributions_section_data">DATA &amp; SERVICES</string>
@@ -694,6 +691,7 @@
     <string name="settings_appearance_app_icon_change_failed">The icon could not be changed. Please try again.</string>
     <string name="settings_appearance_app_icon_copper">Copper</string>
     <string name="settings_appearance_app_icon_emerald">Emerald</string>
+    <string name="settings_appearance_app_icon_gold">Gold</string>
     <string name="settings_appearance_app_icon_graphite">Graphite</string>
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Rose Gold</string>
@@ -735,6 +733,12 @@
     <string name="settings_homescreen_no_sources_selected">No hero sources selected</string>
     <string name="settings_homescreen_not_in_hero">Not in hero</string>
     <string name="settings_homescreen_pin_to_move_toast">Remove pin to top from collection to move</string>
+    <string name="settings_homescreen_follow_addons_order">Follow addons order</string>
+    <string name="settings_homescreen_follow_addons_order_description">Catalogs follow the addon order and each addon's manifest. Collections can still be moved between addons.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d catalog</item>
+        <item quantity="other">%1$d catalogs</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Pinned</string>
     <string name="settings_homescreen_pinned_to_top">Pinned to top</string>
     <string name="settings_homescreen_reorder">Reorder</string>
@@ -831,7 +835,11 @@
     <string name="settings_continue_watching_resume_prompt_title">Resume prompt on launch</string>
     <string name="settings_continue_watching_blur_next_up_description">Blur unwatched episode thumbnails in Continue Watching to avoid spoilers.</string>
     <string name="settings_continue_watching_blur_next_up_title">Blur Unwatched in Continue Watching</string>
+    <string name="settings_continue_watching_blur_calendar_title">Blur Unwatched in Calendar</string>
+    <string name="settings_continue_watching_calendar_only_description">Poster cards do not show episode thumbnails, so this applies only to the episode calendar.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Include upcoming episodes in Continue Watching before they air.</string>
+    <string name="settings_continue_watching_show_premieres_title">Show Premieres in Continue Watching</string>
+    <string name="settings_continue_watching_show_premieres_description">Show the first episode of new series from your library in Continue Watching.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Show Unaired Next Up Episodes</string>
     <string name="settings_continue_watching_section_sort_order">SORT ORDER</string>
     <string name="settings_continue_watching_sort_mode_title">Sort Order</string>
@@ -866,6 +874,7 @@
     <string name="settings_continue_watching_up_next_title">Next Up From Furthest Episode</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Prefer episode thumbnails when available.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Prefer Episode Thumbnails in Continue Watching</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Prefer Episode Thumbnails in Calendar</string>
     <string name="settings_content_discovery_section_home">HOME</string>
     <string name="settings_content_discovery_section_sources">SOURCES</string>
     <string name="settings_content_discovery_section_search">SEARCH</string>
@@ -1000,6 +1009,7 @@
     <string name="settings_meta_details_description">Runtime, status, release, language, and related info.</string>
     <string name="settings_meta_hero_trailer_playback">Hero Trailer Playback</string>
     <string name="settings_meta_hero_trailer_playback_description">Play trailer previews in the metadata hero when a trailer is available.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Play trailer previews in the metadata hero when a trailer is available. Requires a meta addon that returns direct trailer streams, YouTube trailers are not supported in this version.</string>
     <string name="settings_meta_episode_cards">Episode Cards</string>
     <string name="settings_meta_episode_cards_description">Choose how episodes are rendered on the metadata screen.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
@@ -1025,18 +1035,10 @@
     <string name="settings_meta_tab_layout_description">Group sections into tabs like the TV app. Assign up to 3 sections per tab group.</string>
     <string name="settings_meta_trailers">Trailers</string>
     <string name="settings_meta_trailers_description">Trailer rail and playback shortcuts.</string>
-    <string name="settings_notifications_disabled_in_app">Notifications are currently disabled in Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Episode release alerts</string>
     <string name="settings_notifications_episode_release_alerts_description">Schedule local notifications when a new episode for a saved show becomes available.</string>
     <string name="settings_notifications_permission_disabled">System notifications are disabled for Nuvio. Enable them to receive alerts and test notifications.</string>
-    <string name="settings_notifications_scheduled_count">%1$d release alerts are currently scheduled on this device.</string>
     <string name="settings_notifications_section_alerts">ALERTS</string>
-    <string name="settings_notifications_section_test">TEST</string>
-    <string name="settings_notifications_send_test">Send Test Notification</string>
-    <string name="settings_notifications_sending_test">Sending Test Notification...</string>
-    <string name="settings_notifications_test_for_title">Send a local test notification for %1$s.</string>
-    <string name="settings_notifications_test_requires_saved_show">Save a show to your library first to test notifications.</string>
-    <string name="settings_notifications_test_title">Test notification</string>
     <string name="community_section_title">Community</string>
     <string name="community_section_description">See the people building and supporting Nuvio across Mobile, TV, and Web.</string>
     <string name="community_membership_title">Nuvio Supporter Membership</string>
@@ -1103,6 +1105,9 @@
     <string name="settings_playback_auto_play_next_episode_description">Start next episode automatically when prompt appears.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Fallback when binge group fails</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Auto-select first available stream if binge group is not found. When off, shows the stream picker instead.</string>
+    <string name="settings_playback_still_watching">Are You Still Watching?</string>
+    <string name="settings_playback_still_watching_description">Prompt after consecutive auto-played episodes.</string>
+    <string name="settings_playback_still_watching_threshold">Episode Threshold</string>
     <string name="settings_playback_decoder_device_only">Device decoders only</string>
     <string name="settings_playback_decoder_prefer_app">Prefer app decoders (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Prefer device decoders</string>
@@ -1231,6 +1236,7 @@
     <string name="settings_playback_subtitle_outline_description">Draw a border around subtitle text.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Show Only Preferred Languages</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Only show subtitles matching your preferred subtitle languages.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Choose a preferred or secondary subtitle language first.</string>
     <string name="settings_playback_subtitle_size">Subtitle Size</string>
     <string name="settings_playback_subtitle_strip_sdh">Strip SDH Subtitles</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Hide sound descriptions and speaker labels from text subtitles.</string>
@@ -1503,6 +1509,9 @@
     <string name="player_next_episode_playing_via_countdown">Playing via %1$s in %2$ds…</string>
     <string name="player_next_episode_thumbnail">Next episode thumbnail</string>
     <string name="player_next_episode_unaired">Unaired</string>
+    <string name="player_still_watching_title">Are you still watching?</string>
+    <string name="player_still_watching_countdown">Stopping in %1$d</string>
+    <string name="player_still_watching_exit">Exit</string>
     <string name="player_skip">Skip</string>
     <string name="player_skip_intro">Skip Intro</string>
     <string name="player_skip_outro">Skip Outro</string>
@@ -1842,9 +1851,6 @@
     <string name="library_remove_title">Remove from Library?</string>
     <string name="media_movie">Movie</string>
     <string name="notifications_channel_episode_releases_description">Alerts when a saved show's new episode is released.</string>
-    <string name="notifications_test_preview_body">Preview episode release alert.</string>
-    <string name="notifications_test_send_failed">Failed to send a test notification.</string>
-    <string name="notifications_test_sent_for">Test notification sent for %1$s.</string>
     <string name="player_unable_to_play_stream">Unable to play this stream.</string>
     <string name="player_error_stream_expired">The stream link has expired. Try a different source.</string>
     <string name="player_error_stream_removed">The stream link has expired or been removed. Try a different source.</string>
@@ -2403,6 +2409,14 @@
     </plurals>
     <string name="cw_new_episode">New Episode</string>
     <string name="cw_new_season">New Season</string>
+    <string name="cw_premiere">Premiere</string>
+    <string name="cw_premiere_date">Premieres %1$s</string>
+    <string name="cw_premiere_today">Premieres Today</string>
+    <string name="cw_premiere_tomorrow">Premieres Tomorrow</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">Premieres in %1$d Day</item>
+        <item quantity="other">Premieres in %1$d Days</item>
+    </plurals>
     <!-- Pass 4 — platform stubs and dynamic title fallbacks -->
     <string name="collections_editor_trakt_list_title_format">Trakt List %1$s</string>
     <string name="external_player_android_system">Android system player</string>
@@ -2610,4 +2624,26 @@
     <string name="subtitle_shadow_size">Shadow size</string>
     <string name="subtitle_outline_width">Outline width</string>
     <string name="subtitle_reset_appearance">Reset appearance</string>
+    <string name="calendar_title">Calendar</string>
+    <string name="calendar_today">Today</string>
+    <string name="calendar_tomorrow">Tomorrow</string>
+    <string name="calendar_yesterday">Yesterday</string>
+    <string name="calendar_updating">Updating…</string>
+    <string name="calendar_empty_title">No upcoming episodes</string>
+    <string name="calendar_empty_subtitle">New episodes of series in your library and the shows you are watching appear here</string>
+    <string name="calendar_view_month">Month</string>
+    <string name="calendar_view_agenda">Agenda</string>
+    <string name="calendar_previous_month">Previous month</string>
+    <string name="calendar_next_month">Next month</string>
+    <string name="calendar_day_empty">Nothing airing</string>
+    <string name="calendar_aired">Aired</string>
+    <string name="calendar_upcoming">Upcoming</string>
+    <string name="calendar_premiere">Premiere</string>
+    <string name="calendar_next_airing">Next: %1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer with higher quality processing.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Compatibility renderer for devices that have issues with GPU next.</string>
 </resources>

@@ -57,6 +57,15 @@ class UsenetCommonToolsTest {
         assertNull(NewznabDates.parse("Fri, 21 Nov 2025 15:24:08 EST"))
     }
 
+    @Test fun `air dates are read as calendar days at UTC midnight`() {
+        assertEquals(1_763_683_200_000, NewznabDates.day("2025-11-21"))
+        assertEquals(951_782_400_000, NewznabDates.day("2000-02-29"))
+        assertNull(NewznabDates.day("2025-02-29"))
+        assertNull(NewznabDates.day("2025-13-01"))
+        assertNull(NewznabDates.day("2025-11-21T00:00:00Z"))
+        assertNull(NewznabDates.day(""))
+    }
+
     @Test fun `links resolve against the endpoint as RFC 3986 does`() {
         val base = httpUrlOrNull("https://indexer.test/api/v1?apikey=k&t=search")!!
         assertEquals("https://other.test/get?id=1", base.resolveLink("https://other.test/get?id=1"))

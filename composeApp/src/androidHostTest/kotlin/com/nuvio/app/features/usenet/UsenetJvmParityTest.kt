@@ -5,6 +5,7 @@ import java.io.StringReader
 import java.net.URI
 import java.net.URLDecoder
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -57,6 +58,17 @@ class UsenetJvmParityTest {
             differences.check(jvmDate(withoutDay), NewznabDates.parse(withoutDay), withoutDay)
             val iso = instant.plusMillis(random.nextLong(0, 1_000)).toString()
             differences.check(jvmDate(iso), NewznabDates.parse(iso), iso)
+        }
+        differences.assertNone()
+    }
+
+    @Test fun `air dates are read as java time read them`() {
+        val random = Random(8601)
+        val differences = Differences()
+        repeat(5_000) {
+            val day = String.format(Locale.ROOT, "%04d-%02d-%02d", random.nextInt(1900, 2100), random.nextInt(0, 14), random.nextInt(0, 33))
+            val jvm = runCatching { LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+            differences.check(jvm, NewznabDates.day(day), day)
         }
         differences.assertNone()
     }

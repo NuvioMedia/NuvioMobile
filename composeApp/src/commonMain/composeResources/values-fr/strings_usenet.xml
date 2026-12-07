@@ -100,7 +100,7 @@
     <string name="usenet_max_size">Taille maximale de la release</string>
     <string name="usenet_max_age">Âge maximal de la release</string>
     <string name="usenet_result_limit">Nombre maximal de résultats</string>
-    <string name="usenet_result_limit_description">Nombre total de résultats affichés pour l’ensemble des indexeurs après filtrage et tri.</string>
+    <string name="usenet_result_limit_description">Nombre total de résultats affichés pour l’ensemble des indexeurs après filtrage et tri</string>
     <string name="usenet_indexer_results">Limite de récupération par défaut</string>
     <string name="usenet_indexer_results_description">Résultats récupérés par requête, sauf si un indexeur remplace ce paramètre. Chaque page coûte une requête API.</string>
     <string name="usenet_no_limit">Aucune limite</string>
@@ -144,7 +144,7 @@
     <string name="usenet_trying_next_reason">%1$s. Essai de la release suivante (tentative %2$s)…</string>
     <string name="usenet_fallback_exhausted">Aucune autre release Usenet ne s’est ouverte. Choisissez une autre source ou réessayez.</string>
     <string name="usenet_preparation_budget_exhausted">Délai de préparation Usenet épuisé</string>
-    <string name="usenet_preparation_timed_out">La préparation de la source Usenet a expiré</string>
+    <string name="usenet_preparation_timed_out">La préparation de la source Usenet a expiré.</string>
     <string name="usenet_reason_missing_article">Articles manquants chez vos fournisseurs</string>
     <string name="usenet_reason_hole_limit">Trop d’articles manquants</string>
     <string name="usenet_reason_invalid_article">Articles endommagés</string>
@@ -193,12 +193,12 @@
     <string name="usenet_error_empty_release">Cette release ne contient aucune vraie vidéo. Essayez une autre release.</string>
     <string name="compose_settings_page_usenet_sorting">Tri personnalisé</string>
     <string name="usenet_ranking_custom">Profil personnalisé</string>
-    <string name="usenet_ranking_custom_desc">Vos niveaux de qualité, priorités et règles de score conditionnelles.</string>
+    <string name="usenet_ranking_custom_desc">Vos niveaux de qualité, priorités et règles de score conditionnelles</string>
     <string name="usenet_ranking_customize">Personnaliser le tri</string>
     <string name="usenet_ranking_customize_desc">Modifiez les niveaux de qualité, les priorités et les règles de score, et prévisualisez l’ordre avant d’enregistrer.</string>
     <string name="usenet_ranking_intro">Créez votre propre tri pour les résultats Usenet intégrés. «&#160;Enregistrer&#160;» l’applique à ce profil&#160;; «&#160;Aperçu du tri&#160;» n’enregistre pas. Les autres sources conservent leur ordre.</string>
     <string name="usenet_ranking_draft">Modifications non enregistrées</string>
-    <string name="usenet_ranking_saved">Profil de tri enregistré</string>
+    <string name="usenet_ranking_saved">Profil de tri enregistré.</string>
     <string name="usenet_ranking_discard">Abandonner les modifications</string>
     <string name="usenet_ranking_invalid">Le profil de tri est invalide. Vérifiez les champs et réessayez.</string>
     <string name="usenet_ranking_section_profile">Profil</string>
@@ -235,8 +235,8 @@
     <string name="usenet_ranking_import_hint">Partagez des profils Nuvio natifs, les mêmes fichiers que ceux utilisés par NuvioTV, sans mots de passe de fournisseurs ni clés d’indexeurs. «&#160;Copier le profil&#160;» place le profil dans le presse-papiers&#160;; «&#160;Coller le profil&#160;» charge un profil copié comme brouillon. Vérifiez-le, puis enregistrez-le pour l’appliquer.</string>
     <string name="usenet_ranking_export">Copier le profil</string>
     <string name="usenet_ranking_import">Coller le profil</string>
-    <string name="usenet_ranking_copied">Profil de tri copié</string>
-    <string name="usenet_ranking_clipboard_empty">Le presse-papiers ne contient aucun profil de tri</string>
+    <string name="usenet_ranking_copied">Profil de tri copié.</string>
+    <string name="usenet_ranking_clipboard_empty">Le presse-papiers ne contient aucun profil de tri.</string>
     <string name="usenet_ranking_imported">Profil importé comme brouillon. Prévisualisez-le ou enregistrez-le pour l’appliquer.</string>
     <string name="usenet_ranking_up">Monter</string>
     <string name="usenet_ranking_down">Descendre</string>
@@ -291,7 +291,7 @@
     <string name="usenet_section_diagnostics">Diagnostics</string>
     <string name="usenet_last_startup">Dernier démarrage</string>
     <string name="usenet_last_startup_summary">%1$s · %2$s jusqu’à la première image</string>
-    <string name="usenet_last_startup_none">Aucun flux Usenet n’a encore démarré</string>
+    <string name="usenet_last_startup_none">Aucun flux Usenet n’a encore démarré.</string>
     <string name="usenet_diag_empty">Lisez un flux Usenet pour voir ici ses temps de démarrage.</string>
     <string name="usenet_diag_when">Quand</string>
     <string name="usenet_diag_on">Activé</string>
@@ -360,7 +360,7 @@
     <string name="usenet_stats_content_movies">Films</string>
     <string name="usenet_stats_content_shows">Séries</string>
     <string name="usenet_stats_no_sources">Ajoutez un fournisseur ou un indexeur pour comptabiliser son activité.</string>
-    <string name="usenet_stats_no_data">Aucune donnée pour l’instant</string>
+    <string name="usenet_stats_no_data">Aucune donnée pour l’instant.</string>
     <string name="usenet_stats_searches">Recherches</string>
     <string name="usenet_stats_failed">%1$d en échec</string>
     <string name="usenet_stats_paused">%1$d en pause</string>
@@ -376,7 +376,7 @@
     <string name="usenet_stats_since">Depuis</string>
     <string name="usenet_stats_played_chart">Releases lues</string>
     <string name="usenet_stats_reset">Réinitialiser les statistiques</string>
-    <string name="usenet_stats_reset_desc">Efface les compteurs de tous les fournisseurs et indexeurs</string>
+    <string name="usenet_stats_reset_desc">Efface les compteurs de tous les fournisseurs et indexeurs.</string>
     <string name="usenet_stats_reset_confirm">Effacer toutes les statistiques des fournisseurs et des indexeurs&#160;? Cette action est irréversible.</string>
     <string name="usenet_stats_reset_action">Effacer</string>
     <string name="usenet_stats_articles">Articles servis</string>

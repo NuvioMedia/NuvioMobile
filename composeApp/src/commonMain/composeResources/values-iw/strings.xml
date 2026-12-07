@@ -73,8 +73,6 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="addons_modal_failure_title">ההתקנה נכשלה</string>
     <string name="addons_modal_success_message">%1$s אומת ונוסף בהצלחה.</string>
     <string name="addons_modal_success_title">התוסף הותקן</string>
-    <string name="addons_move_down">הזזת התוסף למטה</string>
-    <string name="addons_move_up">הזזת התוסף למעלה</string>
     <string name="addons_overview_active">פעיל</string>
     <string name="addons_overview_addons">תוספים</string>
     <string name="addons_overview_catalogs">קטלוגים</string>
@@ -466,7 +464,6 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="compose_player_panel_streams">מקורות</string>
     <string name="compose_player_playback_error">שגיאת הפעלה</string>
     <string name="compose_player_playing">מופעל</string>
-    <string name="compose_player_fetch_subtitles">יש להקיש כדי להביא כתוביות</string>
     <string name="compose_player_go_back">חזרה</string>
     <string name="compose_player_reload">טעינה מחדש</string>
     <string name="compose_player_reset">איפוס</string>
@@ -2606,4 +2603,6 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="subtitle_shadow_size">גודל הצל</string>
     <string name="subtitle_outline_width">עובי המתאר</string>
     <string name="subtitle_reset_appearance">איפוס מראה</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">רנדרר libmpv מודרני עם עיבוד באיכות גבוהה יותר.</string>
+    <string name="player_android_libmpv_output_gpu_desc">רנדרר תאימות למכשירים עם בעיות ב-GPU next.</string>
 </resources>

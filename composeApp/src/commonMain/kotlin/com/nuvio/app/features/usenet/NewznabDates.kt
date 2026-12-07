@@ -36,6 +36,18 @@ internal object NewznabDates {
         return ((days * 86400 + hour * 3600 + minute * 60 + second) - offsetMinutes * 60L) * 1000
     }
 
+    /** An ISO 8601 calendar day ("2025-11-21") at its UTC midnight, as java.time's LocalDate reads it. */
+    fun day(value: String): Long? {
+        val match = ISO_DAY.matchEntire(value) ?: return null
+        val (yearText, monthText, dayText) = match.destructured
+        val year = yearText.toInt()
+        val month = monthText.toInt()
+        val day = dayText.toInt()
+        if (month !in 1..12 || day !in 1..daysIn(year, month)) return null
+        return daysFromCivil(year, month, day) * 86_400_000
+    }
+
+    private val ISO_DAY = Regex("(\\d{4})-(\\d{2})-(\\d{2})")
     private val RFC_1123 = Regex(
         "(?i)(?:[a-z]{3},\\s*)?(\\d{1,2})\\s+([a-z]{3})\\s+(\\d{4})\\s+(\\d{2}):(\\d{2})(?::(\\d{2}))?\\s+(GMT|[+-]\\d{4})",
     )
