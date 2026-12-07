@@ -489,6 +489,7 @@
     <string name="downloads_status_failed">Niepowodzenie</string>
     <string name="downloads_status_paused">Wstrzymane • %1$s</string>
     <string name="episodes_cd_watched">Obejrzane</string>
+    <string name="cd_in_library">W bibliotece</string>
     <string name="episodes_season">Sezon %1$d</string>
     <string name="episodes_specials">Odcinki specjalne</string>
     <string name="floating_prompt_continue_where_left_off">Kontynuuj od miejsca, w którym skończyłeś</string>
@@ -567,6 +568,7 @@
     <string name="settings_poster_description">Dostosuj szerokość i zaokrąglenie rogów kart plakatów w całej aplikacji.</string>
     <string name="settings_poster_hide_labels">Ukryj etykiety</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Zawsze tło z logo dla poziomych plakatów</string>
+    <string name="settings_poster_show_library_badge">Pokaż znacznik \"W bibliotece\"</string>
     <string name="settings_poster_landscape_mode">Tryb poziomy dla plakatów na półce</string>
     <string name="settings_poster_live_preview">Podgląd na żywo</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
