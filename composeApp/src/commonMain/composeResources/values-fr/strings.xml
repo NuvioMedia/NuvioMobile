@@ -838,6 +838,8 @@
     <string name="settings_continue_watching_blur_calendar_title">Flouter les non vus dans le calendrier</string>
     <string name="settings_continue_watching_calendar_only_description">Les cartes d’affiche n’affichent pas les miniatures d’épisodes, donc ce réglage s’applique uniquement au calendrier des épisodes.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Inclure les épisodes à venir dans Continuer à regarder avant leur diffusion.</string>
+    <string name="settings_continue_watching_show_premieres_title">Afficher les premières dans Continuer à regarder</string>
+    <string name="settings_continue_watching_show_premieres_description">Afficher le premier épisode des nouvelles séries de votre bibliothèque dans Continuer à regarder.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Afficher les prochains épisodes non diffusés</string>
     <string name="settings_continue_watching_section_sort_order">ORDRE DE TRI</string>
     <string name="settings_continue_watching_sort_mode_title">Ordre de tri</string>
@@ -1007,6 +1009,7 @@
     <string name="settings_meta_details_description">Durée, statut, date de sortie, langue et informations associées</string>
     <string name="settings_meta_hero_trailer_playback">Lecture des bandes-annonces du hero</string>
     <string name="settings_meta_hero_trailer_playback_description">Lit un aperçu de la bande-annonce dans le hero des métadonnées lorsqu’une bande-annonce est disponible.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Lit un aperçu de la bande-annonce dans le hero des métadonnées lorsqu’une bande-annonce est disponible. Nécessite un addon de métadonnées qui renvoie des flux directs de bandes-annonces. Les bandes-annonces YouTube ne sont pas prises en charge dans cette version.</string>
     <string name="settings_meta_episode_cards">Cartes d’épisodes</string>
     <string name="settings_meta_episode_cards_description">Choisissez comment les épisodes sont affichés sur l’écran de métadonnées.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
