@@ -3,6 +3,7 @@ package com.nuvio.app.features.servers.silo
 import com.nuvio.app.core.network.createApiHttpClient
 import com.nuvio.app.features.servers.ServerCandidate
 import com.nuvio.app.features.servers.ServerCapability
+import com.nuvio.app.features.servers.ServerDownload
 import com.nuvio.app.features.servers.ServerEpisode
 import com.nuvio.app.features.servers.ServerException
 import com.nuvio.app.features.servers.ServerFailure
@@ -23,6 +24,7 @@ import com.nuvio.app.features.servers.ServerSignIn
 import com.nuvio.app.features.servers.ServerTitle
 import com.nuvio.app.features.servers.ServerTitleQuery
 import com.nuvio.app.features.servers.ServerTrack
+import com.nuvio.app.features.servers.mediabrowser.buildUrl
 import com.nuvio.app.features.servers.mediabrowser.normalizeServerAddress
 import com.nuvio.app.features.servers.mediabrowser.pathSegment
 import com.nuvio.app.features.streams.StreamSubtitle
@@ -675,6 +677,17 @@ internal class SiloProvider(
         )
     }
 
+    override suspend fun download(session: ServerSession, target: ServerPlaybackTarget): ServerDownload {
+        credential(session)
+        val fileId = target.mediaSourceId
+            ?: watchState(session, target.item.itemId).versions.firstOrNull()?.fileId
+            ?: throw ServerException(ServerFailure.NOT_FOUND)
+        return ServerDownload(
+            url = buildUrl(session.address, DIRECT_DOWNLOAD_PATH, mapOf(FILE_ID_PARAM to fileId)),
+            headers = authHeaders(session),
+        )
+    }
+
     /**
      * Swaps a copy remux (a repackaged file that only moves when Silo is asked again for every seek) for another route
      * when Silo has one, normally a conversion the player can seek in. Without one the copy is kept: it starts at 0, so
@@ -1004,6 +1017,8 @@ internal class SiloProvider(
         const val WATCH_PATH = "/api/v2/watch"
         const val PLAYBACK_PATH = "/api/v2/playback"
         const val PLAYBACK_START_PATH = "/api/v2/playback/start"
+        const val DIRECT_DOWNLOAD_PATH = "/api/v2/direct-download"
+        const val FILE_ID_PARAM = "file_id"
         const val PLAYBACK_CAPABILITIES_PATH = "/api/v2/playback/capabilities"
         const val PLAYBACK_PROTOCOL = 3
         const val CAPABILITIES_TTL_MS = 10 * 60_000L

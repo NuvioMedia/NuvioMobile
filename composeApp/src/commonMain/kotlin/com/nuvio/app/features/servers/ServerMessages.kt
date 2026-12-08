@@ -24,6 +24,8 @@ internal suspend fun Throwable.serverPlaybackMessage(): String = getString(
     serverFailure().takeUnless { it == ServerFailure.FAILED }?.message() ?: Res.string.servers_playback_failed,
 )
 
+internal suspend fun Throwable.serverDownloadMessage(): String = getString(serverFailure().message())
+
 internal fun ServerFailure.message(): StringResource = when (this) {
     ServerFailure.AUTH_REQUIRED -> Res.string.servers_failure_auth
     ServerFailure.UNREACHABLE -> Res.string.servers_failure_unreachable
