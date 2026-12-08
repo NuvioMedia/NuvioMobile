@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.p2p.P2pStreamRequest
@@ -40,6 +41,7 @@ import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.hasLikelyExpiringPlaybackCredentials
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
+import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.watching.application.WatchingState
@@ -69,7 +71,7 @@ private data class PlayerSnapshotSignals(
  * treated as "not offline" so we never suppress work we are not sure about.
  */
 internal fun isNetworkOffline(): Boolean =
-    NetworkStatusRepository.uiState.value.isOfflineLike
+    NetworkStatusRepository.uiState.value.condition == NetworkCondition.NoInternet
 
 @Composable
 private fun rememberNetworkCondition(): NetworkCondition {
@@ -249,13 +251,15 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
 
     BindAudioDelayEffects()
     BindAudioAmplificationEffects()
+    BindNightModeEffects()
 
     LaunchedEffect(selectedAddonSubtitleId, useCustomSubtitles, activeSourceUrl) {
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
     }
 
-    LaunchedEffect(playerController, subtitleStyle) {
-        playerController?.applySubtitleStyle(subtitleStyle)
+    val activeStyle = activeSubtitleStyle
+    LaunchedEffect(playerController, activeStyle) {
+        playerController?.applySubtitleStyle(activeStyle)
     }
 
     val subtitlePreferenceKey = listOf(
@@ -363,6 +367,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
             return@LaunchedEffect
         }
         if (trackPreferenceRestoreApplied && preferredAudioSelectionApplied && preferredSubtitleSelectionApplied) {
+            // Addon subtitles usually arrive after the first selection pass; one of them may rank higher.
+            if (addonSubtitles.isNotEmpty() && !isLoadingAddonSubtitles) refreshTracks()
             return@LaunchedEffect
         }
 
@@ -436,7 +442,11 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
 
     DisposableEffect(activeSourceUrl) {
         val effectSourceUrl = activeSourceUrl
-        onDispose { ServerPlayback.stop(effectSourceUrl) }
+        onDispose {
+            ServerPlayback.stop(effectSourceUrl)
+            // Only the session that still plays this URL is closed; a newer one keeps playing.
+            UsenetPlayback.release(effectSourceUrl)
+        }
     }
 
     DisposableEffect(playbackSession.videoId, activeSourceUrl, activeSourceAudioUrl) {
@@ -528,9 +538,12 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         snapshotSignals.isLoading,
         snapshotSignals.durationMs,
         errorMessage,
+        stillWatchingCountdown != null,
     ) {
         pausedOverlayVisible = false
-        if (!playerSettingsUiState.pauseOverlayEnabled || playbackSnapshot.isPlaying || playbackSnapshot.isLoading || playbackSnapshot.durationMs <= 0L || errorMessage != null) {
+        if (!playerSettingsUiState.pauseOverlayEnabled || playbackSnapshot.isPlaying || playbackSnapshot.isLoading || playbackSnapshot.durationMs <= 0L || errorMessage != null ||
+            stillWatchingCountdown != null
+        ) {
             return@LaunchedEffect
         }
         delay(5000)
@@ -564,6 +577,10 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         if (previousIsPlaying && !playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
             pendingSeekScrobbleRestart = false
             flushWatchProgress(TrackingScrobbleAction.PAUSE)
+        }
+
+        if (!previousIsPlaying && playbackSnapshot.isPlaying) {
+            emitAddonPlayerEvent(AddonPlayerAction.START)
         }
 
         if (playbackSnapshot.isPlaying && pendingSeekScrobbleRestart) {
@@ -854,12 +871,28 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         }
         if (shouldShow && !showNextEpisodeCard) {
             showNextEpisodeCard = true
-            if (playerSettingsUiState.streamAutoPlayNextEpisodeEnabled && nextEpisodeInfo?.hasAired == true && !isPartyControlLocked) {
-                playNextEpisode(automatic = true)
+            val autoPlayNextEpisode = playerSettingsUiState.streamAutoPlayNextEpisodeEnabled
+            val nextEpisodeHasAired = nextEpisodeInfo?.hasAired == true
+            when {
+                // Only the party host advances episodes, so guests get neither autoplay nor the prompt.
+                isPartyControlLocked -> Unit
+                shouldEnterStillWatchingPrompt(
+                    stillWatchingEnabled = playerSettingsUiState.stillWatchingEnabled,
+                    autoPlayNextEpisodeEnabled = autoPlayNextEpisode,
+                    nextEpisodeHasAired = nextEpisodeHasAired,
+                    consecutiveAutoPlayCount = consecutiveAutoPlayCount,
+                    threshold = playerSettingsUiState.stillWatchingEpisodeThreshold,
+                ) -> enterStillWatchingPrompt()
+                autoPlayNextEpisode && nextEpisodeHasAired -> playNextEpisode(automatic = true)
             }
-        } else if (!shouldShow) {
+        } else if (!shouldShow && (stillWatchingCountdown == null || nextEpisodeInfo == null)) {
             showNextEpisodeCard = false
+            cancelStillWatchingPrompt()
         }
+    }
+
+    LaunchedEffect(stillWatchingCountdown != null, playbackSnapshot.isPlaying) {
+        onStillWatchingPlaybackChanged(playbackSnapshot.isPlaying)
     }
 }
 
@@ -951,6 +984,7 @@ internal fun PlayerScreenRuntime.tryRefreshExpiredLinkAfterError(message: String
         try {
             PlayerStreamsRepository.loadSources(
                 type = type,
+                parentMetaId = parentMetaId,
                 videoId = currentVideoId,
                 season = season,
                 episode = episode,

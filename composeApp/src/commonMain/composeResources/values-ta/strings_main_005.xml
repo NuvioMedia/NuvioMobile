@@ -56,7 +56,6 @@
     <string name="compose_player_panel_streams">ஸ்ட்ரீம்கள்</string>
     <string name="compose_player_playback_error">பிளேபேக் பிழை</string>
     <string name="compose_player_playing">இயங்குகிறது</string>
-    <string name="compose_player_fetch_subtitles">வசன வரிகளைப் பெறத் தட்டவும்</string>
     <string name="compose_player_go_back">பின்செல்</string>
     <string name="compose_player_reload">மீண்டும் ஏற்று</string>
     <string name="compose_player_reset">மீட்டமை</string>

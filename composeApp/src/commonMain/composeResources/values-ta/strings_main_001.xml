@@ -66,8 +66,6 @@
     <string name="addons_modal_failure_title">நிறுவல் தோல்வியடைந்தது</string>
     <string name="addons_modal_success_message">%1$s சரிபார்க்கப்பட்டு வெற்றிகரமாகச் சேர்க்கப்பட்டது.</string>
     <string name="addons_modal_success_title">துணைநிரல் நிறுவப்பட்டது</string>
-    <string name="addons_move_down">துணைநிரலை கீழே நகர்த்து</string>
-    <string name="addons_move_up">துணைநிரலை மேலே நகர்த்து</string>
     <string name="addons_overview_active">செயலில்</string>
     <string name="addons_overview_addons">துணைநிரல்கள்</string>
     <string name="addons_overview_catalogs">பட்டியல்கள்</string>

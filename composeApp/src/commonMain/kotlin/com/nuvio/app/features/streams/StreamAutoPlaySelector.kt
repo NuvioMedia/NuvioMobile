@@ -1,6 +1,8 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.features.usenet.UsenetPlayback
+import com.nuvio.app.features.usenet.UsenetRepository
 
 object StreamAutoPlaySelector {
 
@@ -209,13 +211,17 @@ object StreamAutoPlaySelector {
     ): Boolean =
         playableDirectUrl != null ||
             serverTarget != null ||
+            // A release already found unplayable with these providers is never chosen automatically.
+            (isUsenet && UsenetRepository.isSupported && !UsenetPlayback.isMarkedUnavailable(this)) ||
             (
                 AppFeaturePolicy.p2pEnabled &&
                     needsLocalDebridResolve &&
                     p2pInfoHash != null &&
                     !isPendingDebridAutoPlay(debridEnabled, activeResolverProviderId)
             ) ||
-            (debridEnabled && isAddonDebridCandidate && isReadyDebridAutoPlay(activeResolverProviderId))
+            (debridEnabled && isAddonDebridCandidate && isReadyDebridAutoPlay(activeResolverProviderId)) ||
+            // nuvio:// links open a page inside Nuvio, unlike other external links.
+            (shouldOpenExternally && externalOpenUrl?.startsWith("nuvio://", ignoreCase = true) == true)
 
     private fun StreamItem.isReadyDebridAutoPlay(activeResolverProviderId: String?): Boolean =
         when {

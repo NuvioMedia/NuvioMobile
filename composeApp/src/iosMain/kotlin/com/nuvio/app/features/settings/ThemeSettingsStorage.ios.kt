@@ -27,15 +27,15 @@ actual object ThemeSettingsStorage {
         navBarStyleKey,
     )
 
-    actual fun loadSelectedTheme(): String? =
-        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(selectedThemeKey))
+    actual fun loadSelectedTheme(profileId: Int): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(selectedThemeKey, profileId))
 
     actual fun saveSelectedTheme(themeName: String) {
         NSUserDefaults.standardUserDefaults.setObject(themeName, forKey = ProfileScopedKey.of(selectedThemeKey))
     }
 
-    actual fun loadCustomThemeColors(): String? =
-        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(customThemeColorsKey))
+    actual fun loadCustomThemeColors(profileId: Int): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(customThemeColorsKey, profileId))
 
     actual fun saveCustomThemeColors(colors: String) {
         NSUserDefaults.standardUserDefaults.setObject(colors, forKey = ProfileScopedKey.of(customThemeColorsKey))
