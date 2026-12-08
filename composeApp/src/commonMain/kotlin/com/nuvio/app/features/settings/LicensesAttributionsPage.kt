@@ -148,7 +148,12 @@ private fun LicensesAttributionsBody(
                 LicenseRow(
                     item = LicenseItem(
                         titleRes = Res.string.settings_licenses_attributions_usenet_title,
-                        bodyRes = Res.string.settings_licenses_attributions_usenet_body,
+                        // iOS links the engine into the app instead of starting it.
+                        bodyRes = if (isIos) {
+                            Res.string.settings_licenses_attributions_usenet_body_ios
+                        } else {
+                            Res.string.settings_licenses_attributions_usenet_body
+                        },
                         licenseRes = Res.string.settings_licenses_attributions_usenet_license,
                         link = UsenetEngineUrl,
                     ),
