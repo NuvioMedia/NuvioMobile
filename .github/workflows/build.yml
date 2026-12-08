@@ -42,10 +42,10 @@ jobs:
           fi
 
       - name: Build fullDebug APK
-        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore -Pnuvio.android.debugArm64Only=true --stacktrace
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: nuvio-android
-          path: androidApp/build/outputs/apk/**/*arm64-v8a*.apk
+          path: androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk
           if-no-files-found: error
