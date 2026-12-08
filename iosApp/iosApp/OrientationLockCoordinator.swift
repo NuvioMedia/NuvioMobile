@@ -38,6 +38,10 @@ final class OrientationLockAppDelegate: NSObject, UIApplicationDelegate, UNUserN
         DownloadsPlatformDownloader_iosKt.pauseDownloadsForAppBackground()
     }
 
+    func applicationWillEnterForeground(_ application: UIApplication) {
+        DownloadsPlatformDownloader_iosKt.resumeDownloadsForAppForeground()
+    }
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,

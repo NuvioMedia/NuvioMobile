@@ -1429,6 +1429,7 @@
     <string name="details_videos">Filmy</string>
     <string name="details_episode_badge_file">PLIK</string>
     <string name="downloads_enqueue_missing_url">Brak bezpośredniego linku strumienia</string>
+    <string name="downloads_enqueue_p2p_disabled">Włącz streaming P2P w ustawieniach, aby pobierać torrenty</string>
     <string name="downloads_enqueue_replaced">Zastąpiono poprzednie pobieranie</string>
     <string name="downloads_enqueue_started">Pobieranie rozpoczęte</string>
     <string name="downloads_enqueue_unsupported_format">Nieobsługiwany format strumienia do pobrania</string>

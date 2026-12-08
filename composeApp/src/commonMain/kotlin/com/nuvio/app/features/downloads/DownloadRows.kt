@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import com.nuvio.app.core.ui.gradientMask
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.core.ui.themePalette
+import com.nuvio.app.features.p2p.P2pDownloadStreamStats
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_resume
 import nuvio.composeapp.generated.resources.action_retry
@@ -50,6 +52,8 @@ import nuvio.composeapp.generated.resources.episodes_cd_watched
 import nuvio.composeapp.generated.resources.home_continue_watching_watched
 import nuvio.composeapp.generated.resources.media_movie
 import nuvio.composeapp.generated.resources.media_series
+import nuvio.composeapp.generated.resources.player_torrent_connecting_peers
+import nuvio.composeapp.generated.resources.player_torrent_peer_info
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -63,6 +67,7 @@ internal fun ActiveDownloadRow(
 ) {
     val tokens = MaterialTheme.nuvio
     val progress by animateFloatAsState(targetValue = item.progressFraction, label = "downloadProgress")
+    val torrentStats by DownloadTorrentStatsStore.stats.collectAsState()
     DownloadRow(
         artwork = {
             DownloadThumbnail(imageUrl = item.landscapeArtwork())
@@ -79,6 +84,9 @@ internal fun ActiveDownloadRow(
                 )
             } else {
                 StatusText(text = activeStatusText(item, speedBytesPerSecond))
+                if (item.torrentSource != null && item.status == DownloadStatus.Downloading) {
+                    StatusText(text = torrentStatusText(torrentStats[item.id]))
+                }
             }
         },
         trailing = {
@@ -318,6 +326,14 @@ private fun StatusText(
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+@Composable
+private fun torrentStatusText(stats: P2pDownloadStreamStats?): String =
+    if (stats == null || stats.connectedPeers <= 0) {
+        stringResource(Res.string.player_torrent_connecting_peers)
+    } else {
+        stringResource(Res.string.player_torrent_peer_info, stats.connectedSeeds, stats.connectedPeers)
+    }
 
 @Composable
 private fun activeStatusText(item: DownloadItem, speedBytesPerSecond: Long?): String {
