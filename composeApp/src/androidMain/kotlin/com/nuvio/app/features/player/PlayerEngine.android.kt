@@ -1,7 +1,15 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.align
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.material3.Text
 
 import android.app.Activity
 import android.content.Context
@@ -28,7 +36,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
@@ -111,6 +126,31 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "NuvioPlayer"
 private const val PLAYER_DIAGNOSTIC_TAG = "NuvioPlayerDiag"
+private val VIDEO_GEOMETRY_DOUBLE_PROPS = listOf(
+    "video-zoom",
+    "video-pan-x",
+    "video-pan-y",
+    "video-align-x",
+    "video-align-y",
+    "video-aspect-override",
+    "panscan",
+    "brightness",
+    "contrast",
+    "saturation",
+    "gamma",
+    "hue",
+    "sharpen",
+)
+private val VIDEO_GEOMETRY_STRING_PROPS = listOf("video-unscaled")
+
+private data class LibmpvDebugInfo(
+    val currentVo: String = "n/a",
+    val gpuApi: String = "n/a",
+    val hwdecCurrent: String = "n/a",
+    val deband: String = "n/a",
+    val glslShaders: String = "n/a",
+    val frameDropCount: String = "n/a",
+)
 
 private class PlaybackDiagnostics {
     var prepareStartedAtMs: Long = 0L
@@ -212,6 +252,14 @@ actual fun PlatformPlayerSurface(
                 vulkanEnabled = playerSettings.androidLibmpvVulkanEnabled,
                 debanding = playerSettings.androidLibmpvDebanding,
                 yuv420pEnabled = playerSettings.androidLibmpvYuv420pEnabled,
+                anime4kEnabled = playerSettings.androidAnime4kEnabled,
+                anime4kMode = playerSettings.androidAnime4kMode,
+                anime4kQuality = playerSettings.androidAnime4kQuality,
+                anime4kIn4kEnabled = playerSettings.androidAnime4kIn4kEnabled,
+                anime4kDarkenEnabled = playerSettings.androidAnime4kDarkenEnabled,
+                anime4kThinEnabled = playerSettings.androidAnime4kThinEnabled,
+                anime4kDeblurEnabled = playerSettings.androidAnime4kDeblurEnabled,
+                debugInfoEnabled = playerSettings.androidLibmpvDebugInfoEnabled,
                 preferredSubtitleLanguage = playerSettings.preferredSubtitleLanguage,
                 onControllerReady = onControllerReady,
                 onSnapshot = onSnapshot,
@@ -1421,6 +1469,14 @@ private fun LibmpvPlayerSurface(
     vulkanEnabled: Boolean,
     debanding: AndroidLibmpvDebanding,
     yuv420pEnabled: Boolean,
+    anime4kEnabled: Boolean,
+    anime4kMode: AndroidAnime4kMode,
+    anime4kQuality: AndroidAnime4kQuality,
+    anime4kIn4kEnabled: Boolean,
+    anime4kDarkenEnabled: Boolean,
+    anime4kThinEnabled: Boolean,
+    anime4kDeblurEnabled: Boolean,
+    debugInfoEnabled: Boolean,
     preferredSubtitleLanguage: String?,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -1891,6 +1947,14 @@ private fun LibmpvPlayerSurface(
                     vulkanEnabled = vulkanEnabled,
                     debanding = debanding,
                     yuv420pEnabled = yuv420pEnabled,
+                    anime4kEnabled = anime4kEnabled,
+                    anime4kMode = anime4kMode,
+                    anime4kQuality = anime4kQuality,
+                    anime4kIn4kEnabled = anime4kIn4kEnabled,
+                    anime4kDarkenEnabled = anime4kDarkenEnabled,
+                    anime4kThinEnabled = anime4kThinEnabled,
+                    anime4kDeblurEnabled = anime4kDeblurEnabled,
+                    debugInfoEnabled = debugInfoEnabled,
                 ).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                     keepScreenOn = false
@@ -1916,7 +1980,38 @@ private fun LibmpvPlayerSurface(
         if (!mediaCodecEmbedEnabled) {
             playerViewRef?.let { view -> StyledSubtitleOverlay(view.subtitleCues, view.subtitleStyle) }
         }
+        if (debugInfoEnabled) {
+            playerViewRef?.let { view ->
+                LibmpvDebugInfoOverlay(view.debugInfo, Modifier.align(Alignment.TopStart))
+            }
+        }
     }
+}
+
+@Composable
+private fun LibmpvDebugInfoOverlay(info: LibmpvDebugInfo, modifier: Modifier) {
+    val text = buildString {
+        appendLine("current-vo: ${info.currentVo}")
+        appendLine("gpu-api: ${info.gpuApi}")
+        appendLine("hwdec-current: ${info.hwdecCurrent}")
+        appendLine("deband: ${info.deband}")
+        appendLine("glsl-shaders: ${info.glslShaders}")
+        append("frame-drop-count: ${info.frameDropCount}")
+    }
+    Text(
+        text = text,
+        modifier = modifier
+            .padding(10.dp)
+            .widthIn(max = 420.dp)
+            .heightIn(max = 320.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.78f))
+            .verticalScroll(rememberScrollState())
+            .padding(10.dp),
+        color = Color.White,
+        fontFamily = FontFamily.Monospace,
+        overflow = TextOverflow.Clip,
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? =
@@ -1935,9 +2030,18 @@ private class NuvioLibmpvView(
     private val vulkanEnabled: Boolean,
     private val debanding: AndroidLibmpvDebanding,
     private val yuv420pEnabled: Boolean,
+    private val anime4kEnabled: Boolean,
+    private val anime4kMode: AndroidAnime4kMode,
+    private val anime4kQuality: AndroidAnime4kQuality,
+    private val anime4kIn4kEnabled: Boolean,
+    private val anime4kDarkenEnabled: Boolean,
+    private val anime4kThinEnabled: Boolean,
+    private val anime4kDeblurEnabled: Boolean,
+    private val debugInfoEnabled: Boolean,
 ) : MpvSurfaceView(
     context,
     if (mediaCodecEmbedEnabled) "mediacodec_embed" else videoOutput.mpvValue,
+    resizeSurfaceToVideo = mediaCodecEmbedEnabled,
 ), MpvAudioSyncHost {
     private var currentSourceUrl: String? = null
     private var currentSourceAudioUrl: String? = null
@@ -1962,12 +2066,17 @@ private class NuvioLibmpvView(
         private set
     var subtitleStyle by mutableStateOf(SubtitleStyleState.DEFAULT)
         private set
+    var debugInfo by mutableStateOf(LibmpvDebugInfo())
+        private set
     private var appliedSubtitleStyle = SubtitleStyleState.DEFAULT
     private var styledSubtitleVisible = false
     private var appliedAssOverride: String? = null
     private var appliedAssScale = 1.0
     private var appliedAssBold: Boolean? = null
     private var appliedSubPos: Int? = null
+    private val anime4kShaderManager = Anime4kShaderManager(context)
+    private var lastAnime4kError: String? = null
+    private var latestDebugInfo = LibmpvDebugInfo()
 
     fun updateStyledSubtitle() {
         executeMpv {
@@ -2038,6 +2147,13 @@ private class NuvioLibmpvView(
         mpv.setOptionString("deband", if (gpuDebandingEnabled) "yes" else "no")
         if (debanding == AndroidLibmpvDebanding.Cpu && !mediaCodecEmbedEnabled) {
             mpv.command("vf", "add", "@deband:gradfun=radius=12")
+        }
+        if (anime4kEnabled && anime4kMode != AndroidAnime4kMode.Off && !mediaCodecEmbedEnabled) {
+            if (!vulkanEnabled || !context.supportsVulkan13()) {
+                mpv.setOptionString("opengl-pbo", "yes")
+                mpv.setOptionString("opengl-early-flush", "no")
+            }
+            mpv.setOptionString("vd-lavc-dr", "yes")
         }
         if (mediaCodecEmbedEnabled) {
             mpv.setOptionString("sub-visibility", "no")
@@ -2189,6 +2305,7 @@ private class NuvioLibmpvView(
     fun onFileStarted() {
         fileLoaded = false
         startupAttemptId.incrementAndGet()
+        updateVideoDimensions(0, 0)
     }
 
     fun onFileLoaded() {
@@ -2302,6 +2419,29 @@ private class NuvioLibmpvView(
         val videoHeight = mpv.getPropertyInt("video-out-params/dh")
             ?: mpv.getPropertyInt("video-params/dh")
             ?: 0
+        val sourceVideoWidth = mpv.getPropertyInt("video-params/dw")?.takeIf { it > 0 } ?: videoWidth
+        val sourceVideoHeight = mpv.getPropertyInt("video-params/dh")?.takeIf { it > 0 } ?: videoHeight
+        updateVideoDimensions(sourceVideoWidth, sourceVideoHeight)
+        updateAnime4kShaders(
+            mpv.getPropertyInt("video-params/w")?.takeIf { it > 0 } ?: sourceVideoWidth,
+            mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 } ?: sourceVideoHeight,
+        )
+        if (debugInfoEnabled) {
+            val info = LibmpvDebugInfo(
+                currentVo = mpv.getPropertyString("current-vo")?.takeIf { it.isNotBlank() } ?: "n/a",
+                gpuApi = mpv.getPropertyString("gpu-api")?.takeIf { it.isNotBlank() } ?: "n/a",
+                hwdecCurrent = mpv.getPropertyString("hwdec-current")?.takeIf { it.isNotBlank() } ?: "n/a",
+                deband = mpv.getPropertyString("deband")?.takeIf { it.isNotBlank() } ?: "n/a",
+                glslShaders = mpv.getPropertyString("glsl-shaders")?.takeIf { it.isNotBlank() } ?: "none",
+                frameDropCount = mpv.getPropertyInt("frame-drop-count")?.toString() ?: "n/a",
+            )
+            if (info != latestDebugInfo) {
+                latestDebugInfo = info
+                post {
+                    if (!released.get()) debugInfo = info
+                }
+            }
+        }
         return PlayerPlaybackSnapshot(
             isLoading = isLoading,
             isOpening = !fileLoaded,
@@ -2316,8 +2456,66 @@ private class NuvioLibmpvView(
         )
     }
 
+    private fun updateAnime4kShaders(videoWidth: Int, videoHeight: Int) {
+        val allowAnime4k = anime4kEnabled &&
+            anime4kMode != AndroidAnime4kMode.Off &&
+            !mediaCodecEmbedEnabled &&
+            (anime4kIn4kEnabled || videoWidth.toLong() * videoHeight.toLong() < 3840L * 2160L)
+        try {
+            val anime4kPaths = if (allowAnime4k) {
+                anime4kShaderManager.shaderPaths(
+                    mode = anime4kMode,
+                    quality = anime4kQuality,
+                    darken = anime4kDarkenEnabled,
+                    thin = anime4kThinEnabled,
+                    deblur = anime4kDeblurEnabled,
+                )
+            } else {
+                emptyList()
+            }
+            val existingShaders = mpv.getPropertyString("glsl-shaders")
+                ?.split(':')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && !anime4kShaderManager.isBuiltInShader(it) }
+                .orEmpty()
+            val shaderList = anime4kPaths + existingShaders
+            val currentShaderList = mpv.getPropertyString("glsl-shaders")
+                ?.split(':')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+            if (shaderList == currentShaderList) return
+
+            val doubles = VIDEO_GEOMETRY_DOUBLE_PROPS.mapNotNull { name ->
+                mpv.getPropertyDouble(name)?.let { name to it }
+            }
+            val strings = VIDEO_GEOMETRY_STRING_PROPS.mapNotNull { name ->
+                mpv.getPropertyString(name)?.takeIf { it.isNotBlank() }?.let { name to it }
+            }
+            try {
+                mpv.setPropertyString("glsl-shaders", shaderList.joinToString(":"))
+                lastAnime4kError = null
+            } finally {
+                doubles.forEach { (name, value) -> mpv.setPropertyDouble(name, value) }
+                strings.forEach { (name, value) -> mpv.setPropertyString(name, value) }
+            }
+        } catch (error: Exception) {
+            val message = error.message ?: error::class.java.simpleName
+            if (message != lastAnime4kError) {
+                Log.e(TAG, "Failed to apply Anime4K shader chain", error)
+                lastAnime4kError = message
+            }
+        }
+    }
+
     fun applyResizeMode(resizeMode: PlayerResizeMode) {
         executeMpv {
+            if (mediaCodecEmbedEnabled) {
+                updateSurfaceResizeMode(resizeMode)
+                mpv.setPropertyDouble("panscan", 0.0)
+                mpv.setPropertyString("video-aspect-override", "no")
+                return@executeMpv
+            }
             when (resizeMode) {
                 PlayerResizeMode.Fit -> {
                     mpv.setPropertyDouble("panscan", 0.0)

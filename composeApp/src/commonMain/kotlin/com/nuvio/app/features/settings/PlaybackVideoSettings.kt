@@ -194,6 +194,15 @@ internal fun PlaybackVideoSettings(
                                 onCheckedChange = PlayerSettingsRepository::setAndroidAnime4kDeblurEnabled,
                             )
                         }
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_playback_libmpv_debug_info),
+                            description = stringResource(Res.string.settings_playback_libmpv_debug_info_description),
+                            checked = settings.androidLibmpvDebugInfoEnabled,
+                            enabled = libmpvOptionsEnabled,
+                            isTablet = isTablet,
+                            onCheckedChange = PlayerSettingsRepository::setAndroidLibmpvDebugInfoEnabled,
+                        )
                     }
                     if (libmpvOptionsVisible) SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(

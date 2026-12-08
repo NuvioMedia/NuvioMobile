@@ -94,9 +94,11 @@ internal expect object PlayerSettingsStorage {
     fun loadAndroidLibmpvDebanding(): String?
     fun saveAndroidLibmpvDebanding(mode: String)
     fun loadAndroidLibmpvYuv420pEnabled(): Boolean?
+    fun loadAndroidLibmpvDebugInfoEnabled(): Boolean?
     fun loadAndroidExoChaptersEnabled(): Boolean?
     fun loadChapterTitleEnabled(): Boolean?
     fun saveAndroidLibmpvYuv420pEnabled(enabled: Boolean)
+    fun saveAndroidLibmpvDebugInfoEnabled(enabled: Boolean)
     fun loadAndroidAnime4kEnabled(): Boolean?
     fun saveAndroidAnime4kEnabled(enabled: Boolean)
     fun loadAndroidAnime4kMode(): String?

@@ -1219,7 +1219,7 @@
     <string name="settings_playback_libmpv_hardware_decoding">Try hardware decoding</string>
     <string name="settings_playback_libmpv_hardware_decoding_description">Use mpv hardware decoding when available.</string>
     <string name="settings_playback_libmpv_mediacodec_embed">Use MediaCodec embed</string>
-    <string name="settings_playback_libmpv_mediacodec_embed_description">Draw video directly with MediaCodec. Subtitles and on-screen display (OSD) are unavailable.</string>
+    <string name="settings_playback_libmpv_mediacodec_embed_description">Draw video directly with MediaCodec. Subtitles and on-screen display (OSD), Anime4K, and effects/post-processing are unavailable.</string>
     <string name="settings_playback_libmpv_gpu_next">Use gpu-next</string>
     <string name="settings_playback_libmpv_gpu_next_description">Use mpv's modern GPU renderer instead of the compatibility renderer.</string>
     <string name="settings_playback_libmpv_vulkan">Vulkan (experimental)</string>
@@ -1228,6 +1228,8 @@
     <string name="settings_playback_libmpv_debanding">Debanding</string>
     <string name="settings_playback_libmpv_yuv420p">Use YUV420P pixel format</string>
     <string name="settings_playback_libmpv_yuv420p_description">Force YUV420P output for devices with renderer or color issues.</string>
+    <string name="settings_playback_libmpv_debug_info">libmpv debug info</string>
+    <string name="settings_playback_libmpv_debug_info_description">Show live renderer, decoder, shader, debanding, and frame-drop values from mpv.</string>
     <string name="settings_playback_anime4k">Anime4K Upscaling</string>
     <string name="settings_playback_anime4k_description">Configure Anime4K shader-based upscaling for libmpv playback.</string>
     <string name="settings_playback_anime4k_mode">Mode</string>

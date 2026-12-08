@@ -66,6 +66,7 @@ data class PlayerSettingsUiState(
     val androidLibmpvVulkanEnabled: Boolean = false,
     val androidLibmpvDebanding: AndroidLibmpvDebanding = AndroidLibmpvDebanding.None,
     val androidLibmpvYuv420pEnabled: Boolean = false,
+    val androidLibmpvDebugInfoEnabled: Boolean = false,
     val androidAnime4kEnabled: Boolean = false,
     val androidAnime4kMode: AndroidAnime4kMode = AndroidAnime4kMode.Off,
     val androidAnime4kQuality: AndroidAnime4kQuality = AndroidAnime4kQuality.Balanced,
@@ -196,6 +197,7 @@ object PlayerSettingsRepository {
     private var androidLibmpvVulkanEnabled = false
     private var androidLibmpvDebanding = AndroidLibmpvDebanding.None
     private var androidLibmpvYuv420pEnabled = false
+    private var androidLibmpvDebugInfoEnabled = false
     private var androidAnime4kEnabled = false
     private var androidAnime4kMode = AndroidAnime4kMode.Off
     private var androidAnime4kQuality = AndroidAnime4kQuality.Balanced
@@ -313,6 +315,7 @@ object PlayerSettingsRepository {
         androidLibmpvVulkanEnabled = false
         androidLibmpvDebanding = AndroidLibmpvDebanding.None
         androidLibmpvYuv420pEnabled = false
+        androidLibmpvDebugInfoEnabled = false
         androidAnime4kEnabled = false
         androidAnime4kMode = AndroidAnime4kMode.Off
         androidAnime4kQuality = AndroidAnime4kQuality.Balanced
@@ -469,6 +472,7 @@ object PlayerSettingsRepository {
             ?.let { runCatching { AndroidLibmpvDebanding.valueOf(it) }.getOrNull() }
             ?: AndroidLibmpvDebanding.None
         androidLibmpvYuv420pEnabled = PlayerSettingsStorage.loadAndroidLibmpvYuv420pEnabled() ?: false
+        androidLibmpvDebugInfoEnabled = PlayerSettingsStorage.loadAndroidLibmpvDebugInfoEnabled() ?: false
         androidAnime4kEnabled = PlayerSettingsStorage.loadAndroidAnime4kEnabled() ?: false
         androidAnime4kMode = PlayerSettingsStorage.loadAndroidAnime4kMode()
             ?.let { runCatching { AndroidAnime4kMode.valueOf(it) }.getOrNull() }
@@ -917,6 +921,14 @@ object PlayerSettingsRepository {
         androidLibmpvYuv420pEnabled = enabled
         publish()
         PlayerSettingsStorage.saveAndroidLibmpvYuv420pEnabled(enabled)
+    }
+
+    fun setAndroidLibmpvDebugInfoEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidLibmpvDebugInfoEnabled == enabled) return
+        androidLibmpvDebugInfoEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidLibmpvDebugInfoEnabled(enabled)
     }
 
     fun setAndroidAnime4kEnabled(enabled: Boolean) {
@@ -1620,6 +1632,7 @@ object PlayerSettingsRepository {
             androidLibmpvVulkanEnabled = androidLibmpvVulkanEnabled,
             androidLibmpvDebanding = androidLibmpvDebanding,
             androidLibmpvYuv420pEnabled = androidLibmpvYuv420pEnabled,
+            androidLibmpvDebugInfoEnabled = androidLibmpvDebugInfoEnabled,
             androidAnime4kEnabled = androidAnime4kEnabled,
             androidAnime4kMode = androidAnime4kMode,
             androidAnime4kQuality = androidAnime4kQuality,
