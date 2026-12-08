@@ -97,7 +97,7 @@ internal fun ActiveDownloadRow(
                         },
                     )
                 }
-                if (isIos && item.torrentSource != null) {
+                if (isIos && item.torrentSource != null && item.status == DownloadStatus.Downloading) {
                     StatusText(text = stringResource(Res.string.downloads_torrent_ios_background))
                 }
             }
