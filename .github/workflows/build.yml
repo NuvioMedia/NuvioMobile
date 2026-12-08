@@ -43,3 +43,9 @@ jobs:
 
       - name: Build fullDebug APK
         run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuvio-android
+          path: androidApp/build/outputs/apk/**/*.apk
+          if-no-files-found: error
