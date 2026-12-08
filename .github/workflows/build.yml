@@ -47,5 +47,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nuvio-android
-          path: androidApp/build/outputs/apk/**/*.apk
+          path: androidApp/build/outputs/apk/**/*arm64-v8a*.apk
           if-no-files-found: error
