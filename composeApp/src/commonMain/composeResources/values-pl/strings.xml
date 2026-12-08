@@ -488,6 +488,8 @@
     <string name="downloads_status_downloading">Pobieranie • %1$s</string>
     <string name="downloads_status_failed">Niepowodzenie</string>
     <string name="downloads_status_paused">Wstrzymane • %1$s</string>
+    <string name="downloads_torrent_waiting">Czeka na inne pobieranie z tego torrenta</string>
+    <string name="downloads_torrent_ios_background">Wstrzymuje się, gdy Nuvio działa w tle, i wznawia po powrocie</string>
     <string name="episodes_cd_watched">Obejrzane</string>
     <string name="episodes_season">Sezon %1$d</string>
     <string name="episodes_specials">Odcinki specjalne</string>
@@ -1429,6 +1431,7 @@
     <string name="details_videos">Filmy</string>
     <string name="details_episode_badge_file">PLIK</string>
     <string name="downloads_enqueue_missing_url">Brak bezpośredniego linku strumienia</string>
+    <string name="downloads_enqueue_p2p_disabled">Włącz streaming P2P w ustawieniach, aby pobierać torrenty</string>
     <string name="downloads_enqueue_replaced">Zastąpiono poprzednie pobieranie</string>
     <string name="downloads_enqueue_started">Pobieranie rozpoczęte</string>
     <string name="downloads_enqueue_unsupported_format">Nieobsługiwany format strumienia do pobrania</string>

@@ -39,6 +39,8 @@ import platform.Foundation.NSURLSessionTask
 import platform.Foundation.setHTTPMethod
 import platform.Foundation.setValue
 import platform.UIKit.UIApplication
+import platform.UIKit.UIBackgroundTaskIdentifier
+import platform.UIKit.UIBackgroundTaskInvalid
 import platform.Foundation.timeIntervalSince1970
 import platform.darwin.NSObject
 import platform.posix.FILE
@@ -48,6 +50,7 @@ import platform.posix.fopen
 import platform.posix.fwrite
 
 private const val DOWNLOAD_REQUEST_TIMEOUT_SECONDS = 60.0
+private const val TORRENT_DOWNLOAD_REQUEST_TIMEOUT_SECONDS = 5.0 * 60.0
 private const val DOWNLOAD_RESOURCE_TIMEOUT_SECONDS = 24.0 * 60.0 * 60.0
 private const val PROGRESS_MIN_INTERVAL_SECONDS = 0.5
 private const val PROGRESS_MIN_BYTE_DELTA = 512L * 1024L
@@ -61,8 +64,41 @@ fun handleDownloadsBackgroundEvents(
     backgroundSessionCompletionHandlers[identifier] = completionHandler
 }
 
+private var torrentBackgroundTask: UIBackgroundTaskIdentifier = UIBackgroundTaskInvalid
+private val backgroundPausedTorrentIds = mutableSetOf<String>()
+
 fun pauseDownloadsForAppBackground() {
-    DownloadsRepository.pauseActiveDownloads()
+    val active = DownloadsRepository.uiState.value.items.filter { it.status == DownloadStatus.Downloading }
+    active.filter { it.torrentSource == null }.forEach { DownloadsRepository.pauseDownload(it.id) }
+    if (active.none { it.torrentSource != null } || torrentBackgroundTask != UIBackgroundTaskInvalid) return
+    torrentBackgroundTask = UIApplication.sharedApplication.beginBackgroundTaskWithName(
+        taskName = "nuvio-torrent-downloads",
+        expirationHandler = ::pauseTorrentDownloadsForBackground,
+    )
+}
+
+fun resumeDownloadsForAppForeground() {
+    endTorrentBackgroundTask()
+    val pausedIds = backgroundPausedTorrentIds.toList()
+    backgroundPausedTorrentIds.clear()
+    pausedIds.forEach(DownloadsRepository::resumeDownload)
+}
+
+private fun pauseTorrentDownloadsForBackground() {
+    DownloadsRepository.uiState.value.items
+        .filter { it.status == DownloadStatus.Downloading && it.torrentSource != null }
+        .forEach { item ->
+            backgroundPausedTorrentIds += item.id
+            DownloadsRepository.pauseDownload(item.id)
+        }
+    endTorrentBackgroundTask()
+}
+
+private fun endTorrentBackgroundTask() {
+    val task = torrentBackgroundTask
+    if (task == UIBackgroundTaskInvalid) return
+    torrentBackgroundTask = UIBackgroundTaskInvalid
+    UIApplication.sharedApplication.endBackgroundTask(task)
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -85,53 +121,25 @@ internal actual object DownloadsPlatformDownloader {
 
             try {
                 DownloadSubtitles.prepare(request.item, NSURL.fileURLWithPath(destinationPath).absoluteString!!)
-                var resumeFromBytes = fileSizeOrNull(tempPath)?.coerceAtLeast(0L) ?: 0L
-
-                var attemptedRangeRequest = resumeFromBytes > 0L
-                var result = performDownloadRequest(
-                    request = request,
-                    rangeStart = if (attemptedRangeRequest) resumeFromBytes else null,
-                    resumeFromBytes = resumeFromBytes,
-                    tempPath = tempPath,
-                    handle = handle,
-                    onProgress = onProgress,
-                )
-
-                if (attemptedRangeRequest && result.statusCode == 416) {
-                    removePathIfExists(tempPath)
-                    resumeFromBytes = 0L
-                    attemptedRangeRequest = false
-                    result = performDownloadRequest(
-                        request = request,
-                        rangeStart = null,
-                        resumeFromBytes = 0L,
-                        tempPath = tempPath,
-                        handle = handle,
-                        onProgress = onProgress,
-                    )
-                }
-
-                if (result.statusCode !in 200..299) {
-                    error(runBlocking { getString(Res.string.network_request_failed_http, result.statusCode) })
-                }
-
-                val isPartialResume = attemptedRangeRequest && result.statusCode == 206 && resumeFromBytes > 0L
-                val startingBytes = if (isPartialResume) resumeFromBytes else 0L
-                val totalBytes = resolveTotalBytes(
-                    startingBytes = startingBytes,
-                    isPartialResume = isPartialResume,
-                    contentRangeHeader = result.contentRange,
-                    contentLength = result.contentLength,
-                )
-
-                removePathIfExists(destinationPath)
-                val moved = NSFileManager.defaultManager.moveItemAtPath(
-                    srcPath = tempPath,
-                    toPath = destinationPath,
-                    error = null,
-                )
-                if (!moved) {
-                    error(runBlocking { getString(Res.string.downloads_error_finalize_file_failed) })
+                val torrentSource = request.item.torrentSource
+                val totalBytes = if (torrentSource == null) {
+                    downloadToDestination(request, tempPath, destinationPath, handle, onProgress)
+                } else {
+                    transferFromTorrentStream(
+                        item = request.item,
+                        source = torrentSource,
+                        partialBytes = { fileSizeOrNull(tempPath) ?: 0L },
+                    ) { streamUrl ->
+                        downloadToDestination(
+                            request = DownloadPlatformRequest(
+                                request.item.copy(sourceUrl = streamUrl, sourceHeaders = emptyMap()),
+                            ),
+                            tempPath = tempPath,
+                            destinationPath = destinationPath,
+                            handle = handle,
+                            onProgress = onProgress,
+                        )
+                    }
                 }
 
                 val localFileUri = NSURL.fileURLWithPath(destinationPath).absoluteString ?: "file://$destinationPath"
@@ -431,6 +439,65 @@ private fun removePathIfExists(path: String): Boolean {
 }
 
 @OptIn(ExperimentalForeignApi::class)
+private suspend fun downloadToDestination(
+    request: DownloadPlatformRequest,
+    tempPath: String,
+    destinationPath: String,
+    handle: IosDownloadsTaskHandle,
+    onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+): Long? {
+    var resumeFromBytes = fileSizeOrNull(tempPath)?.coerceAtLeast(0L) ?: 0L
+
+    var attemptedRangeRequest = resumeFromBytes > 0L
+    var result = performDownloadRequest(
+        request = request,
+        rangeStart = if (attemptedRangeRequest) resumeFromBytes else null,
+        resumeFromBytes = resumeFromBytes,
+        tempPath = tempPath,
+        handle = handle,
+        onProgress = onProgress,
+    )
+
+    if (attemptedRangeRequest && result.statusCode == 416) {
+        removePathIfExists(tempPath)
+        resumeFromBytes = 0L
+        attemptedRangeRequest = false
+        result = performDownloadRequest(
+            request = request,
+            rangeStart = null,
+            resumeFromBytes = 0L,
+            tempPath = tempPath,
+            handle = handle,
+            onProgress = onProgress,
+        )
+    }
+
+    if (result.statusCode !in 200..299) {
+        error(runBlocking { getString(Res.string.network_request_failed_http, result.statusCode) })
+    }
+
+    val isPartialResume = attemptedRangeRequest && result.statusCode == 206 && resumeFromBytes > 0L
+    val startingBytes = if (isPartialResume) resumeFromBytes else 0L
+    val totalBytes = resolveTotalBytes(
+        startingBytes = startingBytes,
+        isPartialResume = isPartialResume,
+        contentRangeHeader = result.contentRange,
+        contentLength = result.contentLength,
+    )
+
+    removePathIfExists(destinationPath)
+    val moved = NSFileManager.defaultManager.moveItemAtPath(
+        srcPath = tempPath,
+        toPath = destinationPath,
+        error = null,
+    )
+    if (!moved) {
+        error(runBlocking { getString(Res.string.downloads_error_finalize_file_failed) })
+    }
+    return totalBytes
+}
+
+@OptIn(ExperimentalForeignApi::class)
 private suspend fun performDownloadRequest(
     request: DownloadPlatformRequest,
     rangeStart: Long?,
@@ -440,10 +507,15 @@ private suspend fun performDownloadRequest(
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
 ): IosDownloadResult {
     val url = NSURL(string = request.sourceUrl)
+    val requestTimeoutSeconds = if (request.item.torrentSource != null) {
+        TORRENT_DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+    } else {
+        DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+    }
     val nativeRequest = NSMutableURLRequest(
         uRL = url,
         cachePolicy = NSURLRequestReloadIgnoringLocalCacheData,
-        timeoutInterval = DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
+        timeoutInterval = requestTimeoutSeconds,
     )
     nativeRequest.setHTTPMethod("GET")
     nativeRequest.setAllowsCellularAccess(true)
@@ -463,7 +535,7 @@ private suspend fun performDownloadRequest(
         onProgress = onProgress,
     )
     val configuration = NSURLSessionConfiguration.defaultSessionConfiguration().apply {
-        timeoutIntervalForRequest = DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+        timeoutIntervalForRequest = requestTimeoutSeconds
         timeoutIntervalForResource = DOWNLOAD_RESOURCE_TIMEOUT_SECONDS
         waitsForConnectivity = true
         allowsCellularAccess = true
