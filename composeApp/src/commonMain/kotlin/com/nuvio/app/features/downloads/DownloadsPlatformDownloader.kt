@@ -29,6 +29,13 @@ internal object DownloadTorrentStatsStore {
     fun remove(downloadId: String) {
         _stats.update { it - downloadId }
     }
+
+    private val _queued = MutableStateFlow<Set<String>>(emptySet())
+    val queued: StateFlow<Set<String>> = _queued.asStateFlow()
+
+    fun setQueued(downloadId: String, queued: Boolean) {
+        _queued.update { if (queued) it + downloadId else it - downloadId }
+    }
 }
 
 internal expect object DownloadsPlatformDownloader {

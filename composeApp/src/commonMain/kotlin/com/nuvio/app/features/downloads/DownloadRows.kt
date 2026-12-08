@@ -48,6 +48,7 @@ import nuvio.composeapp.generated.resources.downloads_speed
 import nuvio.composeapp.generated.resources.downloads_status_downloading
 import nuvio.composeapp.generated.resources.downloads_status_failed
 import nuvio.composeapp.generated.resources.downloads_status_paused
+import nuvio.composeapp.generated.resources.downloads_torrent_waiting
 import nuvio.composeapp.generated.resources.episodes_cd_watched
 import nuvio.composeapp.generated.resources.home_continue_watching_watched
 import nuvio.composeapp.generated.resources.media_movie
@@ -68,6 +69,7 @@ internal fun ActiveDownloadRow(
     val tokens = MaterialTheme.nuvio
     val progress by animateFloatAsState(targetValue = item.progressFraction, label = "downloadProgress")
     val torrentStats by DownloadTorrentStatsStore.stats.collectAsState()
+    val queuedTorrents by DownloadTorrentStatsStore.queued.collectAsState()
     DownloadRow(
         artwork = {
             DownloadThumbnail(imageUrl = item.landscapeArtwork())
@@ -85,7 +87,13 @@ internal fun ActiveDownloadRow(
             } else {
                 StatusText(text = activeStatusText(item, speedBytesPerSecond))
                 if (item.torrentSource != null && item.status == DownloadStatus.Downloading) {
-                    StatusText(text = torrentStatusText(torrentStats[item.id]))
+                    StatusText(
+                        text = if (item.id in queuedTorrents) {
+                            stringResource(Res.string.downloads_torrent_waiting)
+                        } else {
+                            torrentStatusText(torrentStats[item.id])
+                        },
+                    )
                 }
             }
         },

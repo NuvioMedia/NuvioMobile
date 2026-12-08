@@ -648,6 +648,7 @@
     <string name="downloads_status_downloading">Downloading • %1$s</string>
     <string name="downloads_status_failed">Failed</string>
     <string name="downloads_status_paused">Paused • %1$s</string>
+    <string name="downloads_torrent_waiting">Waiting for another download from this torrent</string>
     <string name="downloads_watched_count">%1$d watched</string>
     <plurals name="downloads_episodes">
         <item quantity="one">%1$d episode</item>

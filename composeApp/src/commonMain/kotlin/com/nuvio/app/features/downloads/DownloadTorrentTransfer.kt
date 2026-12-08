@@ -2,10 +2,20 @@ package com.nuvio.app.features.downloads
 
 import com.nuvio.app.features.p2p.P2pStreamRequest
 import com.nuvio.app.features.p2p.P2pStreamingEngine
+import com.nuvio.app.features.p2p.canonicalP2pInfoHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+private val torrentLocksGuard = Mutex()
+private val torrentLocks = mutableMapOf<String, Mutex>()
+
+private suspend fun torrentLock(infoHash: String): Mutex = torrentLocksGuard.withLock {
+    torrentLocks.getOrPut(canonicalP2pInfoHash(infoHash)) { Mutex() }
+}
 
 internal suspend fun <T> transferFromTorrentStream(
     item: DownloadItem,
@@ -19,6 +29,15 @@ internal suspend fun <T> transferFromTorrentStream(
         filename = source.filename,
         trackers = source.trackers,
     )
+    val lock = torrentLock(source.infoHash)
+    if (!lock.tryLock()) {
+        DownloadTorrentStatsStore.setQueued(item.id, true)
+        try {
+            lock.lock()
+        } finally {
+            DownloadTorrentStatsStore.setQueued(item.id, false)
+        }
+    }
     try {
         while (true) {
             val startingBytes = partialBytes()
@@ -49,5 +68,6 @@ internal suspend fun <T> transferFromTorrentStream(
         }
     } finally {
         DownloadTorrentStatsStore.remove(item.id)
+        lock.unlock()
     }
 }
