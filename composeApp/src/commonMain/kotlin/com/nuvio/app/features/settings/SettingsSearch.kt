@@ -270,6 +270,12 @@ internal fun settingsSearchEntries(
         description = stringResource(Res.string.compose_settings_root_streams_description),
     )
     addPage(
+        page = SettingsPage.Downloads,
+        key = "downloads",
+        title = stringResource(Res.string.compose_settings_page_downloads),
+        description = stringResource(Res.string.compose_settings_root_downloads_description),
+    )
+    addPage(
         page = SettingsPage.Integrations,
         key = "integrations",
         title = integrationsPage,

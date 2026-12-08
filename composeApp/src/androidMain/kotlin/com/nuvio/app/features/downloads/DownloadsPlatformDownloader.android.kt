@@ -55,6 +55,7 @@ internal actual object DownloadsPlatformDownloader {
                         DownloadStatus.Completed -> onSuccess(checkNotNull(item.localFileUri), item.totalBytes)
                         DownloadStatus.Failed -> onFailure(item.errorMessage ?: "Download failed")
                         DownloadStatus.Paused -> onPaused()
+                        DownloadStatus.PendingExternalSync -> Unit
                     }
                     item.status == DownloadStatus.Downloading
                 }.collect()
@@ -82,15 +83,23 @@ internal actual object DownloadsPlatformDownloader {
     }
 
     actual fun resolveLocalFileUri(localFileUri: String?, destinationFileName: String): String? {
-        localFileUri
+        val normalized = localFileUri?.trim().orEmpty()
+        val context = appContext
+
+        // Files imported or linked from a storage provider stay as content URIs;
+        // Media3 reads them directly and they outlive app storage cleanups.
+        if (normalized.startsWith("content://")) return normalized
+
+        normalized
+            .takeIf { it.isNotBlank() }
             ?.toLocalFileOrNull()
             ?.takeIf { it.exists() }
             ?.let { return it.toURI().toString() }
 
-        val context = appContext ?: return null
+        if (context == null) return null
         val fileName = destinationFileName.trim().takeIf { it.isNotBlank() }
-            ?: localFileUri
-                ?.toLocalFileOrNull()
+            ?: normalized
+                .toLocalFileOrNull()
                 ?.name
                 ?.takeIf { it.isNotBlank() }
             ?: return null

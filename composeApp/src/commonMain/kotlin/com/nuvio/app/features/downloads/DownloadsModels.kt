@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.downloads_enqueue_missing_url
+import nuvio.composeapp.generated.resources.downloads_enqueue_external_started
+import nuvio.composeapp.generated.resources.downloads_enqueue_external_unavailable
+import nuvio.composeapp.generated.resources.downloads_enqueue_external_unsupported
 import nuvio.composeapp.generated.resources.downloads_enqueue_replaced
 import nuvio.composeapp.generated.resources.downloads_enqueue_started
 import nuvio.composeapp.generated.resources.downloads_enqueue_unsupported_format
@@ -17,6 +20,13 @@ enum class DownloadStatus {
     Paused,
     Completed,
     Failed,
+
+    /**
+     * The URL was handed to an external download manager. Nuvio keeps the metadata
+     * but has no file yet; the user can link the finished file from the downloads
+     * folder once the manager reports it.
+     */
+    PendingExternalSync,
 }
 
 @Serializable
@@ -45,6 +55,7 @@ data class DownloadItem(
     val sourceSubtitles: List<StreamSubtitle> = emptyList(),
     val localFileUri: String? = null,
     val fileName: String,
+    val engine: DownloadEngine = DownloadEngine.BuiltIn,
     val status: DownloadStatus,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long? = null,
@@ -91,7 +102,10 @@ enum class DownloadEnqueueResult {
     Started,
     Replaced,
     MissingUrl,
-    UnsupportedFormat;
+    UnsupportedFormat,
+    StartedExternally,
+    ExternalManagerUnavailable,
+    ExternalUnsupportedFormat;
 
     fun toastMessage(): String = runBlocking {
         when (this@DownloadEnqueueResult) {
@@ -99,6 +113,9 @@ enum class DownloadEnqueueResult {
             Replaced -> getString(Res.string.downloads_enqueue_replaced)
             MissingUrl -> getString(Res.string.downloads_enqueue_missing_url)
             UnsupportedFormat -> getString(Res.string.downloads_enqueue_unsupported_format)
+            StartedExternally -> getString(Res.string.downloads_enqueue_external_started)
+            ExternalManagerUnavailable -> getString(Res.string.downloads_enqueue_external_unavailable)
+            ExternalUnsupportedFormat -> getString(Res.string.downloads_enqueue_external_unsupported)
         }
     }
 }

@@ -51,6 +51,9 @@ internal class PlayerScreenRuntime(
     val title: String get() = args.title
     val profileId: Int get() = args.profileId
     val sourceUrl: String get() = args.sourceUrl
+    val isLocalSource: Boolean
+        get() = sourceUrl.startsWith("file:", ignoreCase = true) ||
+            sourceUrl.startsWith("content:", ignoreCase = true)
     val sourceAudioUrl: String? get() = args.sourceAudioUrl
     val sourceHeaders: Map<String, String> get() = args.sourceHeaders
     val sourceResponseHeaders: Map<String, String> get() = args.sourceResponseHeaders

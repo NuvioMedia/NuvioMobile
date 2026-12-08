@@ -3,6 +3,10 @@ package com.nuvio.app.features.downloads
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +27,8 @@ object DownloadsRepository {
     val hasUnseenCompleted: StateFlow<Boolean> = _hasUnseenCompleted.asStateFlow()
 
     private val activeHandles = mutableMapOf<String, DownloadsTaskHandle>()
+    private val externalScanScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var externalScanInFlight = false
     private var hasLoaded = false
     private var nextDownloadOrdinal = 0L
 
@@ -124,6 +130,7 @@ object DownloadsRepository {
         episodeTitle: String?,
         episodeThumbnail: String?,
         stream: StreamItem,
+        preferredEngine: DownloadEngine = DownloadEngine.BuiltIn,
     ): DownloadEnqueueResult {
         ensureLoaded()
 
@@ -131,6 +138,16 @@ object DownloadsRepository {
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: return DownloadEnqueueResult.MissingUrl
+
+        val engine = preferredEngine
+        if (engine.isExternal) {
+            if (!isExternalManagerCompatibleUrl(sourceUrl)) {
+                return DownloadEnqueueResult.ExternalUnsupportedFormat
+            }
+            if (!ExternalDownloadManagers.isAvailable(engine)) {
+                return DownloadEnqueueResult.ExternalManagerUnavailable
+            }
+        }
 
         // A ClearKey file would be stored encrypted, with no keys to play it back.
         if (!sourceUrl.isSupportedDownloadUrl() || stream.behaviorHints.clearKeys != null) {
@@ -143,6 +160,25 @@ object DownloadsRepository {
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
         )
+        val downloadId = nextDownloadId(now)
+        val fileName = buildFileName(
+            title = title,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+            episodeTitle = episodeTitle,
+            fallbackTitle = stream.streamLabel,
+            sourceUrl = sourceUrl,
+            downloadId = downloadId,
+        )
+
+        if (engine.isExternal) {
+            val launched = ExternalDownloadManagers.launch(
+                engine = engine,
+                url = sourceUrl,
+                fileName = fileName,
+            )
+            if (!launched) return DownloadEnqueueResult.ExternalManagerUnavailable
+        }
 
         var replacedExisting = false
         val currentItems = _uiState.value.items.toMutableList()
@@ -154,17 +190,6 @@ object DownloadsRepository {
             DownloadsPlatformDownloader.removePartialFile(existing.fileName)
             currentItems.removeAll { it.id == existing.id }
         }
-
-        val downloadId = nextDownloadId(now)
-        val fileName = buildFileName(
-            title = title,
-            seasonNumber = seasonNumber,
-            episodeNumber = episodeNumber,
-            episodeTitle = episodeTitle,
-            fallbackTitle = stream.streamLabel,
-            sourceUrl = sourceUrl,
-            downloadId = downloadId,
-        )
 
         val item = DownloadItem(
             id = downloadId,
@@ -195,7 +220,12 @@ object DownloadsRepository {
             sourceSubtitles = stream.externalSubtitles,
             localFileUri = null,
             fileName = fileName,
-            status = DownloadStatus.Downloading,
+            engine = engine,
+            status = if (engine.isExternal) {
+                DownloadStatus.PendingExternalSync
+            } else {
+                DownloadStatus.Downloading
+            },
             downloadedBytes = 0L,
             totalBytes = null,
             errorMessage = null,
@@ -206,6 +236,15 @@ object DownloadsRepository {
         currentItems.add(0, item)
         publish(currentItems)
         persist()
+
+        if (engine.isExternal) {
+            return if (replacedExisting) {
+                DownloadEnqueueResult.Replaced
+            } else {
+                DownloadEnqueueResult.StartedExternally
+            }
+        }
+
         startDownload(item)
 
         return if (replacedExisting) {
@@ -287,6 +326,86 @@ object DownloadsRepository {
 
         publish(_uiState.value.items.filterNot { it.id == downloadId })
         persist()
+    }
+
+    /**
+     * Marks an item as downloaded once the user points Nuvio at the file an external
+     * manager produced. The URI may be a `content://` document or a local file path.
+     */
+    fun linkLocalFile(downloadId: String, localFileUri: String): Boolean {
+        ensureLoaded()
+        if (localFileUri.isBlank()) return false
+        val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return false
+        val resolved = DownloadsPlatformDownloader.resolveLocalFileUri(
+            localFileUri = localFileUri,
+            destinationFileName = item.fileName,
+        ) ?: localFileUri
+
+        mutateItem(downloadId) { current ->
+            current.copy(
+                status = DownloadStatus.Completed,
+                localFileUri = resolved,
+                errorMessage = null,
+                updatedAtEpochMs = DownloadsClock.nowEpochMs(),
+            )
+        }
+        return true
+    }
+
+    /**
+     * Fire-and-forget folder scan. Runs on the main dispatcher so state updates and
+     * notification refreshes stay on the UI thread; the platform scanner hops to IO.
+     */
+    fun requestExternalScan() {
+        ensureLoaded()
+        if (externalScanInFlight) return
+        externalScanInFlight = true
+        externalScanScope.launch {
+            try {
+                scanExternalFolder()
+            } finally {
+                externalScanInFlight = false
+            }
+        }
+    }
+
+    /**
+     * Matches files in the configured downloads folder against pending external
+     * hand-offs and marks the matched items as completed. Returns how many linked.
+     */
+    suspend fun scanExternalFolder(): Int {
+        ensureLoaded()
+        val settings = DownloadsSettingsRepository.uiState.value
+        if (!settings.scanExternalFiles) return 0
+        val folderUri = settings.folderUri?.takeIf { it.isNotBlank() } ?: return 0
+        val pending = _uiState.value.items.filter { it.status == DownloadStatus.PendingExternalSync }
+        if (pending.isEmpty()) return 0
+
+        val expectedNamesByItem = pending.associate { item ->
+            item.id to expectedExternalFileNames(item)
+        }
+        val allExpectedNames = expectedNamesByItem.values.flatten().distinct()
+        if (allExpectedNames.isEmpty()) return 0
+        val matches = DownloadsFolderScanner.findMatchingFiles(folderUri, allExpectedNames)
+        if (matches.isEmpty()) return 0
+
+        var linked = 0
+        pending.forEach { item ->
+            val matchedUri = expectedNamesByItem[item.id]
+                .orEmpty()
+                .firstNotNullOfOrNull(matches::get)
+                ?: return@forEach
+            mutateItem(item.id) { current ->
+                current.copy(
+                    status = DownloadStatus.Completed,
+                    localFileUri = matchedUri,
+                    errorMessage = null,
+                    updatedAtEpochMs = DownloadsClock.nowEpochMs(),
+                )
+            }
+            linked++
+        }
+        return linked
     }
 
     private fun loadFromDisk() {
@@ -565,6 +684,40 @@ private fun buildFileName(
 private fun String.sanitizeFileName(): String =
     trim().replace(Regex("[^A-Za-z0-9._ -]"), "_")
 
+private fun expectedExternalFileNames(item: DownloadItem): List<String> {
+    val names = mutableListOf<String>()
+    item.fileName.takeIf { it.isNotBlank() }?.let { fileName ->
+        names += fileName
+        val baseName = fileName.substringBeforeLast('.', fileName)
+        names += baseName
+        // The built-in engine appends "_<timestamp>_<ordinal>" so two downloads of
+        // the same episode never collide. External managers save their own name.
+        names += baseName.replace(downloadIdSuffix, "")
+    }
+    val seasonNumber = item.seasonNumber
+    val episodeNumber = item.episodeNumber
+    if (item.title.isNotBlank() && seasonNumber != null && episodeNumber != null) {
+        names += buildString {
+            append(item.title)
+            append(" S")
+            append(seasonNumber.toString().padStart(2, '0'))
+            append('E')
+            append(episodeNumber.toString().padStart(2, '0'))
+        }
+    } else {
+        item.title.takeIf { it.isNotBlank() }?.let(names::add)
+    }
+    item.sourceUrl
+        .substringBefore('?')
+        .substringBefore('#')
+        .substringAfterLast('/')
+        .takeIf { it.isNotBlank() && it.contains('.') }
+        ?.let(names::add)
+    return names.distinct()
+}
+
+private val downloadIdSuffix = Regex("_[0-9a-z]+_[0-9a-z]+$", RegexOption.IGNORE_CASE)
+
 private fun String.fileExtensionFromUrl(): String {
     val withoutQuery = substringBefore('?').substringBefore('#')
     val suffix = withoutQuery.substringAfterLast('.', missingDelimiterValue = "")
@@ -578,11 +731,4 @@ private fun String.fileExtensionFromUrl(): String {
     }
 }
 
-private fun String.isSupportedDownloadUrl(): Boolean {
-    val normalized = trim().lowercase()
-    if (normalized.startsWith("magnet:")) return false
-    if (normalized.endsWith(".m3u8") || normalized.contains(".m3u8?")) return false
-    if (normalized.endsWith(".mpd") || normalized.contains(".mpd?")) return false
-    if (normalized.endsWith(".torrent") || normalized.contains(".torrent?")) return false
-    return normalized.startsWith("http://") || normalized.startsWith("https://")
-}
+private fun String.isSupportedDownloadUrl(): Boolean = isExternalManagerCompatibleUrl(this)

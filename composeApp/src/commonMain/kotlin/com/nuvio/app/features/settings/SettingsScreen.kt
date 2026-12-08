@@ -683,6 +683,9 @@ private fun MobileSettingsScreen(
                 SettingsPage.Streams -> streamsSettingsContent(
                     isTablet = false,
                 )
+                SettingsPage.Downloads -> downloadsSettingsContent(
+                    isTablet = false,
+                )
                 SettingsPage.Appearance -> appearanceSettingsContent(
                     isTablet = false,
                     selectedTheme = selectedTheme,
@@ -1099,6 +1102,9 @@ private fun TabletSettingsScreen(
                         onPageChange = ::openInlinePage,
                     )
                     SettingsPage.Streams -> streamsSettingsContent(
+                        isTablet = true,
+                    )
+                    SettingsPage.Downloads -> downloadsSettingsContent(
                         isTablet = true,
                     )
                     SettingsPage.Appearance -> appearanceSettingsContent(
