@@ -675,6 +675,10 @@ actual object PlayerSettingsStorage {
         NSUserDefaults.standardUserDefaults.setObject(output, forKey = ProfileScopedKey.of(androidLibmpvVideoOutputKey))
     }
 
+    actual fun loadAndroidMpvProfile(): String? = null
+
+    actual fun saveAndroidMpvProfile(profile: String) = Unit
+
     actual fun loadAndroidLibmpvHardwareDecodingEnabled(): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         val key = ProfileScopedKey.of(androidLibmpvHardwareDecodingEnabledKey)
@@ -688,6 +692,18 @@ actual object PlayerSettingsStorage {
     actual fun saveAndroidLibmpvHardwareDecodingEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(androidLibmpvHardwareDecodingEnabledKey))
     }
+
+    actual fun loadAndroidLibmpvMediaCodecEmbedEnabled(): Boolean? = null
+
+    actual fun saveAndroidLibmpvMediaCodecEmbedEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidLibmpvVulkanEnabled(): Boolean? = null
+
+    actual fun saveAndroidLibmpvVulkanEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidLibmpvDebanding(): String? = null
+
+    actual fun saveAndroidLibmpvDebanding(mode: String) = Unit
 
     actual fun loadAndroidLibmpvYuv420pEnabled(): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
@@ -712,6 +728,34 @@ actual object PlayerSettingsStorage {
     actual fun saveAndroidLibmpvYuv420pEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(androidLibmpvYuv420pEnabledKey))
     }
+
+    actual fun loadAndroidAnime4kEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kMode(): String? = null
+
+    actual fun saveAndroidAnime4kMode(mode: String) = Unit
+
+    actual fun loadAndroidAnime4kQuality(): String? = null
+
+    actual fun saveAndroidAnime4kQuality(quality: String) = Unit
+
+    actual fun loadAndroidAnime4kIn4kEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kIn4kEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kDarkenEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kDarkenEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kThinEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kThinEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kDeblurEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kDeblurEnabled(enabled: Boolean) = Unit
 
     actual fun saveAndroidExoChaptersEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(androidExoChaptersEnabledKey))

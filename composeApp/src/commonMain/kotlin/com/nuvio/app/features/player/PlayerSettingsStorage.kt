@@ -83,12 +83,34 @@ internal expect object PlayerSettingsStorage {
     fun saveAndroidPlaybackEngine(engine: String)
     fun loadAndroidLibmpvVideoOutput(): String?
     fun saveAndroidLibmpvVideoOutput(output: String)
+    fun loadAndroidMpvProfile(): String?
+    fun saveAndroidMpvProfile(profile: String)
     fun loadAndroidLibmpvHardwareDecodingEnabled(): Boolean?
     fun saveAndroidLibmpvHardwareDecodingEnabled(enabled: Boolean)
+    fun loadAndroidLibmpvMediaCodecEmbedEnabled(): Boolean?
+    fun saveAndroidLibmpvMediaCodecEmbedEnabled(enabled: Boolean)
+    fun loadAndroidLibmpvVulkanEnabled(): Boolean?
+    fun saveAndroidLibmpvVulkanEnabled(enabled: Boolean)
+    fun loadAndroidLibmpvDebanding(): String?
+    fun saveAndroidLibmpvDebanding(mode: String)
     fun loadAndroidLibmpvYuv420pEnabled(): Boolean?
     fun loadAndroidExoChaptersEnabled(): Boolean?
     fun loadChapterTitleEnabled(): Boolean?
     fun saveAndroidLibmpvYuv420pEnabled(enabled: Boolean)
+    fun loadAndroidAnime4kEnabled(): Boolean?
+    fun saveAndroidAnime4kEnabled(enabled: Boolean)
+    fun loadAndroidAnime4kMode(): String?
+    fun saveAndroidAnime4kMode(mode: String)
+    fun loadAndroidAnime4kQuality(): String?
+    fun saveAndroidAnime4kQuality(quality: String)
+    fun loadAndroidAnime4kIn4kEnabled(): Boolean?
+    fun saveAndroidAnime4kIn4kEnabled(enabled: Boolean)
+    fun loadAndroidAnime4kDarkenEnabled(): Boolean?
+    fun saveAndroidAnime4kDarkenEnabled(enabled: Boolean)
+    fun loadAndroidAnime4kThinEnabled(): Boolean?
+    fun saveAndroidAnime4kThinEnabled(enabled: Boolean)
+    fun loadAndroidAnime4kDeblurEnabled(): Boolean?
+    fun saveAndroidAnime4kDeblurEnabled(enabled: Boolean)
     fun saveAndroidExoChaptersEnabled(enabled: Boolean)
     fun saveChapterTitleEnabled(enabled: Boolean)
     fun loadRememberAudioDelayPerDevice(): Boolean?

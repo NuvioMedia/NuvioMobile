@@ -88,6 +88,7 @@ import com.nuvio.app.features.autosync.LIBMPV_AUTOSYNC_FILE_PREFIX
 import com.nuvio.app.features.autosync.rememberAutoSyncCoordinator
 import com.nuvio.app.features.autosync.rememberLibmpvAutoSyncCoordinator
 import com.nuvio.app.R
+import com.nuvio.app.supportsVulkan13
 import com.nuvio.app.features.streams.normalizeStreamType
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
@@ -205,7 +206,11 @@ actual fun PlatformPlayerSurface(
                 playWhenReady = playWhenReady,
                 resizeMode = resizeMode,
                 videoOutput = playerSettings.androidLibmpvVideoOutput,
+                mpvProfile = playerSettings.androidMpvProfile,
                 hardwareDecodingEnabled = playerSettings.androidLibmpvHardwareDecodingEnabled,
+                mediaCodecEmbedEnabled = playerSettings.androidLibmpvMediaCodecEmbedEnabled,
+                vulkanEnabled = playerSettings.androidLibmpvVulkanEnabled,
+                debanding = playerSettings.androidLibmpvDebanding,
                 yuv420pEnabled = playerSettings.androidLibmpvYuv420pEnabled,
                 preferredSubtitleLanguage = playerSettings.preferredSubtitleLanguage,
                 onControllerReady = onControllerReady,
@@ -1410,7 +1415,11 @@ private fun LibmpvPlayerSurface(
     playWhenReady: Boolean,
     resizeMode: PlayerResizeMode,
     videoOutput: AndroidLibmpvVideoOutput,
+    mpvProfile: AndroidMpvProfile,
     hardwareDecodingEnabled: Boolean,
+    mediaCodecEmbedEnabled: Boolean,
+    vulkanEnabled: Boolean,
+    debanding: AndroidLibmpvDebanding,
     yuv420pEnabled: Boolean,
     preferredSubtitleLanguage: String?,
     onControllerReady: (PlayerEngineController) -> Unit,
@@ -1876,7 +1885,11 @@ private fun LibmpvPlayerSurface(
                 NuvioLibmpvView(
                     context = viewContext,
                     videoOutput = videoOutput,
+                    mpvProfile = mpvProfile,
                     hardwareDecodingEnabled = hardwareDecodingEnabled,
+                    mediaCodecEmbedEnabled = mediaCodecEmbedEnabled,
+                    vulkanEnabled = vulkanEnabled,
+                    debanding = debanding,
                     yuv420pEnabled = yuv420pEnabled,
                 ).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
@@ -1900,7 +1913,9 @@ private fun LibmpvPlayerSurface(
                 view.releaseMpv()
             },
         )
-        playerViewRef?.let { view -> StyledSubtitleOverlay(view.subtitleCues, view.subtitleStyle) }
+        if (!mediaCodecEmbedEnabled) {
+            playerViewRef?.let { view -> StyledSubtitleOverlay(view.subtitleCues, view.subtitleStyle) }
+        }
     }
 }
 
@@ -1914,9 +1929,16 @@ private tailrec fun Context.findActivity(): Activity? =
 private class NuvioLibmpvView(
     context: Context,
     videoOutput: AndroidLibmpvVideoOutput,
+    private val mpvProfile: AndroidMpvProfile,
     private val hardwareDecodingEnabled: Boolean,
+    private val mediaCodecEmbedEnabled: Boolean,
+    private val vulkanEnabled: Boolean,
+    private val debanding: AndroidLibmpvDebanding,
     private val yuv420pEnabled: Boolean,
-) : MpvSurfaceView(context, videoOutput.mpvValue), MpvAudioSyncHost {
+) : MpvSurfaceView(
+    context,
+    if (mediaCodecEmbedEnabled) "mediacodec_embed" else videoOutput.mpvValue,
+), MpvAudioSyncHost {
     private var currentSourceUrl: String? = null
     private var currentSourceAudioUrl: String? = null
     private var originalRequestHeaders: Map<String, String> = emptyMap()
@@ -1977,7 +1999,7 @@ private class NuvioLibmpvView(
             }
             val styled = style.usesStyledOverlay && SubtitleRendering.supportsTextOverlay(codec)
             if (styled != styledSubtitleVisible) {
-                mpv.setPropertyBoolean("sub-visibility", !styled)
+                mpv.setPropertyBoolean("sub-visibility", !mediaCodecEmbedEnabled && !styled)
                 styledSubtitleVisible = styled
             }
             val text = if (styled) {
@@ -1996,10 +2018,30 @@ private class NuvioLibmpvView(
     }
 
     override fun initOptions() {
-        mpv.command("apply-profile", "fast")
-        mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "auto" else "no")
+        mpv.command("apply-profile", mpvProfile.mpvValue)
+        mpv.setOptionString(
+            "hwdec",
+            when {
+                mediaCodecEmbedEnabled -> "mediacodec"
+                hardwareDecodingEnabled -> "auto"
+                else -> "no"
+            },
+        )
+        if (vulkanEnabled && !mediaCodecEmbedEnabled && context.supportsVulkan13()) {
+            mpv.setOptionString("gpu-api", "vulkan").logIfMpvError("gpu-api")
+            mpv.setOptionString("gpu-context", "androidvk").logIfMpvError("gpu-context")
+        }
         if (yuv420pEnabled) {
             mpv.setOptionString("vf", "format=yuv420p")
+        }
+        val gpuDebandingEnabled = debanding == AndroidLibmpvDebanding.Gpu && !mediaCodecEmbedEnabled
+        mpv.setOptionString("deband", if (gpuDebandingEnabled) "yes" else "no")
+        if (debanding == AndroidLibmpvDebanding.Cpu && !mediaCodecEmbedEnabled) {
+            mpv.command("vf", "add", "@deband:gradfun=radius=12")
+        }
+        if (mediaCodecEmbedEnabled) {
+            mpv.setOptionString("sub-visibility", "no")
+            mpv.setOptionString("osd-level", "0")
         }
         mpv.setOptionString("msg-level", "all=warn")
         mpv.setOptionString("user-agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
@@ -2586,7 +2628,7 @@ private class NuvioLibmpvView(
                     safeTitle != null -> mpv.command("sub-add", path, "select", safeTitle)
                     else -> mpv.command("sub-add", path, "select")
                 }
-                mpv.setPropertyBoolean("sub-visibility", !styledSubtitleVisible)
+                mpv.setPropertyBoolean("sub-visibility", !mediaCodecEmbedEnabled && !styledSubtitleVisible)
                 val added = mpv.getPropertyString("sid")?.toIntOrNull()
                 if (replaceTrackId != null && replaceTrackId != added) {
                     runCatching { mpv.command("sub-remove", replaceTrackId.toString()) }
@@ -2634,7 +2676,7 @@ private class NuvioLibmpvView(
                         safeTitle != null -> mpv.command("sub-add", source, "select", safeTitle)
                         else -> mpv.command("sub-add", source, "select")
                     }
-                    mpv.setPropertyBoolean("sub-visibility", !styledSubtitleVisible)
+                    mpv.setPropertyBoolean("sub-visibility", !mediaCodecEmbedEnabled && !styledSubtitleVisible)
                 }
                 mpv.command("sub-remove", trackId.toString())
                 latestAudioTracks = extractLibmpvTracks(context, type = "audio")

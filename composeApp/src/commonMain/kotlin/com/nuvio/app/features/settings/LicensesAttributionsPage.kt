@@ -50,6 +50,8 @@ private const val MdbListUrl = "https://mdblist.com"
 private const val IntroDbUrl = "https://introdb.app/"
 private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioMobile"
 private const val MpvKitUrl = "https://github.com/mpvkit/MPVKit"
+private const val MpvRxUrl = "https://github.com/Riteshp2001/mpvRx"
+private const val Anime4KUrl = "https://github.com/bloc97/Anime4K"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
 private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
 private const val HazeLicenseUrl = "https://github.com/chrisbanes/haze/blob/1.7.2/LICENSE"
@@ -439,6 +441,18 @@ private fun platformLicenseItems(): List<LicenseItem> =
                 bodyRes = Res.string.settings_licenses_attributions_exoplayer_body,
                 licenseRes = Res.string.settings_licenses_attributions_exoplayer_license,
                 link = ApacheLicenseUrl,
+            ),
+            LicenseItem(
+                titleRes = Res.string.settings_licenses_attributions_mpvrx_title,
+                bodyRes = Res.string.settings_licenses_attributions_mpvrx_body,
+                licenseRes = Res.string.settings_licenses_attributions_mpvrx_license,
+                link = MpvRxUrl,
+            ),
+            LicenseItem(
+                titleRes = Res.string.settings_licenses_attributions_anime4k_title,
+                bodyRes = Res.string.settings_licenses_attributions_anime4k_body,
+                licenseRes = Res.string.settings_licenses_attributions_anime4k_license,
+                link = Anime4KUrl,
             ),
             LicenseItem(
                 titleRes = Res.string.licenses_attributions_audio_sync_title,
