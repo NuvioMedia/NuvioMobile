@@ -8,6 +8,43 @@ import kotlin.test.assertNull
 class SubtitleRequestExtrasTest {
 
     @Test
+    fun blankHintsDoNotMaskPlaybackFilenameOrDisableHashEnrichment() {
+        val extras = SubtitleRequestExtras.from(StreamBehaviorHints(filename = "  ", videoHash = " ", videoSize = 0L), "https://cdn.example/The%20Middle.S04E17.mkv?token=private")
+        assertEquals("The Middle.S04E17.mkv", extras?.filename)
+        assertNull(extras?.videoHash)
+        assertNull(extras?.videoSize)
+        assertEquals("filename=The%20Middle.S04E17.mkv", extras?.toPathSegment())
+    }
+
+    @Test
+    fun validHintsRemainAuthoritative() {
+        val extras = SubtitleRequestExtras.from(StreamBehaviorHints(filename = " Actual.S04E17.mkv ", videoHash = " abc123 ", videoSize = 42L), "https://cdn.example/other.mkv")
+        assertEquals("Actual.S04E17.mkv", extras?.filename)
+        assertEquals("abc123", extras?.videoHash)
+        assertEquals(42L, extras?.videoSize)
+    }
+
+    @Test
+    fun normalizesHintsWithoutPlaybackUrl() {
+        val extras = SubtitleRequestExtras.from(StreamBehaviorHints(filename = " Actual.mkv ", videoHash = " abc123 ", videoSize = -1L))
+        assertEquals("Actual.mkv", extras?.filename)
+        assertEquals("abc123", extras?.videoHash)
+        assertNull(extras?.videoSize)
+    }
+
+    @Test
+    fun decodedCompoundFilenameKeepsRequestExtrasAndAddonQuery() {
+        val extras = SubtitleRequestExtras.from(
+            StreamBehaviorHints(filename = " ", videoHash = " hash ", videoSize = 42L),
+            "https://cdn.example/Movie.2024.1080p.%5BWEB%5D.A%26B.mkv?token=private#fragment",
+        )
+        assertEquals(
+            "https://addon.example/subtitles/movie/tt123/videoHash=hash&videoSize=42&filename=Movie.2024.1080p.%5BWEB%5D.A%26B.mkv.json?key=val",
+            buildSubtitleRequestUrl("https://addon.example/manifest.json?key=val", "movie", "tt123", extras),
+        )
+    }
+
+    @Test
     fun buildsExtrasSegmentInStremioFieldOrderWithEncodedValues() {
         val extras = SubtitleRequestExtras(
             filename = "John.Wick.Chapter.4.2023.720p.WEBRip.x264.AAC-[YTS.MX].mp4",
