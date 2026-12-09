@@ -162,6 +162,8 @@ jobs:
       RELEASE_VERSION: ${{ needs.prepare.outputs.tag }}
       RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
       RELEASE_KEYSTORE_BASE64: ${{ secrets.NUVIO_RELEASE_KEYSTORE_BASE64 }}
+      NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+      NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
 
     steps:
       - name: Check out source
@@ -183,6 +185,13 @@ jobs:
           printf '%s' "${RELEASE_PROPERTIES_BASE64}" | base64 --decode > local.properties
 
           sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          if [ -z "${NUVIO_SUPABASE_URL}" ] || [ -z "${NUVIO_SUPABASE_ANON_KEY}" ]; then
+            echo "NUVIO_SUPABASE_URL and NUVIO_SUPABASE_ANON_KEY repository secrets are required." >&2
+            exit 1
+          fi
+          sed -i -E '/^[[:space:]]*NUVIO_SUPABASE_(URL|ANON_KEY)[[:space:]]*=/d' local.properties
+          printf '\nNUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\n' \
+            "${NUVIO_SUPABASE_URL}" "${NUVIO_SUPABASE_ANON_KEY}" >> local.properties
           printf '\nNUVIO_RELEASE_STORE_FILE=%s\n' "${keystore_path}" >> local.properties
 
           required_properties=(
@@ -191,8 +200,6 @@ jobs:
             NUVIO_RELEASE_KEY_PASSWORD
             TRAKT_CLIENT_ID
             TRAKT_CLIENT_SECRET
-            NUVIO_SUPABASE_URL
-            NUVIO_SUPABASE_ANON_KEY
           )
           for property_name in "${required_properties[@]}"; do
             if ! grep -Eq "^${property_name}=.+" local.properties; then

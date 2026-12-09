@@ -35,19 +35,28 @@ jobs:
         id: runtime-properties
         env:
           LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
         run: |
           if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
             printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
-            sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
-            for property_name in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY; do
-              if ! grep -Eq "^${property_name}=.+" local.properties; then
-                echo "Missing required runtime property: ${property_name}" >&2
-                exit 1
-              fi
-            done
-            echo "supabase_configured=true" >> "${GITHUB_OUTPUT}"
           else
             touch local.properties
+          fi
+          sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          if [ -n "$NUVIO_SUPABASE_URL" ] || [ -n "$NUVIO_SUPABASE_ANON_KEY" ]; then
+            if [ -z "$NUVIO_SUPABASE_URL" ] || [ -z "$NUVIO_SUPABASE_ANON_KEY" ]; then
+              echo "Both NUVIO_SUPABASE_URL and NUVIO_SUPABASE_ANON_KEY secrets must be set." >&2
+              exit 1
+            fi
+            sed -i -E '/^[[:space:]]*NUVIO_SUPABASE_(URL|ANON_KEY)[[:space:]]*=/d' local.properties
+            printf '\nNUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\n' \
+              "$NUVIO_SUPABASE_URL" "$NUVIO_SUPABASE_ANON_KEY" >> local.properties
+          fi
+          if grep -Eq '^NUVIO_SUPABASE_URL=.+' local.properties &&
+             grep -Eq '^NUVIO_SUPABASE_ANON_KEY=.+' local.properties; then
+            echo "supabase_configured=true" >> "${GITHUB_OUTPUT}"
+          else
             echo "supabase_configured=false" >> "${GITHUB_OUTPUT}"
           fi
 
