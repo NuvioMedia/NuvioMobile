@@ -27,7 +27,9 @@ internal data class UsenetSearchRequest(
     val episodeFacts: UsenetEpisodeFacts? = null,
     val season: Int? = null,
     val episode: Int? = null,
-    val series: Boolean = false
+    val series: Boolean = false,
+    /** The language the title was made in (en, ja), which the "Original" language choice stands for. */
+    val originalLanguage: String? = null,
 )
 
 /**
@@ -60,7 +62,17 @@ internal data class UsenetRelease(
     val imdbId: Long? = null,
     val tmdbId: Long? = null,
     val tvdbId: Long? = null,
+    /** The audio and subtitle languages the indexer reported, as language codes. */
+    val audioLanguages: Set<String> = emptySet(),
+    val subtitleLanguages: Set<String> = emptySet(),
+    /** The title's original language, when a language rule needs it. */
+    val originalLanguage: String? = null,
 ) {
+    /** Its audio and subtitle languages as the language rules read them; "unknown" when none is known. */
+    internal val audioTags: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { NewznabLanguages.releaseTags(this, subtitles = false) }
+    internal val subtitleTags: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { NewznabLanguages.releaseTags(this, subtitles = true) }
+    /** The values the category filters read from its name. */
+    internal val filterTags: Map<UsenetCriterion, Set<String>> by lazy(LazyThreadSafetyMode.PUBLICATION) { UsenetReleaseLabels.filterTags(this) }
     // Read from the title once: filtering and sorting read these thousands of times per search.
     val resolution: Int = RESOLUTION.find(title)?.groupValues?.get(1)?.toInt()
         ?: if (FOUR_K.containsMatchIn(title)) 2160 else 0
@@ -90,7 +102,7 @@ internal data class UsenetRelease(
     }
 
     private companion object {
-        val RESOLUTION = Regex("(?i)(?<!\\d)(2160|1080|720|480|360)p?(?!\\d)")
+        val RESOLUTION = Regex("(?i)(?<!\\d)(2160|1440|1080|720|576|480|360|240|144)p?(?!\\d)")
         val FOUR_K = Regex("(?i)\\b4k\\b")
         val LOW_QUALITY = Regex("(?i)(?:^|[ ._-])(?:cam|hdcam|telesync|telecine|hdts|ts|tc|scr|dvdscr)(?:$|[ ._-])")
         val FULL_DISC = Regex("(?i)(?:^|[ ._(\\[-])(?:complete[ ._-]+(?:uhd[ ._-]+)?(?:blu-?ray|bd|dvd|mpeg)|bd(?:25|50|66|100)|bdmv|dvd[59]|iso)(?:$|[ ._)\\]-])")
@@ -212,7 +224,9 @@ internal object NewznabProtocol {
                 (attributes["size"]?.lastOrNull()?.toLongOrNull() ?: enclosure?.attribute("length")?.toLongOrNull() ?: 0).coerceAtLeast(0),
                 published, indexer.id, indexer.name,
                 passworded = attributes["password"]?.lastOrNull()?.lowercase() in setOf("1", "2", "true", "yes"),
-                imdbId = catalogId("imdb"), tmdbId = catalogId("tmdb"), tvdbId = catalogId("tvdb"))
+                imdbId = catalogId("imdb"), tmdbId = catalogId("tmdb"), tvdbId = catalogId("tvdb"),
+                audioLanguages = NewznabLanguages.parse(attributes["language"].orEmpty()),
+                subtitleLanguages = NewznabLanguages.parse(attributes["subs"].orEmpty()))
         }
         val response = root.elementsLocallyNamed("response").firstOrNull()
         return NewznabPage(results, response?.attribute("total")?.toIntOrNull(), items.size)
@@ -692,20 +706,23 @@ internal object NewznabProtocol {
         'ł' to "l", 'þ' to "th", 'ı' to "i")
 
     /**
-     * Keeps one copy of a release found by several indexers: the one from the highest
-     * indexer priority (then list order) that passes the filters. Names are compared
-     * ignoring case and punctuation, since indexers write separators differently.
+     * Keeps one copy of a release found by several indexers: of those that pass the filters, the one
+     * the sort priority prefers (its languages, for one), then the one from the indexer listed first.
+     * Names are compared ignoring case and punctuation, since indexers write separators differently.
      */
     fun withoutDuplicates(releases: List<UsenetRelease>, config: UsenetSourceConfiguration,
         now: Long = epochMs(), seasonEpisodes: Map<Int, Int>? = null,
         series: Boolean = false): List<UsenetRelease> {
         val order = config.indexers.mapIndexed { i, indexer -> indexer.id to i }.toMap()
+        val byIndexer = compareBy<UsenetRelease> { order[it.indexerId] ?: Int.MAX_VALUE }
+        val copyOrder = UsenetResultOrder(config, seasonEpisodes).comparator?.then(byIndexer) ?: byIndexer
         fun name(release: UsenetRelease) =
             release.title.lowercase().replace(NON_WORD, " ").trim()
         return releases.groupBy(::name).values.map { copies ->
+            if (copies.size == 1) return@map copies.first()
             // A preferred copy hidden by a filter (no size, passworded) must not hide the others.
             copies.filter { arrange(listOf(it), config, now, seasonEpisodes, series).isNotEmpty() }.ifEmpty { copies }
-                .minBy { order[it.indexerId] ?: Int.MAX_VALUE }
+                .minWith(copyOrder)
         }
     }
 
@@ -719,8 +736,13 @@ internal object NewznabProtocol {
         rank: (UsenetRelease) -> Int = { 0 }): List<UsenetRelease> {
         // Indexers of equal priority tie, so their results mix; list order only picks the copy kept by [withoutDuplicates].
         val priority = config.indexers.associate { it.id to it.priority }
+        val preferences = UsenetResultOrder(config, seasonEpisodes)
         val filtered = releases.filter {
-            !it.passworded && (!config.excludeLowQuality || !it.lowQuality) && (!config.excludeFullDisc || !it.fullDisc) &&
+            if (it.passworded) return@filter false
+            // An included value keeps a release whatever the other filters say; a required or excluded one decides first.
+            if (preferences.includes(it)) return@filter true
+            if (!preferences.allows(it)) return@filter false
+            (!config.excludeLowQuality || !it.lowQuality) && (!config.excludeFullDisc || !it.fullDisc) &&
                 (config.minResolution == 0 || it.resolution >= config.minResolution) &&
                 (config.maxSizeGb == 0 || it.episodeSize(seasonEpisodes) in 1..config.maxSizeGb.toLong() * 1024 * 1024 * 1024) &&
                 (config.maxAgeDays == 0 || it.publishedAt > 0 && now - it.publishedAt <= config.maxAgeDays.toLong() * 86400000)
@@ -733,13 +755,14 @@ internal object NewznabProtocol {
                 val perEpisodeKnown = release.packSeasons.isEmpty() ||
                     release.packSeasons.all { (seasonEpisodes?.get(it) ?: 0) > 0 }
                 StreamRankingCandidate(release, release.rankingFacts.copy(
-                    knownLanguages = if (useLanguages) release.rankingFacts.languages else null,
+                    knownLanguages = if (useLanguages) release.audioLanguages.ifEmpty { release.rankingFacts.languages } else null,
                     sizeBytes = release.episodeSize(seasonEpisodes).takeIf { it > 0 && perEpisodeKnown },
                     publishedAt = release.publishedAt.takeIf { it > 0 }, indexer = release.indexerName,
                     mediaType = if (series) "series" else "movie"), release.nzbUrl,
                     reliability = rank(release), indexerOrder = priority[release.indexerId] ?: Int.MAX_VALUE)
             }
-            return StreamRankingEngines.get(profile).rank(candidates, now).take(config.resultLimit).map { it.candidate.value }
+            return StreamRankingEngines.get(profile).rank(candidates, now, preferences.comparator).take(config.resultLimit)
+                .map { it.candidate.value }
         }
         fun shownSize(release: UsenetRelease) = StreamRankingEngine.sizeAsShown(release.episodeSize(seasonEpisodes))
         val primary = when (config.sort) {
@@ -752,7 +775,9 @@ internal object NewznabProtocol {
             UsenetSort.NEWEST -> compareByDescending<UsenetRelease> { it.publishedAt }
             UsenetSort.INDEXER -> compareBy<UsenetRelease> { priority[it.indexerId] ?: Int.MAX_VALUE }
         }
-        return filtered.sortedWith(compareBy(rank).then(primary).thenBy { priority[it.indexerId] ?: Int.MAX_VALUE }
+        // The sort priority comes before the sort; the sort breaks its ties.
+        return filtered.sortedWith(compareBy(rank).then(preferences.comparator?.then(primary) ?: primary)
+            .thenBy { priority[it.indexerId] ?: Int.MAX_VALUE }
             .thenByDescending { it.resolution }.thenByDescending { it.episodeSize(seasonEpisodes) }.thenBy { it.title }.thenBy { it.nzbUrl })
             .distinctBy { it.nzbUrl }.take(config.resultLimit)
     }

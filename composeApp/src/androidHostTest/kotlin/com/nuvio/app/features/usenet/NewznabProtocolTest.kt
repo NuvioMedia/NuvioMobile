@@ -195,6 +195,56 @@ class NewznabProtocolTest {
         assertEquals("https://indexer.test/get?id=1&apikey=secret", release.nzbUrl)
     }
 
+    @Test fun `indexer audio and subtitle attributes retain repeated and comma separated languages`() {
+        val releases = NewznabProtocol.releases("""
+            <rss xmlns:n="urn:newznab"><channel>
+              <item><title>Release</title><link>/one</link>
+                <n:attr name="language" value="Japanese, ENG"/>
+                <n:attr name="language" value="jpn"/>
+                <n:attr name="subs" value="Arabic (SA), Dutch"/>
+                <n:attr name="subs" value="Portuguese (BR), Spanish (Latin America), nld, zh-TW"/>
+              </item>
+              <item><title>Release.English.MULTi</title><link>/two</link></item>
+            </channel></rss>
+        """.trimIndent(), indexer).releases
+        assertEquals(setOf("ja", "en"), releases.first().audioLanguages)
+        assertEquals(setOf("ar", "nl", "pt-br", "es-419", "zh-tw"), releases.first().subtitleLanguages)
+        assertTrue(releases.last().audioLanguages.isEmpty())
+        assertTrue(releases.last().subtitleLanguages.isEmpty())
+    }
+
+    @Test fun `language matches precede every sort and the limit without hiding unknowns`() {
+        val plain = UsenetRelease("Movie.2160p", "unknown", size = 10)
+        val audio = plain.copy(nzbUrl = "audio", audioLanguages = setOf("ja"))
+        val subs = plain.copy(nzbUrl = "subs", subtitleLanguages = setOf("nl"))
+        val both = audio.copy(nzbUrl = "both", subtitleLanguages = setOf("nl"), size = 1)
+        val largerBoth = both.copy(nzbUrl = "larger", size = 2)
+        val releases = listOf(plain, audio, subs, both)
+        val config = UsenetSourceConfiguration(audioLanguageFilters = UsenetFilterRules(preferred = listOf("ja")),
+            subtitleLanguageFilters = UsenetFilterRules(preferred = listOf("nl")))
+        for (sort in UsenetSort.entries) {
+            assertEquals(listOf(both, audio, subs, plain), NewznabProtocol.arrange(releases, config.copy(sort = sort)))
+        }
+        assertEquals(listOf(largerBoth, both), NewznabProtocol.arrange(releases + largerBoth,
+            config.copy(sort = UsenetSort.LARGEST, maxResults = 2)))
+        assertEquals(subs, NewznabProtocol.arrange(listOf(audio, subs), config.copy(audioLanguageFilters = null)).first())
+        assertEquals(audio, NewznabProtocol.arrange(listOf(subs, audio), config.copy(subtitleLanguageFilters = null)).first())
+        assertEquals(plain, NewznabProtocol.arrange(listOf(plain, both), UsenetSourceConfiguration(sort = UsenetSort.LARGEST)).first())
+    }
+
+    @Test fun `duplicate selection prefers a playable copy with the requested subtitle language`() {
+        val second = indexer.copy(id = "two")
+        val config = UsenetSourceConfiguration(indexers = listOf(indexer, second),
+            subtitleLanguageFilters = UsenetFilterRules(preferred = listOf("zh-TW")))
+        val firstCopy = UsenetRelease("Movie", "a", indexerId = indexer.id, subtitleLanguages = setOf("zh"))
+        val match = firstCopy.copy(nzbUrl = "b", indexerId = second.id, subtitleLanguages = setOf("zh-tw"))
+        val candidates = listOf(firstCopy, match)
+        assertEquals(listOf(match), NewznabProtocol.withoutDuplicates(candidates, config))
+        assertEquals(listOf(firstCopy), NewznabProtocol.withoutDuplicates(candidates,
+            config.copy(subtitleLanguageFilters = UsenetFilterRules(preferred = listOf("zh")))))
+        assertEquals(listOf(firstCopy), NewznabProtocol.withoutDuplicates(listOf(firstCopy, match.copy(passworded = true)), config))
+    }
+
     @Test fun `repeated releases keep the highest priority copy that passes the filters`() {
         val low = indexer.copy(id = "low", priority = 2)
         val config = UsenetSourceConfiguration(indexers = listOf(indexer, low))

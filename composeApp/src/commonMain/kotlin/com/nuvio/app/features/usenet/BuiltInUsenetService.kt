@@ -182,7 +182,8 @@ internal class BuiltInUsenetService(
                             otherTitles = found.otherTitles, year = found.year,
                             seasonYear = details?.seasonYear(request.season), lastYear = found.lastYear,
                             countries = found.countries, votes = found.votes,
-                            namesakes = namesakes?.others, episodeFacts = namesakes?.episode)
+                            namesakes = namesakes?.others, episodeFacts = namesakes?.episode,
+                            originalLanguage = found.originalLanguage)
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null }
@@ -261,6 +262,9 @@ internal class BuiltInUsenetService(
             // Every indexer is searched at once unless the user chose priority fallback: then equal
             // priorities are searched together and lower ones only when nothing playable was found.
             val tiers = if (config.indexerFallback) enabled.groupBy { it.priority }.entries.sortedBy { it.key }.map { it.value } else listOf(enabled)
+            // A language rule with "Original" needs the title's original language, from the same lookup.
+            val needsOriginal = config.audioRules.needsOriginal(UsenetCriterion.AUDIO_LANGUAGE in config.effectivePriority) ||
+                config.subtitleRules.needsOriginal(UsenetCriterion.SUBTITLE_LANGUAGE in config.effectivePriority)
             for (tier in tiers) {
                 val results = Channel<Pair<UsenetIndexer, Result<List<UsenetRelease>>>>(Channel.UNLIMITED)
                 val jobs = tier.map { indexer ->
@@ -271,11 +275,13 @@ internal class BuiltInUsenetService(
                             // metadata is already known, so that results of another series alone are
                             // asked again by title; a movie's title results were checked by the search,
                             // which had its year.
-                            Result.success(searchIndexer(indexer, request, caps, config.indexerResults(indexer),
+                            val found = searchIndexer(indexer, request, caps, config.indexerResults(indexer),
                                 titleLookup, titleMetadata) { found ->
                                 seriesChecked(indexer, found, titleMetadata.takeIf { it.isCompleted }?.await()
                                     ?: seriesFacts.value ?: titleLookup.takeIf { it.isCompleted }?.await())
-                            })
+                            }
+                            val original = if (needsOriginal) titleLookup.await()?.originalLanguage else null
+                            Result.success(if (original == null) found else found.map { it.copy(originalLanguage = original) })
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { Result.failure(e) }
                         countSearch(indexer, if (series) ContentKind.SHOW else ContentKind.MOVIE, result)

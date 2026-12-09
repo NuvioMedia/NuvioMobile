@@ -524,7 +524,7 @@ class BuiltInUsenetServiceTest {
         val indexer = UsenetIndexer(name = "Index", apiUrl = "https://index.test/api", searchMode = UsenetSearchMode.FORCED_QUERY)
         val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider), indexers = listOf(indexer))
         val client = mockk<NewznabClient>()
-        coEvery { client.capabilities(indexer) } returns NewznabCapabilities()
+        coEvery { client.capabilities(any()) } returns NewznabCapabilities()
         coEvery { client.search(any(), any(), any(), any()) } returns listOf(
             release(indexer, "The.Movie.2020.1080p").copy(imdbId = 1), release(indexer, "The.Movie.2020.720p").copy(imdbId = 99))
         val metadata = FakeMetadata(title = { UsenetTitleMetadata(tmdbId = "10", title = "The Movie", year = 2020) })
@@ -534,6 +534,20 @@ class BuiltInUsenetServiceTest {
         val all = service.search(config.copy(indexers = listOf(indexer.copy(rejectConflictingIds = false))), "movie", "tt1", null, null)
             .toList().lastGroup().streams.map { it.title }
         assertEquals(listOf("The.Movie.2020.1080p", "The.Movie.2020.720p"), all)
+    }
+
+    @Test fun `an Original language rule reads the title's original language from the one title lookup`() = runTest {
+        val indexer = UsenetIndexer(id = "one", name = "One", apiUrl = "https://one.test/api")
+        val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider), indexers = listOf(indexer),
+            audioLanguageFilters = UsenetFilterRules(required = listOf("original")))
+        val client = mockk<NewznabClient>()
+        coEvery { client.capabilities(indexer) } returns NewznabCapabilities()
+        coEvery { client.search(indexer, any(), any(), any()) } returns listOf(
+            release(indexer, "Movie.2020.French"), release(indexer, "Movie.2020.English"))
+        val metadata = FakeMetadata(title = { UsenetTitleMetadata(tmdbId = "10", title = "Movie", originalLanguage = "fr") })
+        val found = BuiltInUsenetService(client, metadata).search(config, "movie", "tt1", null, null).toList().lastGroup().streams
+        assertEquals(listOf("Movie.2020.French"), found.map { it.title })
+        assertEquals(1, metadata.titleLookups)
     }
 
     @Test fun `disabled configuration never contacts indexers`() = runTest {

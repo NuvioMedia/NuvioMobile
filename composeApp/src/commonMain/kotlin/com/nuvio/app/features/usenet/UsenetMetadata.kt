@@ -30,6 +30,8 @@ internal data class UsenetTitleMetadata(
     val votes: Int? = null,
     /** The series TMDB finds by a series' title, itself among them; null when TMDB did not answer. */
     val sameTitleSeries: List<UsenetTitledSeries>? = null,
+    /** The language the title was made in, as TMDB gives it (en, ja); the "Original" language choice. */
+    val originalLanguage: String? = null,
 )
 
 /** A series TMDB found by a title: its id, names, first air year, origin countries and vote count. */
@@ -55,6 +57,7 @@ internal data class UsenetSeriesDetails(
     val countries: Set<String> = emptySet(),
     val votes: Int? = null,
     val seasons: List<UsenetSeasonSummary> = emptyList(),
+    val originalLanguage: String? = null,
 ) {
     /** Each season's episode count, for a season pack's size per episode; null when unknown. */
     val episodeCounts: Map<Int, Int>?
@@ -89,6 +92,7 @@ internal object UsenetMetadata {
             lastAirDate = details.lastAirDate,
             countries = details.originCountry.orEmpty().toSet(),
             votes = details.voteCount,
+            originalLanguage = details.originalLanguage?.takeIf { it.isNotBlank() },
             seasons = details.seasons.orEmpty().mapNotNull { season ->
                 season.seasonNumber?.let { UsenetSeasonSummary(it, season.episodeCount, season.airDate) }
             },
@@ -128,6 +132,7 @@ internal object UsenetMetadata {
                     countries = lookup.countries,
                     votes = lookup.votes,
                     sameTitleSeries = sameTitle?.await(),
+                    originalLanguage = lookup.originalLanguage,
                 )
             }
         }
@@ -149,6 +154,7 @@ internal object UsenetMetadata {
             originalTitle = movie?.originalTitle?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) },
             otherTitles = others,
             year = movie?.releaseDate?.take(4)?.toIntOrNull(),
+            originalLanguage = movie?.originalLanguage?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -189,6 +195,7 @@ internal object UsenetMetadata {
         @SerialName("last_air_date") val lastAirDate: String? = null,
         @SerialName("origin_country") val originCountry: List<String>? = null,
         @SerialName("vote_count") val voteCount: Int? = null,
+        @SerialName("original_language") val originalLanguage: String? = null,
         val seasons: List<Season>? = null,
     )
 
@@ -232,6 +239,7 @@ internal object UsenetMetadata {
         @SerialName("release_date") val releaseDate: String? = null,
         @SerialName("alternative_titles") val alternativeTitles: AlternativeTitles? = null,
         val translations: Translations? = null,
+        @SerialName("original_language") val originalLanguage: String? = null,
     )
 
     @Serializable
