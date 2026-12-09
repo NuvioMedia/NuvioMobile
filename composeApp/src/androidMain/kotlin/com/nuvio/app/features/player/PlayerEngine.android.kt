@@ -149,6 +149,7 @@ private data class LibmpvDebugInfo(
     val hwdecCurrent: String = "n/a",
     val deband: String = "n/a",
     val glslShaders: String = "n/a",
+    val estimatedVfFps: String = "n/a",
     val frameDropCount: String = "n/a",
 )
 
@@ -1831,6 +1832,10 @@ private fun LibmpvPlayerSurface(
         )
     }
 
+    LaunchedEffect(playerViewRef, debugInfoEnabled) {
+        playerViewRef?.setDebugInfoEnabled(debugInfoEnabled)
+    }
+
     LaunchedEffect(playerViewRef, sourceUrl, sourceAudioUrl, sanitizedSourceHeaders, externalSubtitles) {
         val view = playerViewRef ?: return@LaunchedEffect
         onControllerReady(
@@ -2024,6 +2029,7 @@ private fun LibmpvDebugInfoOverlay(info: LibmpvDebugInfo, modifier: Modifier) {
         appendLine("hwdec-current: ${info.hwdecCurrent}")
         appendLine("deband: ${info.deband}")
         appendLine("glsl-shaders: ${info.glslShaders}")
+        appendLine("estimated-vf-fps: ${info.estimatedVfFps}")
         append("frame-drop-count: ${info.frameDropCount}")
     }
     Text(
@@ -2067,7 +2073,7 @@ private class NuvioLibmpvView(
     private var anime4kDarkenEnabled: Boolean,
     private var anime4kThinEnabled: Boolean,
     private var anime4kDeblurEnabled: Boolean,
-    private val debugInfoEnabled: Boolean,
+    private var debugInfoEnabled: Boolean,
 ) : MpvSurfaceView(
     context,
     if (mediaCodecEmbedEnabled) "mediacodec_embed" else videoOutput.mpvValue,
@@ -2403,6 +2409,10 @@ private class NuvioLibmpvView(
         }
     }
 
+    fun setDebugInfoEnabled(enabled: Boolean) {
+        executeMpv { debugInfoEnabled = enabled }
+    }
+
     private fun applyVideoProcessingSettings(settings: MpvVideoProcessingSettings) {
         val strength = settings.effectStrength / 100.0
         if ("brightness" !in mpvConfOverrides) mpv.setPropertyInt("brightness", (settings.brightness * strength).toInt())
@@ -2519,6 +2529,10 @@ private class NuvioLibmpvView(
                 hwdecCurrent = mpv.getPropertyString("hwdec-current")?.takeIf { it.isNotBlank() } ?: "n/a",
                 deband = mpv.getPropertyString("deband")?.takeIf { it.isNotBlank() } ?: "n/a",
                 glslShaders = mpv.getPropertyString("glsl-shaders")?.takeIf { it.isNotBlank() } ?: "none",
+                estimatedVfFps = mpv.getPropertyDouble("estimated-vf-fps")
+                    ?.takeIf { it.isFinite() }
+                    ?.let { String.format(Locale.US, "%.2f", it) }
+                    ?: "n/a",
                 frameDropCount = mpv.getPropertyInt("frame-drop-count")?.toString() ?: "n/a",
             )
             if (info != latestDebugInfo) {
@@ -2543,6 +2557,7 @@ private class NuvioLibmpvView(
     }
 
     private fun updateAnime4kShaders(videoWidth: Int, videoHeight: Int) {
+        if ("glsl-shaders" in mpvConfOverrides) return
         val allowAnime4k = anime4kEnabled &&
             anime4kMode != AndroidAnime4kMode.Off &&
             !mediaCodecEmbedEnabled &&

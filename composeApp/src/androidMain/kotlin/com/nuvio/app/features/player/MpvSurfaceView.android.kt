@@ -128,6 +128,11 @@ internal abstract class MpvSurfaceView(
     }
 
     private fun attach(surface: Surface) = executeMpv {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            context.display.highestSupportedMode()?.refreshRate?.let { refreshRate ->
+                surface.setFrameRate(refreshRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+            }
+        }
         mpv.attachSurface(surface)
         surfaceAttached = true
         mpv.setOptionString("force-window", "yes")

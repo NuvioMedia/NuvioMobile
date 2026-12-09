@@ -2,6 +2,7 @@ package com.nuvio.app
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import com.nuvio.app.features.audiosync.AudioSyncFallback
 import com.nuvio.app.features.autosync.AutoSyncPreferencesAndroid
 import android.os.Bundle
@@ -36,6 +37,7 @@ import com.nuvio.app.features.notifications.EpisodeReleaseNotificationPlatform
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsStorage
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerTrackPreferenceStorage
+import com.nuvio.app.features.player.highestSupportedMode
 import com.nuvio.app.features.player.ExternalPlayerPlatform
 import com.nuvio.app.features.player.SubtitleFileCache
 import com.nuvio.app.features.player.PlayerPictureInPictureManager
@@ -159,6 +161,21 @@ open class MainActivity : AppCompatActivity() {
         setContent {
             App()
         }
+        requestMaximumDisplayRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestMaximumDisplayRefreshRate()
+    }
+
+    private fun requestMaximumDisplayRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val mode = window.decorView.display.highestSupportedMode() ?: return
+        val attributes = window.attributes
+        if (attributes.preferredDisplayModeId == mode.modeId) return
+        attributes.preferredDisplayModeId = mode.modeId
+        window.attributes = attributes
     }
 
     override fun onNewIntent(intent: Intent) {
