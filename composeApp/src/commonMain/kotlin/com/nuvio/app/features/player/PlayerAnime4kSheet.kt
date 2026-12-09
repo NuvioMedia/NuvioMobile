@@ -2,11 +2,14 @@ package com.nuvio.app.features.player
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -48,72 +51,78 @@ internal fun PlayerAnime4kSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                stringResource(Res.string.settings_playback_anime4k),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Anime4kSwitchRow(
-                label = stringResource(Res.string.settings_playback_anime4k),
-                checked = settings.androidAnime4kEnabled,
-                enabled = true,
-                onCheckedChange = onEnabledChanged,
-            )
-            Text(stringResource(Res.string.settings_playback_anime4k_mode), style = MaterialTheme.typography.titleSmall)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = minOf(maxHeight * 0.9f, 720.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                AndroidAnime4kMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = settings.androidAnime4kMode == mode,
-                        onClick = { onModeChanged(mode) },
-                        label = { Text(mode.label) },
-                        enabled = settings.androidAnime4kEnabled,
-                    )
+                Text(
+                    stringResource(Res.string.settings_playback_anime4k),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Anime4kSwitchRow(
+                    label = stringResource(Res.string.settings_playback_anime4k),
+                    checked = settings.androidAnime4kEnabled,
+                    enabled = true,
+                    onCheckedChange = onEnabledChanged,
+                )
+                Text(stringResource(Res.string.settings_playback_anime4k_mode), style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AndroidAnime4kMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = settings.androidAnime4kMode == mode,
+                            onClick = { onModeChanged(mode) },
+                            label = { Text(mode.label) },
+                            enabled = settings.androidAnime4kEnabled,
+                        )
+                    }
                 }
-            }
-            Text(stringResource(Res.string.settings_playback_anime4k_quality), style = MaterialTheme.typography.titleSmall)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AndroidAnime4kQuality.entries.forEach { quality ->
-                    FilterChip(
-                        selected = settings.androidAnime4kQuality == quality,
-                        onClick = { onQualityChanged(quality) },
-                        label = { Text(quality.label) },
-                        enabled = settings.androidAnime4kEnabled,
-                    )
+                Text(stringResource(Res.string.settings_playback_anime4k_quality), style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AndroidAnime4kQuality.entries.forEach { quality ->
+                        FilterChip(
+                            selected = settings.androidAnime4kQuality == quality,
+                            onClick = { onQualityChanged(quality) },
+                            label = { Text(quality.label) },
+                            enabled = settings.androidAnime4kEnabled,
+                        )
+                    }
                 }
+                Anime4kSwitchRow(
+                    label = stringResource(Res.string.settings_playback_anime4k_in_4k),
+                    checked = settings.androidAnime4kIn4kEnabled,
+                    enabled = settings.androidAnime4kEnabled,
+                    onCheckedChange = onIn4kChanged,
+                )
+                Anime4kSwitchRow(
+                    label = stringResource(Res.string.settings_playback_anime4k_darken),
+                    checked = settings.androidAnime4kDarkenEnabled,
+                    enabled = settings.androidAnime4kEnabled,
+                    onCheckedChange = onDarkenChanged,
+                )
+                Anime4kSwitchRow(
+                    label = stringResource(Res.string.settings_playback_anime4k_thin),
+                    checked = settings.androidAnime4kThinEnabled,
+                    enabled = settings.androidAnime4kEnabled,
+                    onCheckedChange = onThinChanged,
+                )
+                Anime4kSwitchRow(
+                    label = stringResource(Res.string.settings_playback_anime4k_deblur),
+                    checked = settings.androidAnime4kDeblurEnabled,
+                    enabled = settings.androidAnime4kEnabled,
+                    onCheckedChange = onDeblurChanged,
+                )
             }
-            Anime4kSwitchRow(
-                label = stringResource(Res.string.settings_playback_anime4k_in_4k),
-                checked = settings.androidAnime4kIn4kEnabled,
-                enabled = settings.androidAnime4kEnabled,
-                onCheckedChange = onIn4kChanged,
-            )
-            Anime4kSwitchRow(
-                label = stringResource(Res.string.settings_playback_anime4k_darken),
-                checked = settings.androidAnime4kDarkenEnabled,
-                enabled = settings.androidAnime4kEnabled,
-                onCheckedChange = onDarkenChanged,
-            )
-            Anime4kSwitchRow(
-                label = stringResource(Res.string.settings_playback_anime4k_thin),
-                checked = settings.androidAnime4kThinEnabled,
-                enabled = settings.androidAnime4kEnabled,
-                onCheckedChange = onThinChanged,
-            )
-            Anime4kSwitchRow(
-                label = stringResource(Res.string.settings_playback_anime4k_deblur),
-                checked = settings.androidAnime4kDeblurEnabled,
-                enabled = settings.androidAnime4kEnabled,
-                onCheckedChange = onDeblurChanged,
-            )
         }
     }
 }

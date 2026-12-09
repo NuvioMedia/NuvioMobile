@@ -2,6 +2,7 @@ package com.nuvio.app.features.player
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,57 +50,59 @@ internal fun PlayerPostProcessingSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 720.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = minOf(maxHeight * 0.9f, 720.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(Res.string.player_post_processing_title), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { onSettingsChanged(MpvVideoProcessingSettings()) }) {
-                    Text(stringResource(Res.string.player_post_processing_reset_all))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(Res.string.player_post_processing_title), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = { onSettingsChanged(MpvVideoProcessingSettings()) }) {
+                        Text(stringResource(Res.string.player_post_processing_reset_all))
+                    }
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MpvPostProcessingPreset.entries.forEach { preset ->
-                    FilterChip(
-                        selected = settings.preset == preset,
-                        onClick = { onSettingsChanged(preset.settings()) },
-                        label = { Text(stringResource(preset.label)) },
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MpvPostProcessingPreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = settings.preset == preset,
+                            onClick = { onSettingsChanged(preset.settings()) },
+                            label = { Text(stringResource(preset.label)) },
+                        )
+                    }
                 }
-            }
-            val presetDefaults = settings.preset.settings()
-            ProcessingSlider(Res.string.player_post_processing_brightness, settings.brightness, presetDefaults.brightness) {
-                onSettingsChanged(settings.copy(brightness = it))
-            }
-            ProcessingSlider(Res.string.player_post_processing_contrast, settings.contrast, presetDefaults.contrast) {
-                onSettingsChanged(settings.copy(contrast = it))
-            }
-            ProcessingSlider(Res.string.player_post_processing_saturation, settings.saturation, presetDefaults.saturation) {
-                onSettingsChanged(settings.copy(saturation = it))
-            }
-            ProcessingSlider(Res.string.player_post_processing_gamma, settings.gamma, presetDefaults.gamma) {
-                onSettingsChanged(settings.copy(gamma = it))
-            }
-            ProcessingSlider(Res.string.player_post_processing_hue, settings.hue, presetDefaults.hue) {
-                onSettingsChanged(settings.copy(hue = it))
-            }
-            ProcessingSlider(Res.string.player_post_processing_sharpness, settings.sharpness, presetDefaults.sharpness) {
-                onSettingsChanged(settings.copy(sharpness = it))
-            }
-            ProcessingSlider(Res.string.player_post_processing_effect_strength, settings.effectStrength, 100, 0..100) {
-                onSettingsChanged(settings.copy(effectStrength = it))
+                val presetDefaults = settings.preset.settings()
+                ProcessingSlider(Res.string.player_post_processing_brightness, settings.brightness, presetDefaults.brightness) {
+                    onSettingsChanged(settings.copy(brightness = it))
+                }
+                ProcessingSlider(Res.string.player_post_processing_contrast, settings.contrast, presetDefaults.contrast) {
+                    onSettingsChanged(settings.copy(contrast = it))
+                }
+                ProcessingSlider(Res.string.player_post_processing_saturation, settings.saturation, presetDefaults.saturation) {
+                    onSettingsChanged(settings.copy(saturation = it))
+                }
+                ProcessingSlider(Res.string.player_post_processing_gamma, settings.gamma, presetDefaults.gamma) {
+                    onSettingsChanged(settings.copy(gamma = it))
+                }
+                ProcessingSlider(Res.string.player_post_processing_hue, settings.hue, presetDefaults.hue) {
+                    onSettingsChanged(settings.copy(hue = it))
+                }
+                ProcessingSlider(Res.string.player_post_processing_sharpness, settings.sharpness, presetDefaults.sharpness) {
+                    onSettingsChanged(settings.copy(sharpness = it))
+                }
+                ProcessingSlider(Res.string.player_post_processing_effect_strength, settings.effectStrength, 100, 0..100) {
+                    onSettingsChanged(settings.copy(effectStrength = it))
+                }
             }
         }
     }
