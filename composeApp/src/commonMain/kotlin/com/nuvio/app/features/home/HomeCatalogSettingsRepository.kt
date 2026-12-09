@@ -91,6 +91,7 @@ private data class StoredHomeCatalogSettingsPayload(
     val hideUnreleasedContent: Boolean = false,
     val followAddonsOrder: Boolean = false,
     val items: List<StoredHomeCatalogPreference> = emptyList(),
+    val heroSourcesPendingSync: Boolean = false,
 )
 
 object HomeCatalogSettingsRepository {
@@ -110,6 +111,7 @@ object HomeCatalogSettingsRepository {
     private var lastCatalogSync: CatalogSyncInput? = null
     private var lastCollectionSync: Pair<List<Collection>, String>? = null
     private val preferencesRef = atomic<Map<String, StoredHomeCatalogPreference>>(emptyMap())
+    private val pendingHeroSourceSync = atomic<Any?>(null)
     private var preferences: Map<String, StoredHomeCatalogPreference>
         get() = preferencesRef.value
         set(value) {
@@ -121,6 +123,7 @@ object HomeCatalogSettingsRepository {
     private var followAddonsOrder = false
 
     fun onProfileChanged() {
+        pendingHeroSourceSync.value = null
         hasLoaded = false
         preferences = emptyMap()
         heroEnabled = true
@@ -135,6 +138,7 @@ object HomeCatalogSettingsRepository {
     }
 
     fun clearLocalState() {
+        pendingHeroSourceSync.value = null
         hasLoaded = false
         definitions = emptyList()
         collectionDefinitions = emptyList()
@@ -244,7 +248,7 @@ object HomeCatalogSettingsRepository {
     }
 
     fun setHeroSourceEnabled(key: String, enabled: Boolean) {
-        updatePreference(key, pushRemote = false) { preference ->
+        updatePreference(key, heroSourceChanged = true) { preference ->
             if (!enabled) {
                 preference.copy(heroSourceEnabled = false)
             } else if (selectedHeroSourceCount(excludingKey = key) >= HERO_SOURCE_SELECTION_LIMIT) {
@@ -275,6 +279,7 @@ object HomeCatalogSettingsRepository {
         followAddonsOrder = false
         preferences = emptyMap()
         normalizePreferences()
+        pendingHeroSourceSync.value = if (definitions.any { !ServerCatalog.isServerKey(it.key) }) Any() else null
         publish()
         persist()
         HomeRepository.applyCurrentSettings()
@@ -348,6 +353,7 @@ object HomeCatalogSettingsRepository {
             hideUnreleasedContent = parsedPayload.hideUnreleasedContent
             followAddonsOrder = parsedPayload.followAddonsOrder
             preferences = parsedPayload.items.associateBy { it.key }
+            pendingHeroSourceSync.value = if (parsedPayload.heroSourcesPendingSync) Any() else null
             publish()
             return
         }
@@ -464,6 +470,7 @@ object HomeCatalogSettingsRepository {
                     hideUnreleasedContent = hideUnreleasedContent,
                     followAddonsOrder = followAddonsOrder,
                     items = preferences.values.sortedBy { it.order },
+                    heroSourcesPendingSync = pendingHeroSourceSync.value != null,
                 ),
             ),
         )
@@ -471,20 +478,20 @@ object HomeCatalogSettingsRepository {
 
     private fun updatePreference(
         key: String,
-        pushRemote: Boolean = true,
+        heroSourceChanged: Boolean = false,
         transform: (StoredHomeCatalogPreference) -> StoredHomeCatalogPreference,
     ) {
         ensureLoaded()
         val current = preferences[key] ?: defaultPreferenceForMissingKey(key) ?: return
         val updated = transform(current)
         if (updated == current) return
+        val shouldSync = !heroSourceChanged || !ServerCatalog.isServerKey(key)
         preferences = preferences + (key to updated)
+        if (heroSourceChanged && shouldSync) pendingHeroSourceSync.value = Any()
         publish()
         persist()
         HomeRepository.applyCurrentSettings()
-        if (pushRemote) {
-            HomeCatalogSettingsSyncService.triggerPush()
-        }
+        if (shouldSync) HomeCatalogSettingsSyncService.triggerPush()
     }
 
     private fun selectedHeroSourceCount(excludingKey: String? = null): Int {
@@ -527,11 +534,21 @@ object HomeCatalogSettingsRepository {
         HomeCatalogSettingsSyncService.triggerPush()
     }
 
+    internal fun pendingHeroSourceChange(): Any? {
+        ensureLoaded()
+        return pendingHeroSourceSync.value
+    }
+
+    internal fun markHeroSourcesSynced(change: Any?) {
+        if (change != null && pendingHeroSourceSync.compareAndSet(change, null)) persist()
+    }
+
     fun exportToSyncPayload(): SyncHomeCatalogPayload {
         ensureLoaded()
         val catalogDefinitionsByKey = definitions.associateBy { it.key }
         val collectionDefinitionsByKey = collectionDefinitions.associateBy { it.key }
-        val items = preferences.values.filterNot { ServerCatalog.isServerKey(it.key) }.sortedBy { it.order }.map { pref ->
+        val savedPreferences = preferences
+        val items = savedPreferences.values.filterNot { ServerCatalog.isServerKey(it.key) }.sortedBy { it.order }.map { pref ->
             val catalogDefinition = catalogDefinitionsByKey[pref.key]
             val collectionDefinition = collectionDefinitionsByKey[pref.key]
             val isCollection = collectionDefinition != null || pref.key.startsWith("collection_")
@@ -561,10 +578,13 @@ object HomeCatalogSettingsRepository {
                 )
             }
         }
+        val addonCatalogs = items.filterNot { it.isCollection }
         return SyncHomeCatalogPayload(
             showCatalogType = showCatalogType,
             hideUnreleasedContent = hideUnreleasedContent,
             items = items,
+            heroSources = addonCatalogs.takeIf { it.isNotEmpty() }
+                ?.associate { it.key to savedPreferences.getValue(it.key).heroSourceEnabled },
         )
     }
 
@@ -573,14 +593,22 @@ object HomeCatalogSettingsRepository {
         showCatalogType = payload.showCatalogType
         hideUnreleasedContent = payload.hideUnreleasedContent
         if (payload.items.isNotEmpty()) {
+            val remoteHeroSources = payload.heroSources.takeIf { pendingHeroSourceSync.value == null }
             val existingHeroState = preferences.mapValues { it.value.heroSourceEnabled }
             val remotePreferences = payload.items.associate { item ->
                 val key = item.preferenceKey()
+                val heroSourceEnabled = if (
+                    !item.isCollection && !key.startsWith("collection_") && !ServerCatalog.isServerKey(key)
+                ) {
+                    remoteHeroSources?.get(key)
+                } else {
+                    null
+                }
                 key to StoredHomeCatalogPreference(
                     key = key,
                     customTitle = item.customTitle,
                     enabled = item.enabled,
-                    heroSourceEnabled = existingHeroState[key] ?: true,
+                    heroSourceEnabled = heroSourceEnabled ?: existingHeroState[key] ?: true,
                     order = item.order,
                 )
             }
