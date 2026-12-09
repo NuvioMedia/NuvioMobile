@@ -51,6 +51,17 @@
     <string name="usenet_provider_priority_hint">Providers with the same priority share traffic. Lower priorities are only used for articles the higher ones are missing.</string>
     <string name="usenet_indexer_priority_hint">Priority orders your indexers. It decides which copy of a repeated release is kept when Hide repeated releases is on, and which indexers are searched first when Search lower priorities only as fallback is on.</string>
     <string name="usenet_fetch_limit">Fetch limit</string>
+    <string name="usenet_search_mode">Search mode</string>
+    <string name="usenet_search_auto">Automatic</string>
+    <string name="usenet_search_forced_query">Forced Query</string>
+    <string name="usenet_search_both">Both</string>
+    <string name="usenet_search_mode_hint">Automatic tries an ID first and falls back to the title. Forced Query searches by title. Both combines the two searches and shows each release once for this indexer.</string>
+    <string name="usenet_indexer_advanced">Advanced</string>
+    <string name="usenet_title_search_filters">Title search filters</string>
+    <string name="usenet_reject_conflicting_ids">Reject conflicting IDs</string>
+    <string name="usenet_reject_conflicting_ids_hint">Hide title search results when a reported IMDb, TMDB or TVDB ID disagrees with a known ID from the same catalog.</string>
+    <string name="usenet_strict_title_matching">Hide ambiguous title matches</string>
+    <string name="usenet_strict_title_matching_hint">For title searches, hide results with extra title words unless a known title or an IMDb, TMDB or TVDB ID confirms the match. This can hide valid releases.</string>
     <string name="usenet_fetch_limit_description">Results fetched per query from this indexer before filtering. Unlimited reads every available page and can take longer and use more API requests.</string>
     <string name="usenet_fetch_default">Use global setting</string>
     <string name="usenet_fetch_unlimited">Unlimited</string>

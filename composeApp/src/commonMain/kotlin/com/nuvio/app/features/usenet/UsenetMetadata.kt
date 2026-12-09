@@ -102,18 +102,24 @@ internal object UsenetMetadata {
         videoId: String,
         series: Boolean,
         details: UsenetSeriesDetails? = null,
+        lookupIds: Boolean = true,
     ): UsenetTitleMetadata {
         val type = if (series) "series" else "movie"
+        // Only an ID search needs the IDs looked up; a failed lookup leaves the title to search by.
+        suspend fun imdbOf(numericId: Int?): String? = imdbId ?: if (!lookupIds) null else try {
+            numericId?.let { TmdbService.tmdbToImdb(it, type) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { null }
         if (series) {
             val lookup = details ?: error("TMDB id unavailable")
             val numericId = lookup.tmdbId.toIntOrNull()
-            val imdb = imdbId ?: numericId?.let { TmdbService.tmdbToImdb(it, type) }
+            val imdb = imdbOf(numericId)
             if (numericId == null) return UsenetTitleMetadata(imdbId = imdb, tmdbId = lookup.tmdbId)
             val title = lookup.name
             return coroutineScope {
                 // Other series of its name, asked for alongside its TVDB id.
                 val sameTitle = title?.let { async { seriesTitled(it) } }
-                val tvdb = fetch<ExternalIds>("tv/$numericId/external_ids")?.tvdbId?.toString()
+                val tvdb = if (!lookupIds) null else fetch<ExternalIds>("tv/$numericId/external_ids")?.tvdbId?.toString()
                 UsenetTitleMetadata(
                     imdbId = imdb, tmdbId = lookup.tmdbId, tvdbId = tvdb, title = title,
                     originalTitle = lookup.originalName?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) },
@@ -127,7 +133,7 @@ internal object UsenetMetadata {
         }
         val id = tmdbId ?: TmdbService.ensureTmdbId(videoId, type)
         val numericId = id?.toIntOrNull()
-        val imdb = imdbId ?: numericId?.let { TmdbService.tmdbToImdb(it, type) }
+        val imdb = imdbOf(numericId)
         if (numericId == null) return UsenetTitleMetadata(imdbId = imdb, tmdbId = id)
         val movie = fetch<MovieNames>("movie/$numericId", mapOf("append_to_response" to "alternative_titles,translations"))
         val title = movie?.title

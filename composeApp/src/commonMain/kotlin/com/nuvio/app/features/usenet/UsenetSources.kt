@@ -65,9 +65,18 @@ data class UsenetIndexer(
     val apiPath: String = "",
     /** Null uses the global fetch setting; zero reads all pages. Independent of the display limit. */
     val fetchResultsLimit: Int? = null,
+    /** By ID with the title as fallback, by title only, or both, with each release shown once. */
+    val searchMode: UsenetSearchMode = UsenetSearchMode.AUTO,
+    /** On: a title search keeps a release named with words beyond a known title only when a reported ID confirms it. */
+    val strictTitleMatching: Boolean = false,
+    /** On: a title search drops a release whose reported IMDb, TMDB or TVDB ID differs from the title's. */
+    val rejectConflictingIds: Boolean = true,
 ) {
     override fun toString() = "UsenetIndexer(id=$id, enabled=$enabled)"
 }
+
+@Serializable
+enum class UsenetSearchMode { AUTO, FORCED_QUERY, BOTH }
 
 @Serializable
 enum class UsenetSort { QUALITY, LARGEST, SMALLEST, NEWEST, INDEXER }
