@@ -180,6 +180,41 @@ enum class AndroidLibmpvVideoOutput(
     ),
 }
 
+enum class AndroidMpvProfile(
+    val mpvValue: String,
+    val label: String,
+) {
+    Fast("fast", "Fast"),
+    Default("default", "Default"),
+    HighQuality("high-quality", "High Quality"),
+    GpuHQ("gpu-hq", "GPU HQ"),
+    LowLatency("low-latency", "Low Latency"),
+    SwFast("sw-fast", "SW Fast"),
+}
+
+enum class AndroidLibmpvDebanding(val label: String) {
+    None("None"),
+    Cpu("CPU"),
+    Gpu("GPU"),
+}
+
+enum class AndroidAnime4kQuality(val label: String) {
+    Fast("Fast"),
+    Balanced("Balanced"),
+    High("High"),
+}
+
+enum class AndroidAnime4kMode(val label: String) {
+    Off("Off"),
+    A("A"),
+    B("B"),
+    C("C"),
+    APlus("A+"),
+    BPlus("B+"),
+    CPlus("C+"),
+    ArtCNN("ArtCNN"),
+}
+
 enum class IosVideoOutputPreset(
     val label: String,
     val description: String,

@@ -68,6 +68,8 @@ internal fun PlayerScreenRuntime.lockPlayerControls() {
     showAudioModal = false
     showSubtitleModal = false
     showVideoSettingsModal = false
+    showPostProcessingSheet = false
+    showAnime4kSheet = false
     showStreamInfo = false
     showPartyPanel = false
     showSourcesPanel = false

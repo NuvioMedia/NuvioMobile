@@ -60,8 +60,22 @@ data class PlayerSettingsUiState(
     val streamAutoPlayFallbackMaxSources: Int = DEFAULT_SOURCE_FALLBACK_MAX_SOURCES,
     val streamAutoPlayFallbackStartupTimeoutSeconds: Int = DEFAULT_SOURCE_STARTUP_TIMEOUT_SECONDS,
     val androidLibmpvVideoOutput: AndroidLibmpvVideoOutput = AndroidLibmpvVideoOutput.GpuNext,
+    val androidMpvProfile: AndroidMpvProfile = AndroidMpvProfile.Fast,
     val androidLibmpvHardwareDecodingEnabled: Boolean = true,
+    val androidLibmpvMediaCodecEmbedEnabled: Boolean = false,
+    val androidLibmpvVulkanEnabled: Boolean = false,
+    val androidLibmpvDebanding: AndroidLibmpvDebanding = AndroidLibmpvDebanding.None,
     val androidLibmpvYuv420pEnabled: Boolean = false,
+    val androidLibmpvDebugInfoEnabled: Boolean = false,
+    val androidMpvVideoProcessing: MpvVideoProcessingSettings = MpvVideoProcessingSettings(),
+    val androidMpvConf: String = "",
+    val androidAnime4kEnabled: Boolean = false,
+    val androidAnime4kMode: AndroidAnime4kMode = AndroidAnime4kMode.Off,
+    val androidAnime4kQuality: AndroidAnime4kQuality = AndroidAnime4kQuality.Balanced,
+    val androidAnime4kIn4kEnabled: Boolean = false,
+    val androidAnime4kDarkenEnabled: Boolean = false,
+    val androidAnime4kThinEnabled: Boolean = false,
+    val androidAnime4kDeblurEnabled: Boolean = false,
     val androidExoChaptersEnabled: Boolean = false,
     val chapterTitleEnabled: Boolean = true,
     val rememberAudioDelayPerDevice: Boolean = true,
@@ -179,8 +193,22 @@ object PlayerSettingsRepository {
     private var streamAutoPlayFallbackMaxSources = DEFAULT_SOURCE_FALLBACK_MAX_SOURCES
     private var streamAutoPlayFallbackStartupTimeoutSeconds = DEFAULT_SOURCE_STARTUP_TIMEOUT_SECONDS
     private var androidLibmpvVideoOutput = AndroidLibmpvVideoOutput.GpuNext
+    private var androidMpvProfile = AndroidMpvProfile.Fast
     private var androidLibmpvHardwareDecodingEnabled = true
+    private var androidLibmpvMediaCodecEmbedEnabled = false
+    private var androidLibmpvVulkanEnabled = false
+    private var androidLibmpvDebanding = AndroidLibmpvDebanding.None
     private var androidLibmpvYuv420pEnabled = false
+    private var androidLibmpvDebugInfoEnabled = false
+    private var androidMpvVideoProcessing = MpvVideoProcessingSettings()
+    private var androidMpvConf = ""
+    private var androidAnime4kEnabled = false
+    private var androidAnime4kMode = AndroidAnime4kMode.Off
+    private var androidAnime4kQuality = AndroidAnime4kQuality.Balanced
+    private var androidAnime4kIn4kEnabled = false
+    private var androidAnime4kDarkenEnabled = false
+    private var androidAnime4kThinEnabled = false
+    private var androidAnime4kDeblurEnabled = false
     private var androidExoChaptersEnabled = false
     private var chapterTitleEnabled = true
     private var rememberAudioDelayPerDevice = true
@@ -285,8 +313,22 @@ object PlayerSettingsRepository {
         streamAutoPlayFallbackMaxSources = DEFAULT_SOURCE_FALLBACK_MAX_SOURCES
         streamAutoPlayFallbackStartupTimeoutSeconds = DEFAULT_SOURCE_STARTUP_TIMEOUT_SECONDS
         androidLibmpvVideoOutput = AndroidLibmpvVideoOutput.GpuNext
+        androidMpvProfile = AndroidMpvProfile.Fast
         androidLibmpvHardwareDecodingEnabled = true
+        androidLibmpvMediaCodecEmbedEnabled = false
+        androidLibmpvVulkanEnabled = false
+        androidLibmpvDebanding = AndroidLibmpvDebanding.None
         androidLibmpvYuv420pEnabled = false
+        androidLibmpvDebugInfoEnabled = false
+        androidMpvVideoProcessing = MpvVideoProcessingSettings()
+        androidMpvConf = ""
+        androidAnime4kEnabled = false
+        androidAnime4kMode = AndroidAnime4kMode.Off
+        androidAnime4kQuality = AndroidAnime4kQuality.Balanced
+        androidAnime4kIn4kEnabled = false
+        androidAnime4kDarkenEnabled = false
+        androidAnime4kThinEnabled = false
+        androidAnime4kDeblurEnabled = false
         androidExoChaptersEnabled = false
         chapterTitleEnabled = true
         rememberAudioDelayPerDevice = true
@@ -426,8 +468,32 @@ object PlayerSettingsRepository {
         androidLibmpvVideoOutput = PlayerSettingsStorage.loadAndroidLibmpvVideoOutput()
             ?.let { runCatching { AndroidLibmpvVideoOutput.valueOf(it) }.getOrNull() }
             ?: AndroidLibmpvVideoOutput.GpuNext
+        androidMpvProfile = PlayerSettingsStorage.loadAndroidMpvProfile()
+            ?.let { runCatching { AndroidMpvProfile.valueOf(it) }.getOrNull() }
+            ?: AndroidMpvProfile.Fast
         androidLibmpvHardwareDecodingEnabled = PlayerSettingsStorage.loadAndroidLibmpvHardwareDecodingEnabled() ?: true
+        androidLibmpvMediaCodecEmbedEnabled = PlayerSettingsStorage.loadAndroidLibmpvMediaCodecEmbedEnabled() ?: false
+        androidLibmpvVulkanEnabled = PlayerSettingsStorage.loadAndroidLibmpvVulkanEnabled() ?: false
+        androidLibmpvDebanding = PlayerSettingsStorage.loadAndroidLibmpvDebanding()
+            ?.let { runCatching { AndroidLibmpvDebanding.valueOf(it) }.getOrNull() }
+            ?: AndroidLibmpvDebanding.None
         androidLibmpvYuv420pEnabled = PlayerSettingsStorage.loadAndroidLibmpvYuv420pEnabled() ?: false
+        androidLibmpvDebugInfoEnabled = PlayerSettingsStorage.loadAndroidLibmpvDebugInfoEnabled() ?: false
+        androidMpvVideoProcessing = MpvVideoProcessingSettings.decode(
+            PlayerSettingsStorage.loadAndroidMpvVideoProcessingSettings(),
+        )
+        androidMpvConf = PlayerSettingsStorage.loadAndroidMpvConf().orEmpty()
+        androidAnime4kEnabled = PlayerSettingsStorage.loadAndroidAnime4kEnabled() ?: false
+        androidAnime4kMode = PlayerSettingsStorage.loadAndroidAnime4kMode()
+            ?.let { runCatching { AndroidAnime4kMode.valueOf(it) }.getOrNull() }
+            ?: AndroidAnime4kMode.Off
+        androidAnime4kQuality = PlayerSettingsStorage.loadAndroidAnime4kQuality()
+            ?.let { runCatching { AndroidAnime4kQuality.valueOf(it) }.getOrNull() }
+            ?: AndroidAnime4kQuality.Balanced
+        androidAnime4kIn4kEnabled = PlayerSettingsStorage.loadAndroidAnime4kIn4kEnabled() ?: false
+        androidAnime4kDarkenEnabled = PlayerSettingsStorage.loadAndroidAnime4kDarkenEnabled() ?: false
+        androidAnime4kThinEnabled = PlayerSettingsStorage.loadAndroidAnime4kThinEnabled() ?: false
+        androidAnime4kDeblurEnabled = PlayerSettingsStorage.loadAndroidAnime4kDeblurEnabled() ?: false
         androidExoChaptersEnabled = PlayerSettingsStorage.loadAndroidExoChaptersEnabled() ?: false
         chapterTitleEnabled = PlayerSettingsStorage.loadChapterTitleEnabled() ?: true
         rememberAudioDelayPerDevice = PlayerSettingsStorage.loadRememberAudioDelayPerDevice() ?: true
@@ -819,6 +885,14 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveAndroidLibmpvVideoOutput(output.name)
     }
 
+    fun setAndroidMpvProfile(profile: AndroidMpvProfile) {
+        ensureLoaded()
+        if (androidMpvProfile == profile) return
+        androidMpvProfile = profile
+        publish()
+        PlayerSettingsStorage.saveAndroidMpvProfile(profile.name)
+    }
+
     fun setAndroidLibmpvHardwareDecodingEnabled(enabled: Boolean) {
         ensureLoaded()
         if (androidLibmpvHardwareDecodingEnabled == enabled) return
@@ -827,12 +901,116 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveAndroidLibmpvHardwareDecodingEnabled(enabled)
     }
 
+    fun setAndroidLibmpvMediaCodecEmbedEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidLibmpvMediaCodecEmbedEnabled == enabled) return
+        androidLibmpvMediaCodecEmbedEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidLibmpvMediaCodecEmbedEnabled(enabled)
+    }
+
+    fun setAndroidLibmpvVulkanEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidLibmpvVulkanEnabled == enabled) return
+        androidLibmpvVulkanEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidLibmpvVulkanEnabled(enabled)
+    }
+
+    fun setAndroidLibmpvDebanding(mode: AndroidLibmpvDebanding) {
+        ensureLoaded()
+        if (androidLibmpvDebanding == mode) return
+        androidLibmpvDebanding = mode
+        publish()
+        PlayerSettingsStorage.saveAndroidLibmpvDebanding(mode.name)
+    }
+
     fun setAndroidLibmpvYuv420pEnabled(enabled: Boolean) {
         ensureLoaded()
         if (androidLibmpvYuv420pEnabled == enabled) return
         androidLibmpvYuv420pEnabled = enabled
         publish()
         PlayerSettingsStorage.saveAndroidLibmpvYuv420pEnabled(enabled)
+    }
+
+    fun setAndroidLibmpvDebugInfoEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidLibmpvDebugInfoEnabled == enabled) return
+        androidLibmpvDebugInfoEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidLibmpvDebugInfoEnabled(enabled)
+    }
+
+    fun setAndroidMpvVideoProcessing(settings: MpvVideoProcessingSettings) {
+        ensureLoaded()
+        if (androidMpvVideoProcessing == settings) return
+        androidMpvVideoProcessing = settings
+        publish()
+        PlayerSettingsStorage.saveAndroidMpvVideoProcessingSettings(settings.encode())
+    }
+
+    fun setAndroidMpvConf(conf: String) {
+        ensureLoaded()
+        if (androidMpvConf == conf) return
+        androidMpvConf = conf
+        publish()
+        PlayerSettingsStorage.saveAndroidMpvConf(conf)
+    }
+
+    fun setAndroidAnime4kEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidAnime4kEnabled == enabled) return
+        androidAnime4kEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kEnabled(enabled)
+    }
+
+    fun setAndroidAnime4kMode(mode: AndroidAnime4kMode) {
+        ensureLoaded()
+        if (androidAnime4kMode == mode) return
+        androidAnime4kMode = mode
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kMode(mode.name)
+    }
+
+    fun setAndroidAnime4kQuality(quality: AndroidAnime4kQuality) {
+        ensureLoaded()
+        if (androidAnime4kQuality == quality) return
+        androidAnime4kQuality = quality
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kQuality(quality.name)
+    }
+
+    fun setAndroidAnime4kIn4kEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidAnime4kIn4kEnabled == enabled) return
+        androidAnime4kIn4kEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kIn4kEnabled(enabled)
+    }
+
+    fun setAndroidAnime4kDarkenEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidAnime4kDarkenEnabled == enabled) return
+        androidAnime4kDarkenEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kDarkenEnabled(enabled)
+    }
+
+    fun setAndroidAnime4kThinEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidAnime4kThinEnabled == enabled) return
+        androidAnime4kThinEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kThinEnabled(enabled)
+    }
+
+    fun setAndroidAnime4kDeblurEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (androidAnime4kDeblurEnabled == enabled) return
+        androidAnime4kDeblurEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kDeblurEnabled(enabled)
     }
 
     fun setAndroidExoChaptersEnabled(enabled: Boolean) {
@@ -1474,8 +1652,22 @@ object PlayerSettingsRepository {
             streamAutoPlayFallbackMaxSources = streamAutoPlayFallbackMaxSources,
             streamAutoPlayFallbackStartupTimeoutSeconds = streamAutoPlayFallbackStartupTimeoutSeconds,
             androidLibmpvVideoOutput = androidLibmpvVideoOutput,
+            androidMpvProfile = androidMpvProfile,
             androidLibmpvHardwareDecodingEnabled = androidLibmpvHardwareDecodingEnabled,
+            androidLibmpvMediaCodecEmbedEnabled = androidLibmpvMediaCodecEmbedEnabled,
+            androidLibmpvVulkanEnabled = androidLibmpvVulkanEnabled,
+            androidLibmpvDebanding = androidLibmpvDebanding,
             androidLibmpvYuv420pEnabled = androidLibmpvYuv420pEnabled,
+            androidLibmpvDebugInfoEnabled = androidLibmpvDebugInfoEnabled,
+            androidMpvVideoProcessing = androidMpvVideoProcessing,
+            androidMpvConf = androidMpvConf,
+            androidAnime4kEnabled = androidAnime4kEnabled,
+            androidAnime4kMode = androidAnime4kMode,
+            androidAnime4kQuality = androidAnime4kQuality,
+            androidAnime4kIn4kEnabled = androidAnime4kIn4kEnabled,
+            androidAnime4kDarkenEnabled = androidAnime4kDarkenEnabled,
+            androidAnime4kThinEnabled = androidAnime4kThinEnabled,
+            androidAnime4kDeblurEnabled = androidAnime4kDeblurEnabled,
             androidExoChaptersEnabled = androidExoChaptersEnabled,
             chapterTitleEnabled = chapterTitleEnabled,
             rememberAudioDelayPerDevice = rememberAudioDelayPerDevice,

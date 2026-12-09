@@ -59,6 +59,9 @@ actual object PlayerSettingsStorage {
     private const val androidLibmpvVideoOutputKey = "android_libmpv_video_output"
     private const val androidLibmpvHardwareDecodingEnabledKey = "android_libmpv_hardware_decoding_enabled"
     private const val androidLibmpvYuv420pEnabledKey = "android_libmpv_yuv420p_enabled"
+    private const val androidLibmpvDebugInfoEnabledKey = "android_libmpv_debug_info_enabled"
+    private const val androidMpvVideoProcessingSettingsKey = "android_mpv_video_processing_settings"
+    private const val androidMpvConfKey = "android_mpv_conf"
     private const val androidExoChaptersEnabledKey = "android_exo_chapters_enabled"
     private const val chapterTitleEnabledKey = "chapter_title_enabled"
     private const val rememberAudioDelayPerDeviceKey = "remember_audio_delay_per_device"
@@ -164,6 +167,9 @@ actual object PlayerSettingsStorage {
         androidLibmpvVideoOutputKey,
         androidLibmpvHardwareDecodingEnabledKey,
         androidLibmpvYuv420pEnabledKey,
+        androidLibmpvDebugInfoEnabledKey,
+        androidMpvVideoProcessingSettingsKey,
+        androidMpvConfKey,
         androidExoChaptersEnabledKey,
         chapterTitleEnabledKey,
         rememberAudioDelayPerDeviceKey,
@@ -675,6 +681,10 @@ actual object PlayerSettingsStorage {
         NSUserDefaults.standardUserDefaults.setObject(output, forKey = ProfileScopedKey.of(androidLibmpvVideoOutputKey))
     }
 
+    actual fun loadAndroidMpvProfile(): String? = null
+
+    actual fun saveAndroidMpvProfile(profile: String) = Unit
+
     actual fun loadAndroidLibmpvHardwareDecodingEnabled(): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         val key = ProfileScopedKey.of(androidLibmpvHardwareDecodingEnabledKey)
@@ -688,6 +698,18 @@ actual object PlayerSettingsStorage {
     actual fun saveAndroidLibmpvHardwareDecodingEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(androidLibmpvHardwareDecodingEnabledKey))
     }
+
+    actual fun loadAndroidLibmpvMediaCodecEmbedEnabled(): Boolean? = null
+
+    actual fun saveAndroidLibmpvMediaCodecEmbedEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidLibmpvVulkanEnabled(): Boolean? = null
+
+    actual fun saveAndroidLibmpvVulkanEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidLibmpvDebanding(): String? = null
+
+    actual fun saveAndroidLibmpvDebanding(mode: String) = Unit
 
     actual fun loadAndroidLibmpvYuv420pEnabled(): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
@@ -712,6 +734,52 @@ actual object PlayerSettingsStorage {
     actual fun saveAndroidLibmpvYuv420pEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(androidLibmpvYuv420pEnabledKey))
     }
+
+    actual fun loadAndroidLibmpvDebugInfoEnabled(): Boolean? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of(androidLibmpvDebugInfoEnabledKey)
+        return if (defaults.objectForKey(key) != null) defaults.boolForKey(key) else null
+    }
+
+    actual fun saveAndroidLibmpvDebugInfoEnabled(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(androidLibmpvDebugInfoEnabledKey))
+    }
+
+    actual fun loadAndroidMpvVideoProcessingSettings(): String? = null
+
+    actual fun saveAndroidMpvVideoProcessingSettings(settings: String) = Unit
+
+    actual fun loadAndroidMpvConf(): String? = null
+
+    actual fun saveAndroidMpvConf(conf: String) = Unit
+
+    actual fun loadAndroidAnime4kEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kMode(): String? = null
+
+    actual fun saveAndroidAnime4kMode(mode: String) = Unit
+
+    actual fun loadAndroidAnime4kQuality(): String? = null
+
+    actual fun saveAndroidAnime4kQuality(quality: String) = Unit
+
+    actual fun loadAndroidAnime4kIn4kEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kIn4kEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kDarkenEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kDarkenEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kThinEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kThinEnabled(enabled: Boolean) = Unit
+
+    actual fun loadAndroidAnime4kDeblurEnabled(): Boolean? = null
+
+    actual fun saveAndroidAnime4kDeblurEnabled(enabled: Boolean) = Unit
 
     actual fun saveAndroidExoChaptersEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(androidExoChaptersEnabledKey))
@@ -1375,6 +1443,11 @@ actual object PlayerSettingsStorage {
             put(androidLibmpvHardwareDecodingEnabledKey, encodeSyncBoolean(it))
         }
         loadAndroidLibmpvYuv420pEnabled()?.let { put(androidLibmpvYuv420pEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidLibmpvDebugInfoEnabled()?.let { put(androidLibmpvDebugInfoEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidMpvVideoProcessingSettings()?.let {
+            put(androidMpvVideoProcessingSettingsKey, encodeSyncString(it))
+        }
+        loadAndroidMpvConf()?.let { put(androidMpvConfKey, encodeSyncString(it)) }
         loadAndroidExoChaptersEnabled()?.let { put(androidExoChaptersEnabledKey, encodeSyncBoolean(it)) }
         loadChapterTitleEnabled()?.let { put(chapterTitleEnabledKey, encodeSyncBoolean(it)) }
         loadRememberAudioDelayPerDevice()?.let { put(rememberAudioDelayPerDeviceKey, encodeSyncBoolean(it)) }
@@ -1474,6 +1547,9 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncBoolean(androidLibmpvHardwareDecodingEnabledKey)
             ?.let(::saveAndroidLibmpvHardwareDecodingEnabled)
         payload.decodeSyncBoolean(androidLibmpvYuv420pEnabledKey)?.let(::saveAndroidLibmpvYuv420pEnabled)
+        payload.decodeSyncBoolean(androidLibmpvDebugInfoEnabledKey)?.let(::saveAndroidLibmpvDebugInfoEnabled)
+        payload.decodeSyncString(androidMpvVideoProcessingSettingsKey)?.let(::saveAndroidMpvVideoProcessingSettings)
+        payload.decodeSyncString(androidMpvConfKey)?.let(::saveAndroidMpvConf)
         payload.decodeSyncBoolean(androidExoChaptersEnabledKey)?.let(::saveAndroidExoChaptersEnabled)
         payload.decodeSyncBoolean(chapterTitleEnabledKey)?.let(::saveChapterTitleEnabled)
         payload.decodeSyncBoolean(rememberAudioDelayPerDeviceKey)?.let(::saveRememberAudioDelayPerDevice)

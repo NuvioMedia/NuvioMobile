@@ -59,8 +59,22 @@ actual object PlayerSettingsStorage {
     private const val streamAutoPlayFallbackMaxSourcesKey = "stream_auto_play_fallback_max_sources"
     private const val streamAutoPlayFallbackStartupTimeoutSecondsKey = "stream_auto_play_fallback_startup_timeout_seconds"
     private const val androidLibmpvVideoOutputKey = "android_libmpv_video_output"
+    private const val androidMpvProfileKey = "android_mpv_profile"
     private const val androidLibmpvHardwareDecodingEnabledKey = "android_libmpv_hardware_decoding_enabled"
+    private const val androidLibmpvMediaCodecEmbedEnabledKey = "android_libmpv_mediacodec_embed_enabled"
+    private const val androidLibmpvVulkanEnabledKey = "android_libmpv_vulkan_enabled"
+    private const val androidLibmpvDebandingKey = "android_libmpv_debanding"
     private const val androidLibmpvYuv420pEnabledKey = "android_libmpv_yuv420p_enabled"
+    private const val androidLibmpvDebugInfoEnabledKey = "android_libmpv_debug_info_enabled"
+    private const val androidMpvVideoProcessingSettingsKey = "android_mpv_video_processing_settings"
+    private const val androidMpvConfKey = "android_mpv_conf"
+    private const val androidAnime4kEnabledKey = "android_anime4k_enabled"
+    private const val androidAnime4kModeKey = "android_anime4k_mode"
+    private const val androidAnime4kQualityKey = "android_anime4k_quality"
+    private const val androidAnime4kIn4kEnabledKey = "android_anime4k_in_4k_enabled"
+    private const val androidAnime4kDarkenEnabledKey = "android_anime4k_darken_enabled"
+    private const val androidAnime4kThinEnabledKey = "android_anime4k_thin_enabled"
+    private const val androidAnime4kDeblurEnabledKey = "android_anime4k_deblur_enabled"
     private const val androidExoChaptersEnabledKey = "android_exo_chapters_enabled"
     private const val chapterTitleEnabledKey = "chapter_title_enabled"
     private const val rememberAudioDelayPerDeviceKey = "remember_audio_delay_per_device"
@@ -166,8 +180,22 @@ actual object PlayerSettingsStorage {
         streamAutoPlayFallbackMaxSourcesKey,
         streamAutoPlayFallbackStartupTimeoutSecondsKey,
         androidLibmpvVideoOutputKey,
+        androidMpvProfileKey,
         androidLibmpvHardwareDecodingEnabledKey,
+        androidLibmpvMediaCodecEmbedEnabledKey,
+        androidLibmpvVulkanEnabledKey,
+        androidLibmpvDebandingKey,
         androidLibmpvYuv420pEnabledKey,
+        androidLibmpvDebugInfoEnabledKey,
+        androidMpvVideoProcessingSettingsKey,
+        androidMpvConfKey,
+        androidAnime4kEnabledKey,
+        androidAnime4kModeKey,
+        androidAnime4kQualityKey,
+        androidAnime4kIn4kEnabledKey,
+        androidAnime4kDarkenEnabledKey,
+        androidAnime4kThinEnabledKey,
+        androidAnime4kDeblurEnabledKey,
         androidExoChaptersEnabledKey,
         chapterTitleEnabledKey,
         rememberAudioDelayPerDeviceKey,
@@ -811,6 +839,16 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadAndroidMpvProfile(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidMpvProfileKey), null)
+
+    actual fun saveAndroidMpvProfile(profile: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidMpvProfileKey), profile)
+            ?.apply()
+    }
+
     actual fun loadAndroidLibmpvHardwareDecodingEnabled(): Boolean? =
         preferences?.let { sharedPreferences ->
             val key = ProfileScopedKey.of(androidLibmpvHardwareDecodingEnabledKey)
@@ -828,6 +866,42 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadAndroidLibmpvMediaCodecEmbedEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidLibmpvMediaCodecEmbedEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
+        }
+
+    actual fun saveAndroidLibmpvMediaCodecEmbedEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidLibmpvMediaCodecEmbedEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidLibmpvVulkanEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidLibmpvVulkanEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
+        }
+
+    actual fun saveAndroidLibmpvVulkanEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidLibmpvVulkanEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidLibmpvDebanding(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidLibmpvDebandingKey), null)
+
+    actual fun saveAndroidLibmpvDebanding(mode: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidLibmpvDebandingKey), mode)
+            ?.apply()
+    }
+
     actual fun loadAndroidLibmpvYuv420pEnabled(): Boolean? =
         preferences?.let { sharedPreferences ->
             val key = ProfileScopedKey.of(androidLibmpvYuv420pEnabledKey)
@@ -836,6 +910,12 @@ actual object PlayerSettingsStorage {
             } else {
                 null
             }
+        }
+
+    actual fun loadAndroidLibmpvDebugInfoEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidLibmpvDebugInfoEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
         }
 
     actual fun loadAndroidExoChaptersEnabled(): Boolean? =
@@ -852,6 +932,118 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putBoolean(ProfileScopedKey.of(androidLibmpvYuv420pEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun saveAndroidLibmpvDebugInfoEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidLibmpvDebugInfoEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidMpvVideoProcessingSettings(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidMpvVideoProcessingSettingsKey), null)
+
+    actual fun saveAndroidMpvVideoProcessingSettings(settings: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidMpvVideoProcessingSettingsKey), settings)
+            ?.apply()
+    }
+
+    actual fun loadAndroidMpvConf(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidMpvConfKey), null)
+
+    actual fun saveAndroidMpvConf(conf: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidMpvConfKey), conf)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidAnime4kEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
+        }
+
+    actual fun saveAndroidAnime4kEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidAnime4kEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kMode(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidAnime4kModeKey), null)
+
+    actual fun saveAndroidAnime4kMode(mode: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidAnime4kModeKey), mode)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kQuality(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidAnime4kQualityKey), null)
+
+    actual fun saveAndroidAnime4kQuality(quality: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidAnime4kQualityKey), quality)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kIn4kEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidAnime4kIn4kEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
+        }
+
+    actual fun saveAndroidAnime4kIn4kEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidAnime4kIn4kEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kDarkenEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidAnime4kDarkenEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
+        }
+
+    actual fun saveAndroidAnime4kDarkenEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidAnime4kDarkenEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kThinEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidAnime4kThinEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
+        }
+
+    actual fun saveAndroidAnime4kThinEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidAnime4kThinEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kDeblurEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(androidAnime4kDeblurEnabledKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getBoolean(key, false) else null
+        }
+
+    actual fun saveAndroidAnime4kDeblurEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(androidAnime4kDeblurEnabledKey), enabled)
             ?.apply()
     }
 
@@ -1692,10 +1884,28 @@ actual object PlayerSettingsStorage {
             put(streamAutoPlayFallbackStartupTimeoutSecondsKey, encodeSyncInt(it))
         }
         loadAndroidLibmpvVideoOutput()?.let { put(androidLibmpvVideoOutputKey, encodeSyncString(it)) }
+        loadAndroidMpvProfile()?.let { put(androidMpvProfileKey, encodeSyncString(it)) }
         loadAndroidLibmpvHardwareDecodingEnabled()?.let {
             put(androidLibmpvHardwareDecodingEnabledKey, encodeSyncBoolean(it))
         }
+        loadAndroidLibmpvMediaCodecEmbedEnabled()?.let {
+            put(androidLibmpvMediaCodecEmbedEnabledKey, encodeSyncBoolean(it))
+        }
+        loadAndroidLibmpvVulkanEnabled()?.let { put(androidLibmpvVulkanEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidLibmpvDebanding()?.let { put(androidLibmpvDebandingKey, encodeSyncString(it)) }
         loadAndroidLibmpvYuv420pEnabled()?.let { put(androidLibmpvYuv420pEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidLibmpvDebugInfoEnabled()?.let { put(androidLibmpvDebugInfoEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidMpvVideoProcessingSettings()?.let {
+            put(androidMpvVideoProcessingSettingsKey, encodeSyncString(it))
+        }
+        loadAndroidMpvConf()?.let { put(androidMpvConfKey, encodeSyncString(it)) }
+        loadAndroidAnime4kEnabled()?.let { put(androidAnime4kEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidAnime4kMode()?.let { put(androidAnime4kModeKey, encodeSyncString(it)) }
+        loadAndroidAnime4kQuality()?.let { put(androidAnime4kQualityKey, encodeSyncString(it)) }
+        loadAndroidAnime4kIn4kEnabled()?.let { put(androidAnime4kIn4kEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidAnime4kDarkenEnabled()?.let { put(androidAnime4kDarkenEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidAnime4kThinEnabled()?.let { put(androidAnime4kThinEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidAnime4kDeblurEnabled()?.let { put(androidAnime4kDeblurEnabledKey, encodeSyncBoolean(it)) }
         loadAndroidExoChaptersEnabled()?.let { put(androidExoChaptersEnabledKey, encodeSyncBoolean(it)) }
         loadChapterTitleEnabled()?.let { put(chapterTitleEnabledKey, encodeSyncBoolean(it)) }
         loadRememberAudioDelayPerDevice()?.let { put(rememberAudioDelayPerDeviceKey, encodeSyncBoolean(it)) }
@@ -1793,9 +2003,24 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncInt(streamAutoPlayFallbackStartupTimeoutSecondsKey)
             ?.let(::saveStreamAutoPlayFallbackStartupTimeoutSeconds)
         payload.decodeSyncString(androidLibmpvVideoOutputKey)?.let(::saveAndroidLibmpvVideoOutput)
+        payload.decodeSyncString(androidMpvProfileKey)?.let(::saveAndroidMpvProfile)
         payload.decodeSyncBoolean(androidLibmpvHardwareDecodingEnabledKey)
             ?.let(::saveAndroidLibmpvHardwareDecodingEnabled)
+        payload.decodeSyncBoolean(androidLibmpvMediaCodecEmbedEnabledKey)
+            ?.let(::saveAndroidLibmpvMediaCodecEmbedEnabled)
+        payload.decodeSyncBoolean(androidLibmpvVulkanEnabledKey)?.let(::saveAndroidLibmpvVulkanEnabled)
+        payload.decodeSyncString(androidLibmpvDebandingKey)?.let(::saveAndroidLibmpvDebanding)
         payload.decodeSyncBoolean(androidLibmpvYuv420pEnabledKey)?.let(::saveAndroidLibmpvYuv420pEnabled)
+        payload.decodeSyncBoolean(androidLibmpvDebugInfoEnabledKey)?.let(::saveAndroidLibmpvDebugInfoEnabled)
+        payload.decodeSyncString(androidMpvVideoProcessingSettingsKey)?.let(::saveAndroidMpvVideoProcessingSettings)
+        payload.decodeSyncString(androidMpvConfKey)?.let(::saveAndroidMpvConf)
+        payload.decodeSyncBoolean(androidAnime4kEnabledKey)?.let(::saveAndroidAnime4kEnabled)
+        payload.decodeSyncString(androidAnime4kModeKey)?.let(::saveAndroidAnime4kMode)
+        payload.decodeSyncString(androidAnime4kQualityKey)?.let(::saveAndroidAnime4kQuality)
+        payload.decodeSyncBoolean(androidAnime4kIn4kEnabledKey)?.let(::saveAndroidAnime4kIn4kEnabled)
+        payload.decodeSyncBoolean(androidAnime4kDarkenEnabledKey)?.let(::saveAndroidAnime4kDarkenEnabled)
+        payload.decodeSyncBoolean(androidAnime4kThinEnabledKey)?.let(::saveAndroidAnime4kThinEnabled)
+        payload.decodeSyncBoolean(androidAnime4kDeblurEnabledKey)?.let(::saveAndroidAnime4kDeblurEnabled)
         payload.decodeSyncBoolean(androidExoChaptersEnabledKey)?.let(::saveAndroidExoChaptersEnabled)
         payload.decodeSyncBoolean(chapterTitleEnabledKey)?.let(::saveChapterTitleEnabled)
         payload.decodeSyncBoolean(rememberAudioDelayPerDeviceKey)?.let(::saveRememberAudioDelayPerDevice)

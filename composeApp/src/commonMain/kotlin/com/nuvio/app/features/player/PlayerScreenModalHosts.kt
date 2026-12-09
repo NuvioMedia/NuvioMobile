@@ -59,7 +59,19 @@ internal fun PlayerScreenModalHosts(
     onAutoSyncReload: () -> Unit,
     onSubtitleModalDismissed: () -> Unit,
     showVideoSettingsModal: Boolean,
+    showPostProcessingSheet: Boolean,
+    showAnime4kSheet: Boolean,
     playerSettings: PlayerSettingsUiState,
+    onPostProcessingSettingsChanged: (MpvVideoProcessingSettings) -> Unit,
+    onPostProcessingSheetDismissed: () -> Unit,
+    onAnime4kEnabledChanged: (Boolean) -> Unit,
+    onAnime4kModeChanged: (AndroidAnime4kMode) -> Unit,
+    onAnime4kQualityChanged: (AndroidAnime4kQuality) -> Unit,
+    onAnime4kIn4kChanged: (Boolean) -> Unit,
+    onAnime4kDarkenChanged: (Boolean) -> Unit,
+    onAnime4kThinChanged: (Boolean) -> Unit,
+    onAnime4kDeblurChanged: (Boolean) -> Unit,
+    onAnime4kSheetDismissed: () -> Unit,
     onVideoSettingsChanged: () -> Unit,
     onVideoSettingsModalDismissed: () -> Unit,
     showSourcesPanel: Boolean,
@@ -179,6 +191,26 @@ internal fun PlayerScreenModalHosts(
         settings = playerSettings,
         onSettingsChanged = onVideoSettingsChanged,
         onDismiss = onVideoSettingsModalDismissed,
+    )
+
+    PlayerPostProcessingSheet(
+        visible = showPostProcessingSheet,
+        settings = playerSettings.androidMpvVideoProcessing,
+        onSettingsChanged = onPostProcessingSettingsChanged,
+        onDismiss = onPostProcessingSheetDismissed,
+    )
+
+    PlayerAnime4kSheet(
+        visible = showAnime4kSheet,
+        settings = playerSettings,
+        onEnabledChanged = onAnime4kEnabledChanged,
+        onModeChanged = onAnime4kModeChanged,
+        onQualityChanged = onAnime4kQualityChanged,
+        onIn4kChanged = onAnime4kIn4kChanged,
+        onDarkenChanged = onAnime4kDarkenChanged,
+        onThinChanged = onAnime4kThinChanged,
+        onDeblurChanged = onAnime4kDeblurChanged,
+        onDismiss = onAnime4kSheetDismissed,
     )
 
     PlayerSourcesPanel(

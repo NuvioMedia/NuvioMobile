@@ -49,6 +49,12 @@ val requestedTaskNames = gradle.startParameter.taskNames.map { it.substringAfter
 val buildsReleaseApks = requestedTaskNames.any {
     it.startsWith("assemble", ignoreCase = true) && it.endsWith("Release", ignoreCase = true)
 }
+val packageArm64OnlyInDebug = providers.gradleProperty("nuvio.android.debugArm64Only")
+    .map(String::toBooleanStrict)
+    .getOrElse(false)
+val packageArm64OnlyInRelease = providers.gradleProperty("nuvio.android.releaseArm64Only")
+    .map(String::toBooleanStrict)
+    .getOrElse(false)
 
 android {
     namespace = "com.nuvio.android"
@@ -128,7 +134,12 @@ android {
         abi {
             isEnable = buildsReleaseApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            val abis = if (buildsReleaseApks && packageArm64OnlyInRelease) {
+                arrayOf("arm64-v8a")
+            } else {
+                arrayOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            }
+            include(*abis)
             isUniversalApk = false
         }
     }
@@ -169,6 +180,11 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.applicationId.set("com.nuviodebug.com")
+        if (packageArm64OnlyInDebug) {
+            listOf("armeabi-v7a", "x86", "x86_64").forEach { abi ->
+                variant.packaging.jniLibs.excludes.add("lib/$abi/**")
+            }
+        }
     }
     onVariants(selector().withBuildType("benchmark")) { variant ->
         variant.applicationId.set("com.nuviodebug.com")
