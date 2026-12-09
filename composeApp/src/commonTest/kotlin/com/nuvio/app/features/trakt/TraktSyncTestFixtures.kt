@@ -83,13 +83,23 @@ internal val traktTestJson = Json { ignoreUnknownKeys = true; encodeDefaults = f
 internal class MemoryTraktSyncStore : TraktSyncPayloadStore {
     var profile = 1
     val payloads = mutableMapOf<Int, String>()
+    val playback = mutableMapOf<Int, String>()
     var saves = 0
+    var playbackSaves = 0
 
     override fun load(): String? = payloads[profile]
 
     override fun save(payload: String) {
         saves += 1
         if (payload.isEmpty()) payloads.remove(profile) else payloads[profile] = payload
+        playback.remove(profile)
+    }
+
+    override fun loadPlayback(): String? = playback[profile]
+
+    override fun savePlayback(payload: String) {
+        playbackSaves += 1
+        playback[profile] = payload
     }
 
     fun seed(snapshot: TraktSyncSnapshot, profileId: Int = profile) {

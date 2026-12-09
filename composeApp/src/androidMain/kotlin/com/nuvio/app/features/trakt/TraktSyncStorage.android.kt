@@ -7,6 +7,7 @@ import com.nuvio.app.core.storage.ProfileScopedKey
 internal actual object TraktSyncStorage {
     private const val PREFERENCES_NAME = "nuvio_trakt_sync"
     private const val PAYLOAD_KEY = "trakt_sync_snapshot"
+    private const val PLAYBACK_KEY = "trakt_sync_playback"
 
     private var preferences: SharedPreferences? = null
 
@@ -18,12 +19,23 @@ internal actual object TraktSyncStorage {
         preferences?.getString(ProfileScopedKey.of(PAYLOAD_KEY), null)
 
     actual fun savePayload(payload: String) {
-        preferences?.edit()?.putString(ProfileScopedKey.of(PAYLOAD_KEY), payload)?.apply()
+        preferences?.edit()
+            ?.putString(ProfileScopedKey.of(PAYLOAD_KEY), payload)
+            ?.remove(ProfileScopedKey.of(PLAYBACK_KEY))
+            ?.apply()
+    }
+
+    actual fun loadPlayback(): String? =
+        preferences?.getString(ProfileScopedKey.of(PLAYBACK_KEY), null)
+
+    actual fun savePlayback(payload: String) {
+        preferences?.edit()?.putString(ProfileScopedKey.of(PLAYBACK_KEY), payload)?.apply()
     }
 
     actual fun removeProfile(profileId: Int) {
         preferences?.edit()
             ?.remove(ProfileScopedKey.of(PAYLOAD_KEY, profileId))
+            ?.remove(ProfileScopedKey.of(PLAYBACK_KEY, profileId))
             ?.apply()
     }
 }

@@ -24,7 +24,30 @@ internal class TraktSnapshotProjection private constructor(
     private val furthestNextUp: List<WatchProgressEntry>,
     private val droppedKeys: Set<String>,
     private val watchedCandidates: List<TraktWatchedProjectionCandidate>,
+    private val history: List<WatchProgressEntry>,
 ) {
+    fun withUpdatedPlayback(snapshot: TraktSyncSnapshot): TraktSnapshotProjection =
+        TraktSnapshotProjection(
+            progress = mergedProgress(
+                history,
+                snapshot.playback.mapNotNull(TraktSyncPlayback::toProgressEntry),
+                watchedMovieIds,
+                watchedShowEpisodes,
+                showIdSiblings,
+                droppedKeys,
+            ),
+            watchedItems = watchedItems,
+            extraWatchedKeys = extraWatchedKeys,
+            watchedMovieIds = watchedMovieIds,
+            watchedShowEpisodes = watchedShowEpisodes,
+            showIdSiblings = showIdSiblings,
+            recentNextUp = recentNextUp,
+            furthestNextUp = furthestNextUp,
+            droppedKeys = droppedKeys,
+            watchedCandidates = watchedCandidates,
+            history = history,
+        )
+
     fun watchedInAddonNumbering(mappings: Map<String, Map<Pair<Int, Int>, EpisodeMappingEntry>>): TraktWatchedProjection {
         if (mappings.isEmpty()) return TraktWatchedProjection(watchedItems, extraWatchedKeys)
         return watchedProjection(watchedCandidates.map { it.inAddonNumbering(mappings) })
@@ -101,13 +124,7 @@ internal class TraktSnapshotProjection private constructor(
 
             val playback = snapshot.playback.mapNotNull(TraktSyncPlayback::toProgressEntry)
             val history = visibleShows.mapNotNull(TraktSyncShow::latestWatchedEpisode)
-            val progress = mergeProgress(history, playback)
-                .filterNot { entry ->
-                    entry.source == WatchProgressSourceTraktPlayback &&
-                        entry.isKnownWatchedPlayback(watchedMovieIds, episodesByKey, siblings)
-                }
-                .filterNot { entry -> entry.parentMetaId in droppedKeys }
-                .sortedByDescending(WatchProgressEntry::lastUpdatedEpochMs)
+            val progress = mergedProgress(history, playback, watchedMovieIds, episodesByKey, siblings, droppedKeys)
 
             val watchedCandidates = watchedCandidates(watchedMovies, snapshot.watchedShows)
             val watched = watchedProjection(watchedCandidates)
@@ -123,10 +140,26 @@ internal class TraktSnapshotProjection private constructor(
                 furthestNextUp = furthestNextUp,
                 droppedKeys = droppedKeys,
                 watchedCandidates = watchedCandidates,
+                history = history,
             )
         }
     }
 }
+
+private fun mergedProgress(
+    history: List<WatchProgressEntry>,
+    playback: List<WatchProgressEntry>,
+    watchedMovieIds: Set<String>,
+    episodesByKey: Map<String, Set<Pair<Int, Int>>>,
+    siblings: Map<String, Set<String>>,
+    droppedKeys: Set<String>,
+): List<WatchProgressEntry> = mergeProgress(history, playback)
+    .filterNot { entry ->
+        entry.source == WatchProgressSourceTraktPlayback &&
+            entry.isKnownWatchedPlayback(watchedMovieIds, episodesByKey, siblings)
+    }
+    .filterNot { entry -> entry.parentMetaId in droppedKeys }
+    .sortedByDescending(WatchProgressEntry::lastUpdatedEpochMs)
 
 internal const val AMBIGUOUS_SIBLING = "__ambiguous__"
 private const val TRAKT_PLAYBACK_COMPLETION_PERCENT = 90f

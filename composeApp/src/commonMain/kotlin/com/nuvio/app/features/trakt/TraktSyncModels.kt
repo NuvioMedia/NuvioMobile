@@ -119,7 +119,8 @@ data class TraktSyncSnapshot(
     val droppedShows: List<TraktSyncMedia> = emptyList(),
     val ratings: List<TraktSyncRating>? = null,
     val lastSyncedAtEpochMs: Long? = null,
-    val lastCheckedAtEpochMs: Long? = null
+    val lastCheckedAtEpochMs: Long? = null,
+    val storageRevision: String? = null
 )
 
 data class TraktSyncState(

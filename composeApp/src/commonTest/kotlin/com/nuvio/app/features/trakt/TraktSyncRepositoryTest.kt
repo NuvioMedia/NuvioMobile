@@ -56,10 +56,51 @@ class TraktSyncRepositoryTest {
         TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
         assertEquals(saves, store.saves)
 
+        assertEquals(0, store.playbackSaves)
+
         remote.activities = remote.activities.copy(all = "2026-12-09T09:30:00.000Z")
         TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
-        assertEquals(saves + 1, store.saves)
-        assertEquals("2026-12-09T09:30:00.000Z", store.stored()?.activities?.all)
+        assertEquals(saves, store.saves)
+        assertEquals(1, store.playbackSaves)
+        reloadTraktSyncRepository()
+        assertEquals("2026-12-09T09:30:00.000Z", TraktSyncRepository.state.value.snapshot.activities?.all)
+    }
+
+    @Test
+    fun `a pause stores only the playback and survives a restart`() = runBlocking {
+        val store = resetTraktSyncRepository(remote) { now }
+        TraktSyncRepository.refresh(TrackingRefreshIntent.INVALIDATED)
+        val saves = store.saves
+        val paused = episodePlayback(7, sugar, 1, 8, 40f, "2026-12-09T10:00:00Z")
+
+        TraktSyncRepository.commit(TraktMutationReceipt.PlaybackPaused(paused))
+
+        assertEquals(saves, store.saves)
+        assertEquals(1, store.playbackSaves)
+        assertEquals(setOf(1 to 7, 1 to 8), TraktSyncRepository.projection.value.watchedShowEpisodes["tt16418808"])
+        reloadTraktSyncRepository()
+        assertEquals(listOf(paused), TraktSyncRepository.state.value.snapshot.playback)
+    }
+
+    @Test
+    fun `playback stored for an older snapshot is ignored`() = runBlocking {
+        val store = resetTraktSyncRepository(remote) { now }
+        TraktSyncRepository.refresh(TrackingRefreshIntent.INVALIDATED)
+        TraktSyncRepository.commit(TraktMutationReceipt.PlaybackPaused(episodePlayback(7, sugar, 1, 8, 40f, "2026-12-09T10:00:00Z")))
+        val stalePlayback = store.playback.getValue(1)
+        TraktSyncRepository.commit(
+            TraktMutationReceipt.HistoryAdded(
+                shows = listOf(TraktReceiptShow(sugar.media, listOf(2 to 1))),
+                watchedAtMs = now,
+            ),
+        )
+        store.playback[1] = stalePlayback.replace("\"progress\":40.0", "\"progress\":75.0")
+        assertTrue("\"progress\":75.0" in store.playback.getValue(1))
+
+        reloadTraktSyncRepository()
+
+        assertEquals(listOf(40f), TraktSyncRepository.state.value.snapshot.playback.map { it.progress })
+        assertEquals(3, TraktSyncRepository.state.value.snapshot.watchedShows.single().episodes.size)
     }
 
     @Test

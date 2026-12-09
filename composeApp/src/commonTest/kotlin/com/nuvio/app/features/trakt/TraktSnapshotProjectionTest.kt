@@ -12,6 +12,30 @@ import kotlin.test.assertTrue
 
 class TraktSnapshotProjectionTest {
 
+    @Test
+    fun `a playback change projects the same as a full rebuild`() {
+        val before = snapshot(
+            movies = listOf(shawshank),
+            shows = listOf(truthBeTold, sugar),
+            playback = listOf(episodePlayback(1, sugar, 1, 8, 30f, "2026-12-08T20:00:00Z")),
+        )
+        val after = before.copy(
+            playback = listOf(
+                episodePlayback(1, sugar, 1, 8, 95f, "2026-12-09T20:00:00Z"),
+                episodePlayback(2, truthBeTold, 1, 4, 20f, "2026-12-09T21:00:00Z"),
+                moviePlayback(3, shawshank, 50f, "2026-12-09T22:00:00Z"),
+            ),
+        )
+
+        val updated = TraktSnapshotProjection.create(before).withUpdatedPlayback(after)
+        val rebuilt = TraktSnapshotProjection.create(after)
+
+        assertEquals(rebuilt.progress, updated.progress)
+        assertEquals(rebuilt.nextUp(true), updated.nextUp(true))
+        assertEquals(rebuilt.watchedItems, updated.watchedItems)
+        assertEquals(rebuilt.extraWatchedKeys, updated.extraWatchedKeys)
+    }
+
     private fun snapshot(
         movies: List<TraktSyncMovie> = emptyList(),
         shows: List<TraktSyncShow> = emptyList(),
