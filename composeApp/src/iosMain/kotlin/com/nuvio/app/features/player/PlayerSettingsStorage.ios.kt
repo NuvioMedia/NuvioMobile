@@ -753,6 +753,10 @@ actual object PlayerSettingsStorage {
 
     actual fun saveAndroidMpvConf(conf: String) = Unit
 
+    actual fun loadAndroidMpvCustomButtons(): String? = null
+
+    actual fun saveAndroidMpvCustomButtons(buttons: String) = Unit
+
     actual fun loadAndroidAnime4kEnabled(): Boolean? = null
 
     actual fun saveAndroidAnime4kEnabled(enabled: Boolean) = Unit
@@ -764,6 +768,10 @@ actual object PlayerSettingsStorage {
     actual fun loadAndroidAnime4kQuality(): String? = null
 
     actual fun saveAndroidAnime4kQuality(quality: String) = Unit
+
+    actual fun loadAndroidAnime4kExternalShaders(): String? = null
+
+    actual fun saveAndroidAnime4kExternalShaders(shaders: String) = Unit
 
     actual fun loadAndroidAnime4kIn4kEnabled(): Boolean? = null
 

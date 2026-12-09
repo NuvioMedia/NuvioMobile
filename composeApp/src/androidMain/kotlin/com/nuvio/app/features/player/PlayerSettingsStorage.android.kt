@@ -68,9 +68,11 @@ actual object PlayerSettingsStorage {
     private const val androidLibmpvDebugInfoEnabledKey = "android_libmpv_debug_info_enabled"
     private const val androidMpvVideoProcessingSettingsKey = "android_mpv_video_processing_settings"
     private const val androidMpvConfKey = "android_mpv_conf"
+    private const val androidMpvCustomButtonsKey = "android_mpv_custom_buttons"
     private const val androidAnime4kEnabledKey = "android_anime4k_enabled"
     private const val androidAnime4kModeKey = "android_anime4k_mode"
     private const val androidAnime4kQualityKey = "android_anime4k_quality"
+    private const val androidAnime4kExternalShadersKey = "android_anime4k_external_shaders"
     private const val androidAnime4kIn4kEnabledKey = "android_anime4k_in_4k_enabled"
     private const val androidAnime4kDarkenEnabledKey = "android_anime4k_darken_enabled"
     private const val androidAnime4kThinEnabledKey = "android_anime4k_thin_enabled"
@@ -192,6 +194,7 @@ actual object PlayerSettingsStorage {
         androidAnime4kEnabledKey,
         androidAnime4kModeKey,
         androidAnime4kQualityKey,
+        androidAnime4kExternalShadersKey,
         androidAnime4kIn4kEnabledKey,
         androidAnime4kDarkenEnabledKey,
         androidAnime4kThinEnabledKey,
@@ -962,6 +965,16 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadAndroidMpvCustomButtons(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidMpvCustomButtonsKey), null)
+
+    actual fun saveAndroidMpvCustomButtons(buttons: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidMpvCustomButtonsKey), buttons)
+            ?.apply()
+    }
+
     actual fun loadAndroidAnime4kEnabled(): Boolean? =
         preferences?.let { sharedPreferences ->
             val key = ProfileScopedKey.of(androidAnime4kEnabledKey)
@@ -992,6 +1005,16 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putString(ProfileScopedKey.of(androidAnime4kQualityKey), quality)
+            ?.apply()
+    }
+
+    actual fun loadAndroidAnime4kExternalShaders(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidAnime4kExternalShadersKey), null)
+
+    actual fun saveAndroidAnime4kExternalShaders(shaders: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidAnime4kExternalShadersKey), shaders)
             ?.apply()
     }
 

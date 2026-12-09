@@ -253,9 +253,11 @@ actual fun PlatformPlayerSurface(
                 yuv420pEnabled = playerSettings.androidLibmpvYuv420pEnabled,
                 videoProcessing = playerSettings.androidMpvVideoProcessing,
                 mpvConf = playerSettings.androidMpvConf,
+                customButtons = playerSettings.androidMpvCustomButtons,
                 anime4kEnabled = playerSettings.androidAnime4kEnabled,
                 anime4kMode = playerSettings.androidAnime4kMode,
                 anime4kQuality = playerSettings.androidAnime4kQuality,
+                anime4kExternalShaders = playerSettings.androidAnime4kExternalShaders,
                 anime4kIn4kEnabled = playerSettings.androidAnime4kIn4kEnabled,
                 anime4kDarkenEnabled = playerSettings.androidAnime4kDarkenEnabled,
                 anime4kThinEnabled = playerSettings.androidAnime4kThinEnabled,
@@ -1472,9 +1474,11 @@ private fun LibmpvPlayerSurface(
     yuv420pEnabled: Boolean,
     videoProcessing: MpvVideoProcessingSettings,
     mpvConf: String,
+    customButtons: String,
     anime4kEnabled: Boolean,
     anime4kMode: AndroidAnime4kMode,
     anime4kQuality: AndroidAnime4kQuality,
+    anime4kExternalShaders: List<AndroidAnime4kExternalShader>,
     anime4kIn4kEnabled: Boolean,
     anime4kDarkenEnabled: Boolean,
     anime4kThinEnabled: Boolean,
@@ -1811,11 +1815,16 @@ private fun LibmpvPlayerSurface(
         playerViewRef?.updateVideoProcessingSettings(videoProcessing)
     }
 
+    LaunchedEffect(playerViewRef, customButtons) {
+        playerViewRef?.updateCustomButtons(customButtons)
+    }
+
     LaunchedEffect(
         playerViewRef,
         anime4kEnabled,
         anime4kMode,
         anime4kQuality,
+        anime4kExternalShaders,
         anime4kIn4kEnabled,
         anime4kDarkenEnabled,
         anime4kThinEnabled,
@@ -1825,6 +1834,7 @@ private fun LibmpvPlayerSurface(
             enabled = anime4kEnabled,
             mode = anime4kMode,
             quality = anime4kQuality,
+            externalShaders = anime4kExternalShaders,
             in4kEnabled = anime4kIn4kEnabled,
             darkenEnabled = anime4kDarkenEnabled,
             thinEnabled = anime4kThinEnabled,
@@ -1984,6 +1994,7 @@ private fun LibmpvPlayerSurface(
                     anime4kEnabled = anime4kEnabled,
                     anime4kMode = anime4kMode,
                     anime4kQuality = anime4kQuality,
+                    anime4kExternalShaders = anime4kExternalShaders,
                     anime4kIn4kEnabled = anime4kIn4kEnabled,
                     anime4kDarkenEnabled = anime4kDarkenEnabled,
                     anime4kThinEnabled = anime4kThinEnabled,
@@ -2071,6 +2082,7 @@ private class NuvioLibmpvView(
     private var anime4kEnabled: Boolean,
     private var anime4kMode: AndroidAnime4kMode,
     private var anime4kQuality: AndroidAnime4kQuality,
+    private var anime4kExternalShaders: List<AndroidAnime4kExternalShader>,
     private var anime4kIn4kEnabled: Boolean,
     private var anime4kDarkenEnabled: Boolean,
     private var anime4kThinEnabled: Boolean,
@@ -2099,6 +2111,8 @@ private class NuvioLibmpvView(
     private var latestAudioTracks: List<LibmpvTrack> = emptyList()
     @Volatile
     private var latestSubtitleTracks: List<LibmpvTrack> = emptyList()
+    @Volatile
+    private var customButtons: List<MpvCustomButton> = emptyList()
 
     var subtitleCues by mutableStateOf(StyledSubtitleCues())
         private set
@@ -2113,6 +2127,7 @@ private class NuvioLibmpvView(
     private var appliedAssBold: Boolean? = null
     private var appliedSubPos: Int? = null
     private val anime4kShaderManager = Anime4kShaderManager(context)
+    private val customButtonScriptManager = MpvCustomButtonScriptManager(context.applicationContext)
     private var mpvConfOverrides: Set<String> = emptySet()
     private var lastAnime4kError: String? = null
     private var latestDebugInfo = LibmpvDebugInfo()
@@ -2167,14 +2182,24 @@ private class NuvioLibmpvView(
 
     override fun initOptions() {
         mpv.command("apply-profile", mpvProfile.mpvValue)
+        mpv.setOptionString("video-sync", "display-resample").logIfMpvError("video-sync")
+        val hardwareCodecIds = if (hardwareDecodingEnabled || mediaCodecEmbedEnabled) {
+            AndroidHardwareVideoCodecs.codecIds
+        } else {
+            emptyList()
+        }
         mpv.setOptionString(
             "hwdec",
             when {
                 mediaCodecEmbedEnabled -> "mediacodec"
-                hardwareDecodingEnabled -> "auto"
+                hardwareDecodingEnabled && hardwareCodecIds.isNotEmpty() -> "auto"
                 else -> "no"
             },
         )
+        if (hardwareCodecIds.isNotEmpty()) {
+            mpv.setOptionString("hwdec-codecs", hardwareCodecIds.joinToString(","))
+                .logIfMpvError("hwdec-codecs")
+        }
         if (vulkanEnabled && !mediaCodecEmbedEnabled && context.supportsVulkan13()) {
             mpv.setOptionString("gpu-api", "vulkan").logIfMpvError("gpu-api")
             mpv.setOptionString("gpu-context", "androidvk").logIfMpvError("gpu-context")
@@ -2371,6 +2396,7 @@ private class NuvioLibmpvView(
         enabled: Boolean,
         mode: AndroidAnime4kMode,
         quality: AndroidAnime4kQuality,
+        externalShaders: List<AndroidAnime4kExternalShader>,
         in4kEnabled: Boolean,
         darkenEnabled: Boolean,
         thinEnabled: Boolean,
@@ -2380,6 +2406,7 @@ private class NuvioLibmpvView(
             anime4kEnabled = enabled
             anime4kMode = mode
             anime4kQuality = quality
+            anime4kExternalShaders = externalShaders
             anime4kIn4kEnabled = in4kEnabled
             anime4kDarkenEnabled = darkenEnabled
             anime4kThinEnabled = thinEnabled
@@ -2397,6 +2424,44 @@ private class NuvioLibmpvView(
         executeMpv {
             videoProcessing = settings
             applyVideoProcessingSettings(settings)
+        }
+    }
+
+    fun updateCustomButtons(serializedButtons: String) {
+        executeMpv {
+            runCatching {
+                val parsedButtons = MpvCustomButtonCodec.decode(serializedButtons).take(8)
+                customButtonScriptManager.apply(
+                    serializedButtons = serializedButtons,
+                    getProperty = { key -> mpv.getPropertyString(key) },
+                    setProperty = { key, value -> mpv.setPropertyString(key, value) },
+                    loadScript = { path -> mpv.command("load-script", path) },
+                )
+                customButtons = parsedButtons
+            }.onFailure { error ->
+                Log.e(TAG, "Failed to apply custom mpv buttons", error)
+            }
+        }
+    }
+
+    fun executeCustomButton(id: String, longPress: Boolean) {
+        val buttonIndex = customButtons.indexOfFirst { it.id == id && it.enabled && it.title.isNotBlank() }
+        if (buttonIndex < 0) return
+        val button = customButtons[buttonIndex]
+        val script = if (longPress) button.longPressScript else button.script
+        if (script.isBlank()) return
+        val identifier = button.mpvIdentifier()
+        executeMpv {
+            runCatching {
+                val message = if (longPress) {
+                    "nuvio_custom_button_long_$identifier"
+                } else {
+                    "nuvio_custom_button_$identifier"
+                }
+                mpv.command("script-message", message)
+            }.onFailure { error ->
+                Log.e(TAG, "Failed to invoke custom mpv button ${button.id}", error)
+            }
         }
     }
 
@@ -2549,18 +2614,43 @@ private class NuvioLibmpvView(
 
     private fun updateAnime4kShaders(videoWidth: Int, videoHeight: Int) {
         if ("glsl-shaders" in mpvConfOverrides) return
-        val allowAnime4k = anime4kEnabled &&
-            anime4kMode != AndroidAnime4kMode.Off &&
+        val resolutionAllowsAnime4k = anime4kIn4kEnabled ||
+            videoWidth.toLong() * videoHeight.toLong() < 3840L * 2160L
+        val requestedQuality = anime4kQuality
+        val requestedMode = anime4kMode
+        val activeVideoOutput = mpv.getPropertyString("current-vo").orEmpty()
+        val activeGpuApi = mpv.getPropertyString("gpu-api").orEmpty()
+        val rendererSupportsAnime4k = activeVideoOutput != "gpu-next" || activeGpuApi == "vulkan"
+        if (anime4kEnabled &&
             !mediaCodecEmbedEnabled &&
-            (anime4kIn4kEnabled || videoWidth.toLong() * videoHeight.toLong() < 3840L * 2160L)
+            !rendererSupportsAnime4k
+        ) {
+            val warning = "Anime4K requires the legacy GPU renderer or gpu-next with Vulkan."
+            if (warning != lastAnime4kError) {
+                Log.w(TAG, warning)
+                lastAnime4kError = warning
+            }
+        }
+        val allowAnime4k = anime4kEnabled &&
+            (requestedMode != AndroidAnime4kMode.Off || anime4kExternalShaders.isNotEmpty()) &&
+            !mediaCodecEmbedEnabled &&
+            rendererSupportsAnime4k &&
+            resolutionAllowsAnime4k
         try {
+            val selection = if (allowAnime4k && requestedMode != AndroidAnime4kMode.Off) {
+                selectAnime4kRuntimeSelection(requestedMode, requestedQuality)
+            } else {
+                requestedMode to requestedQuality
+            }
+            val usesAnime4kChain = allowAnime4k && selection.first != AndroidAnime4kMode.Off
             val anime4kPaths = if (allowAnime4k) {
                 anime4kShaderManager.shaderPaths(
-                    mode = anime4kMode,
-                    quality = anime4kQuality,
+                    mode = selection.first,
+                    quality = selection.second,
                     darken = anime4kDarkenEnabled,
                     thin = anime4kThinEnabled,
                     deblur = anime4kDeblurEnabled,
+                    externalShaders = anime4kExternalShaders,
                 )
             } else {
                 emptyList()
@@ -2577,7 +2667,7 @@ private class NuvioLibmpvView(
                 ?.filter { it.isNotEmpty() }
                 .orEmpty()
             if (shaderList == currentShaderList) {
-                if (anime4kPaths.isNotEmpty()) {
+                if (usesAnime4kChain) {
                     applyAnime4kStabilityOptions(useVulkan = mpv.getPropertyString("gpu-api") == "vulkan")
                 }
                 return
@@ -2596,7 +2686,7 @@ private class NuvioLibmpvView(
                 doubles.forEach { (name, value) -> mpv.setPropertyDouble(name, value) }
                 strings.forEach { (name, value) -> mpv.setPropertyString(name, value) }
             }
-            if (anime4kPaths.isNotEmpty()) {
+            if (usesAnime4kChain) {
                 applyAnime4kStabilityOptions(useVulkan = mpv.getPropertyString("gpu-api") == "vulkan")
             }
         } catch (error: Exception) {
@@ -2605,6 +2695,27 @@ private class NuvioLibmpvView(
                 Log.e(TAG, "Failed to apply Anime4K shader chain", error)
                 lastAnime4kError = message
             }
+        }
+    }
+
+    private fun selectAnime4kRuntimeSelection(
+        mode: AndroidAnime4kMode,
+        quality: AndroidAnime4kQuality,
+    ): Pair<AndroidAnime4kMode, AndroidAnime4kQuality> {
+        if (Anime4kThermalMonitor.shouldThrottle(Anime4kThermalMonitor.headroom(context))) {
+            return AndroidAnime4kMode.C to AndroidAnime4kQuality.Fast
+        }
+
+        val droppedFrames = mpv.getPropertyInt("frame-drop-count") ?: 0
+        val delayedFrames = mpv.getPropertyInt("vo-delayed-frame-count") ?: 0
+        val mistimedFrames = mpv.getPropertyInt("mistimed-frame-count") ?: 0
+        val isUnderRuntimePressure = droppedFrames >= 15 ||
+            delayedFrames >= 25 ||
+            mistimedFrames >= 40
+        return if (isUnderRuntimePressure) {
+            AndroidAnime4kMode.C to AndroidAnime4kQuality.Fast
+        } else {
+            mode to quality
         }
     }
 
@@ -2662,6 +2773,9 @@ private class NuvioLibmpvView(
             override fun seekTo(positionMs: Long) = this@NuvioLibmpvView.seekToMs(positionMs)
 
             override fun seekBy(offsetMs: Long) = this@NuvioLibmpvView.seekByMs(offsetMs)
+
+            override fun executeMpvCustomButton(id: String, longPress: Boolean) =
+                this@NuvioLibmpvView.executeCustomButton(id, longPress)
 
             override suspend fun getChapters(): List<PlayerChapter> = this@NuvioLibmpvView.readChapters()
 

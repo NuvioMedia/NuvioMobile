@@ -180,6 +180,14 @@ enum class AndroidLibmpvVideoOutput(
     ),
 }
 
+internal fun isAnime4kRendererCompatible(
+    videoOutput: AndroidLibmpvVideoOutput,
+    vulkanEnabled: Boolean,
+    deviceSupportsVulkan: Boolean,
+): Boolean =
+    videoOutput == AndroidLibmpvVideoOutput.Gpu ||
+        (vulkanEnabled && deviceSupportsVulkan)
+
 enum class AndroidMpvProfile(
     val mpvValue: String,
     val label: String,

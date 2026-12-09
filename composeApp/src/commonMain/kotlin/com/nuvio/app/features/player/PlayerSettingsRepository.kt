@@ -69,9 +69,11 @@ data class PlayerSettingsUiState(
     val androidLibmpvDebugInfoEnabled: Boolean = false,
     val androidMpvVideoProcessing: MpvVideoProcessingSettings = MpvVideoProcessingSettings(),
     val androidMpvConf: String = "",
+    val androidMpvCustomButtons: String = "",
     val androidAnime4kEnabled: Boolean = false,
     val androidAnime4kMode: AndroidAnime4kMode = AndroidAnime4kMode.Off,
     val androidAnime4kQuality: AndroidAnime4kQuality = AndroidAnime4kQuality.Balanced,
+    val androidAnime4kExternalShaders: List<AndroidAnime4kExternalShader> = emptyList(),
     val androidAnime4kIn4kEnabled: Boolean = false,
     val androidAnime4kDarkenEnabled: Boolean = false,
     val androidAnime4kThinEnabled: Boolean = false,
@@ -202,9 +204,11 @@ object PlayerSettingsRepository {
     private var androidLibmpvDebugInfoEnabled = false
     private var androidMpvVideoProcessing = MpvVideoProcessingSettings()
     private var androidMpvConf = ""
+    private var androidMpvCustomButtons = ""
     private var androidAnime4kEnabled = false
     private var androidAnime4kMode = AndroidAnime4kMode.Off
     private var androidAnime4kQuality = AndroidAnime4kQuality.Balanced
+    private var androidAnime4kExternalShaders = emptyList<AndroidAnime4kExternalShader>()
     private var androidAnime4kIn4kEnabled = false
     private var androidAnime4kDarkenEnabled = false
     private var androidAnime4kThinEnabled = false
@@ -322,9 +326,11 @@ object PlayerSettingsRepository {
         androidLibmpvDebugInfoEnabled = false
         androidMpvVideoProcessing = MpvVideoProcessingSettings()
         androidMpvConf = ""
+        androidMpvCustomButtons = ""
         androidAnime4kEnabled = false
         androidAnime4kMode = AndroidAnime4kMode.Off
         androidAnime4kQuality = AndroidAnime4kQuality.Balanced
+        androidAnime4kExternalShaders = emptyList()
         androidAnime4kIn4kEnabled = false
         androidAnime4kDarkenEnabled = false
         androidAnime4kThinEnabled = false
@@ -483,6 +489,7 @@ object PlayerSettingsRepository {
             PlayerSettingsStorage.loadAndroidMpvVideoProcessingSettings(),
         )
         androidMpvConf = PlayerSettingsStorage.loadAndroidMpvConf().orEmpty()
+        androidMpvCustomButtons = PlayerSettingsStorage.loadAndroidMpvCustomButtons().orEmpty()
         androidAnime4kEnabled = PlayerSettingsStorage.loadAndroidAnime4kEnabled() ?: false
         androidAnime4kMode = PlayerSettingsStorage.loadAndroidAnime4kMode()
             ?.let { runCatching { AndroidAnime4kMode.valueOf(it) }.getOrNull() }
@@ -490,6 +497,9 @@ object PlayerSettingsRepository {
         androidAnime4kQuality = PlayerSettingsStorage.loadAndroidAnime4kQuality()
             ?.let { runCatching { AndroidAnime4kQuality.valueOf(it) }.getOrNull() }
             ?: AndroidAnime4kQuality.Balanced
+        androidAnime4kExternalShaders = Anime4kExternalShaders.decode(
+            PlayerSettingsStorage.loadAndroidAnime4kExternalShaders(),
+        )
         androidAnime4kIn4kEnabled = PlayerSettingsStorage.loadAndroidAnime4kIn4kEnabled() ?: false
         androidAnime4kDarkenEnabled = PlayerSettingsStorage.loadAndroidAnime4kDarkenEnabled() ?: false
         androidAnime4kThinEnabled = PlayerSettingsStorage.loadAndroidAnime4kThinEnabled() ?: false
@@ -957,12 +967,35 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveAndroidMpvConf(conf)
     }
 
+    fun setAndroidMpvCustomButtons(buttons: String) {
+        ensureLoaded()
+        if (androidMpvCustomButtons == buttons) return
+        androidMpvCustomButtons = buttons
+        publish()
+        PlayerSettingsStorage.saveAndroidMpvCustomButtons(buttons)
+    }
+
     fun setAndroidAnime4kEnabled(enabled: Boolean) {
         ensureLoaded()
         if (androidAnime4kEnabled == enabled) return
         androidAnime4kEnabled = enabled
         publish()
         PlayerSettingsStorage.saveAndroidAnime4kEnabled(enabled)
+    }
+
+    fun setAndroidAnime4kEnabledWithRendererCompatibility(enabled: Boolean, deviceSupportsVulkan: Boolean) {
+        ensureLoaded()
+        if (enabled &&
+            androidLibmpvVideoOutput == AndroidLibmpvVideoOutput.GpuNext &&
+            !isAnime4kRendererCompatible(
+                videoOutput = androidLibmpvVideoOutput,
+                vulkanEnabled = androidLibmpvVulkanEnabled,
+                deviceSupportsVulkan = deviceSupportsVulkan,
+            )
+        ) {
+            setAndroidLibmpvVideoOutput(AndroidLibmpvVideoOutput.Gpu)
+        }
+        setAndroidAnime4kEnabled(enabled)
     }
 
     fun setAndroidAnime4kMode(mode: AndroidAnime4kMode) {
@@ -979,6 +1012,30 @@ object PlayerSettingsRepository {
         androidAnime4kQuality = quality
         publish()
         PlayerSettingsStorage.saveAndroidAnime4kQuality(quality.name)
+    }
+
+    fun addAndroidAnime4kExternalShader(shader: AndroidAnime4kExternalShader) {
+        ensureLoaded()
+        if (androidAnime4kExternalShaders.any { it.id == shader.id }) return
+        require(androidAnime4kExternalShaders.size < MaxAnime4kExternalShaderCount) {
+            "You can import up to $MaxAnime4kExternalShaderCount external shaders."
+        }
+        androidAnime4kExternalShaders = androidAnime4kExternalShaders + shader
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kExternalShaders(
+            Anime4kExternalShaders.encode(androidAnime4kExternalShaders),
+        )
+    }
+
+    fun removeAndroidAnime4kExternalShader(id: String) {
+        ensureLoaded()
+        val shader = androidAnime4kExternalShaders.firstOrNull { it.id == id } ?: return
+        Anime4kExternalShaders.remove(shader)
+        androidAnime4kExternalShaders = androidAnime4kExternalShaders.filterNot { it.id == id }
+        publish()
+        PlayerSettingsStorage.saveAndroidAnime4kExternalShaders(
+            Anime4kExternalShaders.encode(androidAnime4kExternalShaders),
+        )
     }
 
     fun setAndroidAnime4kIn4kEnabled(enabled: Boolean) {
@@ -1661,9 +1718,11 @@ object PlayerSettingsRepository {
             androidLibmpvDebugInfoEnabled = androidLibmpvDebugInfoEnabled,
             androidMpvVideoProcessing = androidMpvVideoProcessing,
             androidMpvConf = androidMpvConf,
+            androidMpvCustomButtons = androidMpvCustomButtons,
             androidAnime4kEnabled = androidAnime4kEnabled,
             androidAnime4kMode = androidAnime4kMode,
             androidAnime4kQuality = androidAnime4kQuality,
+            androidAnime4kExternalShaders = androidAnime4kExternalShaders,
             androidAnime4kIn4kEnabled = androidAnime4kIn4kEnabled,
             androidAnime4kDarkenEnabled = androidAnime4kDarkenEnabled,
             androidAnime4kThinEnabled = androidAnime4kThinEnabled,

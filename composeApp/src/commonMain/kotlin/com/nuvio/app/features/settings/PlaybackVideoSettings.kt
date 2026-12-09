@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,10 +21,13 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.player.AndroidLibmpvVideoOutput
 import com.nuvio.app.features.player.AndroidAnime4kMode
 import com.nuvio.app.features.player.AndroidAnime4kQuality
+import com.nuvio.app.features.player.Anime4kExternalShaders
+import com.nuvio.app.features.player.rememberAnime4kExternalShaderImporter
 import com.nuvio.app.features.player.AndroidLibmpvDebanding
 import com.nuvio.app.features.player.AndroidMpvProfile
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.IosHardwareDecoderMode
+import com.nuvio.app.features.player.isAnime4kRendererCompatible
 import com.nuvio.app.features.player.localizedLabel
 import com.nuvio.app.features.player.IosTargetPrimaries
 import com.nuvio.app.features.player.IosTargetTransfer
@@ -44,13 +48,54 @@ internal fun PlaybackVideoSettings(
     var showDebandingDialog by remember { mutableStateOf(false) }
     var showAnime4kModeDialog by remember { mutableStateOf(false) }
     var showAnime4kQualityDialog by remember { mutableStateOf(false) }
+    var showAnime4kExternalShadersDialog by remember { mutableStateOf(false) }
+    var anime4kExternalShaderError by remember { mutableStateOf<String?>(null) }
+    var showAnime4kGpuNextWarning by remember { mutableStateOf(false) }
     var showMpvConfEditor by remember { mutableStateOf(false) }
     var mpvConfDraft by remember { mutableStateOf(settings.androidMpvConf) }
     var showDecoderPriorityDialog by remember { mutableStateOf(false) }
     var showIosHardwareDecoderDialog by remember { mutableStateOf(false) }
     var showIosTargetPrimariesDialog by remember { mutableStateOf(false) }
     var showIosTargetTransferDialog by remember { mutableStateOf(false) }
+    val importAnime4kExternalShader = rememberAnime4kExternalShaderImporter { result ->
+        result.fold(
+            onSuccess = { shader ->
+                runCatching { PlayerSettingsRepository.addAndroidAnime4kExternalShader(shader) }
+                    .onSuccess { anime4kExternalShaderError = null }
+                    .onFailure { error ->
+                        val cleanupError = runCatching { Anime4kExternalShaders.remove(shader) }.exceptionOrNull()
+                        anime4kExternalShaderError = listOfNotNull(
+                            error.message ?: "Unable to save external shader.",
+                            cleanupError?.message,
+                        ).joinToString(" ")
+                    }
+            },
+            onFailure = { error ->
+                anime4kExternalShaderError = error.message ?: "Unable to import external shader."
+            },
+        )
+    }
     val deviceSupportsVulkan = isAndroidVulkanSupported()
+    LaunchedEffect(
+        settings.androidAnime4kEnabled,
+        settings.androidLibmpvVideoOutput,
+        settings.androidLibmpvVulkanEnabled,
+        deviceSupportsVulkan,
+    ) {
+        if (!isIos &&
+            settings.androidAnime4kEnabled &&
+            !isAnime4kRendererCompatible(
+                videoOutput = settings.androidLibmpvVideoOutput,
+                vulkanEnabled = settings.androidLibmpvVulkanEnabled,
+                deviceSupportsVulkan = deviceSupportsVulkan,
+            )
+        ) {
+            PlayerSettingsRepository.setAndroidAnime4kEnabledWithRendererCompatibility(
+                enabled = true,
+                deviceSupportsVulkan = deviceSupportsVulkan,
+            )
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(if (isTablet) 18.dp else 12.dp)) {
         if (!isIos) {
             val decoderEnabled = !settings.externalPlayerEnabled
@@ -97,9 +142,20 @@ internal fun PlaybackVideoSettings(
                             enabled = libmpvOptionsEnabled && !settings.androidLibmpvMediaCodecEmbedEnabled,
                             isTablet = isTablet,
                             onCheckedChange = {
-                                PlayerSettingsRepository.setAndroidLibmpvVideoOutput(
-                                    if (it) AndroidLibmpvVideoOutput.GpuNext else AndroidLibmpvVideoOutput.Gpu,
-                                )
+                                if (it &&
+                                    settings.androidAnime4kEnabled &&
+                                    !isAnime4kRendererCompatible(
+                                        videoOutput = AndroidLibmpvVideoOutput.GpuNext,
+                                        vulkanEnabled = settings.androidLibmpvVulkanEnabled,
+                                        deviceSupportsVulkan = deviceSupportsVulkan,
+                                    )
+                                ) {
+                                    showAnime4kGpuNextWarning = true
+                                } else {
+                                    PlayerSettingsRepository.setAndroidLibmpvVideoOutput(
+                                        if (it) AndroidLibmpvVideoOutput.GpuNext else AndroidLibmpvVideoOutput.Gpu,
+                                    )
+                                }
                             },
                         )
                         SettingsGroupDivider(isTablet = isTablet)
@@ -145,7 +201,12 @@ internal fun PlaybackVideoSettings(
                             checked = settings.androidAnime4kEnabled,
                             enabled = libmpvOptionsEnabled && !settings.androidLibmpvMediaCodecEmbedEnabled,
                             isTablet = isTablet,
-                            onCheckedChange = PlayerSettingsRepository::setAndroidAnime4kEnabled,
+                            onCheckedChange = { enabled ->
+                                PlayerSettingsRepository.setAndroidAnime4kEnabledWithRendererCompatibility(
+                                    enabled = enabled,
+                                    deviceSupportsVulkan = deviceSupportsVulkan,
+                                )
+                            },
                         )
                         if (settings.androidAnime4kEnabled) {
                             SettingsGroupDivider(isTablet = isTablet)
@@ -198,6 +259,17 @@ internal fun PlaybackVideoSettings(
                                 onCheckedChange = PlayerSettingsRepository::setAndroidAnime4kDeblurEnabled,
                             )
                         }
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsNavigationRow(
+                            title = stringResource(Res.string.settings_playback_anime4k_external_shaders),
+                            description = stringResource(
+                                Res.string.settings_playback_anime4k_external_shaders_count,
+                                settings.androidAnime4kExternalShaders.size,
+                            ),
+                            enabled = libmpvOptionsEnabled && !settings.androidLibmpvMediaCodecEmbedEnabled,
+                            isTablet = isTablet,
+                            onClick = { showAnime4kExternalShadersDialog = true },
+                        )
                         SettingsGroupDivider(isTablet = isTablet)
                         SettingsSwitchRow(
                             title = stringResource(Res.string.settings_playback_libmpv_debug_info),
@@ -333,6 +405,43 @@ internal fun PlaybackVideoSettings(
         )
     }
 
+    if (showAnime4kGpuNextWarning) {
+        DialogSurface(
+            onDismissRequest = { showAnime4kGpuNextWarning = false },
+            title = stringResource(Res.string.settings_playback_anime4k_incompatibility),
+        ) {
+            Text(stringResource(Res.string.settings_playback_anime4k_gpu_next_error))
+            DialogButtons {
+                DialogButton(
+                    text = stringResource(Res.string.action_cancel),
+                    onClick = { showAnime4kGpuNextWarning = false },
+                )
+                DialogButton(
+                    text = stringResource(Res.string.settings_playback_gpu_next_enable_anyway),
+                    onClick = {
+                        PlayerSettingsRepository.setAndroidAnime4kEnabled(false)
+                        PlayerSettingsRepository.setAndroidLibmpvVideoOutput(AndroidLibmpvVideoOutput.GpuNext)
+                        showAnime4kGpuNextWarning = false
+                    },
+                )
+            }
+        }
+    }
+
+    if (showAnime4kQualityDialog) {
+        SettingsChoiceDialog(
+            title = stringResource(Res.string.settings_playback_anime4k_quality),
+            options = AndroidAnime4kQuality.entries,
+            selected = settings.androidAnime4kQuality,
+            label = { it.label },
+            onSelect = {
+                PlayerSettingsRepository.setAndroidAnime4kQuality(it)
+                showAnime4kQualityDialog = false
+            },
+            onDismiss = { showAnime4kQualityDialog = false },
+        )
+    }
+
     if (showAnime4kModeDialog) {
         SettingsChoiceDialog(
             title = stringResource(Res.string.settings_playback_anime4k_mode),
@@ -347,17 +456,22 @@ internal fun PlaybackVideoSettings(
         )
     }
 
-    if (showAnime4kQualityDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(Res.string.settings_playback_anime4k_quality),
-            options = AndroidAnime4kQuality.entries,
-            selected = settings.androidAnime4kQuality,
-            label = { it.label },
-            onSelect = {
-                PlayerSettingsRepository.setAndroidAnime4kQuality(it)
-                showAnime4kQualityDialog = false
+    if (showAnime4kExternalShadersDialog) {
+        Anime4kExternalShadersDialog(
+            shaders = settings.androidAnime4kExternalShaders,
+            error = anime4kExternalShaderError,
+            onAdd = {
+                anime4kExternalShaderError = null
+                importAnime4kExternalShader()
             },
-            onDismiss = { showAnime4kQualityDialog = false },
+            onRemove = { shader ->
+                runCatching { PlayerSettingsRepository.removeAndroidAnime4kExternalShader(shader.id) }
+                    .onSuccess { anime4kExternalShaderError = null }
+                    .onFailure { error ->
+                        anime4kExternalShaderError = error.message ?: "Unable to remove external shader."
+                    }
+            },
+            onDismiss = { showAnime4kExternalShadersDialog = false },
         )
     }
 

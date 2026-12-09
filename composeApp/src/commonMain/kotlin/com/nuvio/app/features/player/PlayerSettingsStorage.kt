@@ -99,6 +99,8 @@ internal expect object PlayerSettingsStorage {
     fun saveAndroidMpvVideoProcessingSettings(settings: String)
     fun loadAndroidMpvConf(): String?
     fun saveAndroidMpvConf(conf: String)
+    fun loadAndroidMpvCustomButtons(): String?
+    fun saveAndroidMpvCustomButtons(buttons: String)
     fun loadAndroidExoChaptersEnabled(): Boolean?
     fun loadChapterTitleEnabled(): Boolean?
     fun saveAndroidLibmpvYuv420pEnabled(enabled: Boolean)
@@ -109,6 +111,8 @@ internal expect object PlayerSettingsStorage {
     fun saveAndroidAnime4kMode(mode: String)
     fun loadAndroidAnime4kQuality(): String?
     fun saveAndroidAnime4kQuality(quality: String)
+    fun loadAndroidAnime4kExternalShaders(): String?
+    fun saveAndroidAnime4kExternalShaders(shaders: String)
     fun loadAndroidAnime4kIn4kEnabled(): Boolean?
     fun saveAndroidAnime4kIn4kEnabled(enabled: Boolean)
     fun loadAndroidAnime4kDarkenEnabled(): Boolean?

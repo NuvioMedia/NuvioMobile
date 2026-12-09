@@ -32,23 +32,37 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Prepare runtime properties
+        id: runtime-properties
         env:
           LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
         run: |
           if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
             printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
             sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+            for property_name in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY; do
+              if ! grep -Eq "^${property_name}=.+" local.properties; then
+                echo "Missing required runtime property: ${property_name}" >&2
+                exit 1
+              fi
+            done
+            echo "supabase_configured=true" >> "${GITHUB_OUTPUT}"
           else
             touch local.properties
+            echo "supabase_configured=false" >> "${GITHUB_OUTPUT}"
           fi
 
       - name: Build fullDebug APK
-        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full --stacktrace
 
       - name: Upload fullDebug APK
+        if: steps.runtime-properties.outputs.supabase_configured == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk
           archive: false
           if-no-files-found: error
           retention-days: 7
+
+      - name: Explain skipped APK upload
+        if: steps.runtime-properties.outputs.supabase_configured != 'true'
+        run: echo "No APK artifact was uploaded because Supabase runtime properties are unavailable."
