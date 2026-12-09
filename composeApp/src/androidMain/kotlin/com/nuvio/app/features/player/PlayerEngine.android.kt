@@ -2029,7 +2029,8 @@ private fun LibmpvDebugInfoOverlay(info: LibmpvDebugInfo, modifier: Modifier) {
         appendLine("gpu-api: ${info.gpuApi}")
         appendLine("hwdec-current: ${info.hwdecCurrent}")
         appendLine("deband: ${info.deband}")
-        appendLine("glsl-shaders: ${info.glslShaders}")
+        appendLine("glsl-shaders (exact):")
+        appendLine(info.glslShaders)
         appendLine("estimated-vf-fps: ${info.estimatedVfFps}")
         append("frame-drop-count: ${info.frameDropCount}")
     }
