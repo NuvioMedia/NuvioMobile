@@ -62,3 +62,19 @@ NuvioRx currently supports Android only.
 ## License
 
 NuvioRx is distributed under the [GNU General Public License v3.0](./LICENSE).
+
+## Thanks to:
+
+- The [Nuvio Mobile project](https://github.com/NuvioMedia/NuvioMobile) and its
+  contributors, whose work this project builds on.
+- [mpvRx](https://github.com/Riteshp2001/mpvRx) for its Anime4K implementation
+  reference, and the [Anime4K project](https://github.com/bloc97/Anime4K) for
+  the shaders.
+- The developers of [mpv](https://github.com/mpv-player/mpv),
+  [Kotlin](https://github.com/JetBrains/kotlin), [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform),
+  AndroidX, and the open-source libraries used by this app.
+- The media data, metadata, and service providers whose attribution notices
+  appear in the app's **Settings → About → Licenses & Attributions** section.
+
+Their work makes NuvioRx possible. Please see each project's repository and
+license for its terms.
