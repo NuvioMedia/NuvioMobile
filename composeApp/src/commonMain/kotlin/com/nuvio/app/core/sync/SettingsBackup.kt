@@ -141,7 +141,7 @@ object SettingsBackupSerializer {
     }
 
     internal fun sanitizePayload(payload: JsonObject, includeSensitive: Boolean): JsonObject =
-        scrubForbiddenJson(payload, includeSensitive)
+        scrubForbiddenJson(payload, includeSensitive).jsonObject
 
     private fun scrubForbiddenJson(value: kotlinx.serialization.json.JsonElement, includeSensitive: Boolean): kotlinx.serialization.json.JsonElement {
         return when (value) {
