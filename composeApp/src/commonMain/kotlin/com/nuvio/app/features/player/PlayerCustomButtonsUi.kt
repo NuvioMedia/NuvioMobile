@@ -77,12 +77,13 @@ internal fun PlayerCustomButtonsOverlay(
 ) {
     if (!visible) return
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val landscape = maxWidth > maxHeight
+        val availableWidth = maxWidth
+        val landscape = availableWidth > maxHeight
         Box(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .align(androidx.compose.ui.Alignment.CenterStart)
-                    .widthIn(max = maxWidth * 0.46f)
+                    .widthIn(max = availableWidth * 0.46f)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -96,7 +97,7 @@ internal fun PlayerCustomButtonsOverlay(
             Row(
                 modifier = Modifier
                     .align(androidx.compose.ui.Alignment.CenterEnd)
-                    .widthIn(max = maxWidth * 0.52f),
+                    .widthIn(max = availableWidth * 0.52f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(

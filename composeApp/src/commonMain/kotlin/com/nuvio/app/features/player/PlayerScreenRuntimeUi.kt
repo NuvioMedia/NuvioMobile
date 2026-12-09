@@ -390,7 +390,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             modal = !dockPartyPanel,
             panelVisible = showPartyPanel && !isInPip,
         )
-        RenderPlayerModals(displayedPositionMs = displayedPositionMs)
+        RenderPlayerModals(
+            displayedPositionMs = displayedPositionMs,
+            deviceSupportsVulkan = deviceSupportsVulkan,
+        )
         PlayerCustomButtonsSheet(
             visible = showCustomButtonsSheet,
             serializedButtons = playerSettingsUiState.androidMpvCustomButtons,
@@ -718,7 +721,10 @@ private fun BoxScope.RenderPlaybackOverlays(
 }
 
 @Composable
-private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
+private fun PlayerScreenRuntime.RenderPlayerModals(
+    displayedPositionMs: Long,
+    deviceSupportsVulkan: Boolean,
+) {
     PlayerChaptersPanel(
         visible = showChaptersPanel && chapters.isNotEmpty(),
         chapters = chapters,
