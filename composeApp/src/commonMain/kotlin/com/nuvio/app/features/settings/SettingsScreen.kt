@@ -271,6 +271,7 @@ fun SettingsScreen(
                 ?: SettingsPage.Root
         }
         var currentPage by rememberSaveable(initialPageName) { mutableStateOf(initialPage.name) }
+        var showWebsiteClients by rememberSaveable { mutableStateOf(false) }
         val scrollToTopRequests = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
         val pageTitles = if (onNavigatePage != null) settingsPageTitles() else emptyMap()
         val page = remember(currentPage) {
@@ -385,7 +386,9 @@ fun SettingsScreen(
 
         if (isSelectedTab || page == SettingsPage.Root) {
             pageStateHolder.SaveableStateProvider("content") {
-                if (maxWidth >= 768.dp) {
+                if (showWebsiteClients) {
+                    WebsiteClientsScreen(onBack = { showWebsiteClients = false })
+                } else if (maxWidth >= 768.dp) {
                     TabletSettingsScreen(
                         page = page,
                         scrollToTopRequests = scrollToTopRequests,
@@ -430,6 +433,7 @@ fun SettingsScreen(
                         onTestUpdateBannerClick = onTestUpdateBannerClick,
                         onCollectionsClick = onCollectionsClick,
                         onWatchPartyClick = onWatchPartyClick,
+                        onWebsiteClientsClick = { showWebsiteClients = true },
                     )
                 } else {
                     MobileSettingsScreen(
@@ -482,6 +486,7 @@ fun SettingsScreen(
                         onTestUpdateBannerClick = onTestUpdateBannerClick,
                         onCollectionsClick = onCollectionsClick,
                         onWatchPartyClick = onWatchPartyClick,
+                        onWebsiteClientsClick = { showWebsiteClients = true },
                     )
                 }
             }
@@ -540,6 +545,7 @@ private fun MobileSettingsScreen(
     onTestUpdateBannerClick: (() -> Unit)? = null,
     onCollectionsClick: () -> Unit = {},
     onWatchPartyClick: () -> Unit = {},
+    onWebsiteClientsClick: () -> Unit = {},
 ) {
     val saveableStateHolder = rememberSaveableStateHolder()
     saveableStateHolder.SaveableStateProvider(page.name) {
@@ -784,6 +790,7 @@ private fun MobileSettingsScreen(
                     onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
                     onDebridClick = { onPageChange(SettingsPage.Debrid) },
                     onUsenetClick = { onPageChange(SettingsPage.Usenet) },
+                    onWebsiteClientsClick = onWebsiteClientsClick,
                 )
                 SettingsPage.TmdbEnrichment -> tmdbSettingsContent(
                     isTablet = false,
@@ -898,6 +905,7 @@ private fun TabletSettingsScreen(
     onTestUpdateBannerClick: (() -> Unit)? = null,
     onCollectionsClick: () -> Unit = {},
     onWatchPartyClick: () -> Unit = {},
+    onWebsiteClientsClick: () -> Unit = {},
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.Look.name) }
     val activeCategory = settingsCategoryForName(selectedCategory)
@@ -1202,6 +1210,7 @@ private fun TabletSettingsScreen(
                         onMdbListClick = { onPageChange(SettingsPage.MdbListRatings) },
                         onDebridClick = { onPageChange(SettingsPage.Debrid) },
                         onUsenetClick = { onPageChange(SettingsPage.Usenet) },
+                        onWebsiteClientsClick = onWebsiteClientsClick,
                     )
                     SettingsPage.TmdbEnrichment -> tmdbSettingsContent(
                         isTablet = true,
