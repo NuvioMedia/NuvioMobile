@@ -46,7 +46,7 @@ class TraktWatchedEpisodeMappingsTest {
         TraktWatchedEpisodeMappings.projection = { TraktSyncRepository.projection.value }
         TraktWatchedEpisodeMappings.activeProfileId = { com.nuvio.app.features.profiles.ProfileRepository.activeProfileId }
         TraktWatchedEpisodeMappings.resolveEpisode = { contentId, season, episode ->
-            TraktEpisodeMappingService.resolveAddonEpisode(contentId, "series", season, episode)
+            TraktAddonEpisodeCache.resolve(contentId, season, episode)
         }
     }
 

@@ -5,5 +5,7 @@ internal expect object TraktSyncStorage {
     fun savePayload(payload: String)
     fun loadPlayback(): String?
     fun savePlayback(payload: String)
+    fun loadEpisodeMappings(profileId: Int): String?
+    fun saveEpisodeMappings(profileId: Int, payload: String)
     fun removeProfile(profileId: Int)
 }

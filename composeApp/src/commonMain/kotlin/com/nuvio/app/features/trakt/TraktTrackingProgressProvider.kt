@@ -30,7 +30,6 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
     private val log = Logger.withTag("TraktProgressPort")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = SynchronizedObject()
-    private val addonEpisodes = mutableMapOf<String, AddonEpisode>()
     private val resolving = mutableSetOf<String>()
     private val removals = mutableMapOf<String, Long>()
     private val mappingSemaphore = Semaphore(MAPPING_CONCURRENCY)
@@ -41,7 +40,8 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
         TraktSyncRepository.state,
         TraktSyncRepository.projection,
         version,
-    ) { _, _, _ -> Unit }
+        TraktAddonEpisodeCache.version,
+    ) { _, _, _, _ -> Unit }
     override val ownsCompletedHistoryProjection: Boolean = true
     override fun showIdSiblings() = TraktSyncRepository.projection.value.showIdSiblings
 
@@ -87,11 +87,11 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
 
     override fun onProfileChanged() {
         synchronized(lock) {
-            addonEpisodes.clear()
             resolving.clear()
             removals.clear()
         }
         TraktWatchedEpisodeMappings.clear()
+        TraktAddonEpisodeCache.clear()
         version.update { it + 1 }
     }
 
@@ -189,8 +189,7 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
         if (entry.isCompleted) return entry
         val season = entry.seasonNumber ?: return entry
         val episode = entry.episodeNumber ?: return entry
-        val addon = synchronized(lock) { addonEpisodes[addonEpisodeKey(entry.parentMetaId, season, episode)] }
-            ?.entry ?: return entry
+        val addon = TraktAddonEpisodeCache.known(entry.parentMetaId, season, episode)?.entry ?: return entry
         return entry.inAddonNumbering(addon)
     }
 
@@ -198,7 +197,8 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
         val pending = synchronized(lock) {
             entries.filter { entry ->
                 val key = addonEpisodeKey(entry.parentMetaId, entry.seasonNumber!!, entry.episodeNumber!!)
-                key !in addonEpisodes && resolving.add(key)
+                TraktAddonEpisodeCache.known(entry.parentMetaId, entry.seasonNumber, entry.episodeNumber) == null &&
+                    resolving.add(key)
             }
         }
         if (pending.isEmpty()) return
@@ -228,34 +228,18 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
         episode: Int,
         episodeTitle: String?,
     ): EpisodeMappingEntry? {
-        val key = addonEpisodeKey(contentId, season, episode)
-        synchronized(lock) { addonEpisodes[key] }?.let { return it.entry }
         val resolution = try {
-            TraktEpisodeMappingService.resolveAddonEpisode(
-                contentId = contentId,
-                contentType = "series",
-                season = season,
-                episode = episode,
-                episodeTitle = episodeTitle,
-            )
+            TraktAddonEpisodeCache.resolve(contentId, season, episode, episodeTitle)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             return null
         }
-        val entry = when (resolution) {
-            AddonEpisodeResolution.Unavailable -> return null
-            AddonEpisodeResolution.Unchanged -> null
-            is AddonEpisodeResolution.Mapped -> resolution.entry
-        }
-        synchronized(lock) { addonEpisodes[key] = AddonEpisode(entry) }
-        return entry
+        return (resolution as? AddonEpisodeResolution.Mapped)?.entry
     }
 
     private fun addonEpisodeKey(contentId: String, season: Int, episode: Int): String =
         "${ProfileRepository.activeProfileId}|${contentId.trim()}|$season|$episode"
-
-    private class AddonEpisode(val entry: EpisodeMappingEntry?)
 }
 
 private fun WatchProgressEntry.inAddonNumbering(addon: EpisodeMappingEntry): WatchProgressEntry =

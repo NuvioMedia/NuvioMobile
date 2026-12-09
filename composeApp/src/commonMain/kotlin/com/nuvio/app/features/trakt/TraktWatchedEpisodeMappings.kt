@@ -29,7 +29,7 @@ internal object TraktWatchedEpisodeMappings {
     internal var activeProfileId: () -> Int = { ProfileRepository.activeProfileId }
     internal var resolveEpisode: suspend (contentId: String, season: Int, episode: Int) -> AddonEpisodeResolution =
         { contentId, season, episode ->
-            TraktEpisodeMappingService.resolveAddonEpisode(contentId, "series", season, episode)
+            TraktAddonEpisodeCache.resolve(contentId, season, episode)
         }
 
     suspend fun resolve(contentId: String) {
