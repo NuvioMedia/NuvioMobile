@@ -37,6 +37,7 @@ jobs:
           LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
           NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
           NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          NUVIO_SENTRY_DSN: ${{ secrets.NUVIO_SENTRY_DSN }}
         run: |
           if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
             printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
@@ -44,6 +45,10 @@ jobs:
             touch local.properties
           fi
           sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          sed -i -E '/^[[:space:]]*SENTRY_DSN[[:space:]]*=/d' local.properties
+          if [ -n "$NUVIO_SENTRY_DSN" ]; then
+            printf '\nSENTRY_DSN=%s\n' "$NUVIO_SENTRY_DSN" >> local.properties
+          fi
           if [ -n "$NUVIO_SUPABASE_URL" ] || [ -n "$NUVIO_SUPABASE_ANON_KEY" ]; then
             if [ -z "$NUVIO_SUPABASE_URL" ] || [ -z "$NUVIO_SUPABASE_ANON_KEY" ]; then
               echo "Both NUVIO_SUPABASE_URL and NUVIO_SUPABASE_ANON_KEY secrets must be set." >&2

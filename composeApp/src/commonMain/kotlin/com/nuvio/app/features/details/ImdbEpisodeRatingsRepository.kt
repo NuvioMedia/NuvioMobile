@@ -24,20 +24,17 @@ object ImdbEpisodeRatingsRepository {
 
     internal suspend fun getEpisodeRatings(
         imdbId: String?,
-        tmdbId: Int?,
         addonEpisodes: List<AddonEpisodeAirDate>,
     ): Map<Pair<Int, Int>, Double> =
-        alignEpisodeRatings(addonEpisodes, getExternalEpisodes(imdbId, tmdbId))
+        alignEpisodeRatings(addonEpisodes, getExternalEpisodes(imdbId))
 
     private suspend fun getExternalEpisodes(
         imdbId: String?,
-        tmdbId: Int?,
     ): List<ExternalEpisodeRating> {
         val normalizedImdbId = normalizeImdbId(imdbId)
-        val normalizedTmdbId = tmdbId?.takeIf { it > 0 }
-        if (normalizedImdbId == null && normalizedTmdbId == null) return emptyList()
+        if (normalizedImdbId == null) return emptyList()
 
-        val cacheKey = normalizedImdbId?.let { "imdb:$it" } ?: "tmdb:$normalizedTmdbId"
+        val cacheKey = "imdb:$normalizedImdbId"
         val now = currentTimeMs()
         mutex.withLock {
             cache[cacheKey]?.let { cached ->
@@ -49,10 +46,7 @@ object ImdbEpisodeRatingsRepository {
         val deferred = mutex.withLock {
             inFlight[cacheKey] ?: scope.async {
                 try {
-                    fetchEpisodeRatings(
-                        imdbId = normalizedImdbId,
-                        tmdbId = normalizedTmdbId,
-                    ).also { episodes ->
+                    fetchEpisodeRatings(normalizedImdbId).also { episodes ->
                         mutex.withLock {
                             cache[cacheKey] = CacheEntry(
                                 episodes = episodes,
@@ -78,21 +72,12 @@ object ImdbEpisodeRatingsRepository {
         inFlight.clear()
     }
 
-    private suspend fun fetchEpisodeRatings(
-        imdbId: String?,
-        tmdbId: Int?,
-    ): List<ExternalEpisodeRating> {
-        if (!imdbId.isNullOrBlank()) {
-            val primary = toEpisodeRatings(ImdbTapframeApi.getSeasonRatings(imdbId))
-            if (primary.any { it.rating != null }) return primary
-            log.w { "Primary episode ratings empty for imdbId=$imdbId, trying fallback" }
+    private suspend fun fetchEpisodeRatings(imdbId: String): List<ExternalEpisodeRating> {
+        val ratings = toEpisodeRatings(ImdbTapframeApi.getSeasonRatings(imdbId))
+        if (ratings.none { it.rating != null }) {
+            log.w { "IMDb episode ratings empty for imdbId=$imdbId" }
         }
-
-        if (tmdbId != null) {
-            return toEpisodeRatings(SeriesGraphApi.getSeasonRatings(tmdbId))
-        }
-
-        return emptyList()
+        return ratings
     }
 
     private fun toEpisodeRatings(payload: List<SeriesGraphSeasonRatingsDto>): List<ExternalEpisodeRating> =

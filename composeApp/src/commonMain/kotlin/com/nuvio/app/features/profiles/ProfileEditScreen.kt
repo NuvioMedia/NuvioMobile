@@ -48,9 +48,13 @@ import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.themePalette
+import com.nuvio.app.features.calendar.CalendarRepository
+import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.membership.CosmeticEntitlement
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.membership.ProfileBackgroundRepository
+import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -71,10 +75,17 @@ fun ProfileEditScreen(
         }
     }
     val fallbackColorHex = currentProfile?.avatarColorHex ?: PROFILE_COLORS.first()
+    val activeProfileIndex = profileState.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId
+    val isEditingActiveProfile = !isNew && currentProfile?.profileIndex == activeProfileIndex
+    val libraryState by LibraryRepository.uiState.collectAsStateWithLifecycle()
+    val watchedState by WatchedRepository.uiState.collectAsStateWithLifecycle()
+    val progressState by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
+    val calendarState by CalendarRepository.uiState.collectAsStateWithLifecycle()
 
     var name by rememberSaveable { mutableStateOf(currentProfile?.name ?: "") }
     var selectedAvatarId by rememberSaveable { mutableStateOf(currentProfile?.avatarId) }
     var avatarUrl by rememberSaveable { mutableStateOf(currentProfile?.avatarUrl.orEmpty()) }
+    var customBackgroundUrl by rememberSaveable { mutableStateOf(currentProfile?.profileBackgroundUrl.orEmpty()) }
     var selectedBackgroundId by rememberSaveable { mutableStateOf(currentProfile?.profileBackgroundId) }
     var selectedBackgroundUrl by rememberSaveable { mutableStateOf(currentProfile?.profileBackgroundUrl) }
     var usesPrimaryAddons by rememberSaveable { mutableStateOf(currentProfile?.usesPrimaryAddons ?: false) }
@@ -104,12 +115,26 @@ fun ProfileEditScreen(
 
     val customAvatarUrl = remember(avatarUrl) { normalizedAvatarUrl(avatarUrl) }
     val avatarUrlIsInvalid = avatarUrl.isNotBlank() && customAvatarUrl == null
+    val validCustomBackgroundUrl = remember(customBackgroundUrl) {
+        normalizedProfileBackgroundUrl(customBackgroundUrl)
+    }
+    val backgroundUrlIsInvalid = !isNew && customBackgroundUrl.isNotBlank() &&
+        validCustomBackgroundUrl == null
     val selectedAvatarItem = remember(selectedAvatarId, avatars) {
         selectedAvatarId?.let { id -> avatars.find { it.id == id } }
     }
     val visibleAvatarItem = if (customAvatarUrl == null) selectedAvatarItem else null
     val previewAccent = remember(visibleAvatarItem, fallbackColorHex) {
         parseHexColor(visibleAvatarItem?.bgColor ?: fallbackColorHex)
+    }
+
+    LaunchedEffect(isEditingActiveProfile, activeProfileIndex) {
+        if (isEditingActiveProfile) {
+            LibraryRepository.ensureLoaded()
+            WatchedRepository.ensureLoaded()
+            WatchProgressRepository.ensureLoaded()
+            CalendarRepository.refresh()
+        }
     }
 
     NuvioScreen(modifier = modifier) {
@@ -173,6 +198,36 @@ fun ProfileEditScreen(
             }
         }
 
+        if (!isNew) {
+            item {
+                NuvioSurfaceCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = stringResource(Res.string.profile_custom_background_url),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        NuvioInputField(
+                            value = customBackgroundUrl,
+                            onValueChange = { value ->
+                                customBackgroundUrl = value
+                                selectedBackgroundId = null
+                                selectedBackgroundUrl = value.trim().ifBlank { null }
+                            },
+                            placeholder = stringResource(Res.string.profile_custom_background_url_placeholder),
+                        )
+                        if (backgroundUrlIsInvalid) {
+                            Text(
+                                text = stringResource(Res.string.profile_background_url_invalid),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (canChooseBackground) {
             item {
                 NuvioSurfaceCard {
@@ -191,11 +246,12 @@ fun ProfileEditScreen(
                             backgrounds = backgroundCatalog,
                             selectedBackgroundId = selectedBackgroundId,
                             selectedBackgroundUrl = selectedBackgroundUrl,
-                            customBackgroundUrl = currentProfile?.profileBackgroundUrl,
+                            customBackgroundUrl = validCustomBackgroundUrl,
                             standardBackgroundColor = previewAccent,
                             onSelectionChange = { id, url ->
                                 selectedBackgroundId = id
                                 selectedBackgroundUrl = url
+                                customBackgroundUrl = if (id == null) url.orEmpty() else ""
                             },
                         )
                     }
@@ -231,6 +287,22 @@ fun ProfileEditScreen(
                         },
                     )
                 }
+            }
+        }
+
+        if (isEditingActiveProfile) {
+            item {
+                ProfileInsightsCard(
+                    insights = remember(libraryState, watchedState, progressState, calendarState) {
+                        calculateProfileInsights(
+                            library = libraryState,
+                            watched = watchedState,
+                            progress = progressState,
+                            calendar = calendarState,
+                            nowEpochMs = com.nuvio.app.core.time.EpisodeReleaseDatePlatform.nowEpochMs(),
+                        )
+                    },
+                )
             }
         }
 
@@ -278,7 +350,7 @@ fun ProfileEditScreen(
                 } else {
                     stringResource(Res.string.collections_editor_save_changes)
                 },
-                enabled = name.isNotBlank() && !avatarUrlIsInvalid && !isSaving,
+                enabled = name.isNotBlank() && !avatarUrlIsInvalid && !backgroundUrlIsInvalid && !isSaving,
                 onClick = {
                     isSaving = true
                     scope.launch {
@@ -299,7 +371,9 @@ fun ProfileEditScreen(
                                 avatarId = if (customAvatarUrl == null) selectedAvatarId else null,
                                 avatarUrl = customAvatarUrl,
                                 profileBackgroundId = selectedBackgroundId,
-                                profileBackgroundUrl = selectedBackgroundUrl,
+                                profileBackgroundUrl = validCustomBackgroundUrl?.takeIf {
+                                    selectedBackgroundId == null && selectedBackgroundUrl != null
+                                },
                                 usesPrimaryAddons = usesPrimaryAddons,
                             )
                         }

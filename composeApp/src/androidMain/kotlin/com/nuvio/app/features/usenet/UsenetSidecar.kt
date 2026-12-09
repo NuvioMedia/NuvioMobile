@@ -36,6 +36,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import com.nuvio.app.core.network.AndroidAppDns
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -55,7 +56,7 @@ internal class UsenetSidecar(
 ) {
     private val mutex = Mutex()
     private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
+    private val http = OkHttpClient.Builder().dns(AndroidAppDns()).connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS).callTimeout(150, TimeUnit.SECONDS).build()
     private var process: Process? = null
     private var processProfile: String? = null

@@ -17,6 +17,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
+import com.nuvio.app.core.network.AndroidAppDns
 import okhttp3.Request
 import okio.Buffer
 
@@ -452,7 +453,7 @@ internal class NntpProviderTuner(
         }
 
         private val http by lazy {
-            OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+            OkHttpClient.Builder().dns(AndroidAppDns()).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         }
 
         fun downloadTestArticles(): List<String> {

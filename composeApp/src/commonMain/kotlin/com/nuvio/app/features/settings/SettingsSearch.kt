@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.diagnostics.DebugLogCapture
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.p2p.P2pSettingsRepository
@@ -428,6 +429,46 @@ internal fun settingsSearchEntries(
         section = stringResource(Res.string.settings_advanced_section_startup),
         category = advancedCategory,
     )
+    if (BiometricUnlockSettingsRepository.isSupported) {
+        addRow(
+            page = SettingsPage.Advanced,
+            key = "biometric-app-lock",
+            title = stringResource(Res.string.settings_advanced_biometric_unlock),
+            description = stringResource(Res.string.settings_advanced_biometric_unlock_description),
+            pageLabel = advancedPage,
+            section = stringResource(Res.string.settings_advanced_section_startup),
+            category = advancedCategory,
+        )
+    }
+    if (!isIos) {
+        addRow(
+            page = SettingsPage.Advanced,
+            key = "cloudflare-doh",
+            title = stringResource(Res.string.settings_advanced_dns_over_https),
+            description = stringResource(Res.string.settings_advanced_dns_over_https_description),
+            pageLabel = advancedPage,
+            section = stringResource(Res.string.settings_advanced_section_network),
+            category = advancedCategory,
+        )
+        addRow(
+            page = SettingsPage.Advanced,
+            key = "settings-export",
+            title = stringResource(Res.string.settings_advanced_export_settings),
+            description = stringResource(Res.string.settings_advanced_export_settings_description),
+            pageLabel = advancedPage,
+            section = stringResource(Res.string.settings_advanced_section_backup),
+            category = advancedCategory,
+        )
+        addRow(
+            page = SettingsPage.Advanced,
+            key = "settings-import",
+            title = stringResource(Res.string.settings_advanced_import_settings),
+            description = stringResource(Res.string.settings_advanced_import_settings_description),
+            pageLabel = advancedPage,
+            section = stringResource(Res.string.settings_advanced_section_backup),
+            category = advancedCategory,
+        )
+    }
     if (SentrySettingsRepository.isSupported) {
         addRow(
             page = SettingsPage.Advanced,
@@ -439,11 +480,31 @@ internal fun settingsSearchEntries(
             category = advancedCategory,
         )
     }
+    if (DebugLogCapture.isSupported) {
+        addRow(
+            page = SettingsPage.Advanced,
+            key = "debug-logs",
+            title = stringResource(Res.string.settings_advanced_debug_logs),
+            description = stringResource(Res.string.settings_advanced_debug_logs_search_description),
+            pageLabel = advancedPage,
+            section = stringResource(Res.string.settings_advanced_section_diagnostics),
+            category = advancedCategory,
+        )
+    }
     addRow(
         page = SettingsPage.Advanced,
         key = "clear-cw-cache",
         title = stringResource(Res.string.settings_advanced_clear_cw_cache),
         description = stringResource(Res.string.settings_advanced_clear_cw_cache_subtitle),
+        pageLabel = advancedPage,
+        section = stringResource(Res.string.settings_advanced_section_cache),
+        category = advancedCategory,
+    )
+    addRow(
+        page = SettingsPage.Advanced,
+        key = "clear-metadata-cache",
+        title = stringResource(Res.string.settings_advanced_clear_metadata_cache),
+        description = stringResource(Res.string.settings_advanced_clear_metadata_cache_subtitle),
         pageLabel = advancedPage,
         section = stringResource(Res.string.settings_advanced_section_cache),
         category = advancedCategory,

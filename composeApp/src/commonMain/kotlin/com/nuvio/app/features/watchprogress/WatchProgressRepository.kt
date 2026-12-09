@@ -1522,6 +1522,7 @@ object WatchProgressRepository {
             entries = sortedEntries,
             providerSnapshot = providerSnapshot,
             hasLoadedNuvioRemoteProgress = hasLoadedNuvioRemoteProgress,
+            isLoaded = hasLoaded,
         )
     }
 
@@ -1846,10 +1847,12 @@ internal fun projectWatchProgressUiState(
     entries: List<WatchProgressEntry>,
     providerSnapshot: TrackingProgressSnapshot?,
     hasLoadedNuvioRemoteProgress: Boolean,
+    isLoaded: Boolean = false,
 ): WatchProgressUiState = WatchProgressUiState(
     source = source,
     entries = entries,
     hiddenContentIds = providerSnapshot?.hiddenContentIds.orEmpty(),
     hasLoadedRemoteProgress =
         providerSnapshot?.hasLoadedRemoteProgress ?: hasLoadedNuvioRemoteProgress,
+    isLoaded = isLoaded,
 )

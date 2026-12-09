@@ -374,7 +374,10 @@ fun MetaDetailsScreen(
     }
 
     LaunchedEffect(
+        id,
+        type,
         displayedMeta?.id,
+        displayedMeta?.imdbId,
         displayedMeta?.videos,
         deferredMetaWorkAllowed,
         metaScreenSettingsUiState.episodeRatingsVisibility,
@@ -390,20 +393,18 @@ fun MetaDetailsScreen(
             return@LaunchedEffect
         }
 
-        val imdbId = extractImdbId(metaForRatings.id) ?: extractImdbId(id) ?: metaForRatings.imdbId
-        val tmdbId = extractTmdbId(metaForRatings.id)
-            ?: extractTmdbId(id)
-            ?: TmdbService.ensureTmdbId(metaForRatings.id, metaForRatings.type, fallbackImdbId = metaForRatings.imdbId)?.toIntOrNull()
-            ?: TmdbService.ensureTmdbId(id, type, fallbackImdbId = metaForRatings.imdbId)?.toIntOrNull()
-
-        if (imdbId == null && tmdbId == null) {
+        val imdbId = extractImdbId(metaForRatings.id)
+            ?: extractImdbId(id)
+            ?: metaForRatings.imdbId
+            ?: (extractTmdbId(metaForRatings.id) ?: extractTmdbId(id))
+                ?.let { tmdbId -> TmdbService.tmdbToImdb(tmdbId, metaForRatings.type) }
+        if (imdbId == null) {
             episodeImdbRatings = emptyMap()
             return@LaunchedEffect
         }
 
         episodeImdbRatings = ImdbEpisodeRatingsRepository.getEpisodeRatings(
             imdbId = imdbId,
-            tmdbId = tmdbId,
             addonEpisodes = metaForRatings.videos.map { AddonEpisodeAirDate(it.season, it.episode, it.released) },
         )
     }

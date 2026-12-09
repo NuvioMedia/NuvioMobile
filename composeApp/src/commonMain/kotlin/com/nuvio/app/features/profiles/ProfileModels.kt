@@ -99,6 +99,17 @@ fun avatarImageUrl(avatar: AvatarCatalogItem): String? =
 fun normalizedAvatarUrl(url: String?): String? =
     url?.trim()?.takeIf { it.isValidAvatarUrl() }
 
+fun normalizedProfileBackgroundUrl(url: String?): String? =
+    url?.trim()?.takeIf { it.isValidProfileBackgroundUrl() }
+
+fun String.isValidProfileBackgroundUrl(): Boolean {
+    val value = trim()
+    return value.length <= 2048 &&
+        !value.any { it.isWhitespace() } &&
+        (value.startsWith("https://") || value.startsWith("http://")) &&
+        value.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').isNotBlank()
+}
+
 fun String.isValidAvatarUrl(): Boolean {
     val value = trim()
     return value.length <= 2048 &&

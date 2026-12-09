@@ -18,6 +18,15 @@ Compose Multiplatform, and Android `libmpv`.
   configurable Anime4K quality presets.
 - Customize player controls and playback settings.
 - Connect supported tracking and media services.
+- Review profile watching, saved, upcoming, watched, watch-time, and genre
+  insights, and set a custom profile background image URL.
+- Optionally use Cloudflare DNS over HTTPS, biometric/device-lock app unlock,
+  and password-encrypted settings backups.
+- Inspect local redacted debug logs and clear cached metadata without deleting
+  watch progress.
+
+Crash reporting is off by default and is available only in builds configured
+with a dedicated Nuvio reporting endpoint.
 
 ## Download
 
@@ -54,6 +63,10 @@ NUVIO_SUPABASE_ANON_KEY=your-anon-key
 
 Use the configuration supplied for your build. Do not commit `local.properties`
 or put a Supabase `service_role` key in the app.
+
+IMDb episode ratings require the build configuration to provide
+`IMDB_TAPFRAME_API_BASE_URL`. When it is not configured, episode ratings are
+left blank rather than substituted with TMDB ratings.
 
 ## Platform support
 

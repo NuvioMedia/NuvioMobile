@@ -147,7 +147,7 @@ object ProfileSettingsSync {
                     }
 
                     if (ProfileRepository.activeProfileId != profileId) return@withLock false
-                    applyRemoteBlob(remoteBlob)
+                    applyRemoteBlob(remoteBlob, preserveLocalSecrets = true)
                     skipNextPushSignature = currentObservedStateSignature()
                 } finally {
                     isApplyingRemoteBlob = false
@@ -176,6 +176,32 @@ object ProfileSettingsSync {
             }.onFailure { error ->
                 log.e(error) { "pushCurrentProfileToRemote() — FAILED" }
             }.getOrDefault(false)
+        }
+    }
+
+    suspend fun exportSettingsBackup(
+        includeSensitive: Boolean,
+        password: String?,
+    ): SettingsBackupArchive {
+        ensureRepositoriesLoaded()
+        val blob = exportSettingsBlob(includeSensitive = includeSensitive)
+        val payload = json.encodeToJsonElement(MobileProfileSettingsBlob.serializer(), blob).jsonObject
+        return SettingsBackupSerializer.create(
+            payload = payload,
+            includeSensitive = includeSensitive,
+            password = password,
+        )
+    }
+
+    suspend fun applySettingsBackup(
+        archive: SettingsBackupArchive,
+        preserveLocalSecrets: Boolean = true,
+    ) {
+        ensureRepositoriesLoaded()
+        val payload = requireNotNull(archive.payload) { "Settings backup payload is missing" }
+        val blob = json.decodeFromJsonElement(MobileProfileSettingsBlob.serializer(), payload)
+        syncMutex.withLock {
+            applyRemoteBlob(blob, preserveLocalSecrets)
         }
     }
 
@@ -235,7 +261,7 @@ object ProfileSettingsSync {
         log.d { "pushToRemoteLocked(profileId=$profileId) — success" }
     }
 
-    private fun exportSettingsBlob(): MobileProfileSettingsBlob {
+    private fun exportSettingsBlob(includeSensitive: Boolean = false): MobileProfileSettingsBlob {
         ensureRepositoriesLoaded()
         return MobileProfileSettingsBlob(
             features = MobileProfileSettingsFeatures(
@@ -245,23 +271,27 @@ object ProfileSettingsSync {
                 customPosterEnabledScreens = CustomPosterUrlStorage.loadEnabledScreens()
                     ?.joinToString(",").orEmpty(),
                 cardDepthStyleSettingsPayload = CardDepthStyleStorage.loadPayload().orEmpty().trim(),
-                playerSettings = withoutProfileCredentials(
-                    PROFILE_PLAYER_SETTINGS_FEATURE,
-                    PlayerSettingsStorage.exportToSyncPayload(),
-                ),
+                playerSettings = if (includeSensitive) {
+                    PlayerSettingsStorage.exportToSyncPayload()
+                } else {
+                    withoutProfileCredentials(PROFILE_PLAYER_SETTINGS_FEATURE, PlayerSettingsStorage.exportToSyncPayload())
+                },
                 streamBadgeSettings = StreamBadgeSettingsStorage.exportToSyncPayload(),
-                debridSettings = withoutProfileCredentials(
-                    PROFILE_DEBRID_SETTINGS_FEATURE,
-                    DebridSettingsStorage.exportToSyncPayload(),
-                ),
-                tmdbSettings = withoutProfileCredentials(
-                    PROFILE_TMDB_SETTINGS_FEATURE,
-                    TmdbSettingsStorage.exportToSyncPayload(),
-                ),
-                mdbListSettings = withoutProfileCredentials(
-                    PROFILE_MDBLIST_SETTINGS_FEATURE,
-                    MdbListSettingsStorage.exportToSyncPayload(),
-                ),
+                debridSettings = if (includeSensitive) {
+                    DebridSettingsStorage.exportToSyncPayload()
+                } else {
+                    withoutProfileCredentials(PROFILE_DEBRID_SETTINGS_FEATURE, DebridSettingsStorage.exportToSyncPayload())
+                },
+                tmdbSettings = if (includeSensitive) {
+                    TmdbSettingsStorage.exportToSyncPayload()
+                } else {
+                    withoutProfileCredentials(PROFILE_TMDB_SETTINGS_FEATURE, TmdbSettingsStorage.exportToSyncPayload())
+                },
+                mdbListSettings = if (includeSensitive) {
+                    MdbListSettingsStorage.exportToSyncPayload()
+                } else {
+                    withoutProfileCredentials(PROFILE_MDBLIST_SETTINGS_FEATURE, MdbListSettingsStorage.exportToSyncPayload())
+                },
                 metaScreenSettingsPayload = MetaScreenSettingsStorage.loadPayload().orEmpty().trim(),
                 collectionMobileSettingsPayload = CollectionMobileSettingsStorage.loadPayload().orEmpty().trim(),
                 continueWatchingSettingsPayload = ContinueWatchingPreferencesStorage.loadPayload().orEmpty().trim(),
@@ -274,7 +304,10 @@ object ProfileSettingsSync {
         )
     }
 
-    private fun applyRemoteBlob(blob: MobileProfileSettingsBlob) {
+    private fun applyRemoteBlob(
+        blob: MobileProfileSettingsBlob,
+        preserveLocalSecrets: Boolean,
+    ) {
         ThemeSettingsStorage.replaceFromSyncPayload(blob.features.themeSettings)
         ThemeSettingsRepository.onProfileChanged()
 
@@ -296,42 +329,60 @@ object ProfileSettingsSync {
         val localPlayerSettings = PlayerSettingsStorage.exportToSyncPayload()
         val localIntroDbApiKey = PlayerSettingsStorage.loadIntroDbApiKey()
         PlayerSettingsStorage.replaceFromSyncPayload(
-            preservingLocalProfileCredentials(
-                PROFILE_PLAYER_SETTINGS_FEATURE,
-                blob.features.playerSettings,
-                localPlayerSettings,
-            ),
+            if (preserveLocalSecrets) {
+                preservingLocalProfileCredentials(
+                    PROFILE_PLAYER_SETTINGS_FEATURE,
+                    blob.features.playerSettings,
+                    localPlayerSettings,
+                )
+            } else {
+                blob.features.playerSettings
+            },
         )
-        localIntroDbApiKey?.let(PlayerSettingsStorage::saveIntroDbApiKey)
+        if (preserveLocalSecrets) {
+            localIntroDbApiKey?.let(PlayerSettingsStorage::saveIntroDbApiKey)
+        }
         PlayerSettingsRepository.onProfileChanged()
 
         StreamBadgeSettingsStorage.replaceFromSyncPayload(blob.features.streamBadgeSettings)
         StreamBadgeSettingsRepository.onProfileChanged()
 
         DebridSettingsStorage.replaceFromSyncPayload(
-            preservingLocalProfileCredentials(
-                PROFILE_DEBRID_SETTINGS_FEATURE,
-                blob.features.debridSettings,
-                DebridSettingsStorage.exportToSyncPayload(),
-            ),
+            if (preserveLocalSecrets) {
+                preservingLocalProfileCredentials(
+                    PROFILE_DEBRID_SETTINGS_FEATURE,
+                    blob.features.debridSettings,
+                    DebridSettingsStorage.exportToSyncPayload(),
+                )
+            } else {
+                blob.features.debridSettings
+            },
         )
         DebridSettingsRepository.onProfileChanged()
 
         TmdbSettingsStorage.replaceFromSyncPayload(
-            preservingLocalProfileCredentials(
-                PROFILE_TMDB_SETTINGS_FEATURE,
-                blob.features.tmdbSettings,
-                TmdbSettingsStorage.exportToSyncPayload(),
-            ),
+            if (preserveLocalSecrets) {
+                preservingLocalProfileCredentials(
+                    PROFILE_TMDB_SETTINGS_FEATURE,
+                    blob.features.tmdbSettings,
+                    TmdbSettingsStorage.exportToSyncPayload(),
+                )
+            } else {
+                blob.features.tmdbSettings
+            },
         )
         TmdbSettingsRepository.onProfileChanged()
 
         MdbListSettingsStorage.replaceFromSyncPayload(
-            preservingLocalProfileCredentials(
-                PROFILE_MDBLIST_SETTINGS_FEATURE,
-                blob.features.mdbListSettings,
-                MdbListSettingsStorage.exportToSyncPayload(),
-            ),
+            if (preserveLocalSecrets) {
+                preservingLocalProfileCredentials(
+                    PROFILE_MDBLIST_SETTINGS_FEATURE,
+                    blob.features.mdbListSettings,
+                    MdbListSettingsStorage.exportToSyncPayload(),
+                )
+            } else {
+                blob.features.mdbListSettings
+            },
         )
         MdbListMetadataService.clearCache()
         MdbListSettingsRepository.onProfileChanged()

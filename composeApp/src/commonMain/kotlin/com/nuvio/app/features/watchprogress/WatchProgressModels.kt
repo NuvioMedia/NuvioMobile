@@ -146,6 +146,7 @@ data class WatchProgressUiState(
     val entries: List<WatchProgressEntry> = emptyList(),
     val hiddenContentIds: Set<String> = emptySet(),
     val hasLoadedRemoteProgress: Boolean = false,
+    val isLoaded: Boolean = false,
 ) {
     val byProgressKey: Map<String, WatchProgressEntry>
         get() = entries.newestByProgressKey()

@@ -12,6 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import com.nuvio.app.core.network.AndroidAppDns
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.updates_download_failed_http
 import nuvio.composeapp.generated.resources.updates_downloaded_file_missing
@@ -29,6 +30,7 @@ object AndroidAppUpdaterPlatform {
     private const val updateChannelKey = "update_channel"
 
     private val httpClient = OkHttpClient.Builder()
+        .dns(AndroidAppDns())
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

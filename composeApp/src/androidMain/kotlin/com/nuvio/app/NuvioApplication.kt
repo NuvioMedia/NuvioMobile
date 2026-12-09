@@ -12,7 +12,10 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import coil3.svg.SvgDecoder
 import com.nuvio.app.core.network.NetworkErrorInterceptor
+import com.nuvio.app.core.network.AndroidAppDns
 import com.nuvio.app.core.poster.CustomPosterFallbackInterceptor
+import com.nuvio.app.features.settings.DnsOverHttpsSettingsRepository
+import com.nuvio.app.features.settings.DnsOverHttpsSettingsStorage
 import com.nuvio.app.features.servers.plex.PlexArtworkInterceptor
 import com.nuvio.app.features.servers.silo.SiloArtworkInterceptor
 import io.ktor.client.HttpClient
@@ -26,7 +29,15 @@ import io.ktor.client.engine.okhttp.OkHttp
  */
 class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
+    override fun onCreate() {
+        super.onCreate()
+        DnsOverHttpsSettingsStorage.initialize(this)
+        DnsOverHttpsSettingsRepository.ensureLoaded()
+    }
+
     override fun newImageLoader(context: android.content.Context): ImageLoader {
+        DnsOverHttpsSettingsStorage.initialize(context)
+        DnsOverHttpsSettingsRepository.ensureLoaded()
         return ImageLoader.Builder(context)
             .crossfade(true)
             .diskCachePolicy(CachePolicy.ENABLED)
@@ -41,6 +52,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                         httpClient = {
                             HttpClient(OkHttp) {
                                 engine {
+                                    config {
+                                        dns(AndroidAppDns())
+                                    }
                                     addInterceptor(NetworkErrorInterceptor())
                                 }
                             }

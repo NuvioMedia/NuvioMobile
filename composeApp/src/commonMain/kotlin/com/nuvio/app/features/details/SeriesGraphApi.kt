@@ -2,18 +2,11 @@ package com.nuvio.app.features.details
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpRequestRaw
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-
-internal object SeriesGraphApi {
-    suspend fun getSeasonRatings(tmdbId: Int): List<SeriesGraphSeasonRatingsDto> =
-        requestSeasonRatings(
-            baseUrl = ImdbEpisodeRatingsConfig.IMDB_RATINGS_API_BASE_URL,
-            showId = tmdbId.toString(),
-        )
-}
 
 internal object ImdbTapframeApi {
     suspend fun getSeasonRatings(imdbId: String): List<SeriesGraphSeasonRatingsDto> =
@@ -38,17 +31,20 @@ internal data class SeriesGraphSeasonRatingsDto(
     val episodes: List<SeriesGraphEpisodeRatingDto>? = null,
 )
 
-private val seriesGraphLog = Logger.withTag("SeriesGraphApi")
-private val seriesGraphJson = Json { ignoreUnknownKeys = true }
+private val imdbTapframeLog = Logger.withTag("ImdbTapframeApi")
+private val imdbRatingsJson = Json { ignoreUnknownKeys = true }
 
 private suspend fun requestSeasonRatings(
     baseUrl: String,
     showId: String,
 ): List<SeriesGraphSeasonRatingsDto> {
     val resolvedBaseUrl = baseUrl.trim().trimEnd('/')
-    if (resolvedBaseUrl.isBlank()) return emptyList()
+    if (resolvedBaseUrl.isBlank()) {
+        imdbTapframeLog.w { "IMDb episode ratings endpoint is not configured" }
+        return emptyList()
+    }
 
-    return runCatching {
+    return try {
         val response = httpRequestRaw(
             method = "GET",
             url = "$resolvedBaseUrl/api/shows/$showId/season-ratings",
@@ -56,11 +52,15 @@ private suspend fun requestSeasonRatings(
             body = "",
         )
         if (response.status !in 200..299 || response.body.isBlank()) {
-            seriesGraphLog.w { "Season ratings request failed for $showId (${response.status})" }
-            return emptyList()
+            imdbTapframeLog.w { "Season ratings request failed for $showId (${response.status})" }
+            emptyList()
+        } else {
+            imdbRatingsJson.decodeFromString<List<SeriesGraphSeasonRatingsDto>>(response.body)
         }
-        seriesGraphJson.decodeFromString<List<SeriesGraphSeasonRatingsDto>>(response.body)
-    }.onFailure { error ->
-        seriesGraphLog.w(error) { "Season ratings request failed for $showId" }
-    }.getOrDefault(emptyList())
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        imdbTapframeLog.w(error) { "Season ratings request failed for $showId" }
+        emptyList()
+    }
 }

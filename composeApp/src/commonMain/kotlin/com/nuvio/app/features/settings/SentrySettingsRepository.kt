@@ -1,14 +1,15 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.diagnostics.SentryConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal object SentrySettingsRepository {
     val isSupported: Boolean
-        get() = SentrySettingsPlatform.crashReportsSupported
+        get() = SentrySettingsPlatform.crashReportsSupported && SentryConfig.DSN.isNotBlank()
 
-    private val _enabled = MutableStateFlow(true)
+    private val _enabled = MutableStateFlow(false)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private var hasLoaded = false
@@ -20,7 +21,7 @@ internal object SentrySettingsRepository {
 
     private fun loadFromDisk() {
         hasLoaded = true
-        _enabled.value = SentrySettingsStorage.loadEnabled() ?: true
+        _enabled.value = SentrySettingsStorage.loadEnabled() ?: false
     }
 
     fun setEnabled(enabled: Boolean) {
