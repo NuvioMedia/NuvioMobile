@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.weight
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,8 +43,8 @@ internal actual fun WebsiteClientsScreen(onBack: () -> Unit) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     val selectedClient = websiteClients[selectedIndex]
 
-    BackHandler(enabled = webView?.canGoBack() == true) {
-        webView?.goBack()
+    BackHandler {
+        if (webView?.canGoBack() == true) webView?.goBack() else onBack()
     }
 
     DisposableEffect(Unit) {
