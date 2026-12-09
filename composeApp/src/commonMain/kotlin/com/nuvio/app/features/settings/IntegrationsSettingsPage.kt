@@ -20,6 +20,7 @@ internal fun LazyListScope.integrationsContent(
     onMdbListClick: () -> Unit,
     onDebridClick: () -> Unit,
     onUsenetClick: () -> Unit,
+    onWebsiteClientsClick: () -> Unit,
 ) {
     item {
         SettingsSection(
@@ -48,6 +49,13 @@ internal fun LazyListScope.integrationsContent(
                     description = stringResource(Res.string.settings_integrations_debrid_description),
                     isTablet = isTablet,
                     onClick = onDebridClick,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = "Website clients",
+                    description = "Browse MyDramaList and Simkl directly inside Nuvio.",
+                    isTablet = isTablet,
+                    onClick = onWebsiteClientsClick,
                 )
                 // Directly after Debrid, where NuvioTV lists it.
                 if (UsenetRepository.isSupported) {
