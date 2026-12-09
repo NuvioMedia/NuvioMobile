@@ -8,6 +8,8 @@ import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogOption
 import com.nuvio.app.core.ui.DialogSurface
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +44,8 @@ internal fun PlaybackVideoSettings(
     var showDebandingDialog by remember { mutableStateOf(false) }
     var showAnime4kModeDialog by remember { mutableStateOf(false) }
     var showAnime4kQualityDialog by remember { mutableStateOf(false) }
+    var showMpvConfEditor by remember { mutableStateOf(false) }
+    var mpvConfDraft by remember { mutableStateOf(settings.androidMpvConf) }
     var showDecoderPriorityDialog by remember { mutableStateOf(false) }
     var showIosHardwareDecoderDialog by remember { mutableStateOf(false) }
     var showIosTargetPrimariesDialog by remember { mutableStateOf(false) }
@@ -203,6 +207,17 @@ internal fun PlaybackVideoSettings(
                             isTablet = isTablet,
                             onCheckedChange = PlayerSettingsRepository::setAndroidLibmpvDebugInfoEnabled,
                         )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsNavigationRow(
+                            title = stringResource(Res.string.settings_playback_mpv_conf),
+                            description = stringResource(Res.string.settings_playback_mpv_conf_description),
+                            enabled = libmpvOptionsEnabled,
+                            isTablet = isTablet,
+                            onClick = {
+                                mpvConfDraft = settings.androidMpvConf
+                                showMpvConfEditor = true
+                            },
+                        )
                     }
                     if (libmpvOptionsVisible) SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
@@ -344,6 +359,41 @@ internal fun PlaybackVideoSettings(
             },
             onDismiss = { showAnime4kQualityDialog = false },
         )
+    }
+
+    if (showMpvConfEditor) {
+        DialogSurface(
+            onDismissRequest = { showMpvConfEditor = false },
+            title = stringResource(Res.string.settings_playback_mpv_conf),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(Res.string.settings_playback_mpv_conf_description))
+                OutlinedTextField(
+                    value = mpvConfDraft,
+                    onValueChange = { mpvConfDraft = it.take(16_384) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 8,
+                    maxLines = 14,
+                    label = { Text("mpv.conf") },
+                )
+            }
+            DialogButtons {
+                DialogButton(
+                    text = stringResource(Res.string.settings_playback_mpv_conf_reset),
+                    onClick = { mpvConfDraft = "" },
+                )
+                DialogButton(
+                    text = stringResource(Res.string.action_done),
+                    onClick = {
+                        PlayerSettingsRepository.setAndroidMpvConf(mpvConfDraft)
+                        showMpvConfEditor = false
+                    },
+                )
+            }
+        }
     }
 
     if (showIosHardwareDecoderDialog) {
