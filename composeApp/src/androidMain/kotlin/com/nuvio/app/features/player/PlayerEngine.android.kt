@@ -1979,6 +1979,7 @@ private fun LibmpvPlayerSurface(
                     vulkanEnabled = vulkanEnabled,
                     debanding = debanding,
                     yuv420pEnabled = yuv420pEnabled,
+                    videoProcessing = videoProcessing,
                     mpvConf = mpvConf,
                     anime4kEnabled = anime4kEnabled,
                     anime4kMode = anime4kMode,
