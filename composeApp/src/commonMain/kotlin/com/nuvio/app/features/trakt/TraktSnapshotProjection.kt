@@ -191,7 +191,9 @@ private fun watchedCandidates(
     showIds.forEach { (show, contentIds) ->
         val safeContentIds = contentIds.filterNot(ambiguous::contains)
         val id = safeContentIds.firstOrNull() ?: return@forEach
-        show.episodes.filter { it.plays > 0 }.forEach { episode ->
+        show.episodes.filter { episode ->
+            episode.plays > 0 && (show.resetAtMs == null || (episode.lastWatchedAtMs ?: 0L) > show.resetAtMs)
+        }.forEach { episode ->
             candidates += TraktWatchedProjectionCandidate(
                 item = WatchedItem(
                     id = id,

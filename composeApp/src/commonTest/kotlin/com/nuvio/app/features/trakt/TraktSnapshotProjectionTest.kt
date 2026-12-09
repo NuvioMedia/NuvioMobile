@@ -68,6 +68,9 @@ class TraktSnapshotProjectionTest {
         val projection = TraktSnapshotProjection.create(snapshot(shows = listOf(rewatch)))
 
         assertEquals(setOf(1 to 3), projection.watchedShowEpisodes["tt0903747"])
+        assertEquals(setOf(1 to 3), projection.watchedItems.map { it.season to it.episode }.toSet())
+        assertTrue(watchedItemKey("series", "tt0903747", 1, 3) in projection.extraWatchedKeys)
+        assertFalse(watchedItemKey("series", "tt0903747", 1, 1) in projection.extraWatchedKeys)
         assertEquals(3, projection.nextUp(preferFurthestEpisode = false).single().episodeNumber)
     }
 
