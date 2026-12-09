@@ -658,6 +658,7 @@
         <item quantity="other">%1$d titres</item>
     </plurals>
     <string name="episodes_cd_watched">Vu</string>
+    <string name="cd_in_library">Dans la bibliothèque</string>
     <string name="episodes_unavailable">Indisponible</string>
     <string name="episodes_season">Saison %1$d</string>
     <string name="episodes_specials">Épisodes spéciaux</string>
@@ -797,6 +798,7 @@
     <string name="settings_poster_description">Ajuster la largeur et le rayon des coins des cartes.</string>
     <string name="settings_poster_hide_labels">Masquer les étiquettes</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Toujours utiliser l’arrière-plan avec logo pour les affiches paysage</string>
+    <string name="settings_poster_show_library_badge">Afficher le badge «&#160;Dans la bibliothèque&#160;»</string>
     <string name="settings_poster_landscape_mode">Affiches paysage</string>
     <string name="settings_poster_live_preview">Aperçu en direct</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
