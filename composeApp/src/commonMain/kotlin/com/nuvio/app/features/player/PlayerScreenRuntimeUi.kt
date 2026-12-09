@@ -423,6 +423,18 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else {
                 null
             },
+            onAnime4kClick = if (
+                !isIos &&
+                (playbackEngineOverride ?: playerSettingsUiState.androidPlaybackEngine) == AndroidPlaybackEngine.Libmpv &&
+                !playerSettingsUiState.externalPlayerEnabled
+            ) {
+                {
+                    showAnime4kSheet = true
+                    controlsVisible = true
+                }
+            } else {
+                null
+            },
             partyActive = partyActive,
             onTogglePlayback = { togglePlayback() },
             onSeekBack = { seekBy(-10_000L) },
@@ -758,9 +770,18 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onSubtitleModalDismissed = { showSubtitleModal = false },
         showVideoSettingsModal = showVideoSettingsModal,
         showPostProcessingSheet = showPostProcessingSheet,
+        showAnime4kSheet = showAnime4kSheet,
         playerSettings = playerSettingsUiState,
         onPostProcessingSettingsChanged = PlayerSettingsRepository::setAndroidMpvVideoProcessing,
         onPostProcessingSheetDismissed = { showPostProcessingSheet = false },
+        onAnime4kEnabledChanged = PlayerSettingsRepository::setAndroidAnime4kEnabled,
+        onAnime4kModeChanged = PlayerSettingsRepository::setAndroidAnime4kMode,
+        onAnime4kQualityChanged = PlayerSettingsRepository::setAndroidAnime4kQuality,
+        onAnime4kIn4kChanged = PlayerSettingsRepository::setAndroidAnime4kIn4kEnabled,
+        onAnime4kDarkenChanged = PlayerSettingsRepository::setAndroidAnime4kDarkenEnabled,
+        onAnime4kThinChanged = PlayerSettingsRepository::setAndroidAnime4kThinEnabled,
+        onAnime4kDeblurChanged = PlayerSettingsRepository::setAndroidAnime4kDeblurEnabled,
+        onAnime4kSheetDismissed = { showAnime4kSheet = false },
         onVideoSettingsChanged = {
             playerController?.configureIosVideoOutput(PlayerSettingsRepository.uiState.value)
         },

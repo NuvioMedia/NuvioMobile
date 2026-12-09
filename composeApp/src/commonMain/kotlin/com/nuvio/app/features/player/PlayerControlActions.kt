@@ -120,6 +120,7 @@ internal fun PlayerControlActions(
     onResizeModeClick: () -> Unit,
     onVideoSettingsClick: (() -> Unit)?,
     onPostProcessingClick: (() -> Unit)?,
+    onAnime4kClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
@@ -138,6 +139,7 @@ internal fun PlayerControlActions(
         onResizeModeClick = onResizeModeClick,
         onVideoSettingsClick = onVideoSettingsClick,
         onPostProcessingClick = onPostProcessingClick,
+        onAnime4kClick = onAnime4kClick,
         onOpenInExternalPlayer = onOpenInExternalPlayer,
         onStreamInfoClick = onStreamInfoClick,
         onSubmitIntroClick = onSubmitIntroClick,
@@ -240,6 +242,7 @@ internal fun playerControlActions(
     onResizeModeClick: () -> Unit,
     onVideoSettingsClick: (() -> Unit)?,
     onPostProcessingClick: (() -> Unit)?,
+    onAnime4kClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
@@ -299,6 +302,12 @@ internal fun playerControlActions(
             PlayerControlAction(
                 stringResource(Res.string.player_post_processing_title), it,
                 icon = Icons.Rounded.Tune,
+            )
+        },
+        onAnime4kClick?.let {
+            PlayerControlAction(
+                stringResource(Res.string.settings_playback_anime4k), it,
+                icon = Icons.Rounded.Build,
             )
         },
         onVideoSettingsClick?.let {
