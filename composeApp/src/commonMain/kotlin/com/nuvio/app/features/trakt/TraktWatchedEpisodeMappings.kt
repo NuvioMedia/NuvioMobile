@@ -34,7 +34,7 @@ internal object TraktWatchedEpisodeMappings {
 
     suspend fun resolve(contentId: String) {
         val (keys, episodes) = projection().watchedShowKeys(contentId) ?: return
-        val pending = episodes.filterTo(linkedSetOf()) { (season, _) -> season > 0 }
+        val pending = episodes.toSet()
         if (pending.isEmpty()) return
         val profileId = activeProfileId()
         val requestKey = "$profileId|${keys.sorted().joinToString(",")}"

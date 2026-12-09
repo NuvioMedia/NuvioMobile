@@ -33,11 +33,16 @@ internal class TraktSnapshotProjection private constructor(
     fun watchedShowKeys(contentId: String): Pair<Set<String>, Set<Pair<Int, Int>>>? {
         val key = contentId.trim()
         val candidates = listOf(key, traktCanonicalContentId(key))
-        val episodes = candidates.firstNotNullOfOrNull(watchedShowEpisodes::get) ?: return null
         val keys = linkedSetOf<String>()
         candidates.filter(watchedShowEpisodes::containsKey).forEach { found ->
             keys += found
             showIdSiblings[found].orEmpty().filterTo(keys) { it != AMBIGUOUS_SIBLING }
+        }
+        if (keys.isEmpty()) return null
+        val episodes = watchedCandidates.mapNotNullTo(linkedSetOf()) { candidate ->
+            val season = candidate.item.season ?: return@mapNotNullTo null
+            val episode = candidate.item.episode ?: return@mapNotNullTo null
+            (season to episode).takeIf { candidate.contentIds.any(keys::contains) }
         }
         return keys to episodes
     }
@@ -216,7 +221,6 @@ private fun TraktWatchedProjectionCandidate.inAddonNumbering(
 ): TraktWatchedProjectionCandidate {
     val season = item.season ?: return this
     val episode = item.episode ?: return this
-    if (season == 0) return this
     val addon = contentIds.firstNotNullOfOrNull(mappings::get)?.get(season to episode) ?: return this
     return copy(
         item = item.copy(

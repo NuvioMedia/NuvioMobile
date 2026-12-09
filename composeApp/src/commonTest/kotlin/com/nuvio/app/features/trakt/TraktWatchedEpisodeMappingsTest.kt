@@ -32,10 +32,10 @@ class TraktWatchedEpisodeMappingsTest {
         TraktWatchedEpisodeMappings.activeProfileId = { profileId }
         TraktWatchedEpisodeMappings.resolveEpisode = { contentId, season, episode ->
             requests += Triple(contentId, season, episode)
-            if (season == 1 && episode == 25) {
-                AddonEpisodeResolution.Mapped(EpisodeMappingEntry(2, 1, videoId = "kitsu:42203:1"))
-            } else {
-                AddonEpisodeResolution.Unchanged
+            when (season to episode) {
+                1 to 25 -> AddonEpisodeResolution.Mapped(EpisodeMappingEntry(2, 1, videoId = "kitsu:42203:1"))
+                0 to 1 -> AddonEpisodeResolution.Mapped(EpisodeMappingEntry(0, 2))
+                else -> AddonEpisodeResolution.Unchanged
             }
         }
     }
@@ -56,19 +56,19 @@ class TraktWatchedEpisodeMappingsTest {
 
         val watched = projection.watchedInAddonNumbering(TraktWatchedEpisodeMappings.remapped.value)
         val episodes = watched.items.map { Triple(it.season, it.episode, it.videoId) }.toSet()
-        assertEquals(setOf(Triple(1, 24, null), Triple(2, 1, "kitsu:42203:1"), Triple(0, 1, null)), episodes)
+        assertEquals(setOf(Triple(1, 24, null), Triple(2, 1, "kitsu:42203:1"), Triple(0, 2, "tt12343534:0:2")), episodes)
         assertTrue(watchedItemKey("series", "tt12343534", 2, 1) in watched.extraWatchedKeys)
         assertTrue(watchedItemKey("series", "tmdb:95479", 2, 1) in watched.extraWatchedKeys)
         assertFalse(watchedItemKey("series", "tt12343534", 1, 25) in watched.extraWatchedKeys)
     }
 
     @Test
-    fun `any id of the show resolves it once and specials are not looked up`() = runTest {
+    fun `any id of the show resolves it once, specials included`() = runTest {
         TraktWatchedEpisodeMappings.resolve("tmdb:95479")
         TraktWatchedEpisodeMappings.resolve("tt12343534")
 
-        assertEquals(setOf(1 to 24, 1 to 25), requests.map { it.second to it.third }.toSet())
-        assertEquals(2, requests.size)
+        assertEquals(setOf(1 to 24, 1 to 25, 0 to 1), requests.map { it.second to it.third }.toSet())
+        assertEquals(3, requests.size)
         assertEquals(
             setOf("tt12343534", "tmdb:95479", "trakt:172169"),
             TraktWatchedEpisodeMappings.remapped.value.keys,
