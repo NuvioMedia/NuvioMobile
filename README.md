@@ -1,56 +1,80 @@
-<div align="center">
+# NuvioRx
 
-  <img src="https://nuvio.tv/assets/nuvio-app-logo-wordmark.webp" alt="Nuvio" width="320" />
+**A customizable, Android-only media app.**
 
-  <p>
-    A free, open-source media app for your phone, your desktop, and the TV you already own.
-    <br />
-    Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
-  </p>
+NuvioRx brings your own media sources together with discovery, a personal
+library, playback, and watch progress in one app. It is built with Kotlin,
+Compose Multiplatform, and Android `libmpv`.
 
-  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioMobile/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
+> NuvioRx does not provide or host media. You are responsible for the sources
+> and services you connect.
 
-</div>
+## Features
 
-## Get Nuvio Mobile
+- Add and manage media sources, add-ons, and plugins.
+- Browse and organize a personal library, with playback history and watch
+  progress.
+- Play video with `libmpv`, hardware decoding, subtitle controls, and
+  configurable Anime4K quality presets.
+- Customize player controls and playback settings.
+- Connect supported tracking and media services.
 
-- [Android on Google Play](https://play.google.com/store/apps/details?id=com.nuvio.app)
-- [Android APK](https://github.com/NuvioMedia/NuvioMobile/releases/latest)
-- iOS via AltStore or SideStore: add [this source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store.json) in the app's Sources section, then install Nuvio.
-- iOS beta builds: add [the beta source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store-beta.json) instead to get pre-releases as well.
+## Download
+
+Get Android APK releases from the [GitHub Releases page](https://github.com/Akuma-Noko/NuvioRX/releases).
+
+The Android release application ID is `com.nuviorx.app`.
 
 ## Build from source
 
-```bash
-git clone https://github.com/NuvioMedia/NuvioMobile.git
-cd NuvioMobile
-```
-
-### Android
-
-Android development requires Android Studio and the Android SDK.
+You will need JDK 17, Android Studio, and an Android SDK.
 
 ```bash
+git clone https://github.com/Akuma-Noko/NuvioRX.git
+cd NuvioRX
 ./gradlew :androidApp:assembleFullDebug
 ```
 
-### iOS
-
-iOS development requires macOS and Xcode.
+To build and launch on an emulator or connected device, use:
 
 ```bash
-env NUVIO_IOS_DISTRIBUTION=full xcodebuild \
-  -project iosApp/iosApp.xcodeproj \
-  -scheme iosApp \
-  -configuration Debug \
-  -sdk iphonesimulator \
-  -derivedDataPath build/ios-derived-full-simulator \
-  CODE_SIGNING_ALLOWED=NO \
-  build
+./scripts/run-mobile.sh android e full  # emulator
+./scripts/run-mobile.sh android p full  # physical device
 ```
 
-The shared app is built with Kotlin Multiplatform and Compose Multiplatform.
+### Runtime configuration
+
+Full builds need the Supabase project URL and anon key in the root
+`local.properties` file:
+
+```properties
+NUVIO_SUPABASE_URL=https://your-project.supabase.co
+NUVIO_SUPABASE_ANON_KEY=your-anon-key
+```
+
+Use the configuration supplied for your build. Do not commit `local.properties`
+or put a Supabase `service_role` key in the app.
+
+## Platform support
+
+NuvioRx currently supports Android only.
 
 ## License
 
-[GNU General Public License v3.0](./LICENSE)
+NuvioRx is distributed under the [GNU General Public License v3.0](./LICENSE).
+
+## Thanks to:
+
+- The [Nuvio Mobile project](https://github.com/NuvioMedia/NuvioMobile) and its
+  contributors, whose work this project builds on.
+- [mpvRx](https://github.com/Riteshp2001/mpvRx) for its Anime4K implementation
+  reference, and the [Anime4K project](https://github.com/bloc97/Anime4K) for
+  the shaders.
+- The developers of [mpv](https://github.com/mpv-player/mpv),
+  [Kotlin](https://github.com/JetBrains/kotlin), [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform),
+  AndroidX, and the open-source libraries used by this app.
+- The media data, metadata, and service providers whose attribution notices
+  appear in the app's **Settings → About → Licenses & Attributions** section.
+
+Their work makes NuvioRx possible. Please see each project's repository and
+license for its terms.
