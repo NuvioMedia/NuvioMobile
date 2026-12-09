@@ -201,7 +201,7 @@ internal fun LazyListScope.usenetSettingsContent(
         }
 
         // The switch, providers and indexers in one group, as NuvioTV shows them.
-        SettingsSection(title = stringResource(Res.string.usenet_sources_title), isTablet = isTablet) {
+        SettingsSection(title = sources.customAddonName.ifBlank { stringResource(Res.string.usenet_sources_title) }, isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsSwitchRow(
                     title = stringResource(Res.string.usenet_builtin_enabled),
@@ -273,6 +273,7 @@ internal fun LazyListScope.usenetSettingsContent(
         Spacer(modifier = Modifier.height(NuvioTokens.Space.s16))
         SettingsSection(title = stringResource(Res.string.usenet_section_search), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
+                UsenetNamingRows(sources, isTablet)
                 ChoiceRow(stringResource(Res.string.usenet_filters), stringResource(Res.string.usenet_filters_hint), isTablet,
                     onClick = onFiltersClick)
                 ChoiceRow(stringResource(Res.string.usenet_sort_priority), stringResource(Res.string.usenet_sort_priority_hint), isTablet,

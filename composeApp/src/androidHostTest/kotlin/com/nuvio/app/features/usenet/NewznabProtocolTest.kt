@@ -245,6 +245,55 @@ class NewznabProtocolTest {
         assertEquals(listOf(firstCopy), NewznabProtocol.withoutDuplicates(listOf(firstCopy, match.copy(passworded = true)), config))
     }
 
+    @Test fun `direct indexer variables use advertised metadata and strip credentials from the website`() {
+        val caps = NewznabProtocol.capabilities("""
+            <caps><server title="Example Indexer" url="https://user:password@indexer.example/site?apikey=secret#account"
+                strapline="Usenet search"/></caps>
+        """.trimIndent())
+        val rss = """
+            <rss><channel><title>RSS feed</title><link>https://feed.example</link>
+            <item><title>Movie.2020.1080p</title><link>/get</link></item>
+            </channel></rss>
+        """.trimIndent()
+        val release = NewznabProtocol.releases(rss, indexer, caps).releases.single()
+        val metadata = release.indexerMetadata
+        assertEquals("Example Indexer", metadata.name)
+        assertEquals("indexer.example", metadata.host)
+        assertEquals("https://indexer.example/site", metadata.url)
+        assertEquals("Usenet search", metadata.tagline)
+        assertNull(metadata.aggregator)
+        assertEquals("Example Indexer (Indexer) at indexer.example",
+            formatUsenetAddonName("{indexer.name} ({indexer.customName}) at {indexer.host} {indexer.aggregator}", release.indexerName, metadata))
+        assertEquals("Indexer", formatUsenetAddonName("{indexer}", release.indexerName, metadata))
+        assertEquals("nuvio usenet", formatUsenetAddonName("nuvio usenet", release.indexerName, metadata))
+
+        val feedOnly = NewznabProtocol.releases(rss, indexer).releases.single().indexerMetadata
+        assertEquals("RSS feed", feedOnly.name)
+        assertEquals("https://feed.example/", feedOnly.url)
+        assertNull(feedOnly.tagline)
+        assertEquals("Indexer", formatUsenetAddonName(UsenetSourceConfiguration().addonNameFormat, "Indexer", UsenetIndexerMetadata()))
+    }
+
+    @Test fun `an aggregator's results carry the indexer each came from and the aggregator's own details`() {
+        val caps = NewznabProtocol.capabilities("""
+            <caps><server title="NZBHydra 2" url="https://aggregator.example/site" strapline="Combined search"/></caps>
+        """.trimIndent())
+        val releases = NewznabProtocol.releases("""
+            <rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+            <channel><title>NZBHydra 2</title><generator>NZBHydra2</generator>
+            <item><title>Movie.1080p</title><link>/get?id=1</link>
+            <newznab:attr name="hydraIndexerName" value="First Indexer"/>
+            <newznab:attr name="hydraIndexerHost" value="first.example"/></item>
+            <item><title>Movie.720p</title><link>/get?id=2</link>
+            <newznab:attr name="hydraIndexerName" value="Another Indexer"/></item>
+            </channel></rss>
+        """.trimIndent(), indexer.copy(name = "My Aggregator"), caps).releases
+        val format = "{indexer.name} via {indexer.aggregator} ({indexer.customName}) {indexer.host} {indexer.url} {indexer.tagline}"
+        val suffix = "via NZBHydra2 (My Aggregator) indexer.test https://aggregator.example/site Combined search"
+        assertEquals(listOf("First Indexer $suffix", "Another Indexer $suffix"),
+            releases.map { formatUsenetAddonName(format, "My Aggregator", it.indexerMetadata) })
+    }
+
     @Test fun `repeated releases keep the highest priority copy that passes the filters`() {
         val low = indexer.copy(id = "low", priority = 2)
         val config = UsenetSourceConfiguration(indexers = listOf(indexer, low))

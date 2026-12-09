@@ -47,7 +47,9 @@ internal data class NewznabCapabilities(
     val movieParams: Set<String> = setOf("imdbid"),
     val tvParams: Set<String> = setOf("imdbid", "season", "ep"),
     val searchAvailable: Boolean = true,
-    val limit: Int = 100
+    val limit: Int = 100,
+    /** What the indexer says about itself; null in capabilities saved before it was read. */
+    val server: UsenetIndexerMetadata? = null,
 )
 
 internal data class UsenetRelease(
@@ -67,6 +69,8 @@ internal data class UsenetRelease(
     val subtitleLanguages: Set<String> = emptySet(),
     /** The title's original language, when a language rule needs it. */
     val originalLanguage: String? = null,
+    /** What the indexer, or the aggregator that answered for it, says about itself, for the result's label. */
+    val indexerMetadata: UsenetIndexerMetadata = UsenetIndexerMetadata(),
 ) {
     /** Its audio and subtitle languages as the language rules read them; "unknown" when none is known. */
     internal val audioTags: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { NewznabLanguages.releaseTags(this, subtitles = false) }
@@ -192,16 +196,36 @@ internal object NewznabProtocol {
         }
         val limits = root.elementsNamed("limits").firstOrNull()
         val search = root.elementsNamed("search").firstOrNull()
+        val server = root.elementsNamed("server").firstOrNull()
         return NewznabCapabilities(params("movie-search"), params("tv-search"),
             search?.attribute("available") == "yes",
-            limits?.attribute("max")?.toIntOrNull()?.coerceIn(1, 100) ?: 100)
+            limits?.attribute("max")?.toIntOrNull()?.coerceIn(1, 100) ?: 100,
+            server = UsenetIndexerMetadata(
+                name = metadataText(server?.attribute("title")),
+                url = websiteUrl(server?.attribute("url")),
+                tagline = metadataText(server?.attribute("strapline")),
+            ))
     }
 
-    fun releases(xml: String, indexer: UsenetIndexer): NewznabPage {
+    /** [caps], the indexer's, give what it says about itself for each release's label. */
+    fun releases(xml: String, indexer: UsenetIndexer, caps: NewznabCapabilities = NewznabCapabilities()): NewznabPage {
         val root = document(xml)
         require(root.localName == "rss") { "Invalid indexer search response" }
         val items = root.elementsNamed("item")
         val endpoint = endpointOf(indexer)
+        val channel = root.elementsNamed("channel").firstOrNull()
+        val channelTitle = metadataText(channel?.childText("title"))
+        val server = caps.server ?: UsenetIndexerMetadata()
+        val website = server.url ?: websiteUrl(channel?.childText("link"))
+        val directMetadata = server.copy(
+            name = server.name ?: channelTitle,
+            host = website?.let(::httpUrlOrNull)?.host ?: endpoint.host,
+            url = website,
+        )
+        // An aggregator names each result's own indexer; its own name and host stay the aggregator's.
+        val aggregatorFeed = listOf(server.name, channelTitle, channel?.childText("generator")).any {
+            it?.filter(Char::isLetterOrDigit).equals(AGGREGATOR_NAME, ignoreCase = true)
+        }
         val results = items.mapNotNull { item ->
             fun text(tag: String) = item.elementsNamed(tag).firstOrNull()?.textContent?.trim().orEmpty()
             // An attribute may repeat, as language does for each audio track.
@@ -220,16 +244,40 @@ internal object NewznabProtocol {
             val title = text("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val published = listOfNotNull(attributes["usenetdate"]?.lastOrNull(), text("pubDate"))
                 .firstNotNullOfOrNull(NewznabDates::parse) ?: 0
+            val metadata = if (aggregatorFeed || "hydraindexername" in attributes || "hydraindexerhost" in attributes) {
+                directMetadata.copy(
+                    name = metadataText(attributes["hydraindexername"]?.lastOrNull()),
+                    aggregator = AGGREGATOR_NAME,
+                    host = endpoint.host,
+                )
+            } else directMetadata
             UsenetRelease(title, url,
                 (attributes["size"]?.lastOrNull()?.toLongOrNull() ?: enclosure?.attribute("length")?.toLongOrNull() ?: 0).coerceAtLeast(0),
                 published, indexer.id, indexer.name,
                 passworded = attributes["password"]?.lastOrNull()?.lowercase() in setOf("1", "2", "true", "yes"),
                 imdbId = catalogId("imdb"), tmdbId = catalogId("tmdb"), tvdbId = catalogId("tvdb"),
                 audioLanguages = NewznabLanguages.parse(attributes["language"].orEmpty()),
-                subtitleLanguages = NewznabLanguages.parse(attributes["subs"].orEmpty()))
+                subtitleLanguages = NewznabLanguages.parse(attributes["subs"].orEmpty()),
+                indexerMetadata = metadata)
         }
         val response = root.elementsLocallyNamed("response").firstOrNull()
         return NewznabPage(results, response?.attribute("total")?.toIntOrNull(), items.size)
+    }
+
+    /** The aggregator whose results name the indexer each came from. */
+    private const val AGGREGATOR_NAME = "NZBHydra2"
+
+    private fun UsenetXmlElement.childText(tag: String): String? =
+        nodes.firstOrNull { it is UsenetXmlElement && it.qualifiedName == tag }?.let { (it as UsenetXmlElement).textContent }
+
+    private fun metadataText(value: String?): String? = value?.trim()?.take(256)?.takeIf { it.isNotEmpty() }
+
+    /** An advertised website, without credentials, query or fragment, which may carry the feed's key. */
+    private fun websiteUrl(value: String?): String? {
+        val url = value?.trim()?.takeIf { it.length <= 2048 }?.let(::httpUrlOrNull) ?: return null
+        val host = if (url.host.contains(':')) "[${url.host}]" else url.host
+        val port = if (url.specifiedPort != 0 && url.specifiedPort != url.protocol.defaultPort) ":${url.specifiedPort}" else ""
+        return "${url.protocol.name}://$host$port${url.encodedPath.ifEmpty { "/" }}"
     }
 
     /**

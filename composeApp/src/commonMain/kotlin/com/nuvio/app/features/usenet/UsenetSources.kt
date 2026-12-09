@@ -131,6 +131,10 @@ data class UsenetSourceConfiguration(
     /** Size and age, when in [sortPriority], sort the smallest and the oldest first. */
     val smallestFirst: Boolean = false,
     val oldestFirst: Boolean = false,
+    /** Each result's label, with the indexer's details filled in; see [formatUsenetAddonName]. */
+    val addonNameFormat: String = DEFAULT_USENET_ADDON_NAME_FORMAT,
+    /** When set, Usenet is one source with this name instead of one per label. */
+    val customAddonName: String = "",
 ) {
     val audioRules: UsenetFilterRules get() = audioLanguageFilters ?: UsenetFilterRules()
     val subtitleRules: UsenetFilterRules get() = subtitleLanguageFilters ?: UsenetFilterRules()
@@ -211,6 +215,63 @@ const val DEFAULT_API_PATH = "/api"
 
 /** 1 is the highest priority. */
 val USENET_PRIORITIES = 1..5
+
+internal const val DEFAULT_USENET_ADDON_NAME_FORMAT = "{indexer.name}"
+internal const val LEGACY_USENET_INDEXER_NAME_TOKEN = "{indexer}"
+
+/** What an indexer, or the aggregator that answered for it, says about itself; each null when unknown. */
+@Serializable
+data class UsenetIndexerMetadata(
+    val name: String? = null,
+    val aggregator: String? = null,
+    val host: String? = null,
+    val url: String? = null,
+    val tagline: String? = null,
+)
+
+/** The variables a result label can hold. */
+internal enum class UsenetIndexerVariable(val token: String) {
+    CUSTOM_NAME("{indexer.customName}"),
+    NAME(DEFAULT_USENET_ADDON_NAME_FORMAT),
+    AGGREGATOR("{indexer.aggregator}"),
+    HOST("{indexer.host}"),
+    URL("{indexer.url}"),
+    TAGLINE("{indexer.tagline}"),
+}
+
+/** Made-up details for the label preview. */
+internal fun usenetIndexerPreviewMetadata(tagline: String) = UsenetIndexerMetadata(
+    name = "Example Indexer",
+    aggregator = "Example Aggregator",
+    host = "indexer.example.com",
+    url = "https://indexer.example.com",
+    tagline = tagline,
+)
+
+private val indexerVariablePattern = Regex("\\{indexer(?:\\.[a-zA-Z]+)?\\}")
+
+internal fun normalizeUsenetAddonNameFormat(format: String): String =
+    format.trim().ifEmpty { DEFAULT_USENET_ADDON_NAME_FORMAT }
+
+/**
+ * [format] with the indexer's details filled in: [customName] is the name given in Nuvio, [indexer]
+ * what the indexer reports. Falls back to the reported name, or else the given one, when it comes out empty.
+ */
+internal fun formatUsenetAddonName(format: String, customName: String, indexer: UsenetIndexerMetadata): String {
+    val name = indexer.name ?: customName
+    val template = normalizeUsenetAddonNameFormat(format)
+    return indexerVariablePattern.replace(template) { match ->
+        when (match.value) {
+            LEGACY_USENET_INDEXER_NAME_TOKEN, UsenetIndexerVariable.CUSTOM_NAME.token -> customName
+            UsenetIndexerVariable.NAME.token -> name
+            UsenetIndexerVariable.AGGREGATOR.token -> indexer.aggregator.orEmpty()
+            UsenetIndexerVariable.HOST.token -> indexer.host.orEmpty()
+            UsenetIndexerVariable.URL.token -> indexer.url.orEmpty()
+            UsenetIndexerVariable.TAGLINE.token -> indexer.tagline.orEmpty()
+            else -> match.value
+        }
+    }.trim().ifEmpty { name }
+}
 
 /** Replaces the element with the same id as [value], or adds it at the end. */
 internal fun <T> List<T>.replaceOrAdd(value: T, id: (T) -> String): List<T> =

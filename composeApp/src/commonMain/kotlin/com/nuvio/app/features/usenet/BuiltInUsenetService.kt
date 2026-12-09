@@ -353,7 +353,8 @@ internal class BuiltInUsenetService(
                             fillTemplate(text.indexerFailed, indexer.name)
                         }))
                     } else {
-                        releases += result.getOrThrow()
+                        // A release keeps the indexer it was searched through, whoever answered for it.
+                        releases += result.getOrThrow().map { it.copy(indexerId = indexer.id, indexerName = indexer.name) }
                         if (releases.any { it.packSeasons.isNotEmpty() }) seasonLookup?.start()
                         if (!waiting) show(loading = true)
                     }
@@ -593,6 +594,7 @@ internal class BuiltInUsenetService(
             sourceName = groupName,
             addonName = groupName,
             addonId = groupId,
+            usenetLabel = usenetLabel(config, indexerName, indexerMetadata),
             // The size badge, as other sources show it, and the upload's binge group.
             behaviorHints = StreamBehaviorHints(
                 bingeGroup = bingeGroup(title, series),
@@ -766,12 +768,18 @@ internal class BuiltInUsenetService(
                 sourceName = groupName,
                 addonName = groupName,
                 addonId = groupId,
+                usenetLabel = usenetLabel(config, UsenetKeptLinks.indexerOf(nzbUrl, config)?.name ?: BUILT_IN_USENET_GROUP_NAME,
+                    UsenetIndexerMetadata()),
                 behaviorHints = StreamBehaviorHints(bingeGroup = bingeGroup(title, series), videoSize = size?.takeIf { it > 0 }),
                 nzbUrl = download,
                 nzbServers = servers,
                 publishedAt = publishedAt,
             )
         }
+
+        /** A result's label: the name the settings give Usenet, or else the result label format filled in. */
+        internal fun usenetLabel(config: UsenetSourceConfiguration, indexerName: String, metadata: UsenetIndexerMetadata): String =
+            config.customAddonName.takeIf { it.isNotBlank() } ?: formatUsenetAddonName(config.addonNameFormat, indexerName, metadata)
 
         private fun label(name: String, color: String) =
             StreamBadge(name = name, tagColor = color, textColor = "#FFFFFF", tagStyle = USENET_BADGE_STYLE_LABEL)

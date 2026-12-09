@@ -550,6 +550,26 @@ class BuiltInUsenetServiceTest {
         assertEquals(1, metadata.titleLookups)
     }
 
+    @Test fun `each result is labelled by its indexer unless Usenet has its own name`() = runTest {
+        val first = UsenetIndexer(id = "a", name = "A", apiUrl = "https://a.test/api", priority = 1)
+        val backup = UsenetIndexer(id = "c", name = "C", apiUrl = "https://c.test/api", priority = 2)
+        val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider), indexers = listOf(first, backup))
+        val client = mockk<NewznabClient>()
+        coEvery { client.capabilities(any()) } returns NewznabCapabilities()
+        coEvery { client.search(first, any(), any(), any()) } returns
+            listOf(release(first, "Movie.2020.1080p-GRP"), release(first, "Movie.2020.480p-GRP"))
+        coEvery { client.search(backup, any(), any(), any()) } returns
+            listOf(release(backup, "Movie 2020 1080p-GRP"), release(backup, "Movie.2020.720p-GRP"))
+        val service = BuiltInUsenetService(client, FakeMetadata())
+        suspend fun labels(config: UsenetSourceConfiguration) =
+            service.search(config, "movie", "tt1", null, null).toList().lastGroup().streams.map { it.usenetLabel }
+        // One list in the search's order, each result with its indexer's label.
+        assertEquals(listOf("A", "C", "C", "A"), labels(config))
+        assertEquals(listOf("usenet A", "usenet C", "usenet C", "usenet A"), labels(config.copy(addonNameFormat = "usenet {indexer}")))
+        assertEquals(List(4) { "Nuvio Usenet" }, labels(config.copy(customAddonName = "Nuvio Usenet", addonNameFormat = "usenet {indexer.name}")))
+        assertEquals(List(4) { "nuvio usenet" }, labels(config.copy(addonNameFormat = "nuvio usenet")))
+    }
+
     @Test fun `disabled configuration never contacts indexers`() = runTest {
         val client = mockk<NewznabClient>()
         val service = BuiltInUsenetService(client, FakeMetadata())
