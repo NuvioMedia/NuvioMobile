@@ -2,6 +2,7 @@ package com.nuvio.app.features.trakt
 
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watched.watchedItemKey
+import com.nuvio.app.features.watching.sync.TraktWatchedProjection
 import com.nuvio.app.features.watching.sync.TraktWatchedProjectionCandidate
 import com.nuvio.app.features.watching.sync.ambiguousTraktWatchedShowIds
 import com.nuvio.app.features.watching.sync.buildTraktWatchedProjection
@@ -22,7 +23,25 @@ internal class TraktSnapshotProjection private constructor(
     private val recentNextUp: List<WatchProgressEntry>,
     private val furthestNextUp: List<WatchProgressEntry>,
     private val droppedKeys: Set<String>,
+    private val watchedCandidates: List<TraktWatchedProjectionCandidate>,
 ) {
+    fun watchedInAddonNumbering(mappings: Map<String, Map<Pair<Int, Int>, EpisodeMappingEntry>>): TraktWatchedProjection {
+        if (mappings.isEmpty()) return TraktWatchedProjection(watchedItems, extraWatchedKeys)
+        return watchedProjection(watchedCandidates.map { it.inAddonNumbering(mappings) })
+    }
+
+    fun watchedShowKeys(contentId: String): Pair<Set<String>, Set<Pair<Int, Int>>>? {
+        val key = contentId.trim()
+        val candidates = listOf(key, traktCanonicalContentId(key))
+        val episodes = candidates.firstNotNullOfOrNull(watchedShowEpisodes::get) ?: return null
+        val keys = linkedSetOf<String>()
+        candidates.filter(watchedShowEpisodes::containsKey).forEach { found ->
+            keys += found
+            showIdSiblings[found].orEmpty().filterTo(keys) { it != AMBIGUOUS_SIBLING }
+        }
+        return keys to episodes
+    }
+
     fun nextUp(preferFurthestEpisode: Boolean): List<WatchProgressEntry> =
         if (preferFurthestEpisode) furthestNextUp else recentNextUp
 
@@ -85,18 +104,20 @@ internal class TraktSnapshotProjection private constructor(
                 .filterNot { entry -> entry.parentMetaId in droppedKeys }
                 .sortedByDescending(WatchProgressEntry::lastUpdatedEpochMs)
 
-            val (watchedItems, extraWatchedKeys) = watchedItems(watchedMovies, snapshot.watchedShows)
+            val watchedCandidates = watchedCandidates(watchedMovies, snapshot.watchedShows)
+            val watched = watchedProjection(watchedCandidates)
 
             return TraktSnapshotProjection(
                 progress = progress,
-                watchedItems = watchedItems,
-                extraWatchedKeys = extraWatchedKeys,
+                watchedItems = watched.items,
+                extraWatchedKeys = watched.extraWatchedKeys,
                 watchedMovieIds = watchedMovieIds,
                 watchedShowEpisodes = episodesByKey,
                 showIdSiblings = siblings,
                 recentNextUp = recentNextUp,
                 furthestNextUp = furthestNextUp,
                 droppedKeys = droppedKeys,
+                watchedCandidates = watchedCandidates,
             )
         }
     }
@@ -140,10 +161,10 @@ internal fun traktProgressKey(entry: WatchProgressEntry): String =
         entry.parentMetaId
     }
 
-private fun watchedItems(
+private fun watchedCandidates(
     movies: List<TraktSyncMovie>,
     shows: List<TraktSyncShow>,
-): Pair<List<WatchedItem>, Set<String>> {
+): List<TraktWatchedProjectionCandidate> {
     val candidates = mutableListOf<TraktWatchedProjectionCandidate>()
     movies.forEach { movie ->
         val contentIds = movie.media.ids.watchedContentIds()
@@ -179,11 +200,32 @@ private fun watchedItems(
             )
         }
     }
+    return candidates
+}
+
+private fun watchedProjection(candidates: List<TraktWatchedProjectionCandidate>): TraktWatchedProjection {
     val projection = buildTraktWatchedProjection(candidates)
     val keys = projection.extraWatchedKeys + projection.items.map { item ->
         watchedItemKey(item.type, item.id, item.season, item.episode)
     }
-    return projection.items to keys
+    return TraktWatchedProjection(projection.items, keys)
+}
+
+private fun TraktWatchedProjectionCandidate.inAddonNumbering(
+    mappings: Map<String, Map<Pair<Int, Int>, EpisodeMappingEntry>>,
+): TraktWatchedProjectionCandidate {
+    val season = item.season ?: return this
+    val episode = item.episode ?: return this
+    if (season == 0) return this
+    val addon = contentIds.firstNotNullOfOrNull(mappings::get)?.get(season to episode) ?: return this
+    return copy(
+        item = item.copy(
+            season = addon.season,
+            episode = addon.episode,
+            videoId = addon.videoId?.takeIf(String::isNotBlank)
+                ?: buildPlaybackVideoId(item.id, addon.season, addon.episode),
+        ),
+    )
 }
 
 private fun mergeProgress(

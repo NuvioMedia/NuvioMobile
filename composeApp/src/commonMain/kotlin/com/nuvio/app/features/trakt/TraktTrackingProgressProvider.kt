@@ -91,6 +91,7 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
             resolving.clear()
             removals.clear()
         }
+        TraktWatchedEpisodeMappings.clear()
         version.update { it + 1 }
     }
 
@@ -121,6 +122,7 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
         }
         val inProgress = progress.filter { !it.isCompleted && it.seasonNumber != null && it.episodeNumber != null }
         resolveInBackground(inProgress)
+        TraktWatchedEpisodeMappings.resolveAsync(inProgress.map(WatchProgressEntry::parentMetaId))
         val entries = (progress.map(::withKnownAddonEpisode) + projection.nextUp(useFurthest))
             .filterNot { entry -> isRemoved(entry, now) }
         return TrackingProgressSnapshot(
@@ -162,10 +164,12 @@ object TraktTrackingProgressProvider : TrackingProgressProvider {
     override fun normalizeParentContentId(parentContentId: String, videoId: String?): String =
         resolveEffectiveContentId(parentContentId, videoId)
 
-    override suspend fun refreshEpisodeProgress(contentId: String, forceRefresh: Boolean) =
+    override suspend fun refreshEpisodeProgress(contentId: String, forceRefresh: Boolean) {
         TraktSyncRepository.refresh(
             if (forceRefresh) TrackingRefreshIntent.USER_INITIATED else TrackingRefreshIntent.AUTOMATIC,
         )
+        TraktWatchedEpisodeMappings.resolve(contentId)
+    }
 
     override fun isHiddenFromProgress(contentId: String): Boolean =
         TraktSyncRepository.projection.value.isHidden(contentId)
