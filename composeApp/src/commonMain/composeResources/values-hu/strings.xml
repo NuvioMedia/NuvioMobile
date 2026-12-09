@@ -658,6 +658,7 @@
         <item quantity="other">%1$d cím</item>
     </plurals>
     <string name="episodes_cd_watched">Megtekintett</string>
+    <string name="cd_in_library">A könyvtárban</string>
     <string name="episodes_unavailable">Nem érhető el</string>
     <string name="episodes_season">%1$d. évad</string>
     <string name="episodes_specials">Különkiadások</string>
@@ -797,6 +798,7 @@
     <string name="settings_poster_description">Kártyaszélesség és sarokkerekítés finomhangolása.</string>
     <string name="settings_poster_hide_labels">Feliratok elrejtése</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Fekvő posztereknél mindig háttérkép logóval</string>
+    <string name="settings_poster_show_library_badge">„A könyvtárban” jelvény megjelenítése</string>
     <string name="settings_poster_landscape_mode">Fekvő formátumú poszterek</string>
     <string name="settings_poster_live_preview">Élő előnézet</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
