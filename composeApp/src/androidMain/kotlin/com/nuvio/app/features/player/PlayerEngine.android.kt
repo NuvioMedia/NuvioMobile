@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
@@ -179,10 +180,8 @@ actual fun PlatformPlayerSurface(
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
     onError: (String?) -> Unit,
 ) {
-    val playerSettings = remember {
-        PlayerSettingsRepository.ensureLoaded()
-        PlayerSettingsRepository.uiState.value
-    }
+    PlayerSettingsRepository.ensureLoaded()
+    val playerSettings by PlayerSettingsRepository.uiState.collectAsState()
     val playerSourceKey = listOf(
         sourceUrl,
         sourceAudioUrl.orEmpty(),
@@ -1803,6 +1802,27 @@ private fun LibmpvPlayerSurface(
         playerViewRef?.applyResizeMode(resizeMode)
     }
 
+    LaunchedEffect(
+        playerViewRef,
+        anime4kEnabled,
+        anime4kMode,
+        anime4kQuality,
+        anime4kIn4kEnabled,
+        anime4kDarkenEnabled,
+        anime4kThinEnabled,
+        anime4kDeblurEnabled,
+    ) {
+        playerViewRef?.updateAnime4kSettings(
+            enabled = anime4kEnabled,
+            mode = anime4kMode,
+            quality = anime4kQuality,
+            in4kEnabled = anime4kIn4kEnabled,
+            darkenEnabled = anime4kDarkenEnabled,
+            thinEnabled = anime4kThinEnabled,
+            deblurEnabled = anime4kDeblurEnabled,
+        )
+    }
+
     LaunchedEffect(playerViewRef, sourceUrl, sourceAudioUrl, sanitizedSourceHeaders, externalSubtitles) {
         val view = playerViewRef ?: return@LaunchedEffect
         onControllerReady(
@@ -2029,13 +2049,13 @@ private class NuvioLibmpvView(
     private val vulkanEnabled: Boolean,
     private val debanding: AndroidLibmpvDebanding,
     private val yuv420pEnabled: Boolean,
-    private val anime4kEnabled: Boolean,
-    private val anime4kMode: AndroidAnime4kMode,
-    private val anime4kQuality: AndroidAnime4kQuality,
-    private val anime4kIn4kEnabled: Boolean,
-    private val anime4kDarkenEnabled: Boolean,
-    private val anime4kThinEnabled: Boolean,
-    private val anime4kDeblurEnabled: Boolean,
+    private var anime4kEnabled: Boolean,
+    private var anime4kMode: AndroidAnime4kMode,
+    private var anime4kQuality: AndroidAnime4kQuality,
+    private var anime4kIn4kEnabled: Boolean,
+    private var anime4kDarkenEnabled: Boolean,
+    private var anime4kThinEnabled: Boolean,
+    private var anime4kDeblurEnabled: Boolean,
     private val debugInfoEnabled: Boolean,
 ) : MpvSurfaceView(
     context,
@@ -2319,6 +2339,42 @@ private class NuvioLibmpvView(
             ) {
                 PlayerPlaybackNetworking.rememberFallbackUserAgentHost(sourceUrl)
             }
+            updateAnime4kShaders(
+                mpv.getPropertyInt("video-params/w")?.takeIf { it > 0 }
+                    ?: mpv.getPropertyInt("video-params/dw")?.takeIf { it > 0 }
+                    ?: 0,
+                mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 }
+                    ?: mpv.getPropertyInt("video-params/dh")?.takeIf { it > 0 }
+                    ?: 0,
+            )
+        }
+    }
+
+    fun updateAnime4kSettings(
+        enabled: Boolean,
+        mode: AndroidAnime4kMode,
+        quality: AndroidAnime4kQuality,
+        in4kEnabled: Boolean,
+        darkenEnabled: Boolean,
+        thinEnabled: Boolean,
+        deblurEnabled: Boolean,
+    ) {
+        executeMpv {
+            anime4kEnabled = enabled
+            anime4kMode = mode
+            anime4kQuality = quality
+            anime4kIn4kEnabled = in4kEnabled
+            anime4kDarkenEnabled = darkenEnabled
+            anime4kThinEnabled = thinEnabled
+            anime4kDeblurEnabled = deblurEnabled
+            updateAnime4kShaders(
+                mpv.getPropertyInt("video-params/w")?.takeIf { it > 0 }
+                    ?: mpv.getPropertyInt("video-params/dw")?.takeIf { it > 0 }
+                    ?: 0,
+                mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 }
+                    ?: mpv.getPropertyInt("video-params/dh")?.takeIf { it > 0 }
+                    ?: 0,
+            )
         }
     }
 
@@ -2421,10 +2477,6 @@ private class NuvioLibmpvView(
         val sourceVideoWidth = mpv.getPropertyInt("video-params/dw")?.takeIf { it > 0 } ?: videoWidth
         val sourceVideoHeight = mpv.getPropertyInt("video-params/dh")?.takeIf { it > 0 } ?: videoHeight
         updateVideoDimensions(sourceVideoWidth, sourceVideoHeight)
-        updateAnime4kShaders(
-            mpv.getPropertyInt("video-params/w")?.takeIf { it > 0 } ?: sourceVideoWidth,
-            mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 } ?: sourceVideoHeight,
-        )
         if (debugInfoEnabled) {
             val info = LibmpvDebugInfo(
                 currentVo = mpv.getPropertyString("current-vo")?.takeIf { it.isNotBlank() } ?: "n/a",
