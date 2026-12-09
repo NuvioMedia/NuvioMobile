@@ -66,6 +66,8 @@ actual object PlayerSettingsStorage {
     private const val androidLibmpvDebandingKey = "android_libmpv_debanding"
     private const val androidLibmpvYuv420pEnabledKey = "android_libmpv_yuv420p_enabled"
     private const val androidLibmpvDebugInfoEnabledKey = "android_libmpv_debug_info_enabled"
+    private const val androidMpvVideoProcessingSettingsKey = "android_mpv_video_processing_settings"
+    private const val androidMpvConfKey = "android_mpv_conf"
     private const val androidAnime4kEnabledKey = "android_anime4k_enabled"
     private const val androidAnime4kModeKey = "android_anime4k_mode"
     private const val androidAnime4kQualityKey = "android_anime4k_quality"
@@ -185,6 +187,8 @@ actual object PlayerSettingsStorage {
         androidLibmpvDebandingKey,
         androidLibmpvYuv420pEnabledKey,
         androidLibmpvDebugInfoEnabledKey,
+        androidMpvVideoProcessingSettingsKey,
+        androidMpvConfKey,
         androidAnime4kEnabledKey,
         androidAnime4kModeKey,
         androidAnime4kQualityKey,
@@ -935,6 +939,26 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putBoolean(ProfileScopedKey.of(androidLibmpvDebugInfoEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadAndroidMpvVideoProcessingSettings(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidMpvVideoProcessingSettingsKey), null)
+
+    actual fun saveAndroidMpvVideoProcessingSettings(settings: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidMpvVideoProcessingSettingsKey), settings)
+            ?.apply()
+    }
+
+    actual fun loadAndroidMpvConf(): String? =
+        preferences?.getString(ProfileScopedKey.of(androidMpvConfKey), null)
+
+    actual fun saveAndroidMpvConf(conf: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(androidMpvConfKey), conf)
             ?.apply()
     }
 
@@ -1871,6 +1895,10 @@ actual object PlayerSettingsStorage {
         loadAndroidLibmpvDebanding()?.let { put(androidLibmpvDebandingKey, encodeSyncString(it)) }
         loadAndroidLibmpvYuv420pEnabled()?.let { put(androidLibmpvYuv420pEnabledKey, encodeSyncBoolean(it)) }
         loadAndroidLibmpvDebugInfoEnabled()?.let { put(androidLibmpvDebugInfoEnabledKey, encodeSyncBoolean(it)) }
+        loadAndroidMpvVideoProcessingSettings()?.let {
+            put(androidMpvVideoProcessingSettingsKey, encodeSyncString(it))
+        }
+        loadAndroidMpvConf()?.let { put(androidMpvConfKey, encodeSyncString(it)) }
         loadAndroidAnime4kEnabled()?.let { put(androidAnime4kEnabledKey, encodeSyncBoolean(it)) }
         loadAndroidAnime4kMode()?.let { put(androidAnime4kModeKey, encodeSyncString(it)) }
         loadAndroidAnime4kQuality()?.let { put(androidAnime4kQualityKey, encodeSyncString(it)) }
@@ -1984,6 +2012,8 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncString(androidLibmpvDebandingKey)?.let(::saveAndroidLibmpvDebanding)
         payload.decodeSyncBoolean(androidLibmpvYuv420pEnabledKey)?.let(::saveAndroidLibmpvYuv420pEnabled)
         payload.decodeSyncBoolean(androidLibmpvDebugInfoEnabledKey)?.let(::saveAndroidLibmpvDebugInfoEnabled)
+        payload.decodeSyncString(androidMpvVideoProcessingSettingsKey)?.let(::saveAndroidMpvVideoProcessingSettings)
+        payload.decodeSyncString(androidMpvConfKey)?.let(::saveAndroidMpvConf)
         payload.decodeSyncBoolean(androidAnime4kEnabledKey)?.let(::saveAndroidAnime4kEnabled)
         payload.decodeSyncString(androidAnime4kModeKey)?.let(::saveAndroidAnime4kMode)
         payload.decodeSyncString(androidAnime4kQualityKey)?.let(::saveAndroidAnime4kQuality)

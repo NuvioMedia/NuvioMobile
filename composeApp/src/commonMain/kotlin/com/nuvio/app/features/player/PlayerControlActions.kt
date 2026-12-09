@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -118,6 +119,7 @@ internal fun PlayerControlActions(
     onSpeedClick: () -> Unit,
     onResizeModeClick: () -> Unit,
     onVideoSettingsClick: (() -> Unit)?,
+    onPostProcessingClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
@@ -135,6 +137,7 @@ internal fun PlayerControlActions(
         onSpeedClick = onSpeedClick,
         onResizeModeClick = onResizeModeClick,
         onVideoSettingsClick = onVideoSettingsClick,
+        onPostProcessingClick = onPostProcessingClick,
         onOpenInExternalPlayer = onOpenInExternalPlayer,
         onStreamInfoClick = onStreamInfoClick,
         onSubmitIntroClick = onSubmitIntroClick,
@@ -236,6 +239,7 @@ internal fun playerControlActions(
     onSpeedClick: () -> Unit,
     onResizeModeClick: () -> Unit,
     onVideoSettingsClick: (() -> Unit)?,
+    onPostProcessingClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
@@ -291,6 +295,12 @@ internal fun playerControlActions(
             stringResource(Res.string.cd_stream_info), onStreamInfoClick,
             icon = Icons.Rounded.Info,
         ),
+        onPostProcessingClick?.let {
+            PlayerControlAction(
+                stringResource(Res.string.player_post_processing_title), it,
+                icon = Icons.Rounded.Tune,
+            )
+        },
         onVideoSettingsClick?.let {
             PlayerControlAction(
                 stringResource(Res.string.player_action_video_settings), it,

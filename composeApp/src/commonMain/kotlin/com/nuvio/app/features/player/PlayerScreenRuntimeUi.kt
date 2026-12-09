@@ -445,6 +445,18 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else {
                 null
             },
+            onPostProcessingClick = if (
+                !isIos &&
+                (playbackEngineOverride ?: playerSettingsUiState.androidPlaybackEngine) == AndroidPlaybackEngine.Libmpv &&
+                !playerSettingsUiState.externalPlayerEnabled
+            ) {
+                {
+                    showPostProcessingSheet = true
+                    controlsVisible = true
+                }
+            } else {
+                null
+            },
             onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
             onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
             chapters = chapters,
@@ -745,7 +757,10 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onAutoSyncReload = { loadSubtitleAutoSyncCues(force = true) },
         onSubtitleModalDismissed = { showSubtitleModal = false },
         showVideoSettingsModal = showVideoSettingsModal,
+        showPostProcessingSheet = showPostProcessingSheet,
         playerSettings = playerSettingsUiState,
+        onPostProcessingSettingsChanged = PlayerSettingsRepository::setAndroidMpvVideoProcessing,
+        onPostProcessingSheetDismissed = { showPostProcessingSheet = false },
         onVideoSettingsChanged = {
             playerController?.configureIosVideoOutput(PlayerSettingsRepository.uiState.value)
         },

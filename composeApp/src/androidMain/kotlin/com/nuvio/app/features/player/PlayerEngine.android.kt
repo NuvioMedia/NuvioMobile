@@ -250,6 +250,8 @@ actual fun PlatformPlayerSurface(
                 vulkanEnabled = playerSettings.androidLibmpvVulkanEnabled,
                 debanding = playerSettings.androidLibmpvDebanding,
                 yuv420pEnabled = playerSettings.androidLibmpvYuv420pEnabled,
+                videoProcessing = playerSettings.androidMpvVideoProcessing,
+                mpvConf = playerSettings.androidMpvConf,
                 anime4kEnabled = playerSettings.androidAnime4kEnabled,
                 anime4kMode = playerSettings.androidAnime4kMode,
                 anime4kQuality = playerSettings.androidAnime4kQuality,
@@ -1467,6 +1469,8 @@ private fun LibmpvPlayerSurface(
     vulkanEnabled: Boolean,
     debanding: AndroidLibmpvDebanding,
     yuv420pEnabled: Boolean,
+    videoProcessing: MpvVideoProcessingSettings,
+    mpvConf: String,
     anime4kEnabled: Boolean,
     anime4kMode: AndroidAnime4kMode,
     anime4kQuality: AndroidAnime4kQuality,
@@ -1802,6 +1806,10 @@ private fun LibmpvPlayerSurface(
         playerViewRef?.applyResizeMode(resizeMode)
     }
 
+    LaunchedEffect(playerViewRef, videoProcessing) {
+        playerViewRef?.updateVideoProcessingSettings(videoProcessing)
+    }
+
     LaunchedEffect(
         playerViewRef,
         anime4kEnabled,
@@ -1966,6 +1974,7 @@ private fun LibmpvPlayerSurface(
                     vulkanEnabled = vulkanEnabled,
                     debanding = debanding,
                     yuv420pEnabled = yuv420pEnabled,
+                    mpvConf = mpvConf,
                     anime4kEnabled = anime4kEnabled,
                     anime4kMode = anime4kMode,
                     anime4kQuality = anime4kQuality,
@@ -2049,6 +2058,8 @@ private class NuvioLibmpvView(
     private val vulkanEnabled: Boolean,
     private val debanding: AndroidLibmpvDebanding,
     private val yuv420pEnabled: Boolean,
+    private var videoProcessing: MpvVideoProcessingSettings,
+    private val mpvConf: String,
     private var anime4kEnabled: Boolean,
     private var anime4kMode: AndroidAnime4kMode,
     private var anime4kQuality: AndroidAnime4kQuality,
@@ -2094,6 +2105,7 @@ private class NuvioLibmpvView(
     private var appliedAssBold: Boolean? = null
     private var appliedSubPos: Int? = null
     private val anime4kShaderManager = Anime4kShaderManager(context)
+    private var mpvConfOverrides: Set<String> = emptySet()
     private var lastAnime4kError: String? = null
     private var latestDebugInfo = LibmpvDebugInfo()
 
@@ -2167,6 +2179,7 @@ private class NuvioLibmpvView(
         if (debanding == AndroidLibmpvDebanding.Cpu && !mediaCodecEmbedEnabled) {
             mpv.command("vf", "add", "@deband:gradfun=radius=12")
         }
+        applyVideoProcessingSettings(videoProcessing)
         if (anime4kEnabled && anime4kMode != AndroidAnime4kMode.Off && !mediaCodecEmbedEnabled) {
             if (!vulkanEnabled || !context.supportsVulkan13()) {
                 mpv.setOptionString("opengl-pbo", "yes")
@@ -2193,6 +2206,11 @@ private class NuvioLibmpvView(
         mpv.setPropertyBoolean("keep-open", true)
         mpv.setPropertyBoolean("input-default-bindings", true)
         mpv.setPropertyBoolean("audio-fallback-to-null", true)
+        val overrides = parseMpvConfOverrides(mpvConf)
+        mpvConfOverrides = overrides.map(MpvConfOption::name).toSet()
+        overrides.forEach { option ->
+            mpv.setOptionString(option.name, option.value).logIfMpvError("mpv.conf ${option.name}")
+        }
     }
 
     override fun observeProperties() {
@@ -2376,6 +2394,23 @@ private class NuvioLibmpvView(
                     ?: 0,
             )
         }
+    }
+
+    fun updateVideoProcessingSettings(settings: MpvVideoProcessingSettings) {
+        executeMpv {
+            videoProcessing = settings
+            applyVideoProcessingSettings(settings)
+        }
+    }
+
+    private fun applyVideoProcessingSettings(settings: MpvVideoProcessingSettings) {
+        val strength = settings.effectStrength / 100.0
+        if ("brightness" !in mpvConfOverrides) mpv.setPropertyInt("brightness", (settings.brightness * strength).toInt())
+        if ("contrast" !in mpvConfOverrides) mpv.setPropertyInt("contrast", (settings.contrast * strength).toInt())
+        if ("saturation" !in mpvConfOverrides) mpv.setPropertyInt("saturation", (settings.saturation * strength).toInt())
+        if ("gamma" !in mpvConfOverrides) mpv.setPropertyInt("gamma", (settings.gamma * strength).toInt())
+        if ("hue" !in mpvConfOverrides) mpv.setPropertyInt("hue", (settings.hue * strength).toInt())
+        if ("sharpen" !in mpvConfOverrides) mpv.setPropertyDouble("sharpen", settings.sharpness * strength / 100.0)
     }
 
     fun attachStartupSubtitles() {

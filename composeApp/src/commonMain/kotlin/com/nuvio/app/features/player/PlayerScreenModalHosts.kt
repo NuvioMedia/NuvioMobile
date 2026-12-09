@@ -59,7 +59,10 @@ internal fun PlayerScreenModalHosts(
     onAutoSyncReload: () -> Unit,
     onSubtitleModalDismissed: () -> Unit,
     showVideoSettingsModal: Boolean,
+    showPostProcessingSheet: Boolean,
     playerSettings: PlayerSettingsUiState,
+    onPostProcessingSettingsChanged: (MpvVideoProcessingSettings) -> Unit,
+    onPostProcessingSheetDismissed: () -> Unit,
     onVideoSettingsChanged: () -> Unit,
     onVideoSettingsModalDismissed: () -> Unit,
     showSourcesPanel: Boolean,
@@ -179,6 +182,13 @@ internal fun PlayerScreenModalHosts(
         settings = playerSettings,
         onSettingsChanged = onVideoSettingsChanged,
         onDismiss = onVideoSettingsModalDismissed,
+    )
+
+    PlayerPostProcessingSheet(
+        visible = showPostProcessingSheet,
+        settings = playerSettings.androidMpvVideoProcessing,
+        onSettingsChanged = onPostProcessingSettingsChanged,
+        onDismiss = onPostProcessingSheetDismissed,
     )
 
     PlayerSourcesPanel(
