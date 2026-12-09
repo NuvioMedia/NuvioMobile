@@ -66,6 +66,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             TrackingCapability.SCROBBLE,
             TrackingCapability.COMMENTS,
             TrackingCapability.RECOMMENDATIONS,
+            TrackingCapability.RATINGS,
         ),
     )
 
@@ -96,7 +97,6 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     override fun clearLocalState() {
-        TraktWatchedShowSnapshotRepository.clear()
         hasLoaded = false
         currentProfileId = 1
         profileGeneration += 1L
@@ -338,6 +338,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             pendingAuthorizationStartedAtMillis = null,
         )
         persist(profileId)
+        TraktSyncRepository.clearCurrentProfile()
         refreshUserSettings(profileId)
         publish(
             isLoading = false,
@@ -372,6 +373,7 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         authState = TraktAuthState()
         persist(profileId)
+        TraktSyncRepository.clearCurrentProfile()
         publish(
             isLoading = false,
             statusMessage = localizedString(Res.string.trakt_disconnected_status),
