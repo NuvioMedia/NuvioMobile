@@ -339,6 +339,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         )
         persist(profileId)
         TraktSyncRepository.clearCurrentProfile()
+        TraktLibraryRepository.clearCurrentProfile()
         refreshUserSettings(profileId)
         publish(
             isLoading = false,
@@ -374,6 +375,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         authState = TraktAuthState()
         persist(profileId)
         TraktSyncRepository.clearCurrentProfile()
+        TraktLibraryRepository.clearCurrentProfile()
         publish(
             isLoading = false,
             statusMessage = localizedString(Res.string.trakt_disconnected_status),
