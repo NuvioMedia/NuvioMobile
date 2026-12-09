@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 
 const val SETTINGS_BACKUP_FORMAT = "nuvio-settings-backup"
 const val SETTINGS_BACKUP_VERSION = 1

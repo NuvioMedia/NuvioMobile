@@ -5,7 +5,6 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.biometrics.BiometricPrompt
-import android.hardware.fingerprint.FingerprintManager
 import android.os.Build
 import android.os.CancellationSignal
 import com.nuvio.app.features.audiosync.AudioSyncFallback
@@ -312,11 +311,6 @@ open class MainActivity : AppCompatActivity() {
             appUnlockMessage = getString(R.string.app_unlock_prompt_failed)
             return
         }
-        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P && !hasEnrolledFingerprint()) {
-            launchDeviceCredentialConfirmation()
-            return
-        }
-
         unlockPromptInProgress = true
         appUnlockMessage = null
         val builder = BiometricPrompt.Builder(this)
@@ -344,10 +338,15 @@ open class MainActivity : AppCompatActivity() {
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                    if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON &&
-                        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P &&
+                        errorCode in setOf(
+                            BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT,
+                            BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+                            BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
+                        )
                     ) {
                         unlockPromptInProgress = false
+                        launchDeviceCredentialConfirmation()
                         return
                     }
                     unlockPromptInProgress = false
@@ -376,12 +375,6 @@ open class MainActivity : AppCompatActivity() {
 
     private fun isDeviceLockConfigured(): Boolean =
         (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
-
-    @Suppress("DEPRECATION")
-    private fun hasEnrolledFingerprint(): Boolean {
-        val manager = getSystemService(FINGERPRINT_SERVICE) as FingerprintManager
-        return manager.isHardwareDetected && manager.hasEnrolledFingerprints()
-    }
 
     private fun disableAppUnlockAndContinue() {
         BiometricUnlockSettingsRepository.setEnabled(false)
