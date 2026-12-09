@@ -31,6 +31,7 @@ object TraktWatchedSyncAdapter : TrackingWatchedProvider {
 
     override suspend fun pullExtraWatchedKeys(profileId: Int): Set<String> =
         if (profileId == ProfileRepository.activeProfileId) {
+            TraktSyncRepository.awaitLoaded()
             watched(TraktSyncRepository.projection.value, TraktWatchedEpisodeMappings.remapped.value).extraWatchedKeys
         } else {
             emptySet()

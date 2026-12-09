@@ -24,7 +24,7 @@ class TraktSyncRepositoryTest {
         val store = resetTraktSyncRepository(remote) { now }
         store.seed(syncedSnapshot(shows = listOf(truthBeTold), lastCheckedAtEpochMs = now))
 
-        TraktSyncRepository.onProfileChanged()
+        reloadTraktSyncRepository()
 
         assertTrue(TraktSyncRepository.state.value.hasLoaded)
         assertEquals(setOf(1 to 1, 1 to 2, 1 to 3), TraktSyncRepository.projection.value.watchedShowEpisodes["tt7821582"])
@@ -42,16 +42,31 @@ class TraktSyncRepositoryTest {
         val stored = store.payloads.getValue(1)
         val restarted = resetTraktSyncRepository(remote) { now }
         restarted.payloads[1] = stored
-        TraktSyncRepository.onProfileChanged()
+        reloadTraktSyncRepository()
         assertEquals(setOf(1 to 7, 1 to 8), TraktSyncRepository.projection.value.watchedShowEpisodes["tt16418808"])
         assertTrue("tt0111161" in TraktSyncRepository.projection.value.watchedMovieIds)
+    }
+
+    @Test
+    fun `a sync without changes does not rewrite the stored snapshot`() = runBlocking {
+        val store = resetTraktSyncRepository(remote) { now }
+        TraktSyncRepository.refresh(TrackingRefreshIntent.INVALIDATED)
+        val saves = store.saves
+
+        TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
+        assertEquals(saves, store.saves)
+
+        remote.activities = remote.activities.copy(all = "2026-12-09T09:30:00.000Z")
+        TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
+        assertEquals(saves + 1, store.saves)
+        assertEquals("2026-12-09T09:30:00.000Z", store.stored()?.activities?.all)
     }
 
     @Test
     fun `a failed sync keeps the stored snapshot and reports the error`() = runBlocking {
         val store = resetTraktSyncRepository(remote) { now }
         store.seed(syncedSnapshot(shows = listOf(truthBeTold)))
-        TraktSyncRepository.onProfileChanged()
+        reloadTraktSyncRepository()
         remote.fail = true
 
         TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
@@ -124,7 +139,7 @@ class TraktSyncRepositoryTest {
         TraktSyncRepository.refresh(TrackingRefreshIntent.INVALIDATED)
 
         store.profile = 2
-        TraktSyncRepository.onProfileChanged()
+        reloadTraktSyncRepository()
 
         assertNull(TraktSyncRepository.projection.value.watchedShowEpisodes["tt16418808"])
         assertEquals(setOf(1 to 1, 1 to 2, 1 to 3), TraktSyncRepository.projection.value.watchedShowEpisodes["tt7821582"])

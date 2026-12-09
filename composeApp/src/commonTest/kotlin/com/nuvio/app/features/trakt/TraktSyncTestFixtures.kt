@@ -1,5 +1,6 @@
 package com.nuvio.app.features.trakt
 
+import kotlinx.coroutines.runBlocking
 import kotlin.time.Instant
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -82,10 +83,12 @@ internal val traktTestJson = Json { ignoreUnknownKeys = true; encodeDefaults = f
 internal class MemoryTraktSyncStore : TraktSyncPayloadStore {
     var profile = 1
     val payloads = mutableMapOf<Int, String>()
+    var saves = 0
 
     override fun load(): String? = payloads[profile]
 
     override fun save(payload: String) {
+        saves += 1
         if (payload.isEmpty()) payloads.remove(profile) else payloads[profile] = payload
     }
 
@@ -147,3 +150,8 @@ internal fun syncedSnapshot(
     ratings = ratings,
     lastCheckedAtEpochMs = lastCheckedAtEpochMs,
 )
+
+internal fun reloadTraktSyncRepository() {
+    TraktSyncRepository.onProfileChanged()
+    runBlocking { TraktSyncRepository.awaitLoaded() }
+}

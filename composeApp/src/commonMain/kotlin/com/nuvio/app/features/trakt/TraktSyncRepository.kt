@@ -8,7 +8,10 @@ import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingRefreshGate
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import kotlinx.coroutines.CancellationException
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -48,6 +51,8 @@ internal object TraktSyncRepository : TrackingProfileStore {
     val projection: StateFlow<TraktSnapshotProjection> = _projection.asStateFlow()
 
     private var hasLoaded = false
+    private val loadLock = SynchronizedObject()
+    private var loadJob: Job? = null
     private var profileGeneration = 0L
 
     init {
@@ -67,8 +72,20 @@ internal object TraktSyncRepository : TrackingProfileStore {
     }
 
     fun ensureLoaded() {
-        if (hasLoaded) return
-        hasLoaded = true
+        synchronized(loadLock) {
+            if (hasLoaded) return
+            hasLoaded = true
+            val generation = profileGeneration
+            loadJob = scope.launch { load(generation) }
+        }
+    }
+
+    internal suspend fun awaitLoaded() {
+        ensureLoaded()
+        synchronized(loadLock) { loadJob }?.join()
+    }
+
+    private suspend fun load(generation: Long) {
         val snapshot = storage.load()
             ?.trim()
             ?.takeIf(String::isNotEmpty)
@@ -78,8 +95,12 @@ internal object TraktSyncRepository : TrackingProfileStore {
                     .getOrNull()
             }
             ?: TraktSyncSnapshot()
-        _projection.value = TraktSnapshotProjection.create(snapshot)
-        _state.value = TraktSyncState(snapshot = snapshot, hasLoaded = true)
+        val projection = TraktSnapshotProjection.create(snapshot)
+        snapshotMutex.withLock {
+            if (generation != profileGeneration) return
+            _projection.value = projection
+            _state.value = TraktSyncState(snapshot = snapshot, hasLoaded = true)
+        }
     }
 
     fun refreshAsync(intent: TrackingRefreshIntent) {
@@ -87,7 +108,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
     }
 
     suspend fun refresh(intent: TrackingRefreshIntent) {
-        ensureLoaded()
+        awaitLoaded()
         val generation = profileGeneration
         val profileId = ProfileRepository.activeProfileId
         refreshGate.runIfNeeded(
@@ -109,7 +130,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
     }
 
     suspend fun clearCurrentProfile() {
-        ensureLoaded()
+        awaitLoaded()
         profileGeneration += 1L
         snapshotMutex.withLock {
             storage.save("")
@@ -119,7 +140,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
     }
 
     internal suspend fun commit(receipt: TraktMutationReceipt) {
-        ensureLoaded()
+        awaitLoaded()
         val generation = profileGeneration
         val profileId = ProfileRepository.activeProfileId
         snapshotMutex.withLock {
@@ -164,7 +185,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
             result.droppedShows === previous.snapshot.droppedShows &&
             result.ratings === previous.snapshot.ratings
         val projection = if (unchanged) _projection.value else buildProjection(result)
-        storage.save(encode(result))
+        if (!unchanged || result.activities != previous.snapshot.activities) storage.save(encode(result))
         if (isCurrent(profileId, generation)) {
             _projection.value = projection
             _state.value = TraktSyncState(snapshot = result, hasLoaded = true)
@@ -181,16 +202,20 @@ internal object TraktSyncRepository : TrackingProfileStore {
         withContext(Dispatchers.Default) { json.encodeToString(snapshot) }
 
     override fun onProfileChanged() {
-        profileGeneration += 1L
-        hasLoaded = false
+        synchronized(loadLock) {
+            profileGeneration += 1L
+            hasLoaded = false
+        }
         _projection.value = TraktSnapshotProjection.Empty
         _state.value = TraktSyncState()
         ensureLoaded()
     }
 
     override fun clearLocalState() {
-        profileGeneration += 1L
-        hasLoaded = false
+        synchronized(loadLock) {
+            profileGeneration += 1L
+            hasLoaded = false
+        }
         _projection.value = TraktSnapshotProjection.Empty
         _state.value = TraktSyncState()
         storage.save("")

@@ -78,7 +78,7 @@ internal object TraktRatings : TrackingRatingProvider {
 
     override suspend fun rate(profileId: Int, media: TrackingMediaReference, rating: Int?): TrackingMutationResult {
         if (profileId != ProfileRepository.activeProfileId) return notFound()
-        TraktSyncRepository.ensureLoaded()
+        TraktSyncRepository.awaitLoaded()
         val ids = media.traktIds() ?: return notFound()
         val type = media.ratingType()
         val episode = if (type == TraktRatingType.EPISODE) resolveTraktEpisode(media) ?: return notFound() else null

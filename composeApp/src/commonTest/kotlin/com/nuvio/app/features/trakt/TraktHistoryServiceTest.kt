@@ -60,7 +60,7 @@ class TraktHistoryServiceTest {
 
     private fun seed(snapshot: TraktSyncSnapshot) {
         store.seed(snapshot)
-        TraktSyncRepository.onProfileChanged()
+        reloadTraktSyncRepository()
     }
 
     private fun movieItem(id: String = "tt0111161") =

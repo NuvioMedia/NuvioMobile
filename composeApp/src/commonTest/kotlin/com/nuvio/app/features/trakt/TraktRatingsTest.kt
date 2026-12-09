@@ -66,7 +66,7 @@ class TraktRatingsTest {
 
     private fun seed(vararg ratings: TraktSyncRating) {
         store.seed(syncedSnapshot(ratings = ratings.toList()))
-        TraktSyncRepository.onProfileChanged()
+        reloadTraktSyncRepository()
     }
 
     private fun movie(): TrackingMediaReference =
