@@ -110,6 +110,8 @@ import nuvio.composeapp.generated.resources.settings_debrid_enable_description
 import nuvio.composeapp.generated.resources.settings_debrid_experimental_notice
 import nuvio.composeapp.generated.resources.settings_debrid_description_template
 import nuvio.composeapp.generated.resources.settings_debrid_description_template_description
+import nuvio.composeapp.generated.resources.settings_debrid_format_server_results
+import nuvio.composeapp.generated.resources.settings_debrid_format_server_results_description
 import nuvio.composeapp.generated.resources.settings_debrid_formatter_detailed_action
 import nuvio.composeapp.generated.resources.settings_debrid_formatter_detailed_subtitle
 import nuvio.composeapp.generated.resources.settings_debrid_formatter_detailed_title
@@ -536,6 +538,14 @@ private fun LazyListScope.debridFormattingItem(isTablet: Boolean, settings: Debr
                             descriptionTemplate = DebridStreamFormatterDefaults.DETAILED_DESCRIPTION_TEMPLATE,
                         )
                     },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_debrid_format_server_results),
+                    description = stringResource(Res.string.settings_debrid_format_server_results_description),
+                    checked = settings.formatServerResults,
+                    isTablet = isTablet,
+                    onCheckedChange = DebridSettingsRepository::setFormatServerResults,
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 DebridPreferenceRow(

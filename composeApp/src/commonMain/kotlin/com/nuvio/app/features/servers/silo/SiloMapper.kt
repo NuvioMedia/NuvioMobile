@@ -8,6 +8,7 @@ import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.servers.ServerCandidate
 import com.nuvio.app.features.servers.ServerIndexEntry
 import com.nuvio.app.features.servers.ServerItemRef
+import com.nuvio.app.features.servers.ServerMediaFacts
 import com.nuvio.app.features.servers.ServerMediaKind
 import com.nuvio.app.features.servers.ServerPlaybackTarget
 import com.nuvio.app.features.servers.ServerTitle
@@ -166,6 +167,16 @@ internal class SiloMapper(address: String, private val connectionId: String) {
                 ).joinToString(" • ").ifBlank { null },
                 filename = version.fileName,
                 sizeBytes = version.fileSize?.takeIf { it > 0 },
+                media = ServerMediaFacts(
+                    resolution = ServerMediaFacts.lines(version.resolution),
+                    videoCodec = ServerMediaFacts.codecLabel(version.codecVideo),
+                    labels = listOfNotNull(version.videoLabel()) +
+                        version.audioTracks.flatMap { track ->
+                            // A track's title is its owner's free text: label() falls back to it when nothing else is known.
+                            listOfNotNull(track.label().takeUnless { it == track.title }, track.profile, track.language)
+                        },
+                    bitrateKbps = version.bitrate?.takeIf { it > 0 },
+                ),
             )
         }
     }
