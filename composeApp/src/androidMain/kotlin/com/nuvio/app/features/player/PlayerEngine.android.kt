@@ -2187,13 +2187,6 @@ private class NuvioLibmpvView(
             mpv.command("vf", "add", "@deband:gradfun=radius=12")
         }
         applyVideoProcessingSettings(videoProcessing)
-        if (anime4kEnabled && anime4kMode != AndroidAnime4kMode.Off && !mediaCodecEmbedEnabled) {
-            if (!vulkanEnabled || !context.supportsVulkan13()) {
-                mpv.setOptionString("opengl-pbo", "yes")
-                mpv.setOptionString("opengl-early-flush", "no")
-            }
-            mpv.setOptionString("vd-lavc-dr", "yes")
-        }
         if (mediaCodecEmbedEnabled) {
             mpv.setOptionString("sub-visibility", "no")
             mpv.setOptionString("osd-level", "0")
@@ -2366,10 +2359,8 @@ private class NuvioLibmpvView(
             }
             updateAnime4kShaders(
                 mpv.getPropertyInt("video-params/w")?.takeIf { it > 0 }
-                    ?: mpv.getPropertyInt("video-params/dw")?.takeIf { it > 0 }
                     ?: 0,
                 mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 }
-                    ?: mpv.getPropertyInt("video-params/dh")?.takeIf { it > 0 }
                     ?: 0,
             )
         }
@@ -2394,10 +2385,8 @@ private class NuvioLibmpvView(
             anime4kDeblurEnabled = deblurEnabled
             updateAnime4kShaders(
                 mpv.getPropertyInt("video-params/w")?.takeIf { it > 0 }
-                    ?: mpv.getPropertyInt("video-params/dw")?.takeIf { it > 0 }
                     ?: 0,
                 mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 }
-                    ?: mpv.getPropertyInt("video-params/dh")?.takeIf { it > 0 }
                     ?: 0,
             )
         }
@@ -2586,7 +2575,12 @@ private class NuvioLibmpvView(
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 .orEmpty()
-            if (shaderList == currentShaderList) return
+            if (shaderList == currentShaderList) {
+                if (anime4kPaths.isNotEmpty()) {
+                    applyAnime4kStabilityOptions(useVulkan = mpv.getPropertyString("gpu-api") == "vulkan")
+                }
+                return
+            }
 
             val doubles = VIDEO_GEOMETRY_DOUBLE_PROPS.mapNotNull { name ->
                 mpv.getPropertyDouble(name)?.let { name to it }
@@ -2601,6 +2595,9 @@ private class NuvioLibmpvView(
                 doubles.forEach { (name, value) -> mpv.setPropertyDouble(name, value) }
                 strings.forEach { (name, value) -> mpv.setPropertyString(name, value) }
             }
+            if (anime4kPaths.isNotEmpty()) {
+                applyAnime4kStabilityOptions(useVulkan = mpv.getPropertyString("gpu-api") == "vulkan")
+            }
         } catch (error: Exception) {
             val message = error.message ?: error::class.java.simpleName
             if (message != lastAnime4kError) {
@@ -2608,6 +2605,14 @@ private class NuvioLibmpvView(
                 lastAnime4kError = message
             }
         }
+    }
+
+    private fun applyAnime4kStabilityOptions(useVulkan: Boolean) {
+        if (!useVulkan) {
+            mpv.setOptionString("opengl-pbo", "yes").logIfMpvError("opengl-pbo")
+            mpv.setOptionString("opengl-early-flush", "no").logIfMpvError("opengl-early-flush")
+        }
+        mpv.setOptionString("vd-lavc-dr", "yes").logIfMpvError("vd-lavc-dr")
     }
 
     fun applyResizeMode(resizeMode: PlayerResizeMode) {
