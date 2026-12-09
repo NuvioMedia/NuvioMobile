@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
@@ -38,7 +37,6 @@ private val websiteClients = listOf(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal actual fun WebsiteClientsScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
     var selectedIndex by rememberSaveable { mutableStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val selectedClient = websiteClients[selectedIndex]
@@ -47,12 +45,11 @@ internal actual fun WebsiteClientsScreen(onBack: () -> Unit) {
         if (webView?.canGoBack() == true) webView?.goBack() else onBack()
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(webView) {
         onDispose {
             CookieManager.getInstance().flush()
             webView?.stopLoading()
             webView?.destroy()
-            webView = null
         }
     }
 
@@ -107,11 +104,6 @@ internal actual fun WebsiteClientsScreen(onBack: () -> Unit) {
                     webChromeClient = WebChromeClient()
                     webView = this
                     loadUrl(selectedClient.url)
-                }
-            },
-            update = { view ->
-                if (view.url != selectedClient.url && selectedIndex != 0) {
-                    // Site changes are explicitly loaded by the selector above.
                 }
             },
         )
