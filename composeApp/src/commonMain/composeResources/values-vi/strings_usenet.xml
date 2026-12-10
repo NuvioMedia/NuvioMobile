@@ -3,6 +3,7 @@
     <string name="compose_settings_page_usenet">Usenet</string>
     <string name="settings_licenses_attributions_usenet_title">Lõi Usenet Nuvio</string>
     <string name="settings_licenses_attributions_usenet_body">Phát trực tuyến các bản phát hành NZB từ nhà cung cấp NNTP của bạn. Chạy dưới dạng một chương trình riêng biệt trên thiết bị này; thông báo của bên thứ ba được đính kèm theo ứng dụng.</string>
+    <string name="settings_licenses_attributions_usenet_body_ios">Phát luồng NZB từ nhà cung cấp NNTP của bạn. Tích hợp sẵn trong ứng dụng; thông báo về bên thứ ba có trong kho lưu trữ.</string>
     <string name="settings_licenses_attributions_usenet_license">Giấy phép Công cộng GNU v3.0</string>
     <string name="settings_integrations_usenet_description">Nhà cung cấp, trình chỉ mục, phát lại và chẩn đoán</string>
     <string name="usenet_builtin_addon_title">Usenet tích hợp sẵn</string>
