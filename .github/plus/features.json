@@ -108,6 +108,7 @@
       ],
       "test_files": [
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleGestureSessionTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerGestureOverlayTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/SubtitlePinchGestureTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerBrightnessTest.kt"
       ]
