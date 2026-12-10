@@ -3334,6 +3334,13 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48587717644,
+          "commit": "c296d1871db0091faf18917c50d263bc5555e8c4",
+          "result": "PASS",
+          "what": "PR #162 (content-languages registers CardLanguageStore and TmdbSettingsRepositoryTest; feature records regenerated): PortKit transfer tests passed; portable features transferred, built and tested on upstream and fork A."
         }
       ],
       "untested": [],
@@ -3747,6 +3754,13 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48587717644,
+          "commit": "c296d1871db0091faf18917c50d263bc5555e8c4",
+          "result": "PASS",
+          "what": "PR #162 (content-languages registers CardLanguageStore and TmdbSettingsRepositoryTest; feature records regenerated): PortKit transfer tests passed; portable features transferred, built and tested on upstream and fork A."
         }
       ],
       "untested": [],
@@ -3993,6 +4007,13 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48587717644,
+          "commit": "c296d1871db0091faf18917c50d263bc5555e8c4",
+          "result": "PASS",
+          "what": "PR #162 (content-languages registers CardLanguageStore and TmdbSettingsRepositoryTest; feature records regenerated): PortKit transfer tests passed; portable features transferred, built and tested on upstream and fork A."
         }
       ],
       "untested": [],
