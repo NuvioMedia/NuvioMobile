@@ -632,6 +632,7 @@
         "composeApp/src/iosMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.ios.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TmdbSettingsPage.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguages.kt",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/CardLanguageStore.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeHeroContentLanguages.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeHeroMetaRepository.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/TmdbCollectionSourceResolver.kt",
@@ -651,7 +652,8 @@
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguagesRepositoryTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/home/HomeHeroContentLanguagesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguagesTest.kt",
-        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt"
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt"
       ],
       "keywords": [
         "ContentLanguagePreferences",
@@ -667,7 +669,8 @@
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguagesRepositoryTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/home/HomeHeroContentLanguagesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguagesTest.kt",
-        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt"
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt"
       ]
     }
   ]
