@@ -8,8 +8,12 @@ import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
 import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
 import kotlinx.coroutines.flow.collect
 
-private fun List<AddonSubtitle>.toAutoSyncCandidates(): List<AutoSyncSubtitleCandidate> =
-    map { subtitle ->
+/** The current matcher downloads remote text; local subtitle files must stay on their own path. */
+internal fun isRemoteAutoSyncSubtitle(url: String): Boolean =
+    url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
+internal fun List<AddonSubtitle>.toAutoSyncCandidates(): List<AutoSyncSubtitleCandidate> =
+    filter { isRemoteAutoSyncSubtitle(it.url) }.map { subtitle ->
         AutoSyncSubtitleCandidate(
             url = subtitle.url,
             language = subtitle.language,
@@ -25,8 +29,9 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
 ) {
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
     val target = localSubtitleTarget
+    val identity = activePlaybackIdentity
     controller.setAutoSyncAppliedListener { subtitleUrl, delayMs ->
-        if (localSubtitleTarget != target || playerController !== controller ||
+        if (localSubtitleTarget != target || activePlaybackIdentity != identity || playerController !== controller ||
             com.nuvio.app.features.profiles.ProfileRepository.activeProfileId != target.profileId
         ) return@setAutoSyncAppliedListener
         val appliedSubtitle = addonSubtitles.firstOrNull { it.url == subtitleUrl }
@@ -43,6 +48,9 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
             SUBTITLE_DELAY_MAX_MS,
         )
         subtitleDelayMs = appliedDelayMs
+        lastSubtitleDelayController = controller
+        lastSubtitleDelayTarget = target
+        lastAppliedSubtitleDelayMs = appliedDelayMs
         PlayerTrackPreferenceStorage.saveSubtitleDelayMs(
             localSubtitleTarget.preferenceKey,
             appliedDelayMs,
@@ -53,10 +61,13 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
 @Composable
 internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
     val activeController = playerController
-    DisposableEffect(activeController, localSubtitleTarget) {
+    DisposableEffect(activeController, localSubtitleTarget, activePlaybackIdentity) {
         // Runs once playerController is set, which Nuvio only does for the live playback key.
         activeController?.let { configureAutoSyncController(it) }
-        onDispose { activeController?.setAutoSyncAppliedListener(null) }
+        onDispose {
+            activeController?.setAutoSyncAppliedListener(null)
+            (activeController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay()
+        }
     }
     LaunchedEffect(playerController, playbackSnapshot.isLoading, isLoadingAddonSubtitles, addonSubtitles) {
         // Add-ons can finish after Nuvio has completed its first track scan with no subtitle.
@@ -85,7 +96,8 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
 /** The user picked an addon subtitle: let AutoSync check it without replacing their choice. */
 internal fun PlayerScreenRuntime.attachSelectedAddonSubtitleWithAutoSync(url: String) {
     subtitleAutoSyncState = SubtitleAutoSyncUiState()
-    playerController?.setSubtitleUriWithSelectedAutoSync(url)
+    if (isRemoteAutoSyncSubtitle(url)) playerController?.setSubtitleUriWithSelectedAutoSync(url)
+    else playerController?.setSubtitleUri(url)
 }
 
 /**
@@ -93,6 +105,7 @@ internal fun PlayerScreenRuntime.attachSelectedAddonSubtitleWithAutoSync(url: St
  * not, look for another same-language subtitle that does.
  */
 internal fun PlayerScreenRuntime.maybeAutoSyncRestoredSubtitleAtStart(url: String): Boolean {
+    if (!isRemoteAutoSyncSubtitle(url)) return false
     val controller = playerController ?: return false
     if (controller !is AutoSyncPlayerController) return false
     if (!AutoSyncPreferencesRepository.claimStartupRun(hashCode(), activePlaybackIdentity)) {
@@ -105,7 +118,7 @@ internal fun PlayerScreenRuntime.maybeAutoSyncRestoredSubtitleAtStart(url: Strin
 internal fun PlayerScreenRuntime.maybeAutoSyncPreferredSubtitleAtStart(
     subtitle: AddonSubtitle,
 ): Boolean {
-    if (isUserExplicitSubtitleSelection) return false
+    if (isUserExplicitSubtitleSelection || !isRemoteAutoSyncSubtitle(subtitle.url)) return false
     val preferredLanguage =
         normalizeLanguageCode(playerSettingsUiState.preferredSubtitleLanguage) ?: return false
     if (

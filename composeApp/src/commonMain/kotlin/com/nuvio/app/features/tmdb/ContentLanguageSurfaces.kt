@@ -23,6 +23,8 @@ internal fun rememberContentLanguageItem(item: ContinueWatchingItem): ContinueWa
             poster = item.poster,
             banner = item.background,
             logo = item.logo,
+            rawPosterUrl = item.rawPosterUrl,
+            rawLandscapePosterUrl = item.rawBackgroundUrl,
         )
     }
     val shown = rememberContentLanguagePreview(preview)
@@ -33,6 +35,7 @@ internal fun rememberContentLanguageItem(item: ContinueWatchingItem): ContinueWa
 internal fun ContinueWatchingItem.withShown(shown: MetaPreview): ContinueWatchingItem = copy(
     title = shown.name,
     poster = shown.poster,
+    rawPosterUrl = shown.rawPosterUrl,
     logo = shown.logo,
     background = shown.banner,
     imageUrl = when {

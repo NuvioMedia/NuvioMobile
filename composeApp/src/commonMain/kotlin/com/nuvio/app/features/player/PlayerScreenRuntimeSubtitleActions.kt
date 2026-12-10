@@ -7,6 +7,7 @@ import com.nuvio.app.features.autosync.AutoSyncPlayerController
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 internal fun PlayerScreenRuntime.fetchAddonSubtitlesForActiveItem() {
     if ((activeSourceUrl.startsWith("file:") || activeSourceUrl.startsWith("content:")) && externalSubtitles.isNotEmpty()) {
@@ -26,6 +27,8 @@ internal fun PlayerScreenRuntime.fetchAddonSubtitlesForActiveItem() {
         (hashableUrl.startsWith("http://", true) || hashableUrl.startsWith("https://", true))
     ) {
         // Compute hash lazily — same pattern as NuvioTV.
+        val target = localSubtitleTarget
+        val identity = activePlaybackIdentity
         SubtitleRepository.fetchAddonSubtitlesWithHashComputation(
             type = type,
             videoId = videoId,
@@ -33,8 +36,11 @@ internal fun PlayerScreenRuntime.fetchAddonSubtitlesForActiveItem() {
             sourceUrl = hashableUrl,
             sourceHeaders = if (p2pResolvedSourceUrl != null) emptyMap() else activeSourceHeaders,
             onExtrasUpdated = { enriched ->
-                activeSubtitleExtras = enriched
-                persistComputedVideoHash(enriched)
+                if (localSubtitleTarget == target && activePlaybackIdentity == identity &&
+                    ProfileRepository.activeProfileId == target.profileId) {
+                    activeSubtitleExtras = enriched
+                    persistComputedVideoHash(enriched)
+                }
             },
         )
     } else {
@@ -67,24 +73,45 @@ internal fun PlayerScreenRuntime.setSubtitleDelay(delayMs: Int) {
     val clamped = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
     subtitleDelayMs = clamped
     PlayerTrackPreferenceStorage.saveSubtitleDelayMs(localSubtitleTarget.preferenceKey, clamped)
-    playerController?.setSubtitleDelayMs(clamped)
+    applySubtitleDelayToController()
+}
+
+/** Single idempotent dispatcher for manual changes and controller recreation. */
+internal fun PlayerScreenRuntime.applySubtitleDelayToController(force: Boolean = false) {
+    val controller = playerController ?: return
+    val target = localSubtitleTarget
+    if (ProfileRepository.activeProfileId != target.profileId) return
+    if (!force && lastSubtitleDelayController === controller && lastSubtitleDelayTarget == target &&
+        lastAppliedSubtitleDelayMs == subtitleDelayMs) return
+    controller.setSubtitleDelayMs(subtitleDelayMs)
+    lastSubtitleDelayController = controller
+    lastSubtitleDelayTarget = target
+    lastAppliedSubtitleDelayMs = subtitleDelayMs
 }
 
 internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false) {
     val subtitle = selectedAddonSubtitle ?: return
-    if (!force && subtitleAutoSyncState.cues.isNotEmpty()) return
+    if (!force && (subtitleAutoSyncState.cues.isNotEmpty() || subtitleAutoSyncState.isLoading)) return
     // Offline: the cue download would only hang, so skip it and leave the state as is. A subtitle
     // picked from the device is a local file and loads without the network.
     if (subtitleCuesNeedNetwork(subtitle.url) && isNetworkOffline()) return
+    val request = ++subtitleCueRequestGeneration
+    val target = localSubtitleTarget
+    val identity = activePlaybackIdentity
+    val headers = sanitizePlaybackHeaders(activeSourceHeaders)
     subtitleAutoSyncState = subtitleAutoSyncState.copy(isLoading = true, errorMessage = null)
     scope.launch {
         val result = runCatching {
             val body = httpGetTextWithHeaders(
                 url = subtitle.url,
-                headers = sanitizePlaybackHeaders(activeSourceHeaders),
+                headers = headers,
             )
             PlayerSubtitleCueParser.parse(body, subtitle.url)
         }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        if (request != subtitleCueRequestGeneration || localSubtitleTarget != target ||
+            activePlaybackIdentity != identity || ProfileRepository.activeProfileId != target.profileId ||
+            selectedAddonSubtitle?.url != subtitle.url) return@launch
         result.fold(
             onSuccess = { cues ->
                 subtitleAutoSyncState = subtitleAutoSyncState.copy(

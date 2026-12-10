@@ -37,6 +37,7 @@ def merged(number, sha=None, base="custom-subtitles"):
 class ReleaseScopeTest(unittest.TestCase):
     def manifest(self, **changes):
         data = json.loads((ROOT / "docs/plus/build15/release-scope.json").read_text())
+        data.pop("published_baseline", None)
         data.update(required_pull_requests=[10, 11], excluded_pull_requests={"2": "trial"})
         data.update(changes)
         return data
@@ -60,6 +61,34 @@ class ReleaseScopeTest(unittest.TestCase):
     def test_complete_scope_passes(self):
         api = FakeGitHub({10: merged(10), 11: merged(11), 2: self.open_trial()})
         self.assertEqual([], self.run_check(self.manifest(), api))
+
+    def test_published_baseline_reuses_only_its_committed_scope(self):
+        baseline_sha = "b" * 40
+        class PublishedGitHub(FakeGitHub):
+            def get(self, path):
+                if path == "releases/tags/custom-20":
+                    return {"tag_name": "custom-20", "published_at": "2026-11-30",
+                            "draft": False, "prerelease": False, "target_commitish": baseline_sha}
+                if path == "git/ref/tags/custom-20":
+                    return {"object": {"type": "commit", "sha": baseline_sha}}
+                return super().get(path)
+        manifest = self.manifest(build=21, published_baseline={"tag": "custom-20", "commit": baseline_sha})
+        api = PublishedGitHub({11: merged(11), 2: self.open_trial()})
+        previous = {"build": 20, "branch": "custom-subtitles", "required_pull_requests": [10]}
+        ancestors = {baseline_sha, f"{11:040d}"}
+        def check():
+            return scope.check(manifest, api, HEAD, "custom-subtitles", ROOT,
+                               ancestor=lambda commit, of: commit in ancestors,
+                               load_scope=lambda root, sha: previous)
+        self.assertEqual([], check())
+        api.pulls[11]["merged"] = False
+        self.assertTrue(any("#11: not merged" in p for p in check()))
+        api.pulls[11]["merged"] = True
+        ancestors.remove(baseline_sha)
+        self.assertTrue(any("not in release history" in p for p in check()))
+        ancestors.add(baseline_sha)
+        previous["required_pull_requests"].append(12)
+        self.assertTrue(any("historical required PRs are missing" in p for p in check()))
 
     def test_moved_branch_blocks(self):
         api = FakeGitHub({10: merged(10), 11: merged(11), 2: self.open_trial()}, tip="b" * 40)

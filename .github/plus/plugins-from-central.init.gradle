@@ -21,15 +21,21 @@ beforeSettings { settings ->
 // for the next attempt: the mirror is then asked first, since Gradle stops asking a repository for
 // the rest of a build once it answered 429 and never falls back on such an error.
 settingsEvaluated { settings ->
-    def repositories = settings.dependencyResolutionManagement.repositories
-    def mirror = repositories.maven {
-        name = 'MavenCentralGoogleMirror'
-        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
-        mavenContent { releasesOnly() }
+    // Project plugin resolution and application dependencies use different handlers.
+    // The earlier retry covered only dependencies; a rate-limited plugin marker could
+    // still disable Maven Central before dependency resolution even started.
+    [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each { repositories ->
+        def mirror = repositories.maven {
+            name = 'MavenCentralGoogleMirror'
+            url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+            mavenContent { releasesOnly() }
+        }
+        if (System.getenv('PLUS_CENTRAL_MIRROR_FIRST') == '1') {
+            repositories.remove(mirror)
+            repositories.addFirst(mirror)
+        }
     }
     if (System.getenv('PLUS_CENTRAL_MIRROR_FIRST') == '1') {
-        repositories.remove(mirror)
-        repositories.addFirst(mirror)
-        println 'Maven Central rate-limited this runner: asking its Google mirror first.'
+        println 'Maven Central rate-limited this runner: asking its Google mirror first for plugins and dependencies.'
     }
 }

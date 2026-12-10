@@ -114,7 +114,10 @@ jobs:
           patch -p1 -F0 -d ../build14 < .github/plus/playback-compare-build14.patch
           cd ../build14
           bash .github/plus/prepare-build.sh 14
-          bash .github/plus/gradle-retry.sh build14.log ./gradlew \
+          # Use the current CI retry transport for both builds; the historical
+          # wrapper predates mirror failover. The Build 14 source, dependencies,
+          # debug key and measurement harness remain as specified above.
+          bash "${GITHUB_WORKSPACE}/.github/plus/gradle-retry.sh" build14.log ./gradlew \
             :androidApp:assembleFullDebug :androidApp:assembleFullDebugAndroidTest \
             -Dorg.gradle.jvmargs="-Xmx10g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m" \
             -Pkotlin.compiler.execution.strategy=in-process \

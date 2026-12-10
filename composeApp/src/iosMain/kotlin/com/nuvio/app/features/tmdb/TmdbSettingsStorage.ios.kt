@@ -136,6 +136,13 @@ actual object TmdbSettingsStorage {
         NSUserDefaults.standardUserDefaults.setObject(value, forKey = ProfileScopedKey.of(contentLanguagesKey))
     }
 
+    actual fun loadCardLanguageCache(profileId: Int): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of("plus_card_language_cache_v1", profileId))
+
+    actual fun saveCardLanguageCache(profileId: Int, value: String) {
+        NSUserDefaults.standardUserDefaults.setObject(value, forKey = ProfileScopedKey.of("plus_card_language_cache_v1", profileId))
+    }
+
     private fun loadBoolean(key: String): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         val scopedKey = ProfileScopedKey.of(key)
