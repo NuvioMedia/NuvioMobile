@@ -23,6 +23,8 @@ import com.nuvio.app.features.tmdb.TmdbSettings
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tmdb.normalizeLanguage
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.plus_content_languages_page
+import nuvio.composeapp.generated.resources.plus_content_languages_page_description
 import nuvio.composeapp.generated.resources.action_save
 import nuvio.composeapp.generated.resources.settings_tmdb_api_key_label
 import nuvio.composeapp.generated.resources.settings_tmdb_api_key_override_description
@@ -62,6 +64,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun LazyListScope.tmdbSettingsContent(
     isTablet: Boolean,
     settings: TmdbSettings,
+    onContentLanguagesClick: () -> Unit,
 ) {
     val enrichmentControlsEnabled = settings.enabled
 
@@ -100,11 +103,16 @@ internal fun LazyListScope.tmdbSettingsContent(
                     enabled = true,
                     onLanguageCommitted = TmdbSettingsRepository::setLanguage,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow( // Nuvio Plus: the choices live under Layout
+                    title = stringResource(Res.string.plus_content_languages_page),
+                    description = stringResource(Res.string.plus_content_languages_page_description),
+                    isTablet = isTablet,
+                    onClick = onContentLanguagesClick,
+                )
             }
         }
     }
-
-    contentLanguageSettingsContent(isTablet = isTablet, settings = settings) // Nuvio Plus
 
     item {
         SettingsSection(
