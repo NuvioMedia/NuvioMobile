@@ -53,6 +53,7 @@ import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadStatus
 import com.nuvio.app.features.downloads.SeasonQueueEntry
 import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** One poster in the library's Downloads tab: a movie, or a show with all of its episodes. */
@@ -405,7 +406,7 @@ private fun downloadEntryDetail(entry: LibraryDownloadEntry): String {
         DownloadStatus.Failed -> stringResource(Res.string.downloads_status_failed)
         else -> when {
             entry.queuedCount > 0 && entry.completed.isEmpty() -> stringResource(Res.string.downloads_queue_waiting)
-            entry.isSeries -> stringResource(Res.string.downloads_episode_count, entry.completed.size)
+            entry.isSeries -> pluralStringResource(Res.plurals.downloads_episodes, entry.completed.size, entry.completed.size)
             else -> stringResource(Res.string.library_downloads_movie)
         }
     }
