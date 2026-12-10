@@ -282,7 +282,8 @@ internal object PlayerSubtitleRtlFix {
             hasReversedBracketPair(line) ||
             hasDoubleOpenerBracket(line) ||
             hasDoubleCloserBracket(line) ||
-            hasDisplacedPairedEdgeQuote(line)
+            hasDisplacedPairedEdgeQuote(line) ||
+            balancedOuterQuoteInner(line)?.let(::isBoundarySwapTelltale) == true
 
     private fun startsWithSentencePunctuation(line: CharSequence): Boolean {
         val end = line.contentEnd()
@@ -452,7 +453,26 @@ internal object PlayerSubtitleRtlFix {
         if (!profile.quotesIntact && (displacedOpeningQuoteIndex(line) >= 0 || leadingQuoteIsDisplacedClosing(line))) {
             return true
         }
+        val inner = balancedOuterQuoteInner(line)
+        if (inner != null && (leadingBracketIsDisplacedClosing(inner, inner.length) || startsWithEllipsis(inner))) {
+            return true
+        }
+        val dash = line.skip(0, end) { it.isBlankOrBidi() }
+        if (!profile.dashesIntact && dash < end && isDash(line[dash]) && !hasDashAtBothEnds(line)) {
+            val bodyStart = line.skip(dash + 1, end) { it.isWhitespace() }
+            if (bodyStart < end) {
+                val body = line.subSequence(bodyStart, end)
+                if (isBoundarySwapTelltale(body) || leadingBracketIsDisplacedClosing(body, body.length)) return true
+            }
+        }
         return false
+    }
+
+    private fun startsWithEllipsis(line: CharSequence): Boolean {
+        val end = line.contentEnd()
+        val i = line.skip(0, end) { it.isBlankOrBidi() }
+        if (i >= end) return false
+        return line[i] == ELLIPSIS || (line[i] == '.' && i + 1 < end && line[i + 1] == '.')
     }
 
     // RLE+RLM forces FIRSTSTRONG_LTR to RTL and marks lines idempotent.
@@ -576,12 +596,13 @@ internal object PlayerSubtitleRtlFix {
     private fun applyBoundaryRules(line: CharSequence, nm: Boolean): CharSequence =
         restoreLeadingNumber(line, nm)
             ?: restoreLeadingQuote(line, nm)
+            ?: repairOuterQuotePair(line, nm)
             ?: restoreTrailingDisplacedOpeningBracket(line, nm)
             ?: restoreTrailingLatinSegment(line, nm)
             ?: reorderMixedRuns(line)
             ?: restoreDoubleDash(line)
             ?: (if (nm) restoreLeadingRun(line) else null)
-            ?: repairPunctuation(line)
+            ?: repairPunctuation(line, nm)
 
     private fun isDialogueLine(line: CharSequence): Boolean {
         val end = line.contentEnd()
@@ -910,25 +931,49 @@ internal object PlayerSubtitleRtlFix {
         return runs
     }
 
-    private fun repairPunctuation(line: CharSequence): CharSequence {
+    private fun balancedOuterQuoteInner(line: CharSequence): CharSequence? {
+        val end = line.contentEnd()
+        if (end < 3 || !isQuote(line[0]) || !isQuote(line[end - 1])) return null
+        if (isInsideWord(line, end - 1) || quoteBalance(line, end - 1, 0).count != 0) return null
+        return line.subSequence(1, end - 1)
+    }
+
+    private fun repairOuterQuotePair(line: CharSequence, numbersMoved: Boolean): CharSequence? {
+        val inner = balancedOuterQuoteInner(line) ?: return null
+        val repaired = applyBoundaryRules(inner, numbersMoved)
+        if (repaired === inner) return null
+        val end = line.contentEnd()
+        return buildLike(line) {
+            put(line, 0, 1)
+            append(repaired)
+            put(line, end - 1, line.length)
+        }
+    }
+
+    private fun repairPunctuation(line: CharSequence, numbersMoved: Boolean): CharSequence {
         var source = line
         if (hasDashAtBothEnds(line)) {
             source = swapDashWithFollowingPunctuation(line)
             if (source === line) return line
         }
-        return moveTrailingDashToFront(source)
-            ?: keepLeadingDashAndMovePunctuation(source)
+        return moveTrailingDashToFront(source, numbersMoved)
+            ?: keepLeadingDashAndMovePunctuation(source, numbersMoved)
             ?: moveLeadingPunctuationToEnd(source)
     }
 
-    private fun keepLeadingDashAndMovePunctuation(line: CharSequence): CharSequence? {
+    private fun repairDashBody(body: CharSequence, numbersMoved: Boolean, allowDash: Boolean): CharSequence =
+        repairOuterQuotePair(body, numbersMoved)
+            ?: restoreTrailingDisplacedOpeningBracket(body, numbersMoved)
+            ?: moveLeadingPunctuationToEnd(body, allowDash = allowDash)
+
+    private fun keepLeadingDashAndMovePunctuation(line: CharSequence, numbersMoved: Boolean): CharSequence? {
         val end = line.contentEnd()
         val dash = line.skip(0, end) { it.isBlankOrBidi() }
         if (dash >= end || !isDash(line[dash]) || hasDashAtBothEnds(line)) return null
         val bodyStart = line.skip(dash + 1, end) { it.isWhitespace() }
         if (bodyStart >= end) return null
         val body = line.subSequence(bodyStart, end)
-        val fixedBody = moveLeadingPunctuationToEnd(body)
+        val fixedBody = repairDashBody(body, numbersMoved, allowDash = false)
         if (fixedBody === body) return null
         return buildLike(line, cr = true) {
             put(line, 0, bodyStart)
@@ -953,7 +998,7 @@ internal object PlayerSubtitleRtlFix {
         }
     }
 
-    private fun moveTrailingDashToFront(line: CharSequence): CharSequence? {
+    private fun moveTrailingDashToFront(line: CharSequence, numbersMoved: Boolean): CharSequence? {
         val end = line.contentEnd()
         if (end <= 1 || !isDash(line[end - 1]) || isDash(line[0]) || isDash(line[end - 2])) return null
         val dash = end - 1
@@ -962,7 +1007,7 @@ internal object PlayerSubtitleRtlFix {
         return buildLike(line, cr = true) {
             put(line, dash, dash + 1)
             put(line, bodyEnd, dash)
-            append(moveLeadingPunctuationToEnd(line.subSequence(bodyStart, bodyEnd), allowDash = true))
+            append(repairDashBody(line.subSequence(bodyStart, bodyEnd), numbersMoved, allowDash = true))
         }
     }
 
@@ -984,23 +1029,9 @@ internal object PlayerSubtitleRtlFix {
         return unmatched == 0 && (openers > 0 || !restHasBrackets)
     }
 
-    private fun swapQuotePair(line: CharSequence, end: Int): CharSequence? {
-        if (end < 4 || !isQuote(line[0]) || !isQuote(line[end - 1])) return null
-        val marksEnd = line.skip(1, end - 1) { it == '?' || it == '!' }
-        if (marksEnd == 1 || marksEnd >= end - 1) return null
-        if (isInsideWord(line, end - 1) || quoteBalance(line, end - 1, 0).count != 0) return null
-        return buildLike(line) {
-            put(line, 0, 1)
-            put(line, marksEnd, end - 1)
-            put(line, 1, marksEnd)
-            put(line, end - 1, line.length)
-        }
-    }
-
     private fun moveLeadingPunctuationToEnd(line: CharSequence, allowDash: Boolean = false): CharSequence {
         val end = line.contentEnd()
         if (end == 0) return line
-        swapQuotePair(line, end)?.let { return it }
 
         val quotesMovable = leadingQuoteIsDisplacedClosing(line)
         val parenMovable = leadingOpenBracketIsDisplacedClosing(line, end, '(', ')')

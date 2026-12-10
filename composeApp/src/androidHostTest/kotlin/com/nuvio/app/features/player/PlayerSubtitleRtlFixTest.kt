@@ -692,6 +692,78 @@ class PlayerSubtitleRtlFixTest {
     }
 
     @Test
+    fun arabicQuotedAndTrailingDashDisplacedBrackets_areRepaired_withoutBreakingBalancedQuotes() {
+        val padding = (1..60).map { "لقد تسببت بمقتل رجل وهناك عواقب لذلك" }
+        val track = listOf(
+            "\"أحثك على التحدث\" -",
+            "\"(اسمي (مويرا\" -",
+            "\"(يُعتبر مهندس اقتصاد (غيلياد\"",
+            "\"إميلي)؟)\"",
+            "\"تشارلي 472) جاهز)\"",
+            "\"...أريد أن أقتل\"",
+            "كيه)، ها هو، أيمكنك التوقيع من فضلك؟) -",
+            "جاكسون)؟ حسناً) -",
+            "\"!أمي\"",
+            "\"أجب يا (إيكو 980)، أجب\"",
+            "\"عُلم، (برافو 125)، نحن قادمون\" -",
+            "...(هانا) -",
+            "!(جون) -",
+            "!(يا إلهي يا (جون",
+            "(كلفوا (هانسن) بقضية اختطاف (نيكول",
+            "ووترفورد)، (ووترفورد) أيها الحثالة القذر)"
+        ) + padding
+
+        val profile = PlayerSubtitleRtlFix.analyzeLines(track.asSequence())
+        assertEquals(PlayerSubtitleRtlFix.ReorderMode.MIXED_BOUNDARY, profile.reorder)
+        assertFalse(profile.dashesIntact)
+
+        assertEquals(wrapped("- \"أحثك على التحدث\""), PlayerSubtitleRtlFix.fixLine("\"أحثك على التحدث\" -", profile))
+        assertEquals(wrapped("- \"اسمي (مويرا)\""), PlayerSubtitleRtlFix.fixLine("\"(اسمي (مويرا\" -", profile))
+        assertEquals(wrapped("- \"اسمي (مويرا)\""), PlayerSubtitleRtlFix.fixLine("- \"(اسمي (مويرا\"", profile))
+        assertEquals(
+            wrapped("\"يُعتبر مهندس اقتصاد (غيلياد)\""),
+            PlayerSubtitleRtlFix.fixLine("\"(يُعتبر مهندس اقتصاد (غيلياد\"", profile)
+        )
+        assertEquals(wrapped("\"(إميلي)؟\""), PlayerSubtitleRtlFix.fixLine("\"إميلي)؟)\"", profile))
+        assertEquals(wrapped("- \"(إميلي)؟\""), PlayerSubtitleRtlFix.fixLine("\"إميلي)؟)\" -", profile))
+        assertEquals(wrapped("\"(تشارلي 472) جاهز\""), PlayerSubtitleRtlFix.fixLine("\"تشارلي 472) جاهز)\"", profile))
+        assertEquals(wrapped("\"أريد أن أقتل...\""), PlayerSubtitleRtlFix.fixLine("\"...أريد أن أقتل\"", profile))
+        assertEquals(
+            wrapped("- (كيه)، ها هو، أيمكنك التوقيع من فضلك؟"),
+            PlayerSubtitleRtlFix.fixLine("كيه)، ها هو، أيمكنك التوقيع من فضلك؟) -", profile)
+        )
+        assertEquals(wrapped("- (جاكسون)؟ حسناً"), PlayerSubtitleRtlFix.fixLine("جاكسون)؟ حسناً) -", profile))
+        assertEquals(wrapped("\"أمي!\""), PlayerSubtitleRtlFix.fixLine("\"!أمي\"", profile))
+        assertEquals(wrapped("\"أجب يا (إيكو 980)، أجب\""), PlayerSubtitleRtlFix.fixLine("\"أجب يا (إيكو 980)، أجب\"", profile))
+        assertEquals(
+            wrapped("- \"عُلم، (برافو 125)، نحن قادمون\""),
+            PlayerSubtitleRtlFix.fixLine("\"عُلم، (برافو 125)، نحن قادمون\" -", profile)
+        )
+        assertEquals(wrapped("- (هانا)..."), PlayerSubtitleRtlFix.fixLine("...(هانا) -", profile))
+        assertEquals(wrapped("- (جون)!"), PlayerSubtitleRtlFix.fixLine("!(جون) -", profile))
+        assertEquals(wrapped("يا إلهي يا (جون)!"), PlayerSubtitleRtlFix.fixLine("!(يا إلهي يا (جون", profile))
+        assertEquals(
+            wrapped("كلفوا (هانسن) بقضية اختطاف (نيكول)"),
+            PlayerSubtitleRtlFix.fixLine("(كلفوا (هانسن) بقضية اختطاف (نيكول", profile)
+        )
+        assertEquals(
+            wrapped("(ووترفورد)، (ووترفورد) أيها الحثالة القذر"),
+            PlayerSubtitleRtlFix.fixLine("ووترفورد)، (ووترفورد) أيها الحثالة القذر)", profile)
+        )
+
+        val sparseQuotedTrack = listOf(
+            "\"(اسمي (مويرا\"",
+            "\"إميلي)؟)\"",
+            "\"...أريد أن أقتل\""
+        ) + padding.take(40)
+        val sparseProfile = PlayerSubtitleRtlFix.analyzeLines(sparseQuotedTrack.asSequence())
+        assertEquals(PlayerSubtitleRtlFix.ReorderMode.MIXED_BOUNDARY, sparseProfile.reorder)
+        assertEquals(wrapped("\"اسمي (مويرا)\""), PlayerSubtitleRtlFix.fixLine("\"(اسمي (مويرا\"", sparseProfile))
+        assertEquals(wrapped("\"(إميلي)؟\""), PlayerSubtitleRtlFix.fixLine("\"إميلي)؟)\"", sparseProfile))
+        assertEquals(wrapped("\"أريد أن أقتل...\""), PlayerSubtitleRtlFix.fixLine("\"...أريد أن أقتل\"", sparseProfile))
+    }
+
+    @Test
     fun fixSyncCues_repairsArabicPreviewList_andReturnsSameInstanceForLtr() {
         val ltr = listOf(SubtitleSyncCue(0L, 2000L, "Hello world"))
         assertSame(ltr, PlayerSubtitleRtlFix.fixSyncCues(ltr))
