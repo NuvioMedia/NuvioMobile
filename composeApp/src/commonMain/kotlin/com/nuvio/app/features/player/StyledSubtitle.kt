@@ -181,7 +181,7 @@ internal fun StyledSubtitleText(
             textDirection = TextDirection.ContentOrLtr,
         )
         val brightness = style.brightnessFactor
-        val directed = text.withRightToLeftLineMarks()
+        val directed = text.markRightToLeftLines()
         val textConstraints = Constraints(maxWidth = maxTextWidth)
         val textAlpha = style.textColor.alpha
         // File colours are dimmed by the Plus subtitle brightness like the chosen text colour.
@@ -262,7 +262,7 @@ internal fun withRightToLeftLineMarks(text: String): String =
     }
 
 /** [withRightToLeftLineMarks] for styled cues: the marks are inserted and the styles shifted with them. */
-internal fun AnnotatedString.withRightToLeftLineMarks(): AnnotatedString {
+internal fun AnnotatedString.markRightToLeftLines(): AnnotatedString {
     val source = this
     val lines = source.text.split('\n')
     if (lines.none { it.needsRightToLeftMark() }) return source
