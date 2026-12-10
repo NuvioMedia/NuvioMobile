@@ -132,7 +132,8 @@ class LibraryDownloadsJourneyTest {
         compose.waitForIdle()
         compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Second Night", substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("Download settings").assertDoesNotExist()
+        // The episodes page, not the Downloads tab: the tab's posters are gone.
+        poster("Film One").assertDoesNotExist()
 
         pressBack()
 
