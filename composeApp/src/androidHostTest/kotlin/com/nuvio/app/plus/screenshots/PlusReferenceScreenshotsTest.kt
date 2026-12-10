@@ -128,8 +128,8 @@ abstract class PlusReferenceScreenshots(private val device: String) {
         )
         LazyColumn(Modifier.fillMaxSize()) {
             libraryDownloadsContent(
-                entries = entries, activeCount = 2, queueCount = 0, columns = appColumns(),
-                onManageClick = {}, onEntryClick = {}, onEntryLongClick = {},
+                entries = entries, queue = emptyList(), holds = SeasonQueueHolds(), columns = appColumns(),
+                onSettingsClick = {}, onEntryClick = {}, onEntryLongClick = {},
             )
         }
     }
@@ -164,8 +164,8 @@ abstract class PlusReferenceScreenshots(private val device: String) {
         )
         LazyColumn(Modifier.fillMaxSize()) {
             libraryDownloadsContent(
-                entries = entries, activeCount = 1, queueCount = 0, columns = appColumns(),
-                onManageClick = {}, onEntryClick = {}, onEntryLongClick = {},
+                entries = entries, queue = emptyList(), holds = SeasonQueueHolds(), columns = appColumns(),
+                onSettingsClick = {}, onEntryClick = {}, onEntryLongClick = {},
             )
         }
     }
@@ -173,8 +173,8 @@ abstract class PlusReferenceScreenshots(private val device: String) {
     @Test fun libraryDownloadsEmpty() = shoot("library-downloads-empty") {
         LazyColumn(Modifier.fillMaxSize()) {
             libraryDownloadsContent(
-                entries = emptyList(), activeCount = 0, queueCount = 0, columns = appColumns(),
-                onManageClick = {}, onEntryClick = {}, onEntryLongClick = {},
+                entries = emptyList(), queue = emptyList(), holds = SeasonQueueHolds(), columns = appColumns(),
+                onSettingsClick = {}, onEntryClick = {}, onEntryLongClick = {},
             )
         }
     }

@@ -2623,4 +2623,42 @@
     <string name="updates_archive_other_signer">التحديث الذي نُزّل موقّع بمفتاح مختلف ولا يمكنه استبدال هذا التطبيق.</string>
     <string name="updates_archive_unsigned">التحديث الذي نُزّل لا يحمل توقيعًا يمكن قراءته، لذلك لم يُثبَّت.</string>
     <string name="updates_archive_installed_unreadable">تعذّر على التطبيق قراءة توقيعه، لذلك لم يُثبَّت التحديث. ثبّته من صفحة الإصدار بدلًا من ذلك.</string>
+    <!-- Nuvio Plus: library reorganisation -->
+    <string name="downloads_settings_title">إعدادات التحميل</string>
+    <string name="downloads_show_episodes">الحلقات</string>
+    <string name="downloads_show_delete_all">حذف كل الحلقات</string>
+    <string name="library_media_all">الكل</string>
+    <string name="library_media_movies">أفلام</string>
+    <string name="library_media_series">مسلسلات</string>
+    <string name="library_media_empty">لا يوجد شيء في هذا التبويب</string>
+    <string name="library_filter_genre">التصنيف</string>
+    <string name="library_filter_watched">المشاهدة</string>
+    <string name="library_filter_year">السنة</string>
+    <string name="library_type_all">الكل</string>
+    <string name="library_watched_filter_all">الكل</string>
+    <string name="library_watched_filter_watched">شوهد</string>
+    <string name="library_watched_filter_unwatched">لم يُشاهد</string>
+    <string name="downloads_delete_message">سيوفّر هذا %1$s على الجهاز.</string>
+    <string name="downloads_delete_title">حذف %1$s؟</string>
+    <string name="downloads_downloading_count">%1$d قيد التنزيل</string>
+    <string name="downloads_empty_message">اضغط مطولًا على أي مصدر واختر «تنزيل الملف» لتشاهده دون إنترنت.</string>
+    <string name="downloads_section_downloaded">المحمّلة</string>
+    <string name="downloads_speed">%1$s/ث</string>
+    <string name="downloads_watched_count">%1$d شوهدت</string>
+    <plurals name="downloads_episodes">
+        <item quantity="zero">لا حلقات</item>
+        <item quantity="one">حلقة واحدة</item>
+        <item quantity="two">حلقتان</item>
+        <item quantity="few">%1$d حلقات</item>
+        <item quantity="many">%1$d حلقة</item>
+        <item quantity="other">%1$d حلقة</item>
+    </plurals>
+    <plurals name="downloads_titles">
+        <item quantity="zero">لا عناوين</item>
+        <item quantity="one">عنوان واحد</item>
+        <item quantity="two">عنوانان</item>
+        <item quantity="few">%1$d عناوين</item>
+        <item quantity="many">%1$d عنوانًا</item>
+        <item quantity="other">%1$d عنوان</item>
+    </plurals>
 </resources>

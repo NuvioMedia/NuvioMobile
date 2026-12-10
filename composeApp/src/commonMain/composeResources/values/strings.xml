@@ -2657,4 +2657,12 @@
     <string name="updates_archive_other_signer">The downloaded update is signed with a different key and cannot replace this app.</string>
     <string name="updates_archive_unsigned">The downloaded update carries no readable signature, so it was not installed.</string>
     <string name="updates_archive_installed_unreadable">This app could not read its own signature, so the update was not installed. Install it from the release page instead.</string>
+    <!-- Nuvio Plus: library reorganisation -->
+    <string name="downloads_settings_title">Download settings</string>
+    <string name="downloads_show_episodes">Episodes</string>
+    <string name="downloads_show_delete_all">Delete all episodes</string>
+    <string name="library_media_all">All</string>
+    <string name="library_media_movies">Movies</string>
+    <string name="library_media_series">Series</string>
+    <string name="library_media_empty">Nothing here in this tab</string>
 </resources>

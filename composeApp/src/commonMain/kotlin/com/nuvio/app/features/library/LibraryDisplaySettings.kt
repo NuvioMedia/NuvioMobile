@@ -24,6 +24,32 @@ enum class LibrarySortOption {
     TITLE_DESC,
 }
 
+/** The Movies / Series tabs under the library's source switch; ALL shows every type. */
+enum class LibraryMediaTab {
+    ALL,
+    MOVIES,
+    SERIES,
+    ;
+
+    /** Whether an item of this add-on type (movie, series, tv, anime...) belongs in the tab. */
+    fun matchesType(type: String?): Boolean {
+        val normalized = type?.trim()?.lowercase().orEmpty()
+        return when (this) {
+            ALL -> true
+            MOVIES -> normalized == "movie"
+            SERIES -> normalized in LibrarySeriesTypes
+        }
+    }
+
+    fun matchesSeries(isSeries: Boolean): Boolean = when (this) {
+        ALL -> true
+        MOVIES -> !isSeries
+        SERIES -> isSeries
+    }
+}
+
+private val LibrarySeriesTypes = setOf("series", "tv", "show", "anime")
+
 enum class LibraryWatchedFilter {
     ALL,
     WATCHED,
@@ -35,6 +61,7 @@ data class LibraryDisplaySettingsUiState(
     val sortOption: LibrarySortOption = LibrarySortOption.DEFAULT,
     val selectedSectionKey: String? = null,
     val selectedType: String? = null,
+    val mediaTab: LibraryMediaTab = LibraryMediaTab.ALL,
 )
 
 object LibraryDisplaySettingsRepository {
@@ -83,6 +110,13 @@ object LibraryDisplaySettingsRepository {
         ensureLoaded()
         if (_uiState.value.selectedType == type) return
         _uiState.value = _uiState.value.copy(selectedType = type)
+        persist()
+    }
+
+    fun setMediaTab(tab: LibraryMediaTab) {
+        ensureLoaded()
+        if (_uiState.value.mediaTab == tab) return
+        _uiState.value = _uiState.value.copy(mediaTab = tab)
         persist()
     }
 
@@ -312,6 +346,7 @@ internal fun encodeLibraryDisplaySettings(state: LibraryDisplaySettingsUiState):
             sortOption = state.sortOption.name,
             selectedSectionKey = state.selectedSectionKey,
             selectedType = state.selectedType,
+            mediaTab = state.mediaTab.name,
         ),
     )
 
@@ -332,6 +367,9 @@ internal fun decodeLibraryDisplaySettings(payload: String?): LibraryDisplaySetti
             ?: LibrarySortOption.DEFAULT,
         selectedSectionKey = stored?.selectedSectionKey,
         selectedType = stored?.selectedType,
+        mediaTab = stored?.mediaTab
+            ?.let { value -> LibraryMediaTab.entries.firstOrNull { it.name == value } }
+            ?: LibraryMediaTab.ALL,
     )
 }
 
@@ -371,6 +409,7 @@ private data class StoredLibraryDisplaySettings(
     @SerialName("sort_option") val sortOption: String = LibrarySortOption.DEFAULT.name,
     @SerialName("selected_section_key") val selectedSectionKey: String? = null,
     @SerialName("selected_type") val selectedType: String? = null,
+    @SerialName("media_tab") val mediaTab: String = LibraryMediaTab.ALL.name,
 )
 
 private fun libraryProviderOrderComparator(ranks: Map<String, Int>): Comparator<LibraryItem> =
