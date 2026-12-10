@@ -45,6 +45,8 @@ internal class SubtitleTouchBounds {
         caption?.inflate(margin)?.contains(position + surfaceOrigin) == true
 }
 
+internal const val SubtitleBottomPaddingFraction = 0.025f
+
 internal val LocalSubtitleTouchBounds = staticCompositionLocalOf<SubtitleTouchBounds?> { null }
 
 @Composable
@@ -58,7 +60,9 @@ internal fun StyledSubtitleOverlay(text: String, style: SubtitleStyleState, modi
         Box(
             Modifier.fillMaxSize().padding(
                 start = 16.dp * scale, end = 16.dp * scale,
-                top = maxHeight * 0.0533f, bottom = maxHeight * 0.0533f,
+                // The lowest position (offset 0) sits 2.5% above the bottom edge (was 5.33%), so
+                // the subtitles can go a little lower.
+                top = maxHeight * 0.0533f, bottom = maxHeight * SubtitleBottomPaddingFraction,
             ),
             contentAlignment = androidx.compose.ui.BiasAlignment(
                 horizontalBias = 0f,
