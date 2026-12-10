@@ -13,6 +13,7 @@ import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettings
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.CatalogContentLanguages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -37,6 +38,8 @@ internal data class HomeHeroState(
 internal data class HomeHeroMeta(
     val details: MetaDetails? = null,
     val ratings: List<MetaExternalRating> = emptyList(),
+    val generation: Long = -1L,
+    val detailsResolved: Boolean = false,
 )
 
 internal object HomeHeroMetaRepository {
@@ -45,12 +48,13 @@ internal object HomeHeroMetaRepository {
     val metas: StateFlow<Map<String, HomeHeroMeta>> = _metas.asStateFlow()
 
     suspend fun load(items: List<MetaPreview>, ratingSettings: MdbListSettings?) {
+        val generation = CatalogContentLanguages.generation
         val keys = items.mapTo(mutableSetOf(), MetaPreview::stableKey)
-        _metas.update { metas -> metas.filterKeys(keys::contains) }
+        _metas.update { metas -> metas.filter { (key, meta) -> key in keys && meta.generation == generation } }
         val permits = Semaphore(DETAILS_FETCH_CONCURRENCY)
         withContext(dispatcher) {
             items.forEach { item ->
-                launch { loadItem(item, ratingSettings, permits) }
+                launch { loadItem(item, ratingSettings, permits, generation) }
             }
         }
     }
@@ -59,23 +63,27 @@ internal object HomeHeroMetaRepository {
         item: MetaPreview,
         ratingSettings: MdbListSettings?,
         permits: Semaphore,
+        generation: Long,
     ) {
         val key = item.stableKey()
         coroutineScope {
-            val details = async { permits.withPermit { fetchDetails(item) } }
+            val details = async { permits.withPermit { withTimeoutOrNull(8_000L) { fetchDetails(item) } } }
             launch {
                 val ratings = ratingSettings
                     ?.let { settings -> fetchRatings(item, settings) { details.await() } }
                     .orEmpty()
-                update(key) { meta -> meta.copy(ratings = ratings) }
+                update(key, generation) { meta -> meta.copy(ratings = ratings) }
             }
-            val resolved = details.await() ?: return@coroutineScope
-            update(key) { meta -> meta.copy(details = resolved) }
+            val resolved = details.await()
+            update(key, generation) { meta -> meta.copy(details = resolved ?: meta.details, detailsResolved = true) }
         }
     }
 
-    private fun update(key: String, transform: (HomeHeroMeta) -> HomeHeroMeta) {
-        _metas.update { metas -> metas + (key to transform(metas[key] ?: HomeHeroMeta())) }
+    private fun update(key: String, generation: Long, transform: (HomeHeroMeta) -> HomeHeroMeta) {
+        _metas.update { metas ->
+            if (CatalogContentLanguages.generation != generation) metas
+            else metas + (key to transform(metas[key]?.takeIf { it.generation == generation } ?: HomeHeroMeta(generation = generation)))
+        }
     }
 
     private suspend fun fetchDetails(item: MetaPreview): MetaDetails? =
@@ -137,7 +145,7 @@ internal fun HomeHeroMetaLoadEffect(items: List<MetaPreview>) {
     }.collectAsStateWithLifecycle()
     val showMdbListRatings = mdbListSettings.isActive && mdbListSettings.showOnHero
 
-    LaunchedEffect(items, mdbListSettings, tmdbSettings) {
+    LaunchedEffect(items, mdbListSettings, tmdbSettings, CatalogContentLanguages.generation) {
         delay(LOAD_DEBOUNCE_MS)
         HomeHeroMetaRepository.load(items, mdbListSettings.takeIf { showMdbListRatings })
     }
@@ -160,11 +168,17 @@ internal fun rememberHomeHeroState(items: List<MetaPreview>): HomeHeroState {
     }.collectAsStateWithLifecycle()
     val showMdbListRatings = mdbListSettings.isActive && mdbListSettings.showOnHero
 
-    val heroItems = remember(items, metas, tmdbSettings.contentLanguages) {
+    val generation = CatalogContentLanguages.generation
+    val heroItems = remember(items, metas, tmdbSettings, generation) {
         items.map { item ->
-            metas[item.stableKey()]
-                ?.let { meta -> item.withHeroMeta(meta).withContentLanguages(meta.details, tmdbSettings.contentLanguages) }
-                ?: item
+            val meta = metas[item.stableKey()]?.takeIf { it.generation == generation }
+            val base = meta?.let { item.withHeroMeta(it) } ?: item
+            when {
+                !tmdbSettings.enabled || tmdbSettings.contentLanguages.isDefault -> base
+                meta?.details != null -> base.withContentLanguages(meta.details, tmdbSettings.contentLanguages)
+                meta?.detailsResolved == true -> CatalogContentLanguages.cached(base, tmdbSettings) ?: base
+                else -> CatalogContentLanguages.cached(base, tmdbSettings) ?: CatalogContentLanguages.pendingPreview(base, tmdbSettings)
+            }
         }
     }
     return HomeHeroState(

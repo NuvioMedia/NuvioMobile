@@ -373,16 +373,7 @@ object DownloadsRepository {
             request = request,
             onProgress = { downloadedBytes, totalBytes ->
                 mutateItem(item.id) { current ->
-                    if (current.status != DownloadStatus.Downloading) {
-                        current
-                    } else {
-                        current.copy(
-                            downloadedBytes = downloadedBytes.coerceAtLeast(0L),
-                            totalBytes = totalBytes?.takeIf { it > 0L },
-                            updatedAtEpochMs = DownloadsClock.nowEpochMs(),
-                            errorMessage = null,
-                        )
-                    }
+                    current.withTransferProgress(downloadedBytes, totalBytes, DownloadsClock.nowEpochMs())
                 }
             },
             onSuccess = { localFileUri, totalBytes ->
@@ -433,8 +424,7 @@ object DownloadsRepository {
         var changed = false
         val updated = _uiState.value.items.map { item ->
             if (item.id == downloadId) {
-                changed = true
-                transform(item)
+                transform(item).also { if (it != item) changed = true }
             } else {
                 item
             }
@@ -528,6 +518,16 @@ internal object DownloadsCodec {
                 items = items.toList(),
             ),
         )
+}
+
+/** Duplicate observer snapshots must not advance timestamps or trigger another disk write. */
+internal fun DownloadItem.withTransferProgress(downloaded: Long, total: Long?, now: Long): DownloadItem {
+    if (status != DownloadStatus.Downloading) return this
+    val normalizedDownloaded = downloaded.coerceAtLeast(0L)
+    val normalizedTotal = total?.takeIf { it > 0L }
+    if (downloadedBytes == normalizedDownloaded && totalBytes == normalizedTotal && errorMessage == null) return this
+    return copy(downloadedBytes = normalizedDownloaded, totalBytes = normalizedTotal,
+        updatedAtEpochMs = now, errorMessage = null)
 }
 
 private fun sanitizeRequestHeaders(headers: Map<String, String>?): Map<String, String> =

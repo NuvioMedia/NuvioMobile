@@ -35,16 +35,17 @@ object TmdbSettingsRepository {
     }
 
     fun onProfileChanged() {
-        // Nuvio Plus: called at start-up and on every settings sync. Cards are redrawn only when
-        // something they show changed; otherwise every card would drop to the add-on's data and
-        // look itself up again, which showed as titles and posters flickering.
+        // Nuvio Plus: called at start-up and on every settings sync. Card results are dropped only
+        // when the profile or something cards show changed; otherwise every card would blank and
+        // look itself up again on each sync, which showed as titles and posters flickering.
         val wasLoaded = hasLoaded
         val before = cardSettings()
         loadFromDisk()
-        if (wasLoaded && cardSettings() != before) CatalogContentLanguages.clear()
+        if (!wasLoaded || cardSettings() != before) CatalogContentLanguages.clear()
     }
 
-    private fun cardSettings() = listOf(enabled, apiKey, language, contentLanguages)
+    private fun cardSettings() =
+        listOf(ProfileRepository.activeProfileId, enabled, apiKey, language, contentLanguages)
 
     fun snapshot(): TmdbSettings {
         ensureLoaded()
@@ -56,10 +57,10 @@ object TmdbSettingsRepository {
     fun setEnabled(value: Boolean) {
         ensureLoaded()
         if (enabled == value) return
-        CatalogContentLanguages.clear()
         enabled = value
         publish()
         TmdbSettingsStorage.saveEnabled(value)
+        invalidateMetadata()
     }
 
     fun setApiKey(value: String) {
@@ -76,10 +77,10 @@ object TmdbSettingsRepository {
         ensureLoaded()
         val normalized = normalizeLanguage(value)
         if (language == normalized) return
-        CatalogContentLanguages.clear()
         language = normalized
         publish()
         TmdbSettingsStorage.saveLanguage(normalized)
+        invalidateMetadata()
     }
 
     /** Nuvio Plus: languages per field; cached details are dropped so screens show the new choice. */
@@ -180,6 +181,7 @@ object TmdbSettingsRepository {
         update(next)
         publish()
         persist(next)
+        invalidateMetadata()
     }
 
     private fun loadFromDisk() {

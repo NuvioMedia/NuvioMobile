@@ -62,7 +62,50 @@ def portkit_version(root):
     return hashlib.sha256((Path(root) / "portkit/portkit.py").read_bytes()).hexdigest()
 
 
-def check(manifest, api, head, branch, root=".", ancestor=is_ancestor):
+def published_scope(root, commit):
+    result = subprocess.run(["git", "-C", str(root), "show", f"{commit}:{MANIFEST}"],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
+def baseline_pulls(manifest, api, head, branch, root, ancestor, load_scope):
+    """Reuse a previously published release, not an unapproved branch or a mutable tag alone.
+    The old manifest is read from the pinned commit, not from a newly edited list.
+    """
+    baseline = manifest.get("published_baseline")
+    if baseline is None:
+        return set(), []
+    if not isinstance(baseline, dict):
+        return set(), ["published baseline must be an object"]
+    tag, sha = baseline.get("tag"), baseline.get("commit")
+    if not isinstance(tag, str) or not re.fullmatch(r"custom-[1-9][0-9]*", tag) or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        return set(), ["invalid published baseline tag or commit"]
+    try:
+        if int(tag.split("-")[1]) >= manifest["build"]:
+            raise ValueError("baseline must precede the release being built")
+        release = api.get(f"releases/tags/{tag}")
+        ref = api.get(f"git/ref/tags/{tag}")["object"]
+        if (release.get("tag_name") != tag or not release.get("published_at")
+                or release.get("draft") or release.get("prerelease")
+                or release.get("target_commitish") != sha
+                or ref.get("type") != "commit" or ref.get("sha") != sha):
+            raise ValueError("published release and pinned tag do not identify the same commit")
+        if not ancestor(sha, head):
+            raise ValueError("published baseline is not in release history")
+        previous = load_scope(root, sha)
+        if previous.get("branch") != branch or previous.get("build") != int(tag.split("-")[1]):
+            raise ValueError("published baseline manifest does not match branch/build")
+        old = previous["required_pull_requests"]
+        if not isinstance(old, list) or not all(type(n) is int and n > 0 for n in old):
+            raise ValueError("published baseline scope is malformed")
+        if not set(old).issubset(manifest.get("required_pull_requests", [])):
+            raise ValueError("historical required PRs are missing from release scope")
+        return set(old), []
+    except Exception as error:
+        return set(), [f"published baseline could not be verified: {error}"]
+
+
+def check(manifest, api, head, branch, root=".", ancestor=is_ancestor, load_scope=published_scope):
     problems = []
     if manifest.get("branch") != branch:
         problems.append(f"the manifest is for '{manifest.get('branch')}', this run is on '{branch}'")
@@ -73,7 +116,15 @@ def check(manifest, api, head, branch, root=".", ancestor=is_ancestor):
     except Exception as error:  # noqa: BLE001 - unreadable means unconfirmed, which blocks
         problems.append(f"could not read the head of {branch} ({error})")
 
+    historical, baseline_errors = baseline_pulls(manifest, api, head, branch, root, ancestor, load_scope)
+    problems += baseline_errors
+    if baseline_errors:
+        return problems
+    if historical:
+        print(f"Reusing {len(historical)} PRs from the pinned published baseline; checking all new PRs.")
     for number in manifest.get("required_pull_requests", []):
+        if number in historical:
+            continue
         try:
             pull = api.get(f"pulls/{number}")
         except Exception as error:  # noqa: BLE001
