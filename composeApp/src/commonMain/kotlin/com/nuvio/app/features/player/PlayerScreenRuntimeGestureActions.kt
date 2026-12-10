@@ -263,7 +263,11 @@ internal fun PlayerScreenRuntime.handleDoubleTapSeek(direction: PlayerSeekDirect
 }
 
 internal fun PlayerScreenRuntime.cycleResizeMode() {
-    val nextMode = resizeMode.next()
+    // A pinch zoom sits on top of the resize mode. While zoomed, the button first brings the
+    // video back to the original picture (Fit, no zoom) instead of cycling on the zoomed one.
+    val zoomed = (playerController?.videoZoomScale() ?: VideoZoomMin) > VideoZoomMin + 0.01f
+    playerController?.setVideoZoomScale(VideoZoomMin)
+    val nextMode = if (zoomed) PlayerResizeMode.Fit else resizeMode.next()
     resizeMode = nextMode
     lastSyncedSettingsResizeMode = nextMode
     PlayerSettingsRepository.setResizeMode(nextMode)
@@ -413,7 +417,7 @@ internal fun PlayerScreenRuntime.beginSubtitleGesture() {
 
 /**
  * [zoom] scales the font size and [upwardFraction] (of the player height) moves the subtitles;
- * the offset unit is 1/1000 of the height, so the text follows the finger.
+ * the offset unit is 1/1250 of the height (see [SubtitleGestureOffsetPerHeight]), so the text follows the finger.
  */
 internal fun PlayerScreenRuntime.updateSubtitleGesture(zoom: Float, upwardFraction: Float) {
     var startFontSize = 0
@@ -421,7 +425,7 @@ internal fun PlayerScreenRuntime.updateSubtitleGesture(zoom: Float, upwardFracti
         startFontSize = start.fontSizeSp
         start.copy(
             fontSizeSp = (start.fontSizeSp * zoom).roundToInt().coerceIn(subtitleFontSizeRangeSp),
-            bottomOffset = (start.bottomOffset + upwardFraction * 1000f).roundToInt()
+            bottomOffset = (start.bottomOffset + upwardFraction * SubtitleGestureOffsetPerHeight).roundToInt()
                 .coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX),
         )
     }
@@ -443,5 +447,12 @@ internal fun PlayerScreenRuntime.endSubtitleGesture() {
     subtitleGestureSession.flush()
     liveGestureFeedback = null
 }
+
+/**
+ * Offset units per player height for a subtitle drag. The offset range (0..1000) spans only the
+ * free space above and below the caption, about 80% of the height, so 1000 per height made the
+ * text lag behind the finger and feel stuck before the ends.
+ */
+private const val SubtitleGestureOffsetPerHeight = 1250f
 
 private val PendingSeekWindow = 1_500.milliseconds

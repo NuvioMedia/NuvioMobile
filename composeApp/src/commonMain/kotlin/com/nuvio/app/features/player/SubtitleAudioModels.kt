@@ -84,7 +84,7 @@ internal fun audioAmplificationGain(db: Int): Double =
     10.0.pow(db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB) / 20.0)
 
 internal val subtitleFontSizeRangeSp: IntRange
-    get() = if (isIos) 6..40 else 12..40
+    get() = if (isIos) 6..60 else 12..60
 
 data class SubtitleStyleState(
     val textColor: Color = Color.White,

@@ -11,7 +11,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToLong
+import kotlin.math.sign
 
 internal fun Modifier.playerSurfaceTapGestures(
     layoutSize: IntSize,
@@ -122,12 +124,16 @@ internal fun Modifier.playerSurfaceDragGestures(
                 down.position.x < width / 2f -> PlayerSideGesture.Brightness
                 else -> PlayerSideGesture.Volume
             }
-            val startsOnCaption = subtitleBounds?.contains(down.position, 24.dp.toPx()) == true
+            val startsOnCaption = subtitleBounds?.contains(down.position, SubtitleTouchMargin.toPx()) == true
             // The broad side-control exclusion includes the normal subtitle baseline on phones.
             // A rendered caption there remains draggable up to the actual system gesture inset.
             val systemEdge = isInBackGestureEdge || down.position.y < systemTopPx ||
                 down.position.y >= height - systemBottomPx || (isInSideGestureSystemEdge && !startsOnCaption)
-            val subtitleGesturesActive = startsOnCaption && subtitleGestures?.enabled?.value == true
+            // Real system zones (back gesture, status and navigation bars). A pinch may start in the
+            // broad side-control exclusion: that is where the subtitles sit.
+            val inSystemGestureZone = isInBackGestureEdge || down.position.y < systemTopPx ||
+                down.position.y >= height - systemBottomPx
+            var subtitleGesturesActive = startsOnCaption && subtitleGestures?.enabled?.value == true
             val initialVideoScale = videoController?.videoZoomScale() ?: 1f
 
             val initialBrightness = if (region == PlayerSideGesture.Brightness) {
@@ -146,6 +152,7 @@ internal fun Modifier.playerSurfaceDragGestures(
             var totalDy = 0f
             var gestureMode: PlayerGestureMode? = null
             var verticalGestureActivationDy = 0f
+            var horizontalSeekActivationDx = 0f
             val horizontalSeekBaselineMs = currentPositionMsState.value
             var horizontalSeekPreviewMs = horizontalSeekBaselineMs
             var secondPointer: androidx.compose.ui.input.pointer.PointerId? = null
@@ -179,15 +186,24 @@ internal fun Modifier.playerSurfaceDragGestures(
                 if (secondPointer != null && (pressedPointers.size != 2 || pressedPointers.none { it.id == secondPointer })) {
                     subtitleTransformEnded = true
                 }
-                if (gestureMode == null && !systemEdge && pressedPointers.size >= 2) {
+                if (gestureMode == null && !inSystemGestureZone && pressedPointers.size >= 2) {
                     // A second finger turns the gesture into a subtitle pinch/drag.
                     deactivateHoldToSpeedState.value()
                     if (pressedPointers.size != 2) return@awaitEachGesture
                     secondPointer = pressedPointers.first { it.id != down.id }.id
                     subtitlePinchStartSpread = pointerSpread(pressedPointers)
                     subtitlePinchStartCentroidY = pointerCentroidY(pressedPointers)
-                    if (startsOnCaption && (!subtitleGesturesActive || !PlayerGestureOption.ResizeCaption.enabled(gestureOptions)) ||
-                        !startsOnCaption && !PlayerGestureOption.ZoomVideo.enabled(gestureOptions)
+                    // Either finger, or the point between them, near the caption makes it a
+                    // subtitle pinch. Before, only the first finger counted, so a pinch around
+                    // the caption often zoomed the video instead.
+                    val pinchMargin = SubtitlePinchTouchMargin.toPx()
+                    val pinchOnCaption = startsOnCaption || subtitleBounds != null && (
+                        pressedPointers.any { subtitleBounds.contains(it.position, pinchMargin) } ||
+                            subtitleBounds.contains(pointerCentroid(pressedPointers), pinchMargin)
+                        )
+                    subtitleGesturesActive = pinchOnCaption && subtitleGestures?.enabled?.value == true
+                    if (pinchOnCaption && (!subtitleGesturesActive || !PlayerGestureOption.ResizeCaption.enabled(gestureOptions)) ||
+                        !pinchOnCaption && (systemEdge || !PlayerGestureOption.ZoomVideo.enabled(gestureOptions))
                     ) return@awaitEachGesture
                     gestureMode = if (subtitleGesturesActive) {
                         subtitleGestures?.begin?.value?.invoke()
@@ -206,8 +222,8 @@ internal fun Modifier.playerSurfaceDragGestures(
                     val horizontalDominant =
                         !holdToSpeedActive &&
                             !systemEdge &&
-                            abs(totalDx) > viewConfiguration.touchSlop &&
-                            abs(totalDx) > abs(totalDy)
+                            abs(totalDx) > viewConfiguration.touchSlop * PlayerHorizontalSeekTouchSlopMultiplier &&
+                            abs(totalDx) > abs(totalDy) * PlayerHorizontalSeekDominanceRatio
                     val verticalDominant =
                         !systemEdge && !holdToSpeedActive &&
                             abs(totalDy) > verticalGestureActivationSlop &&
@@ -216,6 +232,9 @@ internal fun Modifier.playerSurfaceDragGestures(
                     gestureMode = when {
                         horizontalDominant && !startsOnCaption && PlayerGestureOption.Seek.enabled(gestureOptions) -> {
                             deactivateHoldToSpeedState.value()
+                            // Counted from where the seek starts, so the time does not jump by
+                            // the distance needed to recognise the swipe.
+                            horizontalSeekActivationDx = totalDx
                             PlayerGestureMode.HorizontalSeek
                         }
 
@@ -254,13 +273,11 @@ internal fun Modifier.playerSurfaceDragGestures(
 
                 when (gestureMode) {
                     PlayerGestureMode.HorizontalSeek -> {
-                        val sensitivitySeconds = when {
-                            currentDurationMsState.value >= 3_600_000L -> 120f
-                            currentDurationMsState.value >= 1_800_000L -> 90f
-                            else -> 60f
-                        }
-                        val previewOffsetMs =
-                            ((totalDx / width) * sensitivitySeconds * 1000f).roundToLong()
+                        val previewOffsetMs = horizontalSeekOffsetMs(
+                            dx = totalDx - horizontalSeekActivationDx,
+                            width = width,
+                            durationMs = currentDurationMsState.value,
+                        )
                         val unclampedPreviewMs = horizontalSeekBaselineMs + previewOffsetMs
                         horizontalSeekPreviewMs = currentDurationMsState.value
                             .takeIf { it > 0L }
@@ -303,8 +320,8 @@ internal fun Modifier.playerSurfaceDragGestures(
                             val spread = pointerSpread(pressedPointers)
                             val ratio = spread / subtitlePinchStartSpread
                             if (subtitleZoomActive) {
-                                videoController?.setVideoZoomScale((initialVideoScale * ratio).coerceIn(0.5f, 4f))
-                            } else if (abs(ratio - 1f) > SubtitlePinchZoomDeadZone) {
+                                videoController?.setVideoZoomScale(pinchVideoZoomScale(initialVideoScale, ratio))
+                            } else if (abs(ratio - 1f) > VideoPinchZoomDeadZone) {
                                 subtitleZoomActive = true
                                 subtitlePinchStartSpread = spread
                             }
@@ -321,13 +338,19 @@ internal fun Modifier.playerSurfaceDragGestures(
                                 // Small dead zones keep a pinch from also nudging the position and
                                 // a two-finger drag from also resizing. Crossing one restarts from
                                 // there, so the size or position follows on smoothly, not with a jump.
-                                if (!subtitlePanActive && !subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
+                                // A two-finger move no longer blocks the pinch: fingers rarely move
+                                // apart without drifting a little, and that drift used to lock the
+                                // gesture into moving, so the size never changed.
+                                if (!subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
                                     subtitleZoomActive = true
                                     subtitlePinchStartSpread = spread
                                 }
                                 if (subtitleZoomActive) subtitleZoom = spread / subtitlePinchStartSpread
                             }
-                            if (PlayerGestureOption.MoveCaption.enabled(gestureOptions) && !subtitleZoomActive && !subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > viewConfiguration.touchSlop * 2f) {
+                            // A pinch moves its centre a little too: once resizing, moving needs a
+                            // clearly bigger drag.
+                            val panSlop = viewConfiguration.touchSlop * if (subtitleZoomActive) 6f else 3f
+                            if (PlayerGestureOption.MoveCaption.enabled(gestureOptions) && !subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > panSlop) {
                                 subtitlePanActive = true
                                 subtitlePinchStartCentroidY = centroidY
                             }
@@ -357,13 +380,62 @@ internal fun Modifier.playerSurfaceDragGestures(
         }
     }
 
-private const val SubtitlePinchZoomDeadZone = 0.06f
+private const val SubtitlePinchZoomDeadZone = 0.05f
+private const val VideoPinchZoomDeadZone = 0.10f
+private val SubtitleTouchMargin = 36.dp
+private val SubtitlePinchTouchMargin = 56.dp
+
+internal const val PlayerHorizontalSeekTouchSlopMultiplier = 2.5f
+internal const val PlayerHorizontalSeekDominanceRatio = 1.5f
+internal const val VideoZoomMin = 1f
+internal const val VideoZoomMax = 4f
+private const val VideoZoomSnapToOriginal = 0.08f
+private const val VideoZoomPinchDamping = 0.6f
+private const val HorizontalSeekCurve = 1.6f
+
+/**
+ * Seek offset for a horizontal swipe of [dx] pixels on a surface [width] wide. The curve keeps
+ * short swipes fine (a tenth of the width is 3 seconds in a film, half the width 40 seconds)
+ * while a full-width swipe still reaches 1, 1.5 or 2 minutes depending on the length of the
+ * video, as before. It used to be linear: a tenth of the width jumped 12 seconds, half the
+ * width a whole minute. Whole seconds only.
+ */
+internal fun horizontalSeekOffsetMs(dx: Float, width: Float, durationMs: Long): Long {
+    if (width <= 0f) return 0L
+    val rangeSeconds = when {
+        durationMs >= 3_600_000L -> 120f
+        durationMs >= 1_800_000L -> 90f
+        else -> 60f
+    }
+    val fraction = (abs(dx) / width).coerceAtMost(1.5f)
+    val seconds = (fraction.pow(HorizontalSeekCurve) * rangeSeconds).roundToLong()
+    return seconds * 1000L * sign(dx).toLong()
+}
+
+/**
+ * Video scale for a pinch whose finger spread changed by [ratio]. The pinch is damped (the video
+ * follows the fingers at a slower rate), never goes below the original size, and snaps back to
+ * exactly the original when released near it.
+ */
+internal fun pinchVideoZoomScale(initialScale: Float, ratio: Float): Float {
+    if (ratio <= 0f) return initialScale
+    val scale = (initialScale * ratio.pow(VideoZoomPinchDamping)).coerceIn(VideoZoomMin, VideoZoomMax)
+    return if (scale - VideoZoomMin < VideoZoomSnapToOriginal) VideoZoomMin else scale
+}
 
 private fun pointerSpread(pointers: List<androidx.compose.ui.input.pointer.PointerInputChange>): Float {
     if (pointers.size < 2) return 0f
     val first = pointers[0].position
     val second = pointers[1].position
     return hypot(first.x - second.x, first.y - second.y)
+}
+
+private fun pointerCentroid(pointers: List<androidx.compose.ui.input.pointer.PointerInputChange>): Offset {
+    if (pointers.isEmpty()) return Offset.Zero
+    return Offset(
+        pointers.sumOf { it.position.x.toDouble() }.toFloat() / pointers.size,
+        pointers.sumOf { it.position.y.toDouble() }.toFloat() / pointers.size,
+    )
 }
 
 private fun pointerCentroidY(pointers: List<androidx.compose.ui.input.pointer.PointerInputChange>): Float {
