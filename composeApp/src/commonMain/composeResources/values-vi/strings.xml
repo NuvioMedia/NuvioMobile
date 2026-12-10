@@ -658,6 +658,7 @@
         <item quantity="other">%1$d nội dung</item>
     </plurals>
     <string name="episodes_cd_watched">Đã xem</string>
+    <string name="cd_in_library">Trong thư viện</string>
     <string name="episodes_unavailable">Chưa phát sóng</string>
     <string name="episodes_season">Mùa %1$d</string>
     <string name="episodes_specials">Tập đặc biệt</string>
@@ -797,6 +798,7 @@
     <string name="settings_poster_description">Điều chỉnh độ rộng và bo tròn góc của thẻ.</string>
     <string name="settings_poster_hide_labels">Ẩn tiêu đề</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Luôn dùng phông nền kèm logo cho poster ngang</string>
+    <string name="settings_poster_show_library_badge">Hiển thị nhãn &quot;Trong thư viện&quot;</string>
     <string name="settings_poster_landscape_mode">Poster ngang</string>
     <string name="settings_poster_live_preview">Xem trước</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
