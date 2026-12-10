@@ -4,7 +4,16 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.0.
 [`3cfc311`](https://github.com/NuvioMedia/NuvioMobile/commit/3cfc311b494f25213f5b95a3afdfa619b83ceb50).
 Newest first.
 
-## Next build — player gestures and subtitle control
+## Next build — picture controls, easier gestures and a language settings page
+
+- MPV has manual brightness, contrast and gamma controls for SDR video, with apply and reset. They are disabled for HDR, Dolby Vision or unknown video, and the original picture returns when the source changes.
+- ExoPlayer draws ASS subtitles on a separate layer for HDR, HLG, Dolby Vision and unclassified video, so subtitle effects never touch their colors.
+- The resize button first returns a pinch-zoomed video to the original picture. Video pinch has a larger dead zone, is damped, and snaps back to 1x near the original size.
+- A pinch near a subtitle resizes the subtitle instead of zooming the video, with a wider hit area. Dragging a subtitle follows the finger, subtitles can sit lower, and the Android size limit rises from 40 to 60.
+- Title and poster language settings move to their own page: Layout › Title and poster language.
+- Shared TMDB requests for cards and the home hero, a bounded per-profile card cache, no repeated download state writes, and exact ABI matching in the updater (x86 no longer matches x86_64).
+
+## Build 20 — player gestures and subtitle control
 
 - Drag a visible text subtitle to move it or pinch to change its size. Separate switches control subtitle movement and size, video zoom, brightness, volume and seeking.
 - Subtitle settings include a live preview and separate portrait and landscape positions. The timing panel adjusts delay in 0.1-second steps while the video plays.

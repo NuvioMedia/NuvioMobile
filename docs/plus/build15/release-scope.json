@@ -1,5 +1,5 @@
 {
-  "_about": "Build 21 release scope. Reuse the published Build 20 baseline by its pinned commit; validate all new required PRs and retain historical scope for traceability. Publication still requires the exact release commit's gate and approvals.",
+  "_about": "Build 21 release scope: #160 (picture controls, HDR-safe ASS, architecture fixes), #161 (player gestures) and #164 (content-language settings page). Reuse the published Build 20 baseline by its pinned commit; retain historical scope for traceability. Publication still requires the exact release commit's gate and approvals.",
   "schema": 1,
   "build": 21,
   "branch": "custom-subtitles",
@@ -301,7 +301,9 @@
     156,
     157,
     158,
-    160
+    160,
+    161,
+    164
   ],
   "excluded_pull_requests": {
     "2": "Nuvio 1.1.0-beta.2 trial merge: pre-release, never part of Build 15 (owner's rule 9)",
