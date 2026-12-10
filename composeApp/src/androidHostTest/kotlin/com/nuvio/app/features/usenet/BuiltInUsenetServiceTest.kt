@@ -10,11 +10,19 @@ import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamAutoPlaySource
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.ktor.http.Url
 import io.mockk.mockk
+import java.util.Collections
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import okhttp3.HttpUrl
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -35,10 +43,13 @@ private class FakeMetadata(
 ) : UsenetMetadataSource {
     var titleLookups = 0
     var seasonLookups = 0
+    /** Title lookups that also asked for the title's other ids. */
+    var idLookups = 0
 
     override suspend fun title(imdbId: String?, tmdbId: String?, videoId: String, series: Boolean,
         details: UsenetSeriesDetails?, lookupIds: Boolean): UsenetTitleMetadata {
         titleLookups++
+        if (lookupIds) idLookups++
         return title(details).let { it.copy(imdbId = it.imdbId ?: imdbId, tmdbId = it.tmdbId ?: tmdbId) }
     }
 
@@ -869,5 +880,124 @@ class BuiltInUsenetServiceTest {
             .toList().lastGroup().streams
         assertEquals(listOf("Suits.2018.S01E02.1080p.NF.WEB-DL-TSRG"), streams.map { it.title })
         coVerify { client.search(indexer, match { it.imdbId == null && it.title == "Suits" && it.episode == 2 }, any(), any()) }
+    }
+
+    private class MemoryState : NewznabStateStorage {
+        private var value: String? = null
+        override fun load() = value
+        override fun save(value: String) { this.value = value }
+    }
+
+    /** An indexer whose TV searches take ids, a season and an episode, as well as a plain search. */
+    private val idCaps = """<caps><searching><search available="yes" supportedParams="q"/>
+        <tv-search available="yes" supportedParams="q,rid,tvdbid,imdbid,tvmazeid,season,ep"/>
+        <movie-search available="yes" supportedParams="q,imdbid,genre"/></searching></caps>"""
+    private val emptyPage = """<rss><channel></channel></rss>"""
+
+    private fun MockWebServer.indexer() = UsenetIndexer(name = "Test", apiUrl = url("/1/api?custom=1").toString(),
+        apiKey = "secret", searchMode = UsenetSearchMode.FORCED_QUERY)
+
+    /** Answers each request with [respond]'s body for its URL, and keeps the URLs asked. */
+    private fun MockWebServer.answer(respond: (HttpUrl) -> String): MutableList<HttpUrl> {
+        val asked = Collections.synchronizedList(mutableListOf<HttpUrl>())
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) =
+                MockResponse().setBody(respond(request.requestUrl!!.also { asked += it }))
+        }
+        return asked
+    }
+
+    private fun HttpUrl.isIdSearch() = NewznabProtocol.isIdSearch(Url(toString()))
+
+    @Test fun `a forced query asks once by title with the episode, even where ids are supported`() = runBlocking {
+        MockWebServer().use { server ->
+            val asked = server.answer { url ->
+                when (url.queryParameter("t")) {
+                    "caps" -> idCaps
+                    "search" -> if (url.queryParameter("q") == "The Show S02E03" &&
+                        url.queryParameter("season") == null && url.queryParameter("ep") == null) {
+                        """<rss><channel><item><title>The.Show.S02E03.1080p</title><link>/get?id=1</link></item></channel></rss>"""
+                    } else emptyPage
+                    else -> emptyPage
+                }
+            }
+            val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider), indexers = listOf(server.indexer()))
+            val metadata = FakeMetadata(title = { UsenetTitleMetadata(title = "The Show") })
+            val streams = BuiltInUsenetService(NewznabClient(MemoryState()), metadata)
+                .search(config, "series", "tmdb:10:2:3", null, null).toList().lastGroup().streams
+            assertEquals(listOf("The.Show.S02E03.1080p"), streams.map { it.title })
+            assertEquals(listOf("caps", "search"), asked.map { it.queryParameter("t") })
+            assertEquals("5000", asked.last().queryParameter("cat"))
+            assertFalse(asked.last().isIdSearch())
+            // No indexer searches by id, so the title's other ids are not looked up.
+            assertEquals(0, metadata.idLookups)
+        }
+    }
+
+    @Test fun `a forced movie query uses the catalog's title when TMDB gives none`() = runBlocking {
+        MockWebServer().use { server ->
+            val asked = server.answer { url ->
+                when (url.queryParameter("t")) {
+                    "caps" -> idCaps
+                    "search" -> """<rss><channel>
+                        <item><title>Dune.1984.1080p</title><link>/1984</link></item>
+                        <item><title>Dune.2021.1080p</title><link>/2021</link></item>
+                        </channel></rss>"""
+                    else -> emptyPage
+                }
+            }
+            val catalog = FakeCatalog(held = mapOf(
+                "movie:tt1160419" to MetaDetails(id = "tt1160419", type = "movie", name = "Dune", releaseInfo = "2021")))
+            val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider), indexers = listOf(server.indexer()))
+            val streams = BuiltInUsenetService(NewznabClient(MemoryState()), FakeMetadata(title = { UsenetTitleMetadata() }),
+                catalog = catalog).search(config, "movie", "tt1160419", null, null).toList().lastGroup().streams
+            assertEquals(listOf("Dune.2021.1080p"), streams.map { it.title })
+            assertEquals(listOf("caps", "search"), asked.map { it.queryParameter("t") })
+            val query = asked.last()
+            assertEquals("Dune", query.queryParameter("q"))
+            assertEquals("2000", query.queryParameter("cat"))
+            assertNull(query.queryParameter("year"))
+            assertFalse(query.isIdSearch())
+            // The catalog's held copy is enough: the title is not fetched again.
+            assertFalse("fetched movie:tt1160419" in catalog.asked)
+        }
+    }
+
+    @Test fun `a forced query applies each title filter on its own and sends no ids`() = runBlocking {
+        MockWebServer().use { server ->
+            val asked = server.answer { url ->
+                if (url.queryParameter("t") == "caps") {
+                    """<caps><searching><tv-search available="yes" supportedParams="tmdbid,season,ep,q"/></searching></caps>"""
+                } else """<rss xmlns:n="urn:newznab"><channel>
+                    <item><title>Marvels.Daredevil.S01E03.1080p</title><link>/a</link><n:attr name="tmdb" value="61889"/></item>
+                    <item><title>Another.Daredevil.S01E03.1080p</title><link>/b</link><n:attr name="tmdbid" value="99"/></item>
+                    <item><title>Marvels.Daredevil.Season.1.Episode.4</title><link>/c</link><n:attr name="tmdbid" value="61889"/></item>
+                    <item><title>Daredevil.S01E03.2160p</title><link>/d</link><n:attr name="tmdbid" value="99"/></item>
+                    <item><title>Daredevil.S01E03.720p</title><link>/e</link></item>
+                    <item><title>Another.Daredevil.S01E03.720p</title><link>/f</link></item>
+                    </channel></rss>"""
+            }
+            val service = BuiltInUsenetService(NewznabClient(MemoryState()), FakeMetadata(title = { UsenetTitleMetadata(title = "Daredevil") }))
+            // An id in the endpoint's own parameters is not sent with a title search.
+            val indexer = server.indexer().copy(apiUrl = server.url("/api?custom=1&tmdbid=99").toString())
+            suspend fun search(strict: Boolean, rejectConflicts: Boolean = indexer.rejectConflictingIds): Set<String?> {
+                val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider),
+                    indexers = listOf(indexer.copy(strictTitleMatching = strict, rejectConflictingIds = rejectConflicts)))
+                return service.search(config, "series", "tmdb:61889:1:3", null, null).toList().lastGroup().streams.map { it.title }.toSet()
+            }
+            val confirmed = setOf("Marvels.Daredevil.S01E03.1080p", "Daredevil.S01E03.720p")
+            val ambiguous = "Another.Daredevil.S01E03.720p"
+            val wrongExact = "Daredevil.S01E03.2160p"
+            val wrongAmbiguous = "Another.Daredevil.S01E03.1080p"
+            assertEquals(confirmed + ambiguous, search(strict = false))
+            assertEquals(confirmed, search(strict = true))
+            assertEquals(confirmed + wrongExact, search(strict = true, rejectConflicts = false))
+            assertEquals(confirmed + ambiguous + wrongExact + wrongAmbiguous, search(strict = false, rejectConflicts = false))
+            val queries = asked.filter { it.queryParameter("t") != "caps" }
+            assertEquals(4, queries.size)
+            assertTrue(queries.all { it.queryParameter("t") == "tvsearch" && it.queryParameter("q") == "Daredevil" &&
+                it.queryParameter("season") == "1" && it.queryParameter("ep") == "3" &&
+                it.queryParameter("custom") == "1" && !it.isIdSearch() })
+        }
     }
 }
