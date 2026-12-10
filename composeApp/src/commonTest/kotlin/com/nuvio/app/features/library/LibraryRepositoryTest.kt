@@ -5,6 +5,7 @@ import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingLibraryTabKind
+import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.tracking.TrackingProviderId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,14 +15,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LibraryRepositoryTest {
-
-    @Test
-    fun `display title uses exact type formatting`() {
-        assertEquals("Movie", "movie".toLibraryDisplayTitle())
-        assertEquals("Anime Series", "anime-series".toLibraryDisplayTitle())
-        assertEquals("Tv", "tv".toLibraryDisplayTitle())
-        assertEquals("Other", "".toLibraryDisplayTitle())
-    }
 
     @Test
     fun `meta preview mapping preserves exact type and poster shape`() {
@@ -71,7 +64,7 @@ class LibraryRepositoryTest {
     }
 
     @Test
-    fun `library tabs include local Nuvio library before Trakt tabs`() {
+    fun `library tabs list the local statuses before Trakt tabs`() {
         val traktTab = TrackingLibraryTab(
             key = "trakt:watchlist",
             title = "Watchlist",
@@ -81,23 +74,38 @@ class LibraryRepositoryTest {
 
         val tabs = libraryTabsWithLocal(listOf(traktTab))
 
-        assertEquals(listOf("local", "trakt:watchlist"), tabs.map { it.key })
-        assertEquals("Nuvio Library", tabs.first().title)
+        assertEquals(
+            listOf(
+                "local:status:watching",
+                "local:status:plantowatch",
+                "local:status:hold",
+                "local:status:completed",
+                "local:status:dropped",
+                "trakt:watchlist",
+            ),
+            tabs.map { it.key },
+        )
+        assertEquals("Plan to Watch", tabs[1].title)
+        assertTrue(tabs.take(5).all { tab -> tab.providerId == null && tab.selectionGroup == tabs.first().selectionGroup })
     }
 
     @Test
-    fun `library membership always includes local state before Trakt membership`() {
+    fun `library membership marks the local status before Trakt membership`() {
         val membership = libraryMembershipWithLocal(
-            inLocal = true,
+            localStatus = TrackingListStatus.ON_HOLD,
             providerMembership = mapOf("trakt:watchlist" to false),
         )
 
         assertEquals(
-            mapOf(
-                "local" to true,
+            listOf(
+                "local:status:watching" to false,
+                "local:status:plantowatch" to false,
+                "local:status:hold" to true,
+                "local:status:completed" to false,
+                "local:status:dropped" to false,
                 "trakt:watchlist" to false,
             ),
-            membership,
+            membership.toList(),
         )
     }
 

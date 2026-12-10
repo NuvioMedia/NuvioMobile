@@ -174,6 +174,7 @@ import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingMembershipApplyResult
 import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.tracking.toggleTrackingLibraryMembership
 import com.nuvio.app.features.updater.AppUpdaterHost
 import com.nuvio.app.features.updater.AppUpdaterPlatform
@@ -2033,6 +2034,7 @@ internal fun MainAppContent(
 
             TrackingListPickerDialog(
                 visible = showLibraryListPicker,
+                preferredProviderId = librarySourceMode.providerId,
                 title = pickerTitle,
                 tabs = pickerTabs,
                 membership = pickerMembership,

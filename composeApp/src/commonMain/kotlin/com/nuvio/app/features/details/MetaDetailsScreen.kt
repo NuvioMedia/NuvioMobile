@@ -162,6 +162,7 @@ import com.nuvio.app.features.tracking.toggleTrackingLibraryMembership
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingRatings
+import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.trailer.TrailerPlaybackResolver
 import com.nuvio.app.features.trailer.TrailerPlaybackSource
 import com.nuvio.app.features.watched.WatchedRepository
@@ -1613,6 +1614,7 @@ fun MetaDetailsScreen(
 
                         TrackingListPickerDialog(
                             visible = showLibraryListPicker,
+                            preferredProviderId = libraryUiState.sourceMode.providerId,
                             title = meta.name,
                             tabs = pickerTabs,
                             membership = pickerMembership,

@@ -351,6 +351,10 @@ internal class LibraryLocalState {
         )
     }
 
+    fun find(id: String, type: String): LibraryItem? = synchronized(lock) {
+        itemsById[libraryItemKey(id, type)]
+    }
+
     fun contains(id: String, type: String): Boolean = synchronized(lock) {
         itemsById.containsKey(libraryItemKey(id, type))
     }
