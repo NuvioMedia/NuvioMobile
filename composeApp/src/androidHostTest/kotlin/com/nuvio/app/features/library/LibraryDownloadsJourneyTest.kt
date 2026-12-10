@@ -12,7 +12,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import com.nuvio.app.AppScreenTab
@@ -127,13 +130,13 @@ class LibraryDownloadsJourneyTest {
 
         poster("Series One").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
-        compose.onNodeWithText("Second Night").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Second Night", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Manage downloads").assertDoesNotExist()
 
         pressBack()
 
-        compose.onNodeWithText("Pilot").assertDoesNotExist()
+        compose.onNodeWithText("Pilot", substring = true).assertDoesNotExist()
         // Back lands on the Downloads tab it came from, not on the default Saved tab.
         compose.onNodeWithText("Manage downloads").assertIsDisplayed()
         poster("Film One").assertIsDisplayed()
@@ -199,12 +202,12 @@ class LibraryDownloadsJourneyTest {
         openDownloadsTab()
         poster("Series One").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
 
         restoration.emulateSavedInstanceStateRestore()
 
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
-        compose.onNodeWithText("Second Night").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Second Night", substring = true).assertIsDisplayed()
         pressBack()
         compose.onNodeWithText("Manage downloads").assertIsDisplayed()
         poster("Film One").assertIsDisplayed()
@@ -274,9 +277,13 @@ class LibraryDownloadsJourneyTest {
 
         compose.onNodeWithText("Manage downloads").performClick()
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("Delete") and hasAnyAncestor(hasText("Film Two"))).performClick()
+        // Nuvio's downloads screen: long-press opens the title's actions; Delete asks once.
+        compose.onNodeWithText("Film Two").performTouchInput { longClick() }
         compose.waitForIdle()
-        compose.onNodeWithText("Yes").performClick()
+        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Delete Film Two?").assertIsDisplayed()
+        compose.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Film Two").assertDoesNotExist()
         compose.onNodeWithText("Film One").assertIsDisplayed()
