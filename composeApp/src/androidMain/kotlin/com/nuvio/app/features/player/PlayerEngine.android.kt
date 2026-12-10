@@ -322,6 +322,7 @@ private fun ExoPlayerSurface(
     val subtitleStyleGuard = remember { SubtitleStyleGuard() }
     var decoderPriorityOverride by remember(playerSourceKey) { mutableStateOf<Int?>(null) }
     var fallbackStartPositionMs by remember(playerSourceKey) { mutableStateOf<Long?>(null) }
+    var audioDisabledFallback by remember(playerSourceKey) { mutableStateOf(false) }
     var playbackResumeGeneration by remember(playerSourceKey) { mutableStateOf(0) }
     val stallSession = remember(playerSourceKey) { PlaybackReopenSession(initialPositionMs) }
     val effectiveDecoderPriority = decoderPriorityOverride ?: playerSettings.decoderPriority
@@ -455,6 +456,7 @@ private fun ExoPlayerSurface(
         normalizedStreamType,
         useYoutubeChunkedPlayback,
         effectiveDecoderPriority,
+        audioDisabledFallback,
         initialPositionRequestKey,
         playerSettings.exoNativeMemoryEnabled,
         playerSettings.bufferEngineEnabled,
@@ -528,6 +530,9 @@ private fun ExoPlayerSurface(
                 runCatching { captioningManager.locale }.getOrNull()?.let { locale ->
                     parameters = parameters.setPreferredTextLanguage(locale.isO3Language)
                 }
+            }
+            if (audioDisabledFallback) {
+                parameters = parameters.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             }
             if (playerSettings.subtitleStyle.useForcedSubtitles) {
                 parameters = parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -762,7 +767,10 @@ private fun ExoPlayerSurface(
                 latestOnError.value(null)
                 return
             }
-            latestOnError.value(runBlocking { error.toDisplayMessage() })
+            val displayMessage = runBlocking { error.toDisplayMessage() }
+            latestOnError.value(
+                if (error.isAudioDrmFailure()) "[audio-drm] $displayMessage" else displayMessage,
+            )
         }
 
         val listener = object : Player.Listener {
@@ -1086,6 +1094,11 @@ private fun ExoPlayerSurface(
                 override fun retry() {
                     exoPlayer.prepare()
                     exoPlayer.playWhenReady = true
+                }
+
+                override fun playWithoutAudio() {
+                    audioDisabledFallback = true
+                    fallbackStartPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 }
 
                 override fun setPlaybackSpeed(speed: Float) {
@@ -1636,19 +1649,21 @@ private fun LibmpvPlayerSurface(
                                 } else {
                                     null
                                 }
+                                val audioDrm = mpvErrorLooksAudio(fileError, logLine, codecContext)
                                 latestOnError.value(
-                                    mpvErrorMessage(
-                                        fileError = fileError,
-                                        logLine = logLine,
-                                        codecContext = codecContext,
-                                        fallback = getString(Res.string.player_unable_to_play_stream),
-                                        httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
-                                        statusExplanation = if (httpCode == null) {
-                                            mpvNonHttpExplanationText(fileError, logLine)
-                                        } else {
-                                            ""
-                                        },
-                                    ),
+                                    (if (audioDrm) "[audio-drm] " else "") +
+                                        mpvErrorMessage(
+                                            fileError = fileError,
+                                            logLine = logLine,
+                                            codecContext = codecContext,
+                                            fallback = getString(Res.string.player_unable_to_play_stream),
+                                            httpExplanation = httpCode?.let { httpStatusExplanationText(it) }.orEmpty(),
+                                            statusExplanation = if (httpCode == null) {
+                                                mpvNonHttpExplanationText(fileError, logLine)
+                                            } else {
+                                                ""
+                                            },
+                                        ),
                                 )
                             } else {
                                 latestOnSnapshot.value(snapshot)
@@ -2016,6 +2031,7 @@ private class NuvioLibmpvView(
         mpv.setPropertyBoolean("keep-open", true)
         mpv.setPropertyBoolean("input-default-bindings", true)
         mpv.setPropertyBoolean("audio-fallback-to-null", true)
+        mpv.setOptionString("stop-playback-on-init-failure", "no").logIfMpvError("stop-playback-on-init-failure")
     }
 
     override fun observeProperties() {
@@ -2107,14 +2123,18 @@ private class NuvioLibmpvView(
         }
     }
 
-    private fun loadCurrentSourceNow(playWhenReady: Boolean, resumePositionMs: Long = 0L) {
+    private fun loadCurrentSourceNow(
+        playWhenReady: Boolean,
+        resumePositionMs: Long = 0L,
+        disableAudio: Boolean = false,
+    ) {
         val sourceUrl = currentSourceUrl ?: return
         startupAttemptId.incrementAndGet()
         applyRequestHeadersNow(currentRequestHeaders)
         // Global like the headers, so it is set again (or cleared) before every file.
         mpv.setPropertyString("demuxer-lavf-o", currentClearKeys?.let(::clearKeyLavfOptions).orEmpty())
         setPausedNow(!playWhenReady)
-        mpv.setPropertyString("aid", "auto")
+        mpv.setPropertyString("aid", if (disableAudio) "no" else "auto")
         fileLoaded = false
         if (resumePositionMs > 0L) {
             val startOption = String.format(Locale.US, "start=+%.3f", resumePositionMs / 1000.0)
@@ -2122,8 +2142,10 @@ private class NuvioLibmpvView(
         } else {
             mpv.command("loadfile", sourceUrl.toMpvSource(), "replace")
         }
-        currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
-            mpv.command("audio-add", sourceAudioUrl.toMpvSource(), "auto")
+        if (!disableAudio) {
+            currentSourceAudioUrl?.takeIf { it.isNotBlank() }?.let { sourceAudioUrl ->
+                mpv.command("audio-add", sourceAudioUrl.toMpvSource(), "auto")
+            }
         }
         setPausedNow(!playWhenReady)
     }
@@ -2316,6 +2338,12 @@ private class NuvioLibmpvView(
             override fun seekBy(offsetMs: Long) = this@NuvioLibmpvView.seekByMs(offsetMs)
 
             override suspend fun getChapters(): List<PlayerChapter> = this@NuvioLibmpvView.readChapters()
+
+            override fun playWithoutAudio() {
+                executeMpv {
+                    loadCurrentSourceNow(playWhenReady = true, disableAudio = true)
+                }
+            }
 
             override fun retry() {
                 onRetry()
@@ -2903,6 +2931,28 @@ private fun ExoPlayer.restoreTrackSelection(selection: TrackSelectionSnapshot): 
     }
 
     return selectTrackByIndex(selection.trackType, selection.index)
+}
+
+internal fun isAudioDrmFailure(errorCode: Int, failingMimeType: String?, details: String): Boolean {
+    if (errorCode != PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR) return false
+    if (failingMimeType != null) return MimeTypes.isAudio(failingMimeType)
+    val message = details.lowercase()
+    return message.contains("mediacodecaudiorenderer") ||
+        message.contains("media codec audio renderer") ||
+        message.contains("audiotrack")
+}
+
+private fun PlaybackException.isAudioDrmFailure(): Boolean {
+    val failingMime = (this as? androidx.media3.exoplayer.ExoPlaybackException)
+        ?.rendererFormat?.sampleMimeType
+    val details = buildString {
+        append(message ?: "")
+        append(' ')
+        append(cause?.message ?: "")
+        append(' ')
+        append(cause?.cause?.message ?: "")
+    }
+    return isAudioDrmFailure(errorCode, failingMime, details)
 }
 
 private fun PlaybackException.isDecoderFailure(): Boolean =
@@ -3777,4 +3827,20 @@ private fun Format.exoBitDepth(): Int? {
         // dvav/dva1 (DV profile 9) is 8-bit AVC — no fallback needed
         else -> null
     }
+}
+
+private fun mpvErrorLooksAudio(
+    fileError: String?,
+    logLine: String?,
+    codecContext: String?,
+): Boolean {
+    val text = listOfNotNull(fileError, logLine, codecContext)
+        .joinToString(" ")
+        .lowercase()
+    if (text.isBlank()) return false
+    return text.contains("audio decoder") ||
+        text.contains("audio output") ||
+        text.contains("ad/") ||
+        text.contains("ao/") ||
+        (text.contains("decrypt") && text.contains("audio"))
 }

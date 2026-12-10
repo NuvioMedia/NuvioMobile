@@ -118,6 +118,10 @@ actual fun PlatformPlayerSurface(
                 bridge.retry()
             }
 
+            override fun playWithoutAudio() {
+                bridge.reloadVideoOnly()
+            }
+
             override fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {
                 runCatching {
                     bridge.updateNowPlayingMetadata(

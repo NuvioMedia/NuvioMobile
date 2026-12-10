@@ -47,6 +47,8 @@ import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+private const val AUDIO_DRM_ERROR_PREFIX = "[audio-drm] "
+
 @Composable
 internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     partyPanelWidth: Dp,
@@ -54,6 +56,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     dockPartyPanel: Boolean,
 ) {
     val runtime = this
+    val audioUnavailableHint = org.jetbrains.compose.resources.stringResource(
+        nuvio.composeapp.generated.resources.Res.string.compose_player_audio_unavailable_hint,
+    )
     val isInPip = rememberIsInPictureInPicture()
     val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
     val isEpisode = activeSeasonNumber != null && activeEpisodeNumber != null
@@ -278,7 +283,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         if (message != null && maybeFailoverPlaybackEngine(resolvedAutoEngine)) {
                             return@PlatformPlayerSurface
                         }
-                        errorMessage = message
+                        val audioDrmError = message?.startsWith(AUDIO_DRM_ERROR_PREFIX) == true
+                        val displayMessage = message?.removePrefix(AUDIO_DRM_ERROR_PREFIX)
+                        audioOnlyFallbackAvailable = audioDrmError
+                        errorMessage = if (audioDrmError && displayMessage != null) {
+                            "$displayMessage\n\n$audioUnavailableHint"
+                        } else {
+                            message
+                        }
                         if (message != null) {
                             scrubbingPositionMs = null
                             controlsVisible = !playerControlsLocked
@@ -625,10 +637,19 @@ private fun BoxScope.RenderPlaybackOverlays(
         onContinueStillWatching = { if (!partyBlocksControl()) onStillWatchingContinue() },
         onExitStillWatching = { exitFromStillWatching() },
         errorMessage = errorMessage,
-            onDismissError = {
-                flushWatchProgress()
-                args.onBack()
-            },
+        onPlayWithoutAudio = if (audioOnlyFallbackAvailable) {
+            {
+                playerController?.playWithoutAudio()
+                errorMessage = null
+                audioOnlyFallbackAvailable = false
+            }
+        } else {
+            null
+        },
+        onDismissError = {
+            flushWatchProgress()
+            args.onBack()
+        },
         )
     }
 }

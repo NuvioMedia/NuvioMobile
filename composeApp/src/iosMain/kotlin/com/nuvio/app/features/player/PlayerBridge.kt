@@ -24,6 +24,8 @@ interface NuvioPlayerBridge {
     fun setSystemControlHandler(handler: PlayerSystemControlHandler?)
     fun getKeepsPlaybackInBackground(): Boolean
     fun retry()
+    /** Reloads the last file with the audio track disabled. */
+    fun reloadVideoOnly()
     fun updateNowPlayingMetadata(
         title: String,
         subtitle: String?,
