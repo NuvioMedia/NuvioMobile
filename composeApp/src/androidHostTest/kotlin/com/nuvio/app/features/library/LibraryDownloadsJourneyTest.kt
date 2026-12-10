@@ -111,7 +111,7 @@ class LibraryDownloadsJourneyTest {
         seed(movie("film-one", "Film One", DownloadStatus.Completed, videoFile("film-one.mkv")), *series())
         showRecorded()
         openDownloadsTab()
-        assertTrue("2 downloaded episode(s)" in posterDescription("Series One"), posterDescription("Series One"))
+        assertTrue("2 episodes" in posterDescription("Series One"), posterDescription("Series One"))
 
         poster("Series One").performClick()
 
@@ -253,7 +253,7 @@ class LibraryDownloadsJourneyTest {
         compose.onNodeWithText("Manage downloads").assertIsDisplayed()
         assertEquals("Film One, Movie", posterDescription("Film One"))
         assertTrue("Paused" in posterDescription("Paused Film"), posterDescription("Paused Film"))
-        assertTrue("2 downloaded episode(s)" in posterDescription("Series One"), posterDescription("Series One"))
+        assertTrue("2 episodes" in posterDescription("Series One"), posterDescription("Series One"))
         assertTrue(file.exists())
     }
 
