@@ -7,4 +7,25 @@
     <string name="autosync_status_no_fit">Mogą nie pasować</string>
     <string name="autosync_status_no_reference">Brak napisów w wideo</string>
     <string name="autosync_status_failed">Nieudana</string>
+    <string name="autosync_status_disabled">Wyłączona</string>
+    <string name="subtitle_sync_panel_title">Synchronizacja napisów</string>
+    <string name="subtitle_sync_force_audio">Synchronizuj z dźwiękiem</string>
+    <string name="subtitle_sync_force_audio_desc">Pomija napisy w wideo i dopasowuje te napisy do dialogów</string>
+    <string name="subtitle_sync_use_embedded">Synchronizuj z napisami w wideo</string>
+    <string name="subtitle_sync_use_embedded_desc">Wraca do czasu dopasowanego do napisów w wideo</string>
+    <string name="subtitle_sync_disable">Wyłącz automatyczną synchronizację</string>
+    <string name="subtitle_sync_disable_desc">Pokazuje te napisy z ich oryginalnym czasem</string>
+    <string name="subtitle_sync_enable">Włącz automatyczną synchronizację</string>
+    <string name="subtitle_sync_enable_desc">Synchronizuje te napisy ponownie</string>
+    <string name="subtitle_sync_stat_source">Dopasowano do</string>
+    <string name="subtitle_sync_source_embedded">Napisów w wideo</string>
+    <string name="subtitle_sync_source_audio">Dźwięku</string>
+    <string name="subtitle_sync_stat_offset">Aktualne przesunięcie</string>
+    <string name="subtitle_sync_stat_offset_kept">Zmierzone przesunięcie (niezastosowane)</string>
+    <string name="subtitle_sync_stat_speed">Korekta tempa</string>
+    <string name="subtitle_sync_stat_segments">Fragmenty o różnym przesunięciu</string>
+    <string name="subtitle_sync_stat_coverage">Dopasowane kwestie</string>
+    <string name="subtitle_sync_stat_user_delay">Twoje opóźnienie</string>
+    <string name="player_subtitles_turned_on">Napisy włączone</string>
+    <string name="player_subtitles_turned_off">Napisy wyłączone</string>
 </resources>

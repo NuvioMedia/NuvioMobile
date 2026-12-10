@@ -8,4 +8,25 @@
     <string name="autosync_status_no_fit">May not match</string>
     <string name="autosync_status_no_reference">No embedded subtitles</string>
     <string name="autosync_status_failed">Failed</string>
+    <string name="autosync_status_disabled">Turned off</string>
+    <string name="subtitle_sync_panel_title">Subtitle sync</string>
+    <string name="subtitle_sync_force_audio">Sync to audio</string>
+    <string name="subtitle_sync_force_audio_desc">Ignore the embedded subtitles and match this subtitle to the dialogue</string>
+    <string name="subtitle_sync_use_embedded">Sync to embedded subtitles</string>
+    <string name="subtitle_sync_use_embedded_desc">Go back to the timing matched with the subtitles in the video</string>
+    <string name="subtitle_sync_disable">Turn off auto sync</string>
+    <string name="subtitle_sync_disable_desc">Show this subtitle with its original timing</string>
+    <string name="subtitle_sync_enable">Turn on auto sync</string>
+    <string name="subtitle_sync_enable_desc">Sync this subtitle again</string>
+    <string name="subtitle_sync_stat_source">Synced to</string>
+    <string name="subtitle_sync_source_embedded">Embedded subtitles</string>
+    <string name="subtitle_sync_source_audio">Audio</string>
+    <string name="subtitle_sync_stat_offset">Current shift</string>
+    <string name="subtitle_sync_stat_offset_kept">Measured shift (not applied)</string>
+    <string name="subtitle_sync_stat_speed">Speed correction</string>
+    <string name="subtitle_sync_stat_segments">Parts with different shifts</string>
+    <string name="subtitle_sync_stat_coverage">Matched lines</string>
+    <string name="subtitle_sync_stat_user_delay">Your delay</string>
+    <string name="player_subtitles_turned_on">Subtitles on</string>
+    <string name="player_subtitles_turned_off">Subtitles off</string>
 </resources>
