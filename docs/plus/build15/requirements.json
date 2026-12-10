@@ -1039,6 +1039,13 @@
           "commit": "4cec03fb57bd5ec18c7684e9911f71c3d323a29c",
           "what": "PR #108 combined #106/#107 integrated head: full Nuvio Plus checks SUCCESS on exact SHA, with unit journey tests including LibraryDownloadsJourneyTest, build/signing/update and Android 14 and 9 emulators. The updated journeys.md F1 status is documentation of the already-tested #101 profile cleanup; remaining look-and-feel personal checks are NOT TESTED.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648637008,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (Nuvio 1.1.0-beta.2 sync): Nuvio Plus checks passed on this exact head, unit tests including LibraryDownloadsJourneyTest updated for Nuvio's downloads redesign (episode rows \"E1 • Pilot\", delete via the title's actions), and the emulator install/update/launch job."
         }
       ],
       "untested": [
@@ -2651,6 +2658,13 @@
           "commit": "44b2808c3ca0a71700e4408167e2b8dd6e3c5a59",
           "result": "PASS",
           "what": "Exact head: job 145708481228 passed 401-test suite with all eight named workflow permission and signing isolation assertions passing. Requirements workflow timing and evidence resolution changed; read-only permissions and signing separation remain verified. No waiver of critical security evidence."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648637008,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (Nuvio 1.1.0-beta.2 sync): Nuvio Plus checks passed on this exact head, including the review gate and release script tests (test_workflow_policy.py); Nuvio's workflow files were not applied."
         }
       ],
       "untested": [],
@@ -2781,6 +2795,13 @@
           "commit": "44b2808c3ca0a71700e4408167e2b8dd6e3c5a59",
           "result": "PASS",
           "what": "Exact head: job 145708481228 passed 401-test suite with all eight named workflow permission and signing isolation assertions passing. Requirements workflow timing and evidence resolution changed; read-only permissions and signing separation remain verified. No waiver of critical security evidence."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648637008,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (Nuvio 1.1.0-beta.2 sync): Nuvio Plus checks passed on this exact head, including test_workflow_policy.py signing isolation and the no-secret APK signing job; Nuvio's workflow and signing files were not applied."
         }
       ],
       "untested": [],
@@ -3193,6 +3214,13 @@
           "commit": "0361686e4ebb20fa129875fb3923b1c08c26bc5f",
           "result": "PASS",
           "what": "PR #154 Nuvio Plus checks passed on 0361686e: HTTPS-only APK downloads, HTTPS-to-HTTP redirect rejection, and interrupted download recovery verified with MockWebServer TLS tests."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648637008,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (Nuvio 1.1.0-beta.2 sync, new Nuvio strings): Nuvio Plus checks passed on this exact head, updater unit tests (HTTPS-only downloads, redirect rejection, interrupted download recovery) and the update check (signature, package, version)."
         }
       ],
       "untested": [
@@ -3376,6 +3404,13 @@
           "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
           "result": "PASS",
           "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648636856,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (upstream base moved to Nuvio 1.1.0-beta.2 81f836d4; inventory, matrix and feature records regenerated): PortKit transfer tests passed into upstream and fork A, built and tested; evidence check passed."
         }
       ],
       "untested": [],
@@ -3546,6 +3581,13 @@
           "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
           "what": "PortKit validated the compatibility contract and support levels, transferred the portable feature set into upstream and fork A, and built and tested both targets.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648636856,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (compatibility.json upstream base Nuvio 1.1.0-beta.2): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
         }
       ],
       "untested": [],
@@ -3622,6 +3664,13 @@
           "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
           "what": "PortKit validated the compatibility contract and support levels, transferred the portable feature set into upstream and fork A, and built and tested both targets.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648636856,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (compatibility.json upstream base Nuvio 1.1.0-beta.2): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
         }
       ],
       "untested": [],
@@ -3803,6 +3852,13 @@
           "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
           "result": "PASS",
           "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648636856,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165 (upstream base Nuvio 1.1.0-beta.2; reports regenerated): PortKit transfer tests passed into upstream and fork A; evidence check passed."
         }
       ],
       "untested": [],
@@ -4063,6 +4119,13 @@
           "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
           "result": "PASS",
           "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48648636856,
+          "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
+          "result": "PASS",
+          "what": "PR #165: compatibility matrix and feature records regenerated for Nuvio 1.1.0-beta.2; PortKit transfer workflow passed on this exact head."
         }
       ],
       "untested": [],
