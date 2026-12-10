@@ -183,7 +183,7 @@ private fun PlayerScreenRuntime.applyCarriedOverSubtitleSelection(
             val device = deviceSubtitles.firstOrNull { it.url == preference.addonSubtitleUrl }
                 ?: return SubtitleCarryOverOutcome.Skipped
             selectDeviceSubtitle(device, persist = false)
-            controller.setSubtitleDelayMs(subtitleDelayMs)
+            applySubtitleDelayToController(force = true)
             SubtitleCarryOverOutcome.Applied
         }
         PersistedSubtitleSelectionType.ADDON -> {

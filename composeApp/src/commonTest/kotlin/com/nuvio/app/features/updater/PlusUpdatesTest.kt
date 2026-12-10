@@ -64,6 +64,17 @@ class PlusUpdateChannelsTest {
     }
 
     @Test
+    fun x86NeverMatchesThe64BitAssetAndAbiOrderIsRespected() {
+        val x64 = GitHubAssetDto(name = "NuvioPlus-build20-x86_64.apk", browserDownloadUrl = "64")
+        val x86 = GitHubAssetDto(name = "NuvioPlus-build20-x86.apk", browserDownloadUrl = "32")
+        val universal = GitHubAssetDto(name = "NuvioPlus-build20-universal.apk", browserDownloadUrl = "all")
+        assertNull(AppUpdaterRepository.chooseCompatibleApkAsset(listOf(x64), listOf("x86")))
+        assertEquals(x86, AppUpdaterRepository.chooseCompatibleApkAsset(listOf(x64, x86), listOf("x86")))
+        assertEquals(x64, AppUpdaterRepository.chooseCompatibleApkAsset(listOf(x86, x64), listOf("x86_64", "x86")))
+        assertEquals(universal, AppUpdaterRepository.chooseCompatibleApkAsset(listOf(x64, universal), listOf("x86")))
+    }
+
+    @Test
     fun onlyAnApkForThisDeviceIsOffered() {
         val assets = listOf(
             GitHubAssetDto(name = "NuvioPlus-build12-x86_64.apk", browserDownloadUrl = "x"),

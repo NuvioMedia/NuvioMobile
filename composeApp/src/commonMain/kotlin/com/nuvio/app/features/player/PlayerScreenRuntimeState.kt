@@ -281,12 +281,16 @@ internal class PlayerScreenRuntime(
     var autoFetchedAddonSubtitlesForKey by mutableStateOf<String?>(null)
     var trackPreferenceRestoreApplied by mutableStateOf(false)
     var subtitleDelayMs by mutableStateOf(0)
+    var lastSubtitleDelayController: PlayerEngineController? = null
+    var lastSubtitleDelayTarget: LocalSubtitleTarget? = null
+    var lastAppliedSubtitleDelayMs: Int? = null
     var audioDelayMs by mutableStateOf(0)
     /** Output the audio delay is remembered for; null while that setting is off. */
     var audioOutputKey: String? = null
     var audioAmplificationDb by mutableStateOf(0)
     var centerMixLevelDb by mutableStateOf(0)
     var centerMixAvailable by mutableStateOf(false)
+    var subtitleCueRequestGeneration = 0L
     var subtitleAutoSyncState by mutableStateOf(SubtitleAutoSyncUiState())
 
     var lastSyncedSettingsResizeMode: PlayerResizeMode? = null

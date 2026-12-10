@@ -102,8 +102,35 @@ def table(files, hits):
     return "\n".join(rows) + "\n"
 
 
+def pattern_regressions(baseline, current_hits):
+    """Inventory count drift is not a defect. New pattern counts still need explicit review.
+    The full table is generated from the current source on every check; the committed
+    baseline records reviewed counts, rather than pretending every new file was audited.
+    """
+    reviewed = {}
+    for line in baseline.splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) != 4 or not cells[1].isdigit():
+            continue
+        reviewed[cells[0]] = dict((name, int(count)) for name, count in
+                                  re.findall(r"([a-z-]+) (\d+)", cells[2]))
+    if not reviewed:
+        return ["reviewed initial-pass baseline has no source areas"]
+    return [f"{area}: {name} increased from {reviewed.get(area, {}).get(name, 0)} to {count}; review the new hits"
+            for area, counts in sorted(current_hits.items()) if area not in EXCLUDED
+            for name, count in sorted(counts.items()) if count > reviewed.get(area, {}).get(name, 0)]
+
+
 def main(argv):
-    text = table(*scan())
+    files, hits = scan()
+    text = table(files, hits)
+    if "--regressions" in argv:
+        current = Path(OUT).read_text() if Path(OUT).exists() else ""
+        sys.stdout.write(text)
+        problems = pattern_regressions(current, hits)
+        for problem in problems:
+            print(f"::error::{problem}")
+        return 1 if problems else 0
     if "--write" in argv:
         Path(OUT).write_text(text)
         return 0

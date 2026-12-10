@@ -17,6 +17,12 @@ class DownloadCompare(unittest.TestCase):
         self.assertEqual({"download_wall_ms", "download_cpu_ms_per_mib", "download_pss_kb"}, printed)
         self.assertEqual(printed, set(limits))
 
+    def test_every_adb_call_is_bounded(self):
+        # A hung adb call must fail the run within minutes instead of silently using the job limit.
+        self.assertRegex(SCRIPT, r'(?m)^adb\(\) \{ timeout "\$\{NUVIO_ADB_TIMEOUT:-[0-9]+\}" adb "\$@"; \}$')
+        self.assertLess(SCRIPT.index("adb() {"), SCRIPT.index("adb wait-for-device"))
+        self.assertIn('timeout 420 bash "${here}/adb-install.sh"', SCRIPT)
+
     def cpu_ticks(self, stat_line):
         body = re.search(r"^cpu_ticks\(\) \{ (.*); \}$", SCRIPT, re.M).group(1)
         return subprocess.run(["bash", "-c", body], input=stat_line, capture_output=True, text=True, check=True).stdout.strip()

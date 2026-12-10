@@ -33,6 +33,8 @@ internal expect object TmdbSettingsStorage {
     fun saveUseCollections(enabled: Boolean)
     fun loadContentLanguages(): String? // Nuvio Plus
     fun saveContentLanguages(value: String)
+    fun loadCardLanguageCache(profileId: Int): String?
+    fun saveCardLanguageCache(profileId: Int, value: String)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }

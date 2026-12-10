@@ -95,7 +95,10 @@ jobs:
           done
           cd ../build14
           bash .github/plus/prepare-build.sh 14
-          bash .github/plus/gradle-retry.sh build14.log ./gradlew :androidApp:assembleFullDebug \
+          # Use the current CI retry transport for both builds; the historical
+          # wrapper predates mirror failover. The Build 14 source, dependencies,
+          # debug key and measurement harness remain as specified above.
+          bash "${GITHUB_WORKSPACE}/.github/plus/gradle-retry.sh" build14.log ./gradlew :androidApp:assembleFullDebug \
             -Dorg.gradle.jvmargs="-Xmx10g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m" \
             -Pkotlin.compiler.execution.strategy=in-process \
             -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace || {
