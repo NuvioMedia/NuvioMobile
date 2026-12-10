@@ -331,7 +331,13 @@ internal class LibraryLocalState {
         )
     }
 
-    fun setStatuses(changes: Collection<LibraryStatusChange>): LibraryLocalMutation = synchronized(lock) {
+    fun setStatuses(
+        changes: Collection<LibraryStatusChange>,
+        token: LibraryProfileToken? = null,
+    ): LibraryLocalMutation = synchronized(lock) {
+        if (token != null && !isCurrentLocked(token)) {
+            return@synchronized LibraryLocalMutation(snapshot = snapshotLocked(), affectedCount = 0)
+        }
         var affectedCount = 0
         changes.forEach { change ->
             val key = libraryItemKey(change.contentId, change.contentType)

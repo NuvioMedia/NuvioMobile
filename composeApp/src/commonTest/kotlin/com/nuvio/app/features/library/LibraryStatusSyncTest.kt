@@ -61,6 +61,24 @@ class LibraryStatusSyncTest {
     }
 
     @Test
+    fun `automatic changes for a profile that is no longer loaded are dropped`() {
+        val state = loadedState(listOf(item("show", status = TrackingListStatus.PLAN_TO_WATCH, statusUpdatedAt = 10L)))
+        val staleToken = state.snapshot().token
+        val nextToken = state.beginProfileLoad(profileId = 2).snapshot.token
+        state.completeProfileLoad(
+            token = nextToken,
+            activeProfileId = 2,
+            items = listOf(item("show", status = TrackingListStatus.PLAN_TO_WATCH, statusUpdatedAt = 10L)),
+        )
+
+        val stale = state.setStatuses(listOf(change("show", TrackingListStatus.WATCHING, 20L)), staleToken)
+        val current = state.setStatuses(listOf(change("show", TrackingListStatus.WATCHING, 20L)), nextToken)
+
+        assertEquals(0, stale.affectedCount)
+        assertEquals(1, current.affectedCount)
+    }
+
+    @Test
     fun `older same or missing status changes are ignored`() {
         val state = loadedState(
             listOf(item("show", status = TrackingListStatus.WATCHING, statusUpdatedAt = 20L)),

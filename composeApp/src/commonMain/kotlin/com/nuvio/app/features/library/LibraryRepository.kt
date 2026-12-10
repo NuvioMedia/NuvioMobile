@@ -61,6 +61,8 @@ object LibraryRepository {
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
     private val localState = LibraryLocalState()
+    private val _localSnapshots = MutableStateFlow(localState.snapshot())
+    internal val localSnapshots: StateFlow<LibraryLocalSnapshot> = _localSnapshots.asStateFlow()
     private val loadLock = SynchronizedObject()
     private val nuvioSyncMutex = Mutex()
     private val persistenceLock = SynchronizedObject()
@@ -144,6 +146,7 @@ object LibraryRepository {
         transition.detachedPushJob?.cancel()
         TrackingProviderRegistry.libraryProviders().forEach(TrackingLibraryProvider::clearLocalState)
         _uiState.value = LibraryUiState()
+        _localSnapshots.value = localState.snapshot()
     }
 
     internal fun runAccountStorageWipe(wipeStorage: () -> Unit) {
@@ -571,8 +574,15 @@ object LibraryRepository {
         }
     }
 
-    private fun applyStatusChanges(changes: Collection<LibraryStatusChange>): Boolean {
-        val result = localState.setStatuses(changes)
+    internal fun applyAutomaticStatusChanges(token: LibraryProfileToken, changes: Collection<LibraryStatusChange>) {
+        applyStatusChanges(changes, token)
+    }
+
+    private fun applyStatusChanges(
+        changes: Collection<LibraryStatusChange>,
+        token: LibraryProfileToken? = null,
+    ): Boolean {
+        val result = localState.setStatuses(changes, token)
         if (result.affectedCount == 0) return false
         log.i {
             "Updating local library statuses count=${result.affectedCount} profile=${result.snapshot.token.profileId}"
@@ -685,6 +695,9 @@ object LibraryRepository {
 
     private fun publish() {
         val localSnapshot = localState.snapshot()
+        localState.runIfCurrent(localSnapshot) {
+            _localSnapshots.value = localSnapshot
+        }
         val sourceMode = effectiveLibrarySourceMode()
         activeLibraryProvider(sourceMode)?.let { provider ->
             val providerSnapshot = provider.snapshot()
