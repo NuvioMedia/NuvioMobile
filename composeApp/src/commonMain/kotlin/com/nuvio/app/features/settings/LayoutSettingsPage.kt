@@ -17,6 +17,8 @@ import nuvio.composeapp.generated.resources.compose_settings_page_meta_screen
 import nuvio.composeapp.generated.resources.compose_settings_page_poster_customization
 import nuvio.composeapp.generated.resources.compose_settings_page_streams
 import nuvio.composeapp.generated.resources.compose_settings_root_streams_description
+import nuvio.composeapp.generated.resources.plus_content_languages_page
+import nuvio.composeapp.generated.resources.plus_content_languages_page_description
 import nuvio.composeapp.generated.resources.settings_appearance_continue_watching_description
 import nuvio.composeapp.generated.resources.settings_appearance_liquid_glass
 import nuvio.composeapp.generated.resources.settings_appearance_liquid_glass_description
@@ -42,6 +44,7 @@ internal fun LazyListScope.layoutSettingsContent(
     onCollectionsClick: () -> Unit,
     onContinueWatchingClick: () -> Unit,
     onPosterCustomizationClick: () -> Unit,
+    onContentLanguagesClick: () -> Unit,
 ) {
     item {
         SettingsSection(
@@ -75,6 +78,13 @@ internal fun LazyListScope.layoutSettingsContent(
                     description = stringResource(Res.string.settings_appearance_poster_customization_description),
                     isTablet = isTablet,
                     onClick = onPosterCustomizationClick,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow( // Nuvio Plus
+                    title = stringResource(Res.string.plus_content_languages_page),
+                    description = stringResource(Res.string.plus_content_languages_page_description),
+                    isTablet = isTablet,
+                    onClick = onContentLanguagesClick,
                 )
             }
         }

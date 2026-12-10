@@ -110,6 +110,7 @@ class SettingsPagesTest {
                         onCollectionsClick = { opened = "collections" },
                         onContinueWatchingClick = { opened = "continue" },
                         onPosterCustomizationClick = { opened = "posters" },
+                        onContentLanguagesClick = { opened = "languages" },
                     )
                 }
             }
@@ -119,6 +120,7 @@ class SettingsPagesTest {
             "Collections" to "collections",
             "Continue Watching" to "continue",
             "Poster Card Style" to "posters",
+            "Title and poster language" to "languages",
             "Streams" to "streams",
             "Detail Page" to "details",
         ).forEach { (label, destination) ->
