@@ -232,9 +232,10 @@ internal fun Modifier.playerSurfaceDragGestures(
                     gestureMode = when {
                         horizontalDominant && !startsOnCaption && PlayerGestureOption.Seek.enabled(gestureOptions) -> {
                             deactivateHoldToSpeedState.value()
-                            // Counted from where the seek starts, so the time does not jump by
-                            // the distance needed to recognise the swipe.
-                            horizontalSeekActivationDx = totalDx
+                            // The distance needed to recognise the swipe does not count, so the
+                            // time does not jump by it when the seek starts.
+                            horizontalSeekActivationDx = sign(totalDx) *
+                                viewConfiguration.touchSlop * PlayerHorizontalSeekTouchSlopMultiplier
                             PlayerGestureMode.HorizontalSeek
                         }
 
