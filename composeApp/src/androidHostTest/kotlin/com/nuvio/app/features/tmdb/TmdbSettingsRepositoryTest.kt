@@ -35,6 +35,21 @@ class TmdbSettingsRepositoryTest {
     }
 
     @Test
+    fun reloadingUnchangedSettingsDoesNotRedrawCards() {
+        TmdbSettingsRepository.setEnabled(true)
+        TmdbSettingsRepository.setContentLanguages(ContentLanguagePreferences.EnglishTitlesArabicInfo)
+        val generation = CatalogContentLanguages.generation
+
+        TmdbSettingsRepository.onProfileChanged()
+        TmdbSettingsRepository.onProfileChanged()
+        assertEquals(generation, CatalogContentLanguages.generation)
+
+        TmdbSettingsStorage.saveContentLanguages(ContentLanguagePreferences().encode())
+        TmdbSettingsRepository.onProfileChanged()
+        assertTrue(CatalogContentLanguages.generation > generation)
+    }
+
+    @Test
     fun enrichmentCanBeEnabledAndReloadedWithoutAPersonalKey() {
         assertFalse(TmdbSettingsRepository.snapshot().enabled)
 

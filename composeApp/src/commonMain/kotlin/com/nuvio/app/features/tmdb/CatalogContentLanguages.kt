@@ -19,7 +19,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -36,23 +38,29 @@ import kotlinx.serialization.json.Json
  * - Only cards that are composed (on screen) are looked up; a few at a time; results, failures
  *   included, are kept in a bounded cache, so scrolling back costs nothing.
  * - A missing translation keeps the add-on's own text or image; nothing is invented.
+ * - Results are also kept on the device ([CardLanguageStore]), so after the first time a title
+ *   was seen its card opens in the chosen languages at once, with no swap from the add-on's data.
  */
 internal object CatalogContentLanguages {
     private val log = Logger.withTag("CatalogContentLanguages")
     private val json = Json { ignoreUnknownKeys = true }
-    private class Requests {
-        val results = BoundedCache<String, Localized>(CACHE_SIZE)
+    private class Requests(restored: List<Pair<String, Localized>> = emptyList()) {
+        val results = BoundedCache<String, Localized>(CACHE_SIZE).apply {
+            restored.forEach { (key, value) -> set(key, value) }
+        }
         val retryAfter = BoundedCache<String, kotlin.time.TimeMark>(CACHE_SIZE)
         val pending = mutableMapOf<String, Pending>()
     }
 
     private class Pending(val mutex: Mutex = Mutex(), var users: Int = 0)
     private val lock = SynchronizedObject()
+    private var restored = false
     private var requests = Requests()
     private val revision = androidx.compose.runtime.mutableLongStateOf(0L)
     val generation: Long get() = revision.longValue
     private val permits = Semaphore(CONCURRENT_REQUESTS)
 
+    @Serializable
     data class Localized(
         val title: String? = null,
         val description: String? = null,
@@ -63,13 +71,37 @@ internal object CatalogContentLanguages {
 
     private val nothing = Localized()
 
+    /**
+     * Drops lookups in flight and failures, and redraws every card. Results kept on the device
+     * stay: their keys carry the language choices, so they are never shown for another choice.
+     */
     fun clear() = synchronized(lock) {
-        requests = Requests()
+        requests = Requests(CardLanguageStore.entries())
+        restored = true
         revision.longValue++
     }
 
+    private fun current(): Requests = synchronized(lock) {
+        if (!restored) {
+            restored = true
+            val fromDisk = CardLanguageStore.entries()
+            if (fromDisk.isNotEmpty()) requests = Requests(fromDisk)
+        }
+        requests
+    }
+
     fun cached(item: MetaPreview, settings: TmdbSettings): MetaPreview? =
-        cacheKey(item, settings)?.let { key -> synchronized(lock) { requests.results[key] } }?.let { item.withLocalized(it, settings.contentLanguages) }
+        cacheKey(item, settings)?.let { key -> current().results[key] }?.let { item.withLocalized(it, settings.contentLanguages) }
+
+    /**
+     * True when a card has no result yet but one is expected soon: the card then hides the
+     * add-on's text and image for the chosen fields for a moment rather than show them and swap.
+     */
+    fun awaitsLookup(item: MetaPreview, settings: TmdbSettings): Boolean {
+        val key = cacheKey(item, settings) ?: return false
+        val batch = current()
+        return batch.results[key] == null && batch.retryAfter[key]?.hasNotPassedNow() != true
+    }
 
     suspend fun localize(
         item: MetaPreview,
@@ -77,6 +109,7 @@ internal object CatalogContentLanguages {
         lookup: suspend (MetaPreview, TmdbSettings) -> Localized? = ::lookUp,
     ): MetaPreview {
         val key = cacheKey(item, settings) ?: return item
+        current()
         val (batch, pending) = synchronized(lock) {
             val batch = requests
             val pending = batch.pending.getOrPut(key) { Pending() }
@@ -90,7 +123,10 @@ internal object CatalogContentLanguages {
                         if (synchronized(lock) { requests !== batch }) return@withPermit null
                         lookup(item, settings).also { result ->
                             if (result == null) batch.retryAfter[key] = TimeSource.Monotonic.markNow() + 15.seconds
-                            else batch.results[key] = result
+                            else {
+                                batch.results[key] = result
+                                if (synchronized(lock) { requests === batch }) CardLanguageStore.put(key, result)
+                            }
                         }
                     }
                 }
@@ -217,9 +253,11 @@ private fun String?.toImageUrl(size: String): String? =
     this?.trim()?.takeIf(String::isNotBlank)?.let { "https://image.tmdb.org/t/p/$size$it" }
 
 /**
- * The card's item in the chosen content languages: the add-on's item at first (or at once from
- * the cache), the TMDB values as soon as they arrive. Returns [item] unchanged while every
- * choice is Automatic.
+ * The card's item in the chosen content languages: at once from the cache (memory or device)
+ * when the title was seen before. Otherwise the chosen fields stay empty (no title text, a plain
+ * poster tile) until TMDB answers, for at most [CONTENT_LANGUAGE_HOLD_MS]; only then does the
+ * card fall back to the add-on's data. So a card never shows the add-on's name or poster and then
+ * swaps it for the chosen one. Returns [item] unchanged while every choice is Automatic.
  */
 @Composable
 fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
@@ -228,11 +266,41 @@ fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
         TmdbSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     if (settings.contentLanguages.isDefault) return item
-    return androidx.compose.runtime.key(item, settings, CatalogContentLanguages.generation) {
-        val initial = remember { CatalogContentLanguages.cached(item, settings) ?: item }
+    return androidx.compose.runtime.key(item, settings.cardSignature(), CatalogContentLanguages.generation) {
+        val (initial, held) = remember {
+            CatalogContentLanguages.cached(item, settings)?.let { it to false }
+                ?: if (CatalogContentLanguages.awaitsLookup(item, settings)) item.heldFor(settings.contentLanguages) to true
+                else item to false
+        }
         val localized by produceState(initialValue = initial) {
-            value = CatalogContentLanguages.localize(item, settings)
+            if (!held) {
+                value = CatalogContentLanguages.localize(item, settings)
+                return@produceState
+            }
+            val lookup = async { CatalogContentLanguages.localize(item, settings) }
+            value = withTimeoutOrNull(CONTENT_LANGUAGE_HOLD_MS) { lookup.await() } ?: item
+            value = lookup.await()
         }
         localized
     }
+}
+
+/** How long a new card waits for its chosen languages before it shows the add-on's data. */
+internal const val CONTENT_LANGUAGE_HOLD_MS = 1_500L
+
+/** Only the settings that change what a card shows; other TMDB toggles do not redraw cards. */
+private fun TmdbSettings.cardSignature(): String =
+    "$enabled|${normalizeTmdbLanguage(language)}|${contentLanguages.signature()}"
+
+/** The card while its lookup runs: the fields the user chose a language for are left empty. */
+internal fun MetaPreview.heldFor(prefs: ContentLanguagePreferences): MetaPreview {
+    fun chosen(choice: ContentLanguage) = choice != ContentLanguage.Auto
+    return copy(
+        name = if (chosen(prefs.titles)) "" else name,
+        description = if (chosen(prefs.descriptions)) null else description,
+        poster = if (chosen(prefs.posters)) null else poster,
+        rawPosterUrl = if (chosen(prefs.posters)) null else rawPosterUrl,
+        banner = if (chosen(prefs.backdropsAndLogos)) null else banner,
+        logo = if (chosen(prefs.backdropsAndLogos)) null else logo,
+    )
 }

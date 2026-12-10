@@ -84,4 +84,32 @@ class CatalogContentLanguagesTest {
         assertEquals("addon-poster", shown.poster)
         assertEquals("addon-logo", shown.logo)
     }
+
+    @Test
+    fun aCardWaitingForItsLanguagesHidesOnlyTheChosenFields() {
+        val item = MetaPreview(
+            id = "tt1", type = "movie", name = "Add-on name", poster = "addon-poster",
+            rawPosterUrl = "raw", banner = "addon-banner", logo = "addon-logo", description = "Add-on text",
+        )
+        val held = item.heldFor(ContentLanguagePreferences(titles = ContentLanguage.English, posters = ContentLanguage.English))
+        assertEquals("", held.name)
+        assertNull(held.poster)
+        assertNull(held.rawPosterUrl)
+        assertEquals("addon-banner", held.banner)
+        assertEquals("addon-logo", held.logo)
+        assertEquals("Add-on text", held.description)
+    }
+
+    @Test
+    fun onlyCardsStillToBeLookedUpAreHeld() = kotlinx.coroutines.test.runTest {
+        val settings = TmdbSettings(enabled = true, contentLanguages = prefs)
+        val item = MetaPreview(id = "tt456", type = "movie", name = "Original")
+        CatalogContentLanguages.clear()
+        assertEquals(false, CatalogContentLanguages.awaitsLookup(MetaPreview(id = "kitsu:1", type = "movie", name = "A"), settings))
+        assertEquals(false, CatalogContentLanguages.awaitsLookup(item, settings.copy(enabled = false)))
+        assertEquals(true, CatalogContentLanguages.awaitsLookup(item, settings))
+        CatalogContentLanguages.localize(item, settings) { _, _ -> null }
+        assertEquals(false, CatalogContentLanguages.awaitsLookup(item, settings))
+        CatalogContentLanguages.clear()
+    }
 }
