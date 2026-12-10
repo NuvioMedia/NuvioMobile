@@ -27,6 +27,8 @@ import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.supportsContentType
 import com.nuvio.app.features.tracking.effectiveLibrarySourceMode as resolveEffectiveLibrarySourceMode
 import com.nuvio.app.features.tracking.providerId
+import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
@@ -331,17 +333,10 @@ object LibraryRepository {
         return toggleLocalSavedInternal(item)
     }
 
-    fun toggleLocalSaved(item: LibraryItem) {
-        ensureLoaded()
-        withAddonLibraryEvent(item.id, item.type) {
-            toggleLocalSavedInternal(item)
-        }
-    }
-
     private fun toggleLocalSavedInternal(item: LibraryItem): TrackingMembershipApplyResult {
-        val result = localState.toggle(
-            item.copy(savedAtEpochMs = LibraryClock.nowEpochMs()),
-        )
+        val savedItem = item.copy(savedAtEpochMs = LibraryClock.nowEpochMs(), statusUpdatedAt = 0L)
+        val initialStatus = initialStatus(savedItem)
+        val result = localState.toggle(savedItem.copy(status = initialStatus))
         if (result.isSaved) {
             log.i {
                 "Saving local library item item=${item.id} type=${item.type} " +
@@ -356,8 +351,16 @@ object LibraryRepository {
         persist(result.snapshot)
         publish()
         pushToServer(result.snapshot)
-        return TrackingMembershipApplyResult()
+        return TrackingMembershipApplyResult(addedStatus = initialStatus.takeIf { result.isSaved })
     }
+
+    private fun initialStatus(item: LibraryItem): TrackingListStatus =
+        LibraryStatusRules.initialStatus(
+            item = item,
+            progress = WatchProgressRepository.uiState.value.entries,
+            watched = WatchedRepository.uiState.value.items,
+            fullyWatchedSeriesKeys = WatchedRepository.fullyWatchedSeriesKeys.value,
+        )
 
     fun save(item: LibraryItem) {
         ensureLoaded()
