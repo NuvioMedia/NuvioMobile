@@ -479,6 +479,9 @@ abstract class PlusReferenceScreenshots(private val device: String) {
             val left = max(0, bounds.left.toInt()); val top = max(0, bounds.top.toInt())
             val right = min(bitmap.width, bounds.right.toInt()); val bottom = min(bitmap.height, bounds.bottom.toInt())
             if (right - left < 4 || bottom - top < 4) return@mapNotNull null
+            // A line the screen's edge cuts through (the list goes on below it) shows no glyphs to
+            // measure: only text with at least half its height on screen is measured.
+            if (bottom - top < (bounds.bottom - bounds.top) / 2) return@mapNotNull null
             val counts = HashMap<Int, Int>()
             for (y in top until bottom) for (x in left until right) {
                 val pixel = bitmap.getPixel(x, y) or (0xFF shl 24)

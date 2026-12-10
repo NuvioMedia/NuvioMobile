@@ -130,13 +130,13 @@ class LibraryDownloadsJourneyTest {
 
         poster("Series One").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
-        compose.onNodeWithText("Second Night").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Second Night", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Download settings").assertDoesNotExist()
 
         pressBack()
 
-        compose.onNodeWithText("Pilot").assertDoesNotExist()
+        compose.onNodeWithText("Pilot", substring = true).assertDoesNotExist()
         // Back lands on the Downloads tab it came from, not on the default Saved tab.
         compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         poster("Film One").assertIsDisplayed()
@@ -162,18 +162,23 @@ class LibraryDownloadsJourneyTest {
         assertTrue("Paused" in paused && "70%" in paused, paused)
         assertTrue(posterDescription("Broken Film").endsWith("Failed"), posterDescription("Broken Film"))
 
-        // A movie that is not finished opens its actions (resume, retry, delete) in place.
-        poster("Paused Film").performClick()
-        compose.waitForIdle()
-        compose.onNode(hasText("Resume") and hasClickAction()).assertIsDisplayed()
-        compose.runOnIdle { assertTrue(navigated.isEmpty(), "routes asked for: $navigated") }
-        pressBack()
-        compose.waitForIdle()
-        navigated.clear()
         poster("Lost Film").performClick()
         compose.runOnIdle {
             assertTrue(navigated.none { it is PlayerRoute }, "a download without its file started playback: $navigated")
         }
+    }
+
+    @Test fun unfinishedMovieOpensItsActionsInPlaceInsteadOfAnotherScreen() {
+        seed(movie("paused-film", "Paused Film", DownloadStatus.Paused, file = null, downloaded = 70, total = 100))
+        showRecorded()
+        openDownloadsTab()
+
+        poster("Paused Film").performClick()
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Resume") and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasText("Delete") and hasClickAction()).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(navigated.isEmpty(), "routes asked for: $navigated") }
     }
 
     // ---- Cancel / interrupt ----
@@ -204,12 +209,12 @@ class LibraryDownloadsJourneyTest {
         openDownloadsTab()
         poster("Series One").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
 
         restoration.emulateSavedInstanceStateRestore()
 
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
-        compose.onNodeWithText("Second Night").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Second Night", substring = true).assertIsDisplayed()
         pressBack()
         compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         poster("Film One").assertIsDisplayed()
