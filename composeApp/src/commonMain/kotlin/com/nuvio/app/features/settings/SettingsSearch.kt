@@ -459,6 +459,12 @@ internal fun settingsSearchEntries(
         title = posterStylePage,
         description = stringResource(Res.string.settings_appearance_poster_customization_description),
     )
+    addPage( // Nuvio Plus
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages",
+        title = stringResource(Res.string.plus_content_languages_page),
+        description = stringResource(Res.string.plus_content_languages_page_description),
+    )
 
     addPage(
         page = SettingsPage.Addons,

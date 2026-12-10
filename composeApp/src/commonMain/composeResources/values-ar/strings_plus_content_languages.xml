@@ -2,8 +2,12 @@
 <resources>
     <string name="plus_content_languages_title">لغات المحتوى</string>
     <string name="plus_content_languages_preset">لغات المحتوى</string>
-    <string name="plus_content_languages_preset_description">اختر لغة كل جزء من معلومات العمل على حدة، مستقلةً عن لغة التطبيق. «تلقائي» يستخدم لغة TMDB أعلاه.</string>
+    <string name="plus_content_languages_preset_description">اختر لغة كل جزء من معلومات العمل على حدة، مستقلةً عن لغة التطبيق. «تلقائي» يستخدم لغة TMDB.</string>
     <string name="plus_content_languages_preset_english_arabic">عناوين إنجليزية ومعلومات عربية</string>
+    <string name="plus_content_languages_page">لغة العناوين والبوسترات</string>
+    <string name="plus_content_languages_page_description">اعرض الأسماء والبوسترات والمعلومات باللغة التي تختارها</string>
+    <string name="plus_content_languages_tmdb_off">إثراء TMDB متوقف</string>
+    <string name="plus_content_languages_tmdb_off_description">هذه الاختيارات لا تعمل إلا مع إثراء TMDB. فعّله لتطبيقها.</string>
     <string name="plus_content_languages_custom">مخصص</string>
     <string name="plus_content_languages_footer">يتطلب تفعيل إثراء TMDB. يُطبَّق في كل مكان تظهر فيه العناوين: الرئيسية والكتالوجات والبحث والتفاصيل والمواسم والحلقات والمكتبة ومتابعة المشاهدة والتنزيلات والتوصيات والمشغل. عناوين الإضافات تُطابَق بمعرّف IMDb أو TMDB فقط، وما سواها (مثل بعض الأنمي) يبقى ببيانات الإضافة. عند غياب اللغة تُستخدم اللغة الاحتياطية ثم بيانات العمل الأصلية، دون أي ترجمة آلية.</string>
     <string name="plus_content_languages_choose">تلقائي أو الإنجليزية أو العربية أو اللغة الأصلية للعمل.</string>

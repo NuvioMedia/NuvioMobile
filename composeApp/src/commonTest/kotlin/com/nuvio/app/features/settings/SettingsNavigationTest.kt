@@ -14,6 +14,7 @@ class SettingsNavigationTest {
             SettingsPage.MetaScreen,
             SettingsPage.ContinueWatching,
             SettingsPage.PosterCustomization,
+            SettingsPage.ContentLanguages,
             SettingsPage.Streams,
         ).forEach { page ->
             assertEquals(SettingsPage.Layout, page.previousPage())
