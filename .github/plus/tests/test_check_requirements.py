@@ -343,3 +343,36 @@ class Traceability(Gate):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GithubGetRetry(unittest.TestCase):
+    def opener(self, codes):
+        import io, urllib.error
+        calls = []
+
+        def urlopen(request, timeout):
+            calls.append(request.full_url)
+            code = codes.pop(0)
+            if code == 200:
+                return io.BytesIO(b'{"ok": true}')
+            raise urllib.error.HTTPError(request.full_url, code, "x", {}, None)
+        return urlopen, calls
+
+    def test_a_transient_server_error_is_retried(self):
+        urlopen, calls = self.opener([503, 502, 200])
+        self.assertEqual({"ok": True}, gate.github_get("actions/runs/1", urlopen, sleep=lambda s: None))
+        self.assertEqual(3, len(calls))
+
+    def test_a_persistent_server_error_still_fails(self):
+        import urllib.error
+        urlopen, calls = self.opener([503] * 4)
+        with self.assertRaises(urllib.error.HTTPError):
+            gate.github_get("actions/runs/1", urlopen, sleep=lambda s: None)
+        self.assertEqual(4, len(calls))
+
+    def test_a_not_found_is_not_retried(self):
+        import urllib.error
+        urlopen, calls = self.opener([404])
+        with self.assertRaises(urllib.error.HTTPError):
+            gate.github_get("actions/runs/1", urlopen, sleep=lambda s: None)
+        self.assertEqual(1, len(calls))

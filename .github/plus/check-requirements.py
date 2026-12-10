@@ -349,22 +349,36 @@ def check_run(rid, proof, fetch_run):
     return problems
 
 
-def github_get(path, urlopen=urllib.request.urlopen):
-    """Read repository evidence from GitHub; no write permission or external service."""
+TRANSIENT_HTTP = (500, 502, 503, 504)
+
+
+def github_get(path, urlopen=urllib.request.urlopen, sleep=time.sleep, attempts=4):
+    """Read repository evidence from GitHub; no write permission or external service.
+
+    The unified gate polls for up to 90 minutes, so one GitHub 5xx answer must not end it (run
+    48584314505 failed on a single 503). A transient server error is retried a bounded number of
+    times with backoff; it never counts as evidence, and the last error is raised (fail closed)."""
     url = f"https://api.github.com/repos/Mohammed4421/NuvioMobile/{path}"
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    error = None
-    for use_token in ([True, False] if token else [False]):
-        request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
-        if use_token:
-            request.add_header("Authorization", f"Bearer {token}")
-        try:
-            with urlopen(request, timeout=30) as response:
-                return json.load(response)
-        except urllib.error.HTTPError as failure:
-            error = failure
-            if not (use_token and failure.code in (401, 403)):
-                raise
+    for attempt in range(attempts):
+        error = None
+        for use_token in ([True, False] if token else [False]):
+            request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
+            if use_token:
+                request.add_header("Authorization", f"Bearer {token}")
+            try:
+                with urlopen(request, timeout=30) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as failure:
+                error = failure
+                if failure.code in TRANSIENT_HTTP:
+                    break
+                if not (use_token and failure.code in (401, 403)):
+                    raise
+        if not (isinstance(error, urllib.error.HTTPError) and error.code in TRANSIENT_HTTP) \
+                or attempt == attempts - 1:
+            raise error
+        sleep(5 * 2 ** attempt)
     raise error
 
 
