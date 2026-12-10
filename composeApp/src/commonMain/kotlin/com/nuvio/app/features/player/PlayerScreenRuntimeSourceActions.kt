@@ -127,6 +127,7 @@ internal fun PlayerScreenRuntime.openExternalSourceUrl(stream: StreamItem): Bool
     showSourcesPanel = false
     showEpisodesPanel = false
     showChaptersPanel = false
+    showDiscTitlesPanel = false
     controlsVisible = true
     PlayerStreamsRepository.pauseSearchForPlayback()
     return true
@@ -630,6 +631,7 @@ internal fun PlayerScreenRuntime.openSourcesPanel() {
     showSourcesPanel = true
     showEpisodesPanel = false
     showChaptersPanel = false
+    showDiscTitlesPanel = false
     controlsVisible = false
 }
 
@@ -642,6 +644,7 @@ internal fun PlayerScreenRuntime.openEpisodesPanel() {
     showEpisodesPanel = true
     showSourcesPanel = false
     showChaptersPanel = false
+    showDiscTitlesPanel = false
     controlsVisible = false
 }
 
@@ -652,6 +655,7 @@ private fun PlayerScreenRuntime.resetEpisodePanelAndNextEpisodeState() {
     showSourcesPanel = false
     showEpisodesPanel = false
     showChaptersPanel = false
+    showDiscTitlesPanel = false
     episodeStreamsPanelState = EpisodeStreamsPanelState()
     cancelNextEpisodeAutoPlay()
     cancelStillWatchingPrompt()

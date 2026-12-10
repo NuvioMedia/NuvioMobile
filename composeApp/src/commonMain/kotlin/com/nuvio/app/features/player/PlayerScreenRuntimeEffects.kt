@@ -152,6 +152,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         showSourcesPanel = false
         showEpisodesPanel = false
         showChaptersPanel = false
+        showDiscTitlesPanel = false
         chapters = emptyList()
         chaptersLoadedForSourceUrl = null
         clearChapterSkipState()
@@ -560,13 +561,16 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         snapshotSignals.isEnded,
         snapshotSignals.durationMs,
     ) {
-        ServerPlayback.onPlaybackSnapshot(
-            url = activeSourceUrl,
-            positionMs = playbackSnapshot.positionMs,
-            isPlaying = playbackSnapshot.isPlaying,
-            isLoading = playbackSnapshot.isLoading,
-            isEnded = playbackSnapshot.isEnded,
-        )
+        // A disc extra is not the item: the server keeps the feature's position.
+        if (!isPlayingDiscExtra) {
+            ServerPlayback.onPlaybackSnapshot(
+                url = activeSourceUrl,
+                positionMs = playbackSnapshot.positionMs,
+                isPlaying = playbackSnapshot.isPlaying,
+                isLoading = playbackSnapshot.isLoading,
+                isEnded = playbackSnapshot.isEnded,
+            )
+        }
         if (playbackSnapshot.isEnded) {
             flushWatchProgress(TrackingScrobbleAction.STOP)
             previousIsPlaying = false
