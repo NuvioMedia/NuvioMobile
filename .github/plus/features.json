@@ -410,6 +410,7 @@
         "commonMain/composeResources/values-ar/strings.xml",
         "commonMain/composeResources/values-ar/strings_ratings.xml",
         "commonMain/composeResources/values-ar/autosync_toast_strings.xml",
+        "commonMain/composeResources/values-ar/strings_servers.xml",
         "commonMain/composeResources/values/strings.xml",
         "androidMain/AndroidManifest.xml",
         "androidMain/res/xml/locale_config.xml",
