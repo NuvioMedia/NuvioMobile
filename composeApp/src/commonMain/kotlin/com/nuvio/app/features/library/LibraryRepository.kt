@@ -196,6 +196,7 @@ object LibraryRepository {
             deltaInitialized = storedPayload.deltaInitialized,
             pendingUpsertKeys = storedPayload.pendingUpsertKeys,
             pendingDeleteKeys = storedPayload.pendingDeleteKeys,
+            snapshotVersion = storedPayload.snapshotVersion,
         ) != null
     }
 
@@ -224,7 +225,7 @@ object LibraryRepository {
             val pullSnapshot = localState.markPullStarted(serializedToken) ?: return@withLock
 
             try {
-                if (!pullSnapshot.deltaInitialized) {
+                if (pullSnapshot.needsSnapshot) {
                     val cursorBeforeSnapshot = syncAdapter.getDeltaCursor(profileId)
                     val serverItems = syncAdapter.pullSnapshot(
                         profileId = profileId,
