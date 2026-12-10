@@ -125,15 +125,17 @@ internal fun Modifier.playerSurfaceDragGestures(
                 else -> PlayerSideGesture.Volume
             }
             val startsOnCaption = subtitleBounds?.contains(down.position, SubtitleTouchMargin.toPx()) == true
-            // The broad side-control exclusion includes the normal subtitle baseline on phones.
-            // A rendered caption there remains draggable up to the actual system gesture inset.
+            val captionGesturesEnabled = subtitleGestures?.enabled?.value == true
+            var canMoveCaption = startsOnCaption && captionGesturesEnabled && PlayerGestureOption.MoveCaption.enabled(gestureOptions)
+            var canResizeCaption = startsOnCaption && captionGesturesEnabled && PlayerGestureOption.ResizeCaption.enabled(gestureOptions)
+            var subtitleGesturesActive = canMoveCaption || canResizeCaption
+            // Only an enabled caption gesture may claim the low-caption inset.
             val systemEdge = isInBackGestureEdge || down.position.y < systemTopPx ||
-                down.position.y >= height - systemBottomPx || (isInSideGestureSystemEdge && !startsOnCaption)
+                down.position.y >= height - systemBottomPx || (isInSideGestureSystemEdge && !subtitleGesturesActive)
             // Real system zones (back gesture, status and navigation bars). A pinch may start in the
             // broad side-control exclusion: that is where the subtitles sit.
             val inSystemGestureZone = isInBackGestureEdge || down.position.y < systemTopPx ||
                 down.position.y >= height - systemBottomPx
-            var subtitleGesturesActive = startsOnCaption && subtitleGestures?.enabled?.value == true
             val initialVideoScale = videoController?.videoZoomScale() ?: 1f
 
             val initialBrightness = if (region == PlayerSideGesture.Brightness) {
@@ -201,10 +203,12 @@ internal fun Modifier.playerSurfaceDragGestures(
                         pressedPointers.any { subtitleBounds.contains(it.position, pinchMargin) } ||
                             subtitleBounds.contains(pointerCentroid(pressedPointers), pinchMargin)
                         )
-                    subtitleGesturesActive = pinchOnCaption && subtitleGestures?.enabled?.value == true
-                    if (pinchOnCaption && (!subtitleGesturesActive || !PlayerGestureOption.ResizeCaption.enabled(gestureOptions)) ||
-                        !pinchOnCaption && (systemEdge || !PlayerGestureOption.ZoomVideo.enabled(gestureOptions))
-                    ) return@awaitEachGesture
+                    if (pinchOnCaption && captionGesturesEnabled) {
+                        canMoveCaption = PlayerGestureOption.MoveCaption.enabled(gestureOptions)
+                        canResizeCaption = PlayerGestureOption.ResizeCaption.enabled(gestureOptions)
+                        subtitleGesturesActive = canMoveCaption || canResizeCaption
+                    }
+                    if (!subtitleGesturesActive && (systemEdge || !PlayerGestureOption.ZoomVideo.enabled(gestureOptions))) return@awaitEachGesture
                     gestureMode = if (subtitleGesturesActive) {
                         subtitleGestures?.begin?.value?.invoke()
                         PlayerGestureMode.SubtitleTransform
@@ -230,7 +234,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                             abs(totalDy) > abs(totalDx) * PlayerVerticalGestureDominanceRatio
 
                     gestureMode = when {
-                        horizontalDominant && !startsOnCaption && PlayerGestureOption.Seek.enabled(gestureOptions) -> {
+                        horizontalDominant && !subtitleGesturesActive && PlayerGestureOption.Seek.enabled(gestureOptions) -> {
                             deactivateHoldToSpeedState.value()
                             // The distance needed to recognise the swipe does not count, so the
                             // time does not jump by it when the seek starts.
@@ -239,17 +243,17 @@ internal fun Modifier.playerSurfaceDragGestures(
                             PlayerGestureMode.HorizontalSeek
                         }
 
-                        verticalDominant && !startsOnCaption && region == PlayerSideGesture.Brightness && PlayerGestureOption.Brightness.enabled(gestureOptions) && initialBrightness != null -> {
+                        verticalDominant && !canMoveCaption && region == PlayerSideGesture.Brightness && PlayerGestureOption.Brightness.enabled(gestureOptions) && initialBrightness != null -> {
                             verticalGestureActivationDy = totalDy
                             PlayerGestureMode.Brightness
                         }
 
-                        verticalDominant && !startsOnCaption && region == PlayerSideGesture.Volume && PlayerGestureOption.Volume.enabled(gestureOptions) && initialVolume != null -> {
+                        verticalDominant && !canMoveCaption && region == PlayerSideGesture.Volume && PlayerGestureOption.Volume.enabled(gestureOptions) && initialVolume != null -> {
                             verticalGestureActivationDy = totalDy
                             PlayerGestureMode.Volume
                         }
 
-                        verticalDominant && subtitleGesturesActive && PlayerGestureOption.MoveCaption.enabled(gestureOptions) -> {
+                        verticalDominant && canMoveCaption -> {
                             verticalGestureActivationDy = totalDy
                             subtitleGestures?.begin?.value?.invoke()
                             PlayerGestureMode.SubtitleMove
@@ -342,7 +346,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                                 // A two-finger move no longer blocks the pinch: fingers rarely move
                                 // apart without drifting a little, and that drift used to lock the
                                 // gesture into moving, so the size never changed.
-                                if (!subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
+                                if (canResizeCaption && !subtitleZoomActive && abs(spread / subtitlePinchStartSpread - 1f) > SubtitlePinchZoomDeadZone) {
                                     subtitleZoomActive = true
                                     subtitlePinchStartSpread = spread
                                 }
@@ -351,7 +355,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                             // A pinch moves its centre a little too: once resizing, moving needs a
                             // clearly bigger drag.
                             val panSlop = viewConfiguration.touchSlop * if (subtitleZoomActive) 6f else 3f
-                            if (PlayerGestureOption.MoveCaption.enabled(gestureOptions) && !subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > panSlop) {
+                            if (canMoveCaption && !subtitlePanActive && abs(centroidY - subtitlePinchStartCentroidY) > panSlop) {
                                 subtitlePanActive = true
                                 subtitlePinchStartCentroidY = centroidY
                             }

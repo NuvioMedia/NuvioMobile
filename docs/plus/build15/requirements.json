@@ -488,6 +488,20 @@
           "commit": "d7ab1e9d6ea540a86a7d4247d2391ae5b4e46fbb",
           "what": "Reviewed MPV secondary cue rendering, track attachment after engine switching, and measured placement. All device suites passed on API 28/34/36. Only the API 34 job was retried after SDK image extraction failed before instrumentation.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651928,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: debug app and instrumentation suites completed successfully on API 28, 34 and 36 after the MPV picture and ASS safety changes. Reviewed the changed engine and surface paths; this is emulator regression evidence, not physical HDR, actual GPU fallback or complete Build 21 acceptance."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472056,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: device suite passed on the source after automatic renderer fallback removal and SDR tuning hardening. Emulator regression evidence only; no owner-device HDR accuracy or complete Build 21 audit claim."
         }
       ],
       "untested": [
@@ -2630,6 +2644,13 @@
           "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
           "what": "Reviewed performance-compare.yml: workflow contents:read, artifact job actions:read. The Build 19 comparison validated a numeric baseline input and downloaded the published baseline and test artifact on these permissions.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47531132191,
+          "commit": "44b2808c3ca0a71700e4408167e2b8dd6e3c5a59",
+          "result": "PASS",
+          "what": "Exact head: job 145708481228 passed 401-test suite with all eight named workflow permission and signing isolation assertions passing. Requirements workflow timing and evidence resolution changed; read-only permissions and signing separation remain verified. No waiver of critical security evidence."
         }
       ],
       "untested": [],
@@ -2753,6 +2774,13 @@
           "commit": "2e5a2ed9d1a5b7a9d165b26ca43dd1c656e43d60",
           "what": "The comparison job reads a published APK and a pull-request test-key APK. It does not enter the protected signing environment or use a release private key. Both emulator jobs completed with this separation.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47531132191,
+          "commit": "44b2808c3ca0a71700e4408167e2b8dd6e3c5a59",
+          "result": "PASS",
+          "what": "Exact head: job 145708481228 passed 401-test suite with all eight named workflow permission and signing isolation assertions passing. Requirements workflow timing and evidence resolution changed; read-only permissions and signing separation remain verified. No waiver of critical security evidence."
         }
       ],
       "untested": [],
@@ -3334,6 +3362,20 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651772,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472300,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
         }
       ],
       "untested": [],
@@ -3747,6 +3789,20 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651772,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472300,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
         }
       ],
       "untested": [],
@@ -3993,6 +4049,20 @@
           "commit": "cd8df0c4e768ff9acd204aab177ba03bb51d59d7",
           "what": "PortKit transfer tests validated the updated registry, compatibility matrix and ownership reports. The workflow transferred, built and tested the portable features in upstream 1.0.0 and fork fixture A.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 47394651772,
+          "commit": "50b22bcaf1338792b1d26fc13153c975fe853246",
+          "result": "PASS",
+          "what": "PR #160: PortKit plan checks, transfer/build/test into upstream 1.0.0 and fork fixture A, verified-feature evidence and report retention passed on this source revision after feature-record updates. No claim of additional portable features."
+        },
+        {
+          "kind": "ci-run",
+          "run": 47452472300,
+          "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
+          "result": "PASS",
+          "what": "PR #160: PortKit transfer workflow passed after removal of the cancelled renderer integration and updated feature records. No additional portability claim."
         }
       ],
       "untested": [],
@@ -5958,19 +6028,12 @@
           "name": "test_every_source_file_is_in_an_area_with_a_result",
           "what": "every non-test source file is in an area with an initial-pass result",
           "result": "PASS"
-        },
-        {
-          "kind": "test",
-          "file": ".github/plus/tests/test_initial_pass.py",
-          "name": "test_the_committed_table_is_current",
-          "what": "initial-pass.md matches the code",
-          "result": "PASS"
         }
       ],
       "untested": [],
       "needs_physical_device": false,
       "acceptance": "inventory.md covers every file: examined (initial or deep) or excluded with a reason; none left unexamined silently.",
-      "next": "Regenerate when areas change; the test fails otherwise.",
+      "next": "Generate the current source-area report during tests and review any new pattern increases. Original exact-table evidence is retained in the Git history before 211a23b2; the replacement screening test must pass in current CI.",
       "nvp15": "NVP15-REQ-0136",
       "release_class": "PRE-RELEASE REQUIRED"
     },

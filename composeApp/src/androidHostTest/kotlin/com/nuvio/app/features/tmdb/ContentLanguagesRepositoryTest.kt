@@ -49,6 +49,15 @@ class ContentLanguagesRepositoryTest {
     }
 
     @Test
+    fun cardMetadataCacheUsesExplicitProfileAndIsNotSynced() {
+        TmdbSettingsStorage.saveCardLanguageCache(1, "profile-one")
+        TmdbSettingsStorage.saveCardLanguageCache(2, "profile-two")
+        assertEquals("profile-one", TmdbSettingsStorage.loadCardLanguageCache(1))
+        assertEquals("profile-two", TmdbSettingsStorage.loadCardLanguageCache(2))
+        assertNull(TmdbSettingsStorage.exportToSyncPayload()["plus_card_language_cache_v1"])
+    }
+
+    @Test
     fun contentLanguagesStayOutOfTheAccountSync() {
         TmdbSettingsRepository.setContentLanguages(ContentLanguagePreferences.EnglishTitlesArabicInfo)
         assertNull(TmdbSettingsStorage.exportToSyncPayload()["plus_content_languages"])

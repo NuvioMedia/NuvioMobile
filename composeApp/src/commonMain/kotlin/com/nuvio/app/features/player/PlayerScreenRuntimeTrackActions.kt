@@ -49,7 +49,7 @@ internal val PlayerScreenRuntime.selectedAddonSubtitle: AddonSubtitle?
 internal fun PlayerScreenRuntime.updateTrackPreference(
     update: (PersistedPlayerTrackPreference) -> PersistedPlayerTrackPreference,
 ) {
-    if (parentMetaId.isBlank()) return
+    if (parentMetaId.isBlank() || com.nuvio.app.features.profiles.ProfileRepository.activeProfileId != profileId) return
     val current = PlayerTrackPreferenceStorage.load(parentMetaId) ?: PersistedPlayerTrackPreference()
     PlayerTrackPreferenceStorage.save(parentMetaId, update(current))
 }
@@ -106,14 +106,14 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
     if (trackPreferenceRestoreApplied) return true
     // A pending carry-over describes the selection playing right now; it wins over the stored
     // preference (same ordering as NuvioTV).
-    if (pendingEngineSwitchTrackPreference?.sourceIdentity == activePlaybackIdentity) return true
+    if (pendingEngineSwitchTrackPreference?.sourceIdentity == activePlaybackIdentity) return false
     // Existing track restoration must not wait for a device lookup unless a saved device track exists.
     if (deviceSubtitleRestoreTarget != localSubtitleTarget &&
         localSubtitleTarget.devicePreference() != null) return false
     val preference = PlayerTrackPreferenceStorage.load(parentMetaId)
     val device = restoredDeviceSubtitle.takeIf { deviceSubtitleRestoreTarget == localSubtitleTarget }
     if (device != null && !isUserExplicitSubtitleSelection) {
-        if (preference != null) restorePersistedAudioPreference(preference)
+        if (preference != null && !isUserExplicitAudioSelection) restorePersistedAudioPreference(preference)
         selectDeviceSubtitle(device, persist = false)
         trackPreferenceRestoreApplied = preference == null || audioTracks.isNotEmpty() ||
             (preference.audioTrackId.isNullOrBlank() && preference.audioLanguage.isNullOrBlank() && preference.audioName.isNullOrBlank())
@@ -124,9 +124,10 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
         return true
     }
 
-    restorePersistedAudioPreference(preference)
+    if (!isUserExplicitAudioSelection) restorePersistedAudioPreference(preference)
 
-    when (preference.subtitleType) {
+    // A late audio-track scan must not reapply stored subtitles over a newer selection.
+    if (!isUserExplicitSubtitleSelection) when (preference.subtitleType) {
         PersistedSubtitleSelectionType.DISABLED -> {
             playerController?.selectSubtitleTrack(-1)
             selectedSubtitleIndex = -1
@@ -203,18 +204,20 @@ internal fun PlayerScreenRuntime.refreshTracks() {
         preferredSubtitleSelectionApplied = false
     }
 
+    if (pendingEngineSwitchTrackPreference?.sourceIdentity != null &&
+        pendingEngineSwitchTrackPreference?.sourceIdentity != activePlaybackIdentity) clearPendingEngineSwitchTrackPreference()
+    // Resolve the active carry-over first. Do not apply a competing default or stored
+    // preference while a new engine is still exposing the captured tracks.
+    if (pendingEngineSwitchTrackPreference?.sourceIdentity == activePlaybackIdentity) {
+        applyPendingEngineSwitchTrackPreference()
+        if (pendingEngineSwitchTrackPreference != null) return
+    }
     val subtitlePreferenceReady = restorePersistedTrackPreferenceIfNeeded()
-
     val preferredAudioTargets = preferredAudioLanguageTargets
-
     applyPreferredAudioTrack(preferredAudioTargets)
-
     if (subtitlePreferenceReady && (preferredAudioSelectionApplied || audioTracks.isEmpty())) {
         tryAutoSelectPreferredSubtitleFromAvailableTracks(preferredAudioTargets)
     }
-
-    // The engine may have just switched: restore the selection captured before the switch.
-    applyPendingEngineSwitchTrackPreference()
 }
 
 private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTracks(

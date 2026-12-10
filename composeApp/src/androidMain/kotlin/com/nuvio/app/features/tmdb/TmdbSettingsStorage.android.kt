@@ -153,6 +153,13 @@ actual object TmdbSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadCardLanguageCache(profileId: Int): String? =
+        preferences?.getString(ProfileScopedKey.of("plus_card_language_cache_v1", profileId), null)
+
+    actual fun saveCardLanguageCache(profileId: Int, value: String) {
+        preferences?.edit()?.putString(ProfileScopedKey.of("plus_card_language_cache_v1", profileId), value)?.apply()
+    }
+
     private fun loadBoolean(key: String): Boolean? =
         preferences?.let { sharedPreferences ->
             val scopedKey = ProfileScopedKey.of(key)

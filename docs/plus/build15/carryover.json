@@ -1715,6 +1715,24 @@
         "S20-02"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#160",
+      "state": "INCOMPLETE",
+      "area": "Build 21 targeted architectural fixes, metadata request sharing, SDR picture safety, historical Build 15 governance simplification.",
+      "tests_run": "At 59ad5823 Android 28/34/36 device tests, PortKit transfer, downloads and static checks passed; Plus scripts failed on a stale audit table. At 211a23b2 requirements gate failed due to renamed historical test reference. Final CI pending.",
+      "reusable": "Candidate, not yet merged.",
+      "to_complete": "Complete release scope, architectural acceptance, final CI and signed upgrade; owner-only device checks after release.",
+      "requirements": [
+        "P1-02",
+        "P7-01",
+        "P7-06",
+        "P7-09",
+        "S12-02",
+        "S19-03",
+        "S20-02"
+      ],
+      "changes_app_source": true
     }
   ]
 }
