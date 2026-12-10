@@ -203,6 +203,89 @@ class Gate(unittest.TestCase):
         self.assertRejects("not in this branch's history")
 
     # 8. Online: the run itself.
+    def test_shared_run_is_fetched_once(self):
+        other = next(i for i in self.register["items"] if i["id"] == "P0-02")
+        other.update(status="VERIFIED", evidence=copy.deepcopy(self.p001()["evidence"]))
+        calls = []
+        self.assertEqual([], gate.check(self.register, self.repo,
+                                        lambda run: calls.append(run) or self.runs[run]))
+        self.assertEqual([1], calls)
+
+    def test_live_proof_does_not_accept_a_noop_portkit_job(self):
+        name = "Transfer, build and test (upstream and a fork)"
+        steps = ["Plan checks", "Portable features into upstream 1.0.0",
+                 "Portable features into fork fixture A", "Evidence of verified features"]
+        job = {"name": name, "conclusion": "success",
+               "steps": [{"name": n, "conclusion": "success"} for n in steps]}
+        self.assertTrue(gate.workflow_jobs_pass("portkit.yml", [job]))
+        job["steps"][1]["conclusion"] = "skipped"
+        self.assertFalse(gate.workflow_jobs_pass("portkit.yml", [job]))
+
+    def test_live_proof_requires_every_device_api(self):
+        jobs = [{"name": "Build the debug app and its device tests", "conclusion": "success",
+                 "steps": [{"name": n, "conclusion": "success"} for n in ("Build", "Keep the APKs")]}]
+        for api in (28, 34, 36):
+            jobs.append({"name": f"Nuvio device tests (Android {api})", "conclusion": "success",
+                         "steps": [{"name": "Run", "conclusion": "success"}]})
+        self.assertTrue(gate.workflow_jobs_pass("nuvio-device-tests.yml", jobs))
+        self.assertFalse(gate.workflow_jobs_pass("nuvio-device-tests.yml", jobs[:-1]))
+
+    def test_live_evidence_must_cover_current_paths(self):
+        workflow = "portkit.yml"
+        job = {"name": "Transfer, build and test (upstream and a fork)", "conclusion": "success",
+               "steps": [{"name": n, "conclusion": "success"} for n in
+                         ("Plan checks", "Portable features into upstream 1.0.0",
+                          "Portable features into fork fixture A", "Evidence of verified features")]}
+        run = {"id": 2, "head_sha": self.first, "path": ".github/workflows/" + workflow,
+               "head_repository": {"full_name": "Mohammed4421/NuvioMobile"},
+               "event": "pull_request", "status": "completed", "conclusion": "success"}
+        def fetch(path):
+            return {"jobs": [job]} if "/jobs?" in path else {"workflow_runs": [run]}
+        self.assertEqual(run, gate.LiveEvidence(self.repo, get=fetch)("P7-01", ["app/"]))
+        (self.repo / "app/Feature.kt").write_text("fun feature() = 3\n")
+        git(self.repo, "commit", "-qam", "change")
+        self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)("P7-01", ["app/"]))
+        self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)("P6-05", ["app/"]))
+
+    def test_comparison_requires_both_real_emulator_runs(self):
+        def job(name, steps):
+            return {"name": name, "conclusion": "success",
+                    "steps": [{"name": n, "conclusion": "success"} for n in steps]}
+        jobs = [job("Build the Build 14 and head debug apps",
+                    ["Head", "Build 14 (release tag custom-14) with the head's playback test", "Keep the APKs"])]
+        for api in (28, 34):
+            jobs.append(job(f"Playback (Android {api})", ["Play in alternating blocks", "Compare", "Keep the measurements"]))
+        self.assertTrue(gate.workflow_jobs_pass("playback-compare.yml", jobs))
+        self.assertFalse(gate.workflow_jobs_pass("playback-compare.yml", jobs[:-1]))
+        jobs[-1]["steps"][1]["conclusion"] = "skipped"
+        self.assertFalse(gate.workflow_jobs_pass("playback-compare.yml", jobs))
+
+    def test_current_workflows_follow_existing_comparison_triggers(self):
+        self.assertEqual(list(gate.CORE_WORKFLOWS),
+                         gate.required_current_workflows(ROOT, ["README.md"]))
+        self.assertIn("playback-compare.yml", gate.required_current_workflows(
+            ROOT, [".github/workflows/playback-compare.yml"]))
+        self.assertIn("download-compare.yml", gate.required_current_workflows(
+            ROOT, ["composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt"]))
+
+    def test_unified_quality_rejects_missing_or_failed_exact_candidate(self):
+        def fetch(path):
+            return {"workflow_runs": [{"id": 2, "head_sha": self.first, "status": "completed",
+                    "conclusion": "failure", "event": "pull_request",
+                    "path": ".github/workflows/plus-ci.yml",
+                    "head_repository": {"full_name": "Mohammed4421/NuvioMobile"}}]}
+        errors = gate.unified_quality(ROOT, self.first, [], get=fetch, wait_seconds=0)
+        self.assertTrue(any("plus-ci.yml: run 2 failure" in error for error in errors))
+        errors = gate.unified_quality(ROOT, "1" * 40, [], get=fetch, wait_seconds=0)
+        self.assertTrue(any("not verified" in error for error in errors))
+
+    def test_critical_signing_is_not_waived_by_unrelated_green_workflow(self):
+        self.assertEqual("plus-ci.yml", gate.LIVE_WORKFLOWS["P6-08"])
+        self.assertFalse(gate.workflow_jobs_pass("plus-ci.yml", [
+            {"name": "checks / Tests of the review gate and release scripts", "conclusion": "success",
+             "steps": [{"name": "Run", "conclusion": "success"}]}]))
+        self.assertIsNone(gate.LiveEvidence(self.repo, get=lambda _: self.fail("must not fetch"))("P6-05", ["app/"]))
+
     def test_a_run_that_did_not_succeed_fails_online(self):
         self.runs[1]["conclusion"] = "failure"
         self.assertRejects("run 1 concluded 'failure'", online=True)
@@ -260,3 +343,36 @@ class Traceability(Gate):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GithubGetRetry(unittest.TestCase):
+    def opener(self, codes):
+        import io, urllib.error
+        calls = []
+
+        def urlopen(request, timeout):
+            calls.append(request.full_url)
+            code = codes.pop(0)
+            if code == 200:
+                return io.BytesIO(b'{"ok": true}')
+            raise urllib.error.HTTPError(request.full_url, code, "x", {}, None)
+        return urlopen, calls
+
+    def test_a_transient_server_error_is_retried(self):
+        urlopen, calls = self.opener([503, 502, 200])
+        self.assertEqual({"ok": True}, gate.github_get("actions/runs/1", urlopen, sleep=lambda s: None))
+        self.assertEqual(3, len(calls))
+
+    def test_a_persistent_server_error_still_fails(self):
+        import urllib.error
+        urlopen, calls = self.opener([503] * 4)
+        with self.assertRaises(urllib.error.HTTPError):
+            gate.github_get("actions/runs/1", urlopen, sleep=lambda s: None)
+        self.assertEqual(4, len(calls))
+
+    def test_a_not_found_is_not_retried(self):
+        import urllib.error
+        urlopen, calls = self.opener([404])
+        with self.assertRaises(urllib.error.HTTPError):
+            gate.github_get("actions/runs/1", urlopen, sleep=lambda s: None)
+        self.assertEqual(1, len(calls))

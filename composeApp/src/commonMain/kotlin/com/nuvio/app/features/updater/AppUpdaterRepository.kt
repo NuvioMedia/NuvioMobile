@@ -118,9 +118,11 @@ internal object AppUpdaterRepository {
     ): GitHubAssetDto? {
         val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
         for (abi in supportedAbis) {
-            apkAssets.firstOrNull { it.name.contains(abi, ignoreCase = true) }?.let { return it }
+            // The release naming contract is ...-<abi>.apk. A substring match for x86
+            // also matches x86_64, which a 32-bit device cannot install.
+            apkAssets.firstOrNull { it.name.endsWith("-$abi.apk", ignoreCase = true) }?.let { return it }
         }
-        return apkAssets.firstOrNull { it.name.contains("universal", ignoreCase = true) }
+        return apkAssets.firstOrNull { it.name.endsWith("-universal.apk", ignoreCase = true) }
     }
 
     private fun chooseBestApkAsset(

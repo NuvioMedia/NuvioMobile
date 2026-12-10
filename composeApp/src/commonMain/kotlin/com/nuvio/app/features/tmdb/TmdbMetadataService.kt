@@ -957,11 +957,7 @@ object TmdbMetadataService {
         // of the requests below.
         val prefs = settings.contentLanguages
         val split = !prefs.isDefault
-        val detailsLanguage = if (split) {
-            prefs.descriptions.resolve(normalizedLanguage, null) ?: normalizedLanguage
-        } else {
-            normalizedLanguage
-        }
+        val detailsLanguage = if (split) combinedContentDetailsLanguage(settings) else normalizedLanguage
         val listLanguage = if (split) prefs.listRequestLanguage(normalizedLanguage) else normalizedLanguage
         val detailsQuery = if (split) {
             mapOf("language" to detailsLanguage, "append_to_response" to "translations")
@@ -985,7 +981,11 @@ object TmdbMetadataService {
 
         val response = coroutineScope {
             val details = async {
-                fetch<TmdbDetailsResponse>(
+                val combined = if (split) {
+                    CatalogContentLanguages.combinedDetails(numericId.toString(), mediaType, settings)
+                        ?.let { raw -> runCatching { json.decodeFromString<TmdbDetailsResponse>(raw) }.getOrNull() }
+                } else null
+                combined ?: fetch<TmdbDetailsResponse>(
                     endpoint = "$mediaType/$numericId",
                     query = detailsQuery,
                 )
@@ -1004,7 +1004,10 @@ object TmdbMetadataService {
                 }
             }
             val images = async {
-                fetch<TmdbImagesResponse>(
+                // Appended images are owned by the same raw response as the details.
+                // Keep the old endpoint as a fallback for partial or failed append responses.
+                val appended = if (split) details.await()?.images else null
+                appended ?: fetch<TmdbImagesResponse>(
                     endpoint = "$mediaType/$numericId/images",
                     query = imageQuery,
                 )
@@ -2048,6 +2051,7 @@ private data class TmdbDetailsResponse(
     @SerialName("belongs_to_collection") val belongsToCollection: TmdbCollectionRef? = null,
     @SerialName("number_of_seasons") val numberOfSeasons: Int? = null,
     val translations: TmdbTranslationsResponse? = null, // Nuvio Plus: append_to_response=translations
+    val images: TmdbImagesResponse? = null, // Nuvio Plus: shared appended response
 )
 
 @Serializable
