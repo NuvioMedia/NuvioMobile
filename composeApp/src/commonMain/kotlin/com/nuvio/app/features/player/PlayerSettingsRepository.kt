@@ -401,7 +401,9 @@ object PlayerSettingsRepository {
                 ?: SubtitleStyleState.DEFAULT.outlineColor,
             outlineEnabled = PlayerSettingsStorage.loadSubtitleOutlineEnabled()
                 ?: SubtitleStyleState.DEFAULT.outlineEnabled,
-            outlineWidth = normalizeSubtitleOutlineWidth(PlayerSettingsStorage.loadSubtitleOutlineWidth()),
+            // Plus repairs widths synced from an earlier build, then Nuvio's slider range applies.
+            outlineWidth = normalizeSubtitleOutlineWidth(PlayerSettingsStorage.loadSubtitleOutlineWidth())
+                .coerceIn(subtitleOutlineWidthRange),
             bold = PlayerSettingsStorage.loadSubtitleBold()
                 ?: SubtitleStyleState.DEFAULT.bold,
             fontSizeSp = (PlayerSettingsStorage.loadSubtitleFontSizeSp()
@@ -711,7 +713,7 @@ object PlayerSettingsRepository {
         val normalized = style.copy(
             fontSizeSp = style.fontSizeSp.coerceIn(subtitleFontSizeRangeSp),
             bottomOffset = style.bottomOffset.coerceIn(0, SUBTITLE_BOTTOM_OFFSET_MAX),
-            outlineWidth = normalizeSubtitleOutlineWidth(style.outlineWidth),
+            outlineWidth = normalizeSubtitleOutlineWidth(style.outlineWidth).coerceIn(subtitleOutlineWidthRange),
             appearance = style.appearance.normalized(),
         )
         if (subtitleStyle == normalized) return

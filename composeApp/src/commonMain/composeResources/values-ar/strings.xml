@@ -2623,4 +2623,8 @@
     <string name="updates_archive_other_signer">التحديث الذي نُزّل موقّع بمفتاح مختلف ولا يمكنه استبدال هذا التطبيق.</string>
     <string name="updates_archive_unsigned">التحديث الذي نُزّل لا يحمل توقيعًا يمكن قراءته، لذلك لم يُثبَّت.</string>
     <string name="updates_archive_installed_unreadable">تعذّر على التطبيق قراءة توقيعه، لذلك لم يُثبَّت التحديث. ثبّته من صفحة الإصدار بدلًا من ذلك.</string>
+    <string name="addons_tracking_consent_title">إضافة تتبّع</string>
+    <string name="addons_tracking_consent_body">%1$s إضافة تتبّع. سيرسل Nuvio إليها نشاطك: ما تشغّله وتوقفه مؤقتًا وتوقفه مع موضع التشغيل، وما تضيفه إلى مكتبتك أو تحذفه منها، وما تعلّمه كمشاهَد أو غير مشاهَد. تخرج هذه البيانات من Nuvio ويتعامل معها مطوّر الإضافة والخدمة التي تتصل بها.</string>
+    <string name="addons_tracking_consent_checkbox">أوافق على مشاركة نشاط المشاهدة ومكتبتي مع هذه الإضافة</string>
+    <string name="subtitle_outline_width">سُمك الحدّ</string>
 </resources>

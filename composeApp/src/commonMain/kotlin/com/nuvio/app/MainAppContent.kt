@@ -2097,6 +2097,9 @@ internal fun MainAppContent(
                                 is AddAddonResult.Success -> NuvioToastController.show(
                                     getString(Res.string.addons_modal_success_message, result.manifest.name),
                                 )
+                                // Nuvio 1.1.0: tracking add-ons ask for their own consent after the link is confirmed.
+                                is AddAddonResult.TrackingConsentRequired ->
+                                    AddonRepository.requestTrackingConsent(result.manifest)
                                 is AddAddonResult.Error -> NuvioToastController.show(result.message)
                             }
                         }
