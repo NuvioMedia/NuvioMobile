@@ -424,6 +424,7 @@
     <string name="compose_player_audio_amplification">音量放大</string>
     <string name="compose_player_audio_amplification_keep">套用至後續影片</string>
     <string name="compose_player_center_mix">中央聲道混音</string>
+    <string name="compose_player_night_mode">夜間模式</string>
     <string name="compose_player_audio">音訊</string>
     <string name="compose_player_auto_sync">自動同步</string>
     <string name="compose_player_bold">粗體</string>
@@ -551,7 +552,7 @@
     <string name="compose_settings_root_switch_profile_description">切換至其他個人檔案。</string>
     <string name="compose_settings_root_switch_profile_title">切換個人檔案</string>
     <string name="compose_settings_root_trakt_description">開啟 Trakt 連接畫面</string>
-    <string name="compose_settings_root_tracking_description">連接追蹤提供者，並選擇由哪一個提供者支援你的媒體庫與繼續觀看。</string>
+    <string name="compose_settings_root_tracking_description">連接追蹤提供者，並選擇由哪一個提供者支援你的媒體庫與「繼續觀看」。</string>
     <string name="settings_search_empty">找不到設定。</string>
     <string name="settings_search_placeholder">搜尋設定...</string>
     <string name="settings_search_results_section">結果</string>
@@ -575,8 +576,8 @@
     <string name="sentry_keep_enabled">保持開啟</string>
     <string name="sentry_turn_off">關閉</string>
     <string name="sentry_turn_on">開啟</string>
-    <string name="settings_advanced_clear_cw_cache">清除繼續觀看快取</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">移除快取的繼續觀看資料並重新整理觀看進度</string>
+    <string name="settings_advanced_clear_cw_cache">清除「繼續觀看」快取</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">移除快取的「繼續觀看」資料並重新整理觀看進度</string>
     <string name="settings_advanced_clear_cw_cache_done">快取已清除</string>
     <string name="settings_licenses_attributions_section_app">應用程式授權</string>
     <string name="settings_licenses_attributions_section_data">資料與服務</string>
@@ -631,20 +632,33 @@
     <string name="detail_tab_trailer">預告片</string>
     <string name="detail_trailer_category_count">%1$s（%2$d）</string>
     <string name="detail_trailers_title">預告片</string>
-    <string name="downloads_empty_episodes">沒有已完成的集數</string>
+    <string name="downloads_delete_message">這將釋放此裝置上的 %1$s。</string>
+    <string name="downloads_delete_title">刪除 %1$s？</string>
+    <string name="downloads_downloading_count">%1$d 個下載中</string>
+    <string name="downloads_empty_message">長按串流並選擇「下載檔案」以離線觀看。</string>
     <string name="downloads_empty_title">尚無下載</string>
-    <string name="downloads_episode_count">已下載 %1$d 集</string>
     <string name="downloads_open_directory">開啟下載資料夾</string>
     <string name="downloads_open_directory_failed">無法開啟下載資料夾</string>
+    <string name="downloads_pause_all">全部暫停</string>
+    <string name="downloads_resume_all">全部繼續</string>
     <string name="downloads_section_active">進行中</string>
-    <string name="downloads_section_movies">電影</string>
-    <string name="downloads_section_shows">節目</string>
+    <string name="downloads_section_downloaded">已下載</string>
     <string name="downloads_show_downloads">顯示下載</string>
-    <string name="downloads_status_completed">已完成 • %1$s</string>
+    <string name="downloads_speed">%1$s/s</string>
     <string name="downloads_status_downloading">下載中 • %1$s</string>
     <string name="downloads_status_failed">失敗</string>
     <string name="downloads_status_paused">已暫停 • %1$s</string>
+    <string name="downloads_watched_count">%1$d 個已觀看</string>
+    <plurals name="downloads_episodes">
+        <item quantity="one">%1$d 集</item>
+        <item quantity="other">%1$d 集</item>
+    </plurals>
+    <plurals name="downloads_titles">
+        <item quantity="one">%1$d 部</item>
+        <item quantity="other">%1$d 部</item>
+    </plurals>
     <string name="episodes_cd_watched">已觀看</string>
+    <string name="cd_in_library">已在媒體庫中</string>
     <string name="episodes_unavailable">無法使用</string>
     <string name="episodes_season">第 %1$d 季</string>
     <string name="episodes_specials">特別篇</string>
@@ -678,6 +692,7 @@
     <string name="settings_appearance_app_icon_change_failed">無法變更圖示。請再試一次。</string>
     <string name="settings_appearance_app_icon_copper">銅色</string>
     <string name="settings_appearance_app_icon_emerald">祖母綠</string>
+    <string name="settings_appearance_app_icon_gold">金色</string>
     <string name="settings_appearance_app_icon_graphite">石墨</string>
     <string name="settings_appearance_app_icon_original">原始</string>
     <string name="settings_appearance_app_icon_rose_gold">玫瑰金</string>
@@ -700,7 +715,7 @@
     <string name="settings_nav_bar_style_expanded">永遠展開</string>
     <string name="settings_nav_bar_style_compact">永遠精簡</string>
     <string name="settings_nav_bar_style_classic">經典</string>
-    <string name="settings_appearance_continue_watching_description">繼續觀看區段的設定。</string>
+    <string name="settings_appearance_continue_watching_description">「繼續觀看」區段的設定。</string>
     <string name="settings_appearance_liquid_glass">液態玻璃</string>
     <string name="settings_appearance_liquid_glass_description">在 iOS 26 及以上版本使用原生 iPhone 標籤列。</string>
     <string name="settings_appearance_poster_customization_description">調整卡片寬度與圓角半徑。</string>
@@ -719,6 +734,12 @@
     <string name="settings_homescreen_no_sources_selected">未選取主視覺來源</string>
     <string name="settings_homescreen_not_in_hero">不在主視覺中</string>
     <string name="settings_homescreen_pin_to_move_toast">請先移除收藏的置頂釘選再移動</string>
+    <string name="settings_homescreen_follow_addons_order">依照附加元件順序</string>
+    <string name="settings_homescreen_follow_addons_order_description">目錄會依照附加元件順序及每個附加元件的資訊清單排列。集合仍可在附加元件之間移動。</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d 個目錄</item>
+        <item quantity="other">%1$d 個目錄</item>
+    </plurals>
     <string name="settings_homescreen_pinned">已釘選</string>
     <string name="settings_homescreen_pinned_to_top">已釘選至頂部</string>
     <string name="settings_homescreen_reorder">重新排序</string>
@@ -777,6 +798,7 @@
     <string name="settings_poster_description">調整卡片寬度與圓角半徑。</string>
     <string name="settings_poster_hide_labels">隱藏標籤</string>
     <string name="settings_poster_always_show_landscape_clearlogo">橫向海報一律顯示含標誌的背景圖</string>
+    <string name="settings_poster_show_library_badge">顯示「已在媒體庫中」徽章</string>
     <string name="settings_poster_landscape_mode">橫向海報</string>
     <string name="settings_poster_live_preview">即時預覽</string>
     <string name="settings_poster_option_with_value">%1$s（%2$s）</string>
@@ -813,9 +835,13 @@
     <string name="settings_show_secret">顯示值</string>
     <string name="settings_continue_watching_resume_prompt_description">從播放器離開後再開啟應用程式時，顯示彈出視窗以從上次離開的地方繼續。</string>
     <string name="settings_continue_watching_resume_prompt_title">啟動時顯示繼續提示</string>
-    <string name="settings_continue_watching_blur_next_up_description">模糊繼續觀看中未觀看集數的縮圖，以避免劇透。</string>
-    <string name="settings_continue_watching_blur_next_up_title">模糊繼續觀看中的未觀看內容</string>
-    <string name="settings_continue_watching_show_unaired_next_up_description">在集數播出前，將其納入繼續觀看。</string>
+    <string name="settings_continue_watching_blur_next_up_description">模糊「繼續觀看」中未觀看集數的縮圖，以避免劇透。</string>
+    <string name="settings_continue_watching_blur_next_up_title">模糊「繼續觀看」中的未觀看內容</string>
+    <string name="settings_continue_watching_blur_calendar_title">在日曆中模糊未觀看項目</string>
+    <string name="settings_continue_watching_calendar_only_description">海報卡片不會顯示劇集縮圖，因此這僅適用於劇集日曆。</string>
+    <string name="settings_continue_watching_show_unaired_next_up_description">在集數播出前，將其納入「繼續觀看」。</string>
+    <string name="settings_continue_watching_show_premieres_title">在「繼續觀看」中顯示首播</string>
+    <string name="settings_continue_watching_show_premieres_description">在「繼續觀看」中顯示媒體庫內新影集的第一集。</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">顯示未播出的下一集</string>
     <string name="settings_continue_watching_section_sort_order">排序方式</string>
     <string name="settings_continue_watching_sort_mode_title">排序方式</string>
@@ -826,7 +852,7 @@
     <string name="settings_continue_watching_sort_mode_split_upcoming">分開即將推出列</string>
     <string name="settings_continue_watching_sort_mode_split_upcoming_desc">將未播出的集數移至獨立的「即將推出」列</string>
     <string name="settings_continue_watching_click_action_title">選取時</string>
-    <string name="settings_continue_watching_click_action_description">選取繼續觀看項目時開啟的內容</string>
+    <string name="settings_continue_watching_click_action_description">選取「繼續觀看」項目時開啟的內容</string>
     <string name="settings_continue_watching_click_action_stream">開啟串流</string>
     <string name="settings_continue_watching_click_action_stream_desc">選擇來源或繼續播放</string>
     <string name="settings_continue_watching_click_action_details">開啟詳細資料</string>
@@ -838,8 +864,8 @@
     <string name="settings_continue_watching_section_on_launch">啟動時</string>
     <string name="settings_continue_watching_section_up_next_behavior">下一集行為</string>
     <string name="settings_continue_watching_section_visibility">可見性</string>
-    <string name="settings_continue_watching_show_description">在首頁畫面顯示繼續觀看列。</string>
-    <string name="settings_continue_watching_show_title">顯示繼續觀看</string>
+    <string name="settings_continue_watching_show_description">在首頁畫面顯示「繼續觀看」列。</string>
+    <string name="settings_continue_watching_show_title">顯示「繼續觀看」</string>
     <string name="settings_continue_watching_style_card">卡片</string>
     <string name="settings_continue_watching_style_card_description">電視風格的橫向卡片</string>
     <string name="settings_continue_watching_style_poster">海報</string>
@@ -849,7 +875,8 @@
     <string name="settings_continue_watching_up_next_description">依觀看進度最遠的集數顯示下一集。重新觀看時可停用，改以最近觀看的集數為準。</string>
     <string name="settings_continue_watching_up_next_title">下一集以最遠集數為準</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">可用時優先使用集數縮圖。</string>
-    <string name="settings_continue_watching_use_episode_thumbnails_title">繼續觀看優先使用集數縮圖</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_title">「繼續觀看」優先使用集數縮圖</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">在日曆中偏好劇集縮圖</string>
     <string name="settings_content_discovery_section_home">首頁</string>
     <string name="settings_content_discovery_section_sources">來源</string>
     <string name="settings_content_discovery_section_search">搜尋</string>
@@ -983,9 +1010,10 @@
     <string name="settings_meta_details">詳細資料</string>
     <string name="settings_meta_details_description">片長、狀態、上映日期、語言與相關資訊。</string>
     <string name="settings_meta_hero_trailer_playback">主視覺預告片播放</string>
-    <string name="settings_meta_hero_trailer_playback_description">有預告片時，在中繼資料主視覺播放預告片預覽。</string>
+    <string name="settings_meta_hero_trailer_playback_description">有預告片時，在「中繼資料主視覺區」播放預告片預覽。</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">當有預告片可用時，在「中繼資料主視覺區」播放預告片預覽。需要能傳回直接預告片串流的中繼資料附加元件；此版本不支援 YouTube 預告片。</string>
     <string name="settings_meta_episode_cards">集數卡片</string>
-    <string name="settings_meta_episode_cards_description">選擇集數在中繼資料畫面上的呈現方式。</string>
+    <string name="settings_meta_episode_cards_description">選擇集數在「中繼資料」畫面上的呈現方式。</string>
     <string name="settings_meta_episode_style_horizontal">橫向</string>
     <string name="settings_meta_episode_style_horizontal_description">背景圖風格的橫向卡片</string>
     <string name="settings_meta_episode_style_list">清單</string>
@@ -1009,18 +1037,10 @@
     <string name="settings_meta_tab_layout_description">像電視應用程式一樣將區段分組為標籤。每個標籤群組最多可指派 3 個區段。</string>
     <string name="settings_meta_trailers">預告片</string>
     <string name="settings_meta_trailers_description">預告片列與播放捷徑。</string>
-    <string name="settings_notifications_disabled_in_app">Nuvio 中的通知目前已停用。</string>
     <string name="settings_notifications_episode_release_alerts">集數上線提醒</string>
     <string name="settings_notifications_episode_release_alerts_description">已儲存節目有新集數時，排定本機通知。</string>
     <string name="settings_notifications_permission_disabled">Nuvio 的系統通知已停用。請啟用以接收提醒與測試通知。</string>
-    <string name="settings_notifications_scheduled_count">此裝置目前排定了 %1$d 個上線提醒。</string>
     <string name="settings_notifications_section_alerts">提醒</string>
-    <string name="settings_notifications_section_test">測試</string>
-    <string name="settings_notifications_send_test">傳送測試通知</string>
-    <string name="settings_notifications_sending_test">正在傳送測試通知...</string>
-    <string name="settings_notifications_test_for_title">為 %1$s 傳送本機測試通知。</string>
-    <string name="settings_notifications_test_requires_saved_show">請先將節目儲存至媒體庫以測試通知。</string>
-    <string name="settings_notifications_test_title">測試通知</string>
     <string name="community_section_title">社群</string>
     <string name="community_section_description">認識在行動版、電視版與網頁版上打造並支持 Nuvio 的人們。</string>
     <string name="community_membership_title">Nuvio 支持者會員</string>
@@ -1087,6 +1107,9 @@
     <string name="settings_playback_auto_play_next_episode_description">提示出現時自動開始下一集。</string>
     <string name="settings_playback_auto_play_next_episode_fallback"> binge 群組失敗時的備援</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">找不到 binge 群組時自動選取第一個可用的串流。關閉時則顯示串流選擇器。</string>
+    <string name="settings_playback_still_watching">您還在觀看嗎？</string>
+    <string name="settings_playback_still_watching_description">連續自動播放劇集後提示。</string>
+    <string name="settings_playback_still_watching_threshold">劇集數閾值</string>
     <string name="settings_playback_decoder_device_only">僅使用裝置解碼器</string>
     <string name="settings_playback_decoder_prefer_app">優先使用應用程式解碼器（FFmpeg）</string>
     <string name="settings_playback_decoder_prefer_device">優先使用裝置解碼器</string>
@@ -1215,6 +1238,7 @@
     <string name="settings_playback_subtitle_outline_description">在字幕文字周圍繪製邊框。</string>
     <string name="settings_playback_subtitle_show_preferred_only">僅顯示偏好語言</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">僅顯示符合你偏好字幕語言的字幕。</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">請先選擇偏好或次要字幕語言。</string>
     <string name="settings_playback_subtitle_size">字幕大小</string>
     <string name="settings_playback_subtitle_strip_sdh">移除 SDH 字幕</string>
     <string name="settings_playback_subtitle_strip_sdh_description">從文字字幕中隱藏聲音描述與說話者標籤。</string>
@@ -1287,6 +1311,15 @@
     <string name="settings_playback_exo_chapters_description">讀取 MKV 檔案的章節，在進度列上標示並在播放器中列出。</string>
     <string name="settings_playback_chapter_title">顯示章節標題</string>
     <string name="settings_playback_chapter_title_description">在進度列上方顯示目前章節的名稱。</string>
+    <string name="settings_playback_night_mode">夜間模式</string>
+    <string name="settings_playback_night_mode_description">提升對話與微弱聲音，讓你能保持低音量。適用於 ExoPlayer。</string>
+    <string name="settings_playback_night_mode_off">關閉</string>
+    <string name="settings_playback_night_mode_light">輕度</string>
+    <string name="settings_playback_night_mode_light_desc">溫和提升，最高 +6 dB</string>
+    <string name="settings_playback_night_mode_medium">中度</string>
+    <string name="settings_playback_night_mode_medium_desc">明顯提升對話，最高 +10 dB</string>
+    <string name="settings_playback_night_mode_strong">強烈</string>
+    <string name="settings_playback_night_mode_strong_desc">最高 +15 dB，適合深夜低音量觀看</string>
     <string name="settings_playback_remember_audio_delay">依裝置記住音訊延遲</string>
     <string name="settings_playback_remember_audio_delay_description">相同輸出再次播放時，還原在播放器中設定的音訊延遲，例如手機喇叭、有線耳機或各個藍牙裝置</string>
     <string name="settings_playback_downmix_section">降混</string>
@@ -1317,7 +1350,7 @@
     <string name="settings_tmdb_module_more_like_this_description">詳細資料頁面上的 TMDB 推薦背景圖</string>
     <string name="settings_tmdb_module_networks">串流媒體</string>
     <string name="settings_tmdb_module_networks_description">來自 TMDB 的串流媒體（含標誌）</string>
-        <string name="settings_tmdb_module_production_companies">製作公司</string>
+    <string name="settings_tmdb_module_production_companies">製作公司</string>
     <string name="settings_tmdb_module_production_companies_description">來自 TMDB 的製作公司</string>
     <string name="settings_tmdb_module_season_posters">季海報</string>
     <string name="settings_tmdb_module_season_posters_description">在影集的中繼資料畫面季選擇器中使用 TMDB 季海報。</string>
@@ -1403,14 +1436,14 @@
     <string name="settings_simkl_sync_info_description">Nuvio 最多每 %1$d 分鐘自動檢查一次 Simkl。透過其他應用程式或 Simkl 網站所做的變更可能需要這麼久才會顯示。</string>
     <string name="settings_simkl_sync_info_activity">每次重新整理會先檢查 Simkl 是否回報任何變更，並只下載更新。這遵循 Simkl 的 API 規則、減少不必要的資料使用，並有助於保持服務穩定。</string>
     <string name="settings_simkl_sync_info_manual">在 Nuvio 中所做的變更會立即傳送至 Simkl。若想讓 Nuvio 更早檢查遠端變更，請使用「立即同步」。</string>
-    <string name="settings_simkl_sync_info_library_statuses">放入 Simkl「暫停」或「放棄」清單的節目會從繼續觀看中隱藏。只要它們仍在這兩個清單之一，就會保持隱藏。</string>
+    <string name="settings_simkl_sync_info_library_statuses">放入 Simkl「暫停」或「放棄」清單的節目會從「繼續觀看」中隱藏。只要它們仍在這兩個清單之一，就會保持隱藏。</string>
     <string name="settings_simkl_sync_info_docs">閱讀 Simkl 同步指南</string>
     <string name="settings_simkl_authorization_revoked">Simkl 授權已被撤銷。請重新連接。</string>
     <string name="settings_tracking_not_connected">未連接</string>
     <string name="tracking_source_simkl">Simkl</string>
     <string name="tracking_library_source_simkl_selected">已選取 Simkl 願望清單</string>
     <string name="tracking_watch_progress_simkl_selected">觀看進度來源已設為 Simkl</string>
-    <string name="tracking_watch_progress_dialog_subtitle">選擇 Nuvio 讀取續播與繼續觀看所用的服務。Scrobble 對所有已連接的服務仍保持啟用。</string>
+    <string name="tracking_watch_progress_dialog_subtitle">選擇 Nuvio 讀取續播與「繼續觀看」所用的服務。Scrobble 對所有已連接的服務仍保持啟用。</string>
     <string name="trakt_library_source_title">媒體庫來源</string>
     <string name="trakt_library_source_subtitle">選擇 Nuvio 讀取媒體庫所用的來源</string>
     <string name="trakt_library_source_dialog_title">媒體庫來源</string>
@@ -1420,9 +1453,9 @@
     <string name="trakt_library_source_trakt_selected">已選取 Trakt 媒體庫</string>
     <string name="trakt_library_source_nuvio_selected">已選取 Nuvio 媒體庫</string>
     <string name="trakt_watch_progress_title">觀看進度</string>
-    <string name="trakt_watch_progress_subtitle">選擇哪個進度來源支援續播與繼續觀看</string>
+    <string name="trakt_watch_progress_subtitle">選擇哪個進度來源支援續播與「繼續觀看」</string>
     <string name="trakt_watch_progress_dialog_title">觀看進度</string>
-    <string name="trakt_watch_progress_dialog_subtitle">選擇續播與繼續觀看應使用 Trakt 或 Nuvio Sync，同時 Trakt Scrobble 保持啟用。</string>
+    <string name="trakt_watch_progress_dialog_subtitle">選擇續播與「繼續觀看」應使用 Trakt 或 Nuvio Sync，同時 Trakt Scrobble 保持啟用。</string>
     <string name="trakt_watch_progress_source_trakt">Trakt</string>
     <string name="trakt_watch_progress_source_nuvio">Nuvio Sync</string>
     <string name="trakt_watch_progress_trakt_selected">觀看進度來源已設為 Trakt</string>
@@ -1434,10 +1467,10 @@
     <string name="trakt_more_like_this_source_trakt">Trakt</string>
     <string name="trakt_more_like_this_source_tmdb">TMDB</string>
     <string name="trakt_more_like_this_source_simkl">Simkl</string>
-    <string name="trakt_continue_watching_window">繼續觀看範圍</string>
-    <string name="trakt_continue_watching_subtitle">繼續觀看所納入的 Trakt 紀錄</string>
+    <string name="trakt_continue_watching_window">「繼續觀看」範圍</string>
+    <string name="trakt_continue_watching_subtitle">「繼續觀看」會納入 Trakt 觀看記錄</string>
     <string name="trakt_cw_window_title">繼續觀看範圍</string>
-    <string name="trakt_cw_window_subtitle">選擇多少 Trakt 活動應出現在繼續觀看中。</string>
+    <string name="trakt_cw_window_subtitle">選擇多少 Trakt 活動應出現在「繼續觀看」中。</string>
     <string name="trakt_all_history">所有紀錄</string>
     <string name="trakt_days_format">%1$d 天</string>
     <string name="source_audience_score">觀眾評分</string>
@@ -1478,6 +1511,9 @@
     <string name="player_next_episode_playing_via_countdown">將於 %2$d 秒後透過 %1$s 播放…</string>
     <string name="player_next_episode_thumbnail">下一集縮圖</string>
     <string name="player_next_episode_unaired">未播出</string>
+    <string name="player_still_watching_title">您還在觀看嗎？</string>
+    <string name="player_still_watching_countdown">%1$d 秒後停止</string>
+    <string name="player_still_watching_exit">退出</string>
     <string name="player_skip">跳過</string>
     <string name="player_skip_intro">跳過片頭</string>
     <string name="player_skip_outro">跳過片尾</string>
@@ -1817,9 +1853,6 @@
     <string name="library_remove_title">從媒體庫移除？</string>
     <string name="media_movie">電影</string>
     <string name="notifications_channel_episode_releases_description">已儲存節目有新集數發布時提醒。</string>
-    <string name="notifications_test_preview_body">預覽集數發布提醒。</string>
-    <string name="notifications_test_send_failed">無法傳送測試通知。</string>
-    <string name="notifications_test_sent_for">已為 %1$s 傳送測試通知。</string>
     <string name="player_unable_to_play_stream">無法播放此串流。</string>
     <string name="player_error_stream_expired">串流連結已過期。請嘗試其他來源。</string>
     <string name="player_error_stream_removed">串流連結已過期或被移除。請嘗試其他來源。</string>
@@ -2378,6 +2411,14 @@
     </plurals>
     <string name="cw_new_episode">新集數</string>
     <string name="cw_new_season">新一季</string>
+    <string name="cw_premiere">首播</string>
+    <string name="cw_premiere_date">%1$s 首播</string>
+    <string name="cw_premiere_today">今日首播</string>
+    <string name="cw_premiere_tomorrow">明日首播</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">%1$d 天後首播</item>
+        <item quantity="other">%1$d 天後首播</item>
+    </plurals>
     <!-- Pass 4 — 平台預留位置與動態標題備援 -->
     <string name="collections_editor_trakt_list_title_format">Trakt 清單 %1$s</string>
     <string name="external_player_android_system">Android 系統播放器</string>
@@ -2399,6 +2440,8 @@
     <string name="settings_p2p_profile_balanced_description">建議的啟動速度與連接穩定性平衡</string>
     <string name="settings_p2p_profile_fast_description">對困難或高位元率的 torrent 使用更多對等連接</string>
     <string name="settings_p2p_cache_size_title">Torrent 快取大小</string>
+    <string name="settings_p2p_cache_memory_only">僅記憶體</string>
+    <string name="settings_p2p_cache_memory_only_description">種子資料保留在 RAM 中，絕不寫入儲存空間。往回跳轉時會重新下載。</string>
     <string name="settings_p2p_cache_none">無持久快取</string>
     <string name="settings_p2p_cache_2_gb">2 GB</string>
     <string name="settings_p2p_cache_5_gb">5 GB</string>
@@ -2579,7 +2622,30 @@
     <string name="subtitle_shadow">陰影</string>
     <string name="subtitle_shadow_description">讓文字與明亮場景分離。</string>
     <string name="subtitle_shadow_opacity">陰影不透明度</string>
+    <string name="subtitle_customize_ass">自訂 ASS/SSA 樣式</string>
     <string name="subtitle_shadow_size">陰影大小</string>
     <string name="subtitle_outline_width">外框寬度</string>
     <string name="subtitle_reset_appearance">重設外觀</string>
+    <string name="calendar_title">日曆</string>
+    <string name="calendar_today">今天</string>
+    <string name="calendar_tomorrow">明天</string>
+    <string name="calendar_yesterday">昨天</string>
+    <string name="calendar_updating">更新中…</string>
+    <string name="calendar_empty_title">沒有即將播出的劇集</string>
+    <string name="calendar_empty_subtitle">媒體庫內影集與你正在觀看節目的新劇集會顯示在這裡</string>
+    <string name="calendar_view_month">月</string>
+    <string name="calendar_view_agenda">議程</string>
+    <string name="calendar_previous_month">上個月</string>
+    <string name="calendar_next_month">下個月</string>
+    <string name="calendar_day_empty">沒有播出內容</string>
+    <string name="calendar_aired">已播出</string>
+    <string name="calendar_upcoming">即將播出</string>
+    <string name="calendar_premiere">首播</string>
+    <string name="calendar_next_airing">下一集：%1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d 集</item>
+        <item quantity="other">%1$d 集</item>
+    </plurals>
+    <string name="player_android_libmpv_output_gpu_next_desc">現代 libmpv 渲染器，提供更高品質的處理。</string>
+    <string name="player_android_libmpv_output_gpu_desc">適用於對 GPU next 有問題之裝置的相容性渲染器。</string>
 </resources>
