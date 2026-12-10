@@ -59,6 +59,7 @@ internal fun PlayerScreenModalHosts(
     onAutoSyncReload: () -> Unit,
     onSubtitleModalDismissed: () -> Unit,
     showVideoSettingsModal: Boolean,
+    pictureController: PlayerEngineController? = null,
     playerSettings: PlayerSettingsUiState,
     onVideoSettingsChanged: () -> Unit,
     onVideoSettingsModalDismissed: () -> Unit,
@@ -174,12 +175,20 @@ internal fun PlayerScreenModalHosts(
         onDismiss = onSubtitleModalDismissed,
     )
 
-    IosVideoSettingsModal(
-        visible = showVideoSettingsModal,
-        settings = playerSettings,
-        onSettingsChanged = onVideoSettingsChanged,
-        onDismiss = onVideoSettingsModalDismissed,
-    )
+    if (com.nuvio.app.isIos) {
+        IosVideoSettingsModal(
+            visible = showVideoSettingsModal,
+            settings = playerSettings,
+            onSettingsChanged = onVideoSettingsChanged,
+            onDismiss = onVideoSettingsModalDismissed,
+        )
+    } else {
+        MpvPictureSettingsModal(
+            visible = showVideoSettingsModal,
+            controller = pictureController,
+            onDismiss = onVideoSettingsModalDismissed,
+        )
+    }
 
     PlayerSourcesPanel(
         visible = showSourcesPanel,

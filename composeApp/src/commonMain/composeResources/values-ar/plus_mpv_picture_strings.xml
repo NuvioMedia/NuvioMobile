@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plus_mpv_picture_description">ضبط الصورة يدويًا للفيديو الحالي بنطاق SDR في MPV. لا يتغير HDR أو التنسيق غير المعروف.</string>
+    <string name="plus_mpv_picture_unavailable">غير متاح حتى تحميل فيديو SDR مدعوم.</string>
+    <string name="plus_mpv_picture_apply">تطبيق</string>
+    <string name="plus_mpv_picture_failed">تعذر تطبيق ضبط الصورة. أعد فتح اللوحة للمحاولة.</string>
+</resources>

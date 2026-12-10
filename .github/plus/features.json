@@ -52,7 +52,12 @@
       "files": [
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerModels.kt",
-        "commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt"
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/AssColorSafeRendering.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/MpvPictureSettingsModal.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/MpvPictureTuning.kt",
+        "commonMain/composeResources/values/plus_mpv_picture_strings.xml",
+        "commonMain/composeResources/values-ar/plus_mpv_picture_strings.xml"
       ],
       "depends": [],
       "data": "none",
@@ -70,7 +75,9 @@
       "test_files": [
         "androidApp/src/androidTest/kotlin/com/nuvio/android/MpvSurfaceTest.kt",
         "androidApp/src/androidTest/kotlin/com/nuvio/android/NetworkDropPlaybackTest.kt",
-        "androidApp/src/androidTest/kotlin/com/nuvio/android/PlaybackSmoothnessTest.kt"
+        "androidApp/src/androidTest/kotlin/com/nuvio/android/PlaybackSmoothnessTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/AssColorSafeRenderingTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/player/MpvPictureTuningTest.kt"
       ]
     },
     {

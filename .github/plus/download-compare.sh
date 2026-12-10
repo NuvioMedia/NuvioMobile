@@ -26,6 +26,10 @@ size=$(( 64 * 1048576 ))
 rate=$(( 4 * 1048576 ))
 work="$(mktemp -d)"
 exec > >(tee -a download-compare.log) 2>&1
+# Every adb call is bounded, as in download-interruptions-test.sh: on Android 9 a single call once
+# never returned after three measured rounds and the job was cancelled at its 75-minute limit
+# (run 47650845995, 68 minutes of silence). A stuck call now fails within minutes, never as a pass.
+adb() { timeout "${NUVIO_ADB_TIMEOUT:-180}" adb "$@"; }
 
 now_ms() { echo $(( $(date +%s%N) / 1000000 )); }
 fail() {
@@ -74,7 +78,7 @@ echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(
 run() {  # run <label> <apk>
   local label="$1" apk="$2" out t0 t1 pid probe cpu0 cpu1 part0 file listing status pss peak=0 next gets actual
   adb uninstall "${pkg}" > /dev/null 2>&1 || true
-  out="$(bash "${here}/adb-install.sh" -r -g "${apk}" 2>&1)" || fail "${label}: install failed: $(grep -m 3 -E "Failure|Exception|Error" <<< "${out}" | tr '\n' ' ')"
+  out="$(timeout 420 bash "${here}/adb-install.sh" -r -g "${apk}" 2>&1)" || fail "${label}: install failed: $(grep -m 3 -E "Failure|Exception|Error" <<< "${out}" | tr '\n' ' ')"
   # Ahead-of-time compiled, as an installed release would be after optimisation (both builds alike).
   adb shell cmd package compile -m speed -f "${pkg}" > /dev/null 2>&1 || true
   adb logcat -c || true

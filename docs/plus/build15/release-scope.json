@@ -1,7 +1,7 @@
 {
-  "_about": "Build 20 release scope. Includes Build 19 and the player, subtitle, account transport and download changes in #158. Publication requires the gate and approval on the release commit.",
+  "_about": "Build 21 release scope. Reuse the published Build 20 baseline by its pinned commit; validate all new required PRs and retain historical scope for traceability. Publication still requires the exact release commit's gate and approvals.",
   "schema": 1,
-  "build": 20,
+  "build": 21,
   "branch": "custom-subtitles",
   "mandatory_requirements": [
     "C-01",
@@ -300,7 +300,8 @@
     155,
     156,
     157,
-    158
+    158,
+    160
   ],
   "excluded_pull_requests": {
     "2": "Nuvio 1.1.0-beta.2 trial merge: pre-release, never part of Build 15 (owner's rule 9)",
@@ -315,5 +316,9 @@
       "nuvio-plus/review"
     ]
   },
-  "portkit_sha256": "146a1ebd771ca3fd6a1864337411d6a950dc66015338dd31196ea04bb19975dd"
+  "portkit_sha256": "146a1ebd771ca3fd6a1864337411d6a950dc66015338dd31196ea04bb19975dd",
+  "published_baseline": {
+    "tag": "custom-20",
+    "commit": "b0ce166501e81217af13f6ac3d9161eb06d4d573"
+  }
 }
