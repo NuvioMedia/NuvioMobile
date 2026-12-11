@@ -400,6 +400,7 @@
     <string name="compose_settings_page_continue_watching">Kontynuuj oglądanie</string>
     <string name="compose_settings_page_debrid">Debrid</string>
     <string name="compose_settings_page_homescreen">Ekran główny</string>
+    <string name="compose_settings_page_catalogs">Katalogi</string>
     <string name="compose_settings_page_integrations">Integracje</string>
     <string name="compose_settings_page_licenses_attributions">Licencje i atrybucje</string>
     <string name="compose_settings_page_mdblist_ratings">Oceny MDBList</string>
@@ -653,6 +654,7 @@
     <string name="settings_content_discovery_homescreen_description">Kontroluj, które katalogi pojawiają się na ekranie głównym i w jakiej kolejności.</string>
     <string name="settings_content_discovery_meta_screen_description">Wyłącz sekcje szczegółów i zmień kolejność wszystkiego poniżej Hero.</string>
     <string name="settings_content_discovery_collections_description">Twórz niestandardowe grupy katalogów z folderami wyświetlanymi na ekranie głównym.</string>
+    <string name="settings_content_discovery_catalogs_description">Wybieraj, zmieniaj nazwy i kolejność katalogów oraz kolekcji na ekranie głównym.</string>
     <string name="settings_integrations_section_title">INTEGRACJE</string>
     <string name="settings_integrations_tmdb_description">Wzbogać strony szczegółów grafikami TMDB, obsadą, metadanymi odcinków i nie tylko.</string>
     <string name="settings_integrations_mdblist_description">Dodaj oceny IMDb, Rotten Tomatoes, Metacritic i inne zewnętrzne oceny do stron szczegółów.</string>

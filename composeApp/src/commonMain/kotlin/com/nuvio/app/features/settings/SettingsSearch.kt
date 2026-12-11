@@ -112,6 +112,7 @@ internal fun settingsSearchEntries(
     val addonsPage = stringResource(Res.string.compose_settings_page_addons)
     val pluginsPage = stringResource(Res.string.compose_settings_page_plugins)
     val collectionsPage = stringResource(Res.string.collections_header)
+    val catalogsPage = stringResource(Res.string.compose_settings_page_catalogs)
     val tmdbPage = stringResource(Res.string.compose_settings_page_tmdb_enrichment)
     val mdbListPage = stringResource(Res.string.compose_settings_page_mdblist_ratings)
 
@@ -499,13 +500,19 @@ internal fun settingsSearchEntries(
         title = detailPage,
         description = stringResource(Res.string.settings_content_discovery_meta_screen_description),
     )
+    addPage(
+        page = SettingsPage.Catalogs,
+        key = "catalogs",
+        title = catalogsPage,
+        description = stringResource(Res.string.settings_content_discovery_catalogs_description),
+    )
     add(
         key = "collections",
         title = collectionsPage,
         description = stringResource(Res.string.settings_content_discovery_collections_description),
-        page = layoutPage,
-        section = stringResource(Res.string.settings_appearance_section_home),
-        category = generalCategory,
+        page = contentDiscoveryPage,
+        section = stringResource(Res.string.settings_content_discovery_section_home),
+        category = stringResource(SettingsPage.ContentDiscovery.category.labelRes),
         target = SettingsSearchTarget.Collections,
     )
 
@@ -782,7 +789,6 @@ internal fun settingsSearchEntries(
         PlaybackSearchRow("home-catalog-type", stringResource(Res.string.layout_catalog_type), stringResource(Res.string.layout_catalog_type_sub)),
         PlaybackSearchRow("home-hide-unreleased", stringResource(Res.string.layout_hide_unreleased), stringResource(Res.string.layout_hide_unreleased_sub)),
         PlaybackSearchRow("home-hero-sources", stringResource(Res.string.settings_homescreen_section_hero_sources)),
-        PlaybackSearchRow("home-catalogs", stringResource(Res.string.settings_homescreen_section_catalogs)),
     ).forEach { row ->
         addRow(
             page = SettingsPage.Homescreen,
@@ -793,6 +799,15 @@ internal fun settingsSearchEntries(
             section = homeLayoutSection,
         )
     }
+
+    addRow(
+        page = SettingsPage.Catalogs,
+        key = "catalogs-follow-addons-order",
+        title = stringResource(Res.string.settings_homescreen_follow_addons_order),
+        description = stringResource(Res.string.settings_homescreen_follow_addons_order_description),
+        pageLabel = catalogsPage,
+        section = stringResource(Res.string.settings_homescreen_section_catalogs),
+    )
 
     val detailAppearanceSection = stringResource(Res.string.settings_meta_section_appearance)
     if (supportsPosterNavigationMotion) {
