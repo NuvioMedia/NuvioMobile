@@ -34,6 +34,13 @@ object DebridStreamPresentation {
         }
     }
 
+    /**
+     * True when [apply] formats [stream] with its matched badges, which must then be on the
+     * stream before it is presented.
+     */
+    fun rendersBadges(stream: StreamItem, settings: DebridSettings): Boolean =
+        settings.canResolvePlayableLinks && stream.isManagedDebridStream
+
     internal fun applyPreferences(streams: List<StreamItem>, settings: DebridSettings): List<StreamItem> =
         applyPreferencesWithFacts(streams, settings).map { it.first }
 
