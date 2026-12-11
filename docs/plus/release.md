@@ -32,7 +32,7 @@ Nothing above is skipped for a rescue build (`rollback.md`).
 
 In a hand-started run the review gate also checks the release scope
 (`docs/plus/build15/release-scope.json`, `.github/plus/release-scope-check.py`): every listed pull
-request merged and part of the commit, the 1.1.0-beta.2 trial merge (#2) not, the branch not moved,
+request merged and part of the commit, no excluded pull request merged or contained, the branch not moved,
 the requirements gate passed on the commit, and the mandatory requirement list and PortKit (by the SHA-256
 of portkit/portkit.py) unchanged. A pull request merged for the build must be added to the manifest before the run.
 
