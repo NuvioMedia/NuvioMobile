@@ -7,6 +7,8 @@ internal data class AutoSyncSubtitleCandidate(
     val headers: Map<String, String> = emptyMap(),
 )
 
+enum class AutoSyncOverride { DISABLED, AUDIO }
+
 /**
  * Optional AutoSync capability layered beside PlayerEngineController.
  * Other platforms do not need to implement it.
@@ -23,4 +25,6 @@ internal interface AutoSyncPlayerController {
     fun setAutoSyncAppliedListener(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
     )
+    fun setAutoSyncOverrides(overrides: Map<String, AutoSyncOverride>) {}
+    fun canSyncToAudio(url: String): Boolean = false
 }
