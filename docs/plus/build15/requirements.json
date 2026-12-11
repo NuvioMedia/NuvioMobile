@@ -502,6 +502,13 @@
           "commit": "3304ee934f6cc14fcc51551c19cda67fb2ee765d",
           "result": "PASS",
           "what": "PR #160: device suite passed on the source after automatic renderer fallback removal and SDR tuning hardening. Emulator regression evidence only; no owner-device HDR accuracy or complete Build 21 audit claim."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690092004,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 (Nuvio 1.1.0-beta.2 sync merged with custom-subtitles up to #163): Nuvio device tests passed on Android 28, 34 and 36 on this exact head."
         }
       ],
       "untested": [
@@ -1053,6 +1060,13 @@
           "commit": "e122cbf4dce4003997fc1fe211064de3b05fb1b1",
           "what": "Nuvio Plus checks on #163 (library reorganisation, merged with Build 21): all unit tests pass, including LibraryDownloadsJourneyTest with the Downloads tab as the download manager (settings sheet instead of the manage card, unfinished movie opens its actions in place, delete by long-press with the size confirmation, episodes page and back, recreation, restart); reference screenshots and emulator install/update",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091973,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 after merging custom-subtitles with #163 (library reorganisation): Nuvio Plus checks passed on this exact head, unit tests including #163's LibraryDownloadsJourneyTest, reference screenshots and the emulator install/update/launch job."
         }
       ],
       "untested": [
@@ -1910,6 +1924,13 @@
           "commit": "56cb04ca309fa039a29e1b38dffd6ca0985827df",
           "what": "Playback compare (#88): Build 14 against the head, 4 alternating blocks on Android 14 and 9 emulators, ExoPlayer and libmpv, 12 s each: played ms per wall s 1000–1003 for both builds, time behind the clock 0, 0 stalls in every run; within noise",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091968,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 (merged with custom-subtitles up to #163): playback comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -1959,6 +1980,13 @@
           "what": "NVP15-CHG-0007: Owner accepted the absolute dropped-frame measurement (0–1 per 12 s, both engines, Android 9 and 14; runs above) as the comparison: Build 14 has no dropped-frame counter, so no 'before' value exists",
           "result": "accepted",
           "file": "docs/plus/build15/change-requests.json"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091968,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 (merged with custom-subtitles up to #163): playback comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -1996,6 +2024,13 @@
           "commit": "99e9e8f15fb2bccb5e0a166e98d4d7fd753af581",
           "result": "PASS",
           "what": "Download compare (#90): Build 14 against the head, 5 alternating blocks each on Android 9 and 14 emulators; a 64 MiB file served at 4 MiB/s, the app sent to the background once bytes flow; SHA-256 of every finished file checked. Medians, head vs Build 14: Android 9 wall 16190 vs 16417 ms (-1.4 %), CPU 33 vs 33 ms/MiB, PSS 185355 vs 186218 kB; Android 14 wall 16534 vs 16482 ms (+0.3 %), CPU 37.5 vs 36.8 ms/MiB (+1.9 %), PSS 125429 vs 126026 kB. Every change within the noise margin. One Build 14 sample on Android 14 discarded and repeated: the system restarted its transfer, which resumed with If-Range and 206"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48688395430,
+          "commit": "22f4b86c904b7a0f86242b300b935fed14bb962f",
+          "result": "PASS",
+          "what": "PR #165 after merging custom-subtitles with Build 21's bounded adb calls in the download comparison: download comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -2037,6 +2072,13 @@
           "commit": "56cb04ca309fa039a29e1b38dffd6ca0985827df",
           "what": "Playback compare (#88): Build 14 against the head, 4 alternating blocks on Android 14 and 9 emulators, ExoPlayer and libmpv, 12 s each: app CPU % of one core, medians Build 14 → head: Android 14 ExoPlayer 13.5→13, libmpv 32.5→32; Android 9 ExoPlayer 172→171.5 (noisy: 8–177), libmpv 12→12; within noise, limit +20 %",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091968,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 (merged with custom-subtitles up to #163): playback comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -3235,6 +3277,13 @@
           "commit": "e122cbf4dce4003997fc1fe211064de3b05fb1b1",
           "what": "Nuvio Plus checks on #163 after values/strings.xml gained the library and download texts: host tests (update refusals with updates_archive_* in English and Arabic), release script tests, update check and on-device install/update",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091973,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 after merging custom-subtitles with #162/#163 (values/strings.xml): Nuvio Plus checks passed on this exact head, updater unit tests and the update check (signature, package, version)."
         }
       ],
       "untested": [
@@ -3425,6 +3474,13 @@
           "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
           "result": "PASS",
           "what": "PR #165 (upstream base moved to Nuvio 1.1.0-beta.2 81f836d4; inventory, matrix and feature records regenerated): PortKit transfer tests passed into upstream and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091987,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 (merged with custom-subtitles up to #163; PortKit reports regenerated): PortKit transfer tests passed on this exact head."
         }
       ],
       "untested": [],
@@ -3873,6 +3929,13 @@
           "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
           "result": "PASS",
           "what": "PR #165 (upstream base Nuvio 1.1.0-beta.2; reports regenerated): PortKit transfer tests passed into upstream and fork A; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091987,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165 (merged with custom-subtitles up to #163; PortKit reports regenerated): PortKit transfer tests passed on this exact head."
         }
       ],
       "untested": [],
@@ -4140,6 +4203,13 @@
           "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
           "result": "PASS",
           "what": "PR #165: compatibility matrix and feature records regenerated for Nuvio 1.1.0-beta.2; PortKit transfer workflow passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690091987,
+          "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
+          "result": "PASS",
+          "what": "PR #165: feature records and inventory regenerated after merging custom-subtitles up to #163; PortKit transfer workflow passed on this exact head."
         }
       ],
       "untested": [],
