@@ -49,6 +49,8 @@ internal class SubtitleTouchBounds {
         caption?.inflate(margin)?.contains(position + surfaceOrigin) == true
 }
 
+internal const val SubtitleBottomPaddingFraction = 0.025f
+
 internal val LocalSubtitleTouchBounds = staticCompositionLocalOf<SubtitleTouchBounds?> { null }
 
 private const val TOP_SUBTITLE_INSET_FRACTION = 0.08f
@@ -96,7 +98,9 @@ internal fun StyledSubtitleOverlay(cues: StyledSubtitleCues, style: SubtitleStyl
                         SubtitleVerticalPosition.BOTTOM -> edgeInset
                         SubtitleVerticalPosition.MIDDLE -> 0.dp
                     },
-                    bottom = if (bottom) edgeInset else 0.dp,
+                    // Nuvio Plus (#161): the lowest bottom position (offset 0) sits 2.5% above the
+                    // bottom edge (was 5.33%), so the subtitles can go a little lower.
+                    bottom = if (bottom) maxHeight * SubtitleBottomPaddingFraction else 0.dp,
                 ),
                 contentAlignment = if (bottom) {
                     BiasAlignment(

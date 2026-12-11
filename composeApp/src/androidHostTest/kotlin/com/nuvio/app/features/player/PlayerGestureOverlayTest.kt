@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import kotlin.math.sign
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -90,17 +91,36 @@ class PlayerGestureOverlayTest {
         }
     }
 
+    /**
+     * The seek offset the surface should preview for a swipe whose fingers moved [totalDx] in all,
+     * the swipe having started in the direction of [startSign]. The rate is curved
+     * ([horizontalSeekOffsetMs]) and the distance needed to recognise the swipe does not count.
+     */
+    private fun expectedOffsetMs(totalDx: Float, startSign: Float, width: Float, slop: Float, durationMs: Long): Long =
+        horizontalSeekOffsetMs(totalDx - startSign * slop * PlayerHorizontalSeekTouchSlopMultiplier, width, durationMs)
+
+    private fun deltaText(offsetMs: Long): String =
+        if (offsetMs >= 0) "+${offsetMs / 1000}s" else "-${-offsetMs / 1000}s"
+
+    /** Puts a finger down in the middle and moves it [fraction] of the width; returns the expected offset. */
+    private fun swipeFromCenter(fraction: Float, durationMs: Long): Long {
+        var expected = 0L
+        compose.onNodeWithTag("surface").performTouchInput {
+            down(center)
+            moveBy(Offset(width * fraction, 0f))
+            expected = expectedOffsetMs(width * fraction, sign(fraction), width.toFloat(), viewConfiguration.touchSlop, durationMs)
+        }
+        return expected
+    }
+
     @Test
     fun swipingRightShowsTheSeekTargetWhileTheFingerIsDown() {
         setPlayerContent()
-        // A twelfth of the width is 5 s: swipes on titles under 30 minutes span 60 s.
-        compose.onNodeWithTag("surface").performTouchInput {
-            down(center)
-            moveBy(Offset(width / 12f, 0f))
-        }
+        val offset = swipeFromCenter(1f / 3f, 596_000L)
+        assertTrue(offset in 1_000L..15_000L, "a third of the width seeks a few seconds, not $offset ms")
 
-        val target = compose.onNodeWithText("01:05").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val delta = compose.onNodeWithText("+5s").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val target = compose.onNodeWithText(formatPlaybackTime(60_000L + offset)).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val delta = compose.onNodeWithText(deltaText(offset)).assertIsDisplayed().getUnclippedBoundsInRoot()
         val surface = compose.onNodeWithTag("surface").getUnclippedBoundsInRoot()
         assertTrue(target.right <= delta.left, "the target time comes before the offset")
         assertTrue(delta.bottom < surface.top + (surface.bottom - surface.top) / 3, "the preview sits at the top")
@@ -113,10 +133,8 @@ class PlayerGestureOverlayTest {
     fun swipingBackPastTheStartStopsAtZero() {
         runtime.playbackSnapshot = runtime.playbackSnapshot.copy(positionMs = 10_000L)
         setPlayerContent()
-        compose.onNodeWithTag("surface").performTouchInput {
-            down(center)
-            moveBy(Offset(-width / 4f, 0f))
-        }
+        val offset = swipeFromCenter(-0.49f, 596_000L)
+        assertTrue(offset < -10_000L)
 
         compose.onNodeWithText("00:00").assertIsDisplayed()
         compose.onNodeWithText("-10s").assertIsDisplayed()
@@ -124,16 +142,15 @@ class PlayerGestureOverlayTest {
 
     @Test
     fun longTitlesShowHoursAndSeekFurtherPerSwipe() {
-        // Titles of an hour or more span 120 s across the width.
         runtime.playbackSnapshot = runtime.playbackSnapshot.copy(positionMs = 3_600_000L, durationMs = 7_200_000L)
         setPlayerContent()
-        compose.onNodeWithTag("surface").performTouchInput {
-            down(center)
-            moveBy(Offset(width / 12f, 0f))
-        }
+        val offset = swipeFromCenter(1f / 3f, 7_200_000L)
 
-        compose.onNodeWithText("1:00:10").assertIsDisplayed()
-        compose.onNodeWithText("+10s").assertIsDisplayed()
+        compose.onNodeWithText(formatPlaybackTime(3_600_000L + offset)).assertIsDisplayed()
+        compose.onNodeWithText(deltaText(offset)).assertIsDisplayed()
+        assertTrue(formatPlaybackTime(3_600_000L + offset).count { it == ':' } == 2, "hours are shown")
+        // The same swipe on a title under 30 minutes seeks less.
+        assertTrue(offset > horizontalSeekOffsetMs(dx = 1f, width = 3f, durationMs = 596_000L))
     }
 
     @Test
@@ -154,63 +171,57 @@ class PlayerGestureOverlayTest {
     @Test
     fun swipingLeftShowsABackwardTarget() {
         setPlayerContent()
-        compose.onNodeWithTag("surface").performTouchInput {
-            down(center)
-            moveBy(Offset(-width / 6f, 0f))
-        }
+        val offset = swipeFromCenter(-1f / 3f, 596_000L)
+        assertTrue(offset < 0L)
 
-        compose.onNodeWithText("00:50").assertIsDisplayed()
-        compose.onNodeWithText("-10s").assertIsDisplayed()
+        compose.onNodeWithText(formatPlaybackTime(60_000L + offset)).assertIsDisplayed()
+        compose.onNodeWithText(deltaText(offset)).assertIsDisplayed()
     }
 
     @Test
     fun thePreviewFollowsTheFingerAcrossTheStartingPoint() {
         setPlayerContent()
         val surface = compose.onNodeWithTag("surface")
-        surface.performTouchInput {
-            down(center)
-            moveBy(Offset(width / 4f, 0f))
-        }
-        compose.onNodeWithText("01:15").assertIsDisplayed()
-        compose.onNodeWithText("+15s").assertIsDisplayed()
+        val forward = swipeFromCenter(0.45f, 596_000L)
+        compose.onNodeWithText(formatPlaybackTime(60_000L + forward)).assertIsDisplayed()
+        compose.onNodeWithText(deltaText(forward)).assertIsDisplayed()
 
-        surface.performTouchInput { moveBy(Offset(-width / 3f, 0f)) }
-        compose.onNodeWithText("00:55").assertIsDisplayed()
-        compose.onNodeWithText("-5s").assertIsDisplayed()
-        compose.onNodeWithText("+15s").assertDoesNotExist()
+        var backward = 0L
+        surface.performTouchInput {
+            moveBy(Offset(-width * 0.65f, 0f))
+            backward = expectedOffsetMs(-width * 0.2f, 1f, width.toFloat(), viewConfiguration.touchSlop, 596_000L)
+        }
+        assertTrue(backward < 0L)
+        compose.onNodeWithText(formatPlaybackTime(60_000L + backward)).assertIsDisplayed()
+        compose.onNodeWithText(deltaText(backward)).assertIsDisplayed()
+        compose.onNodeWithText(deltaText(forward)).assertDoesNotExist()
     }
 
     @Test
     fun releasingSeeksToThePreviewedTargetAndHidesThePreview() {
         setPlayerContent()
         val surface = compose.onNodeWithTag("surface")
-        surface.performTouchInput {
-            down(center)
-            moveBy(Offset(width / 12f, 0f))
-        }
-        compose.onNodeWithText("+5s").assertIsDisplayed()
+        val offset = swipeFromCenter(1f / 3f, 596_000L)
+        compose.onNodeWithText(deltaText(offset)).assertIsDisplayed()
 
         surface.performTouchInput { up() }
 
         compose.runOnIdle {
-            assertEquals(listOf(65_000L), seeks)
+            assertEquals(listOf(60_000L + offset), seeks)
             assertNull(runtime.liveGestureFeedback)
         }
-        compose.onNodeWithText("+5s").assertDoesNotExist()
-        compose.onNodeWithText("01:05").assertDoesNotExist()
+        compose.onNodeWithText(deltaText(offset)).assertDoesNotExist()
+        compose.onNodeWithText(formatPlaybackTime(60_000L + offset)).assertDoesNotExist()
     }
 
     @Test
     fun legacyLayoutStillShowsTheSeekTarget() {
         useLegacyLayout.value = true
         setPlayerContent()
-        compose.onNodeWithTag("surface").performTouchInput {
-            down(center)
-            moveBy(Offset(width / 12f, 0f))
-        }
+        val offset = swipeFromCenter(1f / 3f, 596_000L)
 
-        compose.onNodeWithText("01:05").assertIsDisplayed()
-        compose.onNodeWithText("+5s").assertIsDisplayed()
+        compose.onNodeWithText(formatPlaybackTime(60_000L + offset)).assertIsDisplayed()
+        compose.onNodeWithText(deltaText(offset)).assertIsDisplayed()
     }
 
     @Test

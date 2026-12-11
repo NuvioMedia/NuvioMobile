@@ -2,8 +2,12 @@
 <resources>
     <string name="plus_content_languages_title">CONTENT LANGUAGES</string>
     <string name="plus_content_languages_preset">Content languages</string>
-    <string name="plus_content_languages_preset_description">Choose the language of each part of a title separately, independent of the app language. Automatic uses the TMDB language above.</string>
+    <string name="plus_content_languages_preset_description">Choose the language of each part of a title separately, independent of the app language. Automatic uses the TMDB language.</string>
     <string name="plus_content_languages_preset_english_arabic">English titles, Arabic information</string>
+    <string name="plus_content_languages_page">Title and poster language</string>
+    <string name="plus_content_languages_page_description">Show titles, posters and information in the language you choose</string>
+    <string name="plus_content_languages_tmdb_off">TMDB enrichment is off</string>
+    <string name="plus_content_languages_tmdb_off_description">These choices work only with TMDB enrichment. Turn it on to apply them.</string>
     <string name="plus_content_languages_custom">Custom</string>
     <string name="plus_content_languages_footer">Needs TMDB enrichment. Applies everywhere titles are shown: home, catalogs, search, details, seasons and episodes, library, continue watching, downloads, recommendations and the player. Titles from add-ons are matched only by their IMDb or TMDB id; others (for example some anime) keep the add-on\'s data. When a language is missing, the fallback language is used, then the title\'s own data; nothing is machine-translated.</string>
     <string name="plus_content_languages_choose">Automatic, English, Arabic or the title's original language.</string>

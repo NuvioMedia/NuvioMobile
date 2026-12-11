@@ -5,6 +5,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Dns
@@ -201,6 +202,12 @@ internal enum class SettingsPage(
         category = SettingsCategory.Look,
         parentPage = Layout,
     ),
+    // Nuvio Plus: content languages, a display choice, sit with the other layout pages.
+    ContentLanguages(
+        titleRes = Res.string.plus_content_languages_page,
+        category = SettingsCategory.Look,
+        parentPage = Layout,
+    ),
     Integrations(
         titleRes = Res.string.compose_settings_page_integrations,
         category = SettingsCategory.Services,
@@ -262,6 +269,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.MediaServer -> Icons.Default.Dns
         SettingsPage.Homescreen -> Icons.Default.Dashboard
         SettingsPage.MetaScreen -> Icons.Default.Description
+        SettingsPage.ContentLanguages -> Icons.Default.Translate
         SettingsPage.Integrations -> Icons.Default.Link
         SettingsPage.TmdbEnrichment -> Icons.Default.Link
         SettingsPage.MdbListRatings -> Icons.Default.Link

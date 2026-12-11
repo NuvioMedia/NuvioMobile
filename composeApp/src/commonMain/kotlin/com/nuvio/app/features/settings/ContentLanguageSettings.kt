@@ -26,12 +26,41 @@ import nuvio.composeapp.generated.resources.plus_content_languages_preset
 import nuvio.composeapp.generated.resources.plus_content_languages_preset_description
 import nuvio.composeapp.generated.resources.plus_content_languages_preset_english_arabic
 import nuvio.composeapp.generated.resources.plus_content_languages_title
+import nuvio.composeapp.generated.resources.plus_content_languages_tmdb_off
+import nuvio.composeapp.generated.resources.plus_content_languages_tmdb_off_description
+import nuvio.composeapp.generated.resources.settings_tmdb_enable_enrichment
 import nuvio.composeapp.generated.resources.plus_content_languages_titles
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Nuvio Plus: the content-language section of the TMDB settings. One row per part of a title's
+ * Nuvio Plus: the "Title and poster language" page under Layout. Says so, with a switch, when
+ * TMDB enrichment is off, because the choices only work with it.
+ */
+internal fun LazyListScope.contentLanguagesPageContent(
+    isTablet: Boolean,
+    settings: TmdbSettings,
+) {
+    if (!settings.enabled) {
+        item {
+            SettingsSection(title = stringResource(Res.string.plus_content_languages_tmdb_off), isTablet = isTablet) {
+                SettingsGroup(isTablet = isTablet) {
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.settings_tmdb_enable_enrichment),
+                        description = stringResource(Res.string.plus_content_languages_tmdb_off_description),
+                        checked = false,
+                        isTablet = isTablet,
+                        onCheckedChange = TmdbSettingsRepository::setEnabled,
+                    )
+                }
+            }
+        }
+    }
+    contentLanguageSettingsContent(isTablet = isTablet, settings = settings)
+}
+
+/**
+ * Nuvio Plus: the content-language choices. One row per part of a title's
  * information, each with the same choices, and a one-tap setting for English titles with Arabic
  * information. Every choice is saved for the active profile at once.
  */

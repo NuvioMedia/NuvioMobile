@@ -115,6 +115,7 @@
       ],
       "test_files": [
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleGestureSessionTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerGestureOverlayTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/SubtitlePinchGestureTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerBrightnessTest.kt"
       ]
@@ -639,6 +640,10 @@
         "composeApp/src/androidMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.android.kt",
         "composeApp/src/iosMain/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsStorage.ios.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/TmdbSettingsPage.kt",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LayoutSettingsPage.kt",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsModels.kt",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsScreen.kt",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsSearch.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguages.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeHeroContentLanguages.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/HomeHeroMetaRepository.kt",
@@ -659,7 +664,9 @@
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguagesRepositoryTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/home/HomeHeroContentLanguagesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguagesTest.kt",
-        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt"
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/SettingsNavigationTest.kt",
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt"
       ],
       "keywords": [
         "ContentLanguagePreferences",
@@ -675,7 +682,9 @@
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguagesRepositoryTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/home/HomeHeroContentLanguagesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguagesTest.kt",
-        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt"
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/SettingsNavigationTest.kt",
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt"
       ]
     }
   ]
