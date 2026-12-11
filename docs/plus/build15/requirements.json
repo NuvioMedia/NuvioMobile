@@ -1046,6 +1046,13 @@
           "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
           "result": "PASS",
           "what": "PR #165 (Nuvio 1.1.0-beta.2 sync): Nuvio Plus checks passed on this exact head, unit tests including LibraryDownloadsJourneyTest updated for Nuvio's downloads redesign (episode rows \"E1 • Pilot\", delete via the title's actions), and the emulator install/update/launch job."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48637652354,
+          "commit": "e122cbf4dce4003997fc1fe211064de3b05fb1b1",
+          "what": "Nuvio Plus checks on #163 (library reorganisation, merged with Build 21): all unit tests pass, including LibraryDownloadsJourneyTest with the Downloads tab as the download manager (settings sheet instead of the manage card, unfinished movie opens its actions in place, delete by long-press with the size confirmation, episodes page and back, recreation, restart); reference screenshots and emulator install/update",
+          "result": "PASS"
         }
       ],
       "untested": [
@@ -3221,6 +3228,13 @@
           "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
           "result": "PASS",
           "what": "PR #165 (Nuvio 1.1.0-beta.2 sync, new Nuvio strings): Nuvio Plus checks passed on this exact head, updater unit tests (HTTPS-only downloads, redirect rejection, interrupted download recovery) and the update check (signature, package, version)."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48637652354,
+          "commit": "e122cbf4dce4003997fc1fe211064de3b05fb1b1",
+          "what": "Nuvio Plus checks on #163 after values/strings.xml gained the library and download texts: host tests (update refusals with updates_archive_* in English and Arabic), release script tests, update check and on-device install/update",
+          "result": "PASS"
         }
       ],
       "untested": [

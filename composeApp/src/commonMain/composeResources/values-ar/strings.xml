@@ -2619,6 +2619,14 @@
     <string name="updates_archive_unsigned">التحديث الذي نُزّل لا يحمل توقيعًا يمكن قراءته، لذلك لم يُثبَّت.</string>
     <string name="updates_archive_installed_unreadable">تعذّر على التطبيق قراءة توقيعه، لذلك لم يُثبَّت التحديث. ثبّته من صفحة الإصدار بدلًا من ذلك.</string>
     <!-- Nuvio 1.1.0-beta.2: library filters and downloads screen (same texts as the library pull request) -->
+    <!-- Nuvio Plus: library reorganisation -->
+    <string name="downloads_settings_title">إعدادات التحميل</string>
+    <string name="downloads_show_episodes">الحلقات</string>
+    <string name="downloads_show_delete_all">حذف كل الحلقات</string>
+    <string name="library_media_all">الكل</string>
+    <string name="library_media_movies">أفلام</string>
+    <string name="library_media_series">مسلسلات</string>
+    <string name="library_media_empty">لا يوجد شيء في هذا التبويب</string>
     <string name="library_filter_genre">التصنيف</string>
     <string name="library_filter_watched">المشاهدة</string>
     <string name="library_filter_year">السنة</string>

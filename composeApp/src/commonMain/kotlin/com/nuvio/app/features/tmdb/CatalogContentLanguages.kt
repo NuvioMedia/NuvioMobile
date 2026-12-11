@@ -421,7 +421,8 @@ fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
         TmdbSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     if (settings.contentLanguages.isDefault) return item
-    return androidx.compose.runtime.key(item, settings, CatalogContentLanguages.generation) {
+    // Nuvio Plus: unrelated TMDB toggles must not re-create (and blank) every card.
+    return androidx.compose.runtime.key(item, settings.cardSignature(), CatalogContentLanguages.generation) {
         val initial = remember { CatalogContentLanguages.cached(item, settings) ?: CatalogContentLanguages.pendingPreview(item, settings) }
         val localized by produceState(initialValue = initial) {
             CatalogContentLanguages.stored(item, settings)?.let { value = it }
@@ -430,3 +431,7 @@ fun rememberContentLanguagePreview(item: MetaPreview): MetaPreview {
         localized
     }
 }
+
+/** Only the settings that change what a card shows or how it is looked up. */
+private fun TmdbSettings.cardSignature(): String =
+    "$enabled|$apiKey|${normalizeTmdbLanguage(language)}|${contentLanguages.signature()}"

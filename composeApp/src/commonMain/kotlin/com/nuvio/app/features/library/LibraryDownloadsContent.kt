@@ -18,18 +18,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +53,13 @@ import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadStatus
+import com.nuvio.app.features.downloads.DownloadTextSeparator
+import com.nuvio.app.features.downloads.SeasonDownloadQueue
 import com.nuvio.app.features.downloads.SeasonQueueEntry
+import com.nuvio.app.features.downloads.SeasonQueueHolds
+import com.nuvio.app.features.downloads.formatBytes
+import com.nuvio.app.features.downloads.seasonQueueContent
+import com.nuvio.app.features.downloads.sizeOnDiskBytes
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -139,23 +147,30 @@ internal fun buildLibraryDownloadEntries(
     )
 }
 
+/**
+ * The library's Downloads tab is the whole download manager: a summary row with pause all and the
+ * download settings, the season queue, then every title as a poster (running ones with progress).
+ * Tap plays a movie or opens a show's episodes; long-press opens its actions, delete included.
+ */
 internal fun LazyListScope.libraryDownloadsContent(
     entries: List<LibraryDownloadEntry>,
-    activeCount: Int,
-    queueCount: Int,
+    queue: List<SeasonQueueEntry>,
+    holds: SeasonQueueHolds,
     columns: Int,
-    onManageClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     onEntryClick: (LibraryDownloadEntry) -> Unit,
     onEntryLongClick: (LibraryDownloadEntry) -> Unit,
 ) {
-    item(key = "library-downloads-manage") {
-        LibraryDownloadsManageCard(
-            activeCount = activeCount,
-            queueCount = queueCount,
-            onClick = onManageClick,
+    item(key = "library-downloads-summary") {
+        LibraryDownloadsSummary(
+            entries = entries,
+            canPauseAll = entries.any { it.active.isNotEmpty() } || queue.isNotEmpty(),
+            allPaused = holds.allPausedProfiles.isNotEmpty(),
+            onSettingsClick = onSettingsClick,
             modifier = libraryContentTransitionModifier().padding(horizontal = 16.dp),
         )
     }
+    seasonQueueContent(entries = queue, holds = holds, showPauseAll = false)
     if (entries.isEmpty()) {
         item(key = "library-downloads-empty") {
             Column(
@@ -206,52 +221,40 @@ internal fun LazyListScope.libraryDownloadsContent(
 }
 
 @Composable
-private fun LibraryDownloadsManageCard(
-    activeCount: Int,
-    queueCount: Int,
-    onClick: () -> Unit,
+private fun LibraryDownloadsSummary(
+    entries: List<LibraryDownloadEntry>,
+    canPauseAll: Boolean,
+    allPaused: Boolean,
+    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val summary = buildList {
-        if (activeCount > 0) add(stringResource(Res.string.library_downloads_active_count, activeCount))
-        if (queueCount > 0) add(stringResource(Res.string.library_downloads_queue_count, queueCount))
-    }.joinToString(" • ").ifEmpty { stringResource(Res.string.library_downloads_manage_description) }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    val sizeBytes = entries.sumOf { entry ->
+        entry.completed.sumOf { it.sizeOnDiskBytes } + entry.active.sumOf { it.sizeOnDiskBytes }
+    }
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Download,
-                contentDescription = null,
-                tint = if (activeCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(Res.string.library_downloads_manage),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Text(
+            text = listOfNotNull(
+                pluralStringResource(Res.plurals.downloads_titles, entries.size, entries.size),
+                formatBytes(sizeBytes).takeIf { sizeBytes > 0L },
+            ).joinToString(DownloadTextSeparator),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (canPauseAll || allPaused) {
+            TextButton(onClick = { if (allPaused) SeasonDownloadQueue.resumeAll() else SeasonDownloadQueue.pauseAll() }) {
+                Text(stringResource(if (allPaused) Res.string.downloads_resume_all else Res.string.downloads_pause_all))
             }
+        }
+        IconButton(onClick = onSettingsClick) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = stringResource(Res.string.downloads_settings_title),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

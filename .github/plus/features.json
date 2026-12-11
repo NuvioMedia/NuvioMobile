@@ -278,7 +278,18 @@
         "commonMain/kotlin/com/nuvio/app/features/library/LibraryDownloadsContent.kt",
         "commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt",
         "commonMain/kotlin/com/nuvio/app/AppShellComponents.kt",
-        "commonMain/kotlin/com/nuvio/app/MainAppContent.kt"
+        "commonMain/kotlin/com/nuvio/app/MainAppContent.kt",
+        "commonMain/kotlin/com/nuvio/app/DownloadsDestinations.kt",
+        "commonMain/kotlin/com/nuvio/app/core/ui/DropdownChip.kt",
+        "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadActionSheet.kt",
+        "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadArtwork.kt",
+        "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadDisplay.kt",
+        "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadRows.kt",
+        "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadSheets.kt",
+        "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadSpeeds.kt",
+        "commonMain/kotlin/com/nuvio/app/features/downloads/DownloadWatchStatus.kt",
+        "commonMain/kotlin/com/nuvio/app/features/library/LibraryDisplaySettings.kt",
+        "commonMain/kotlin/com/nuvio/app/features/library/LibrarySavedContent.kt"
       ],
       "depends": [
         "download-location",
@@ -287,7 +298,8 @@
       "data": "none (reads download records and the season queue)",
       "tests": [
         "LibraryDownloadEntriesTest",
-        "LibraryDownloadsJourneyTest"
+        "LibraryDownloadsJourneyTest",
+        "LibraryDisplaySettingsTest"
       ],
       "keywords": [
         "LibraryViewMode",
@@ -297,7 +309,8 @@
       ],
       "test_files": [
         "commonTest/kotlin/com/nuvio/app/features/library/LibraryDownloadEntriesTest.kt",
-        "androidHostTest/kotlin/com/nuvio/app/features/library/LibraryDownloadsJourneyTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/library/LibraryDownloadsJourneyTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/library/LibraryDisplaySettingsTest.kt"
       ],
       "removed_files": [
         "commonMain/kotlin/com/nuvio/app/features/library/LibraryDownloadsButton.kt"
@@ -666,7 +679,8 @@
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguagesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/SettingsNavigationTest.kt",
-        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt"
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt",
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt"
       ],
       "keywords": [
         "ContentLanguagePreferences",
@@ -684,7 +698,8 @@
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/CatalogContentLanguagesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/SettingsNavigationTest.kt",
-        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt"
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt",
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt"
       ]
     }
   ]

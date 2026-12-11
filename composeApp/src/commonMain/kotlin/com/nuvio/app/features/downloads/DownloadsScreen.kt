@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -109,19 +110,9 @@ fun DownloadsScreen(
 
     val queueEntries by SeasonDownloadQueue.entries.collectAsStateWithLifecycle()
     val queueHolds by SeasonDownloadQueue.holds.collectAsStateWithLifecycle()
-    val downloadPreferences by remember {
-        DownloadPreferences.ensureLoaded()
-        DownloadPreferences.state
-    }.collectAsStateWithLifecycle()
-    val folderFailedText = stringResource(Res.string.downloads_location_failed)
-    val pickDownloadFolder = rememberDownloadFolderPicker { result ->
-        result
-            .onSuccess { folder -> DownloadPreferences.setFolder(folder.uri, folder.label) }
-            .onFailure { NuvioToastController.show(folderFailedText) }
-    }
-
     var selectedShowId by rememberSaveable(initialShowId) { mutableStateOf(initialShowId) }
     var actionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
     val speeds = rememberDownloadSpeeds(uiState.items)
     val watchStatusOf = remember(watchProgressState, watchedState) {
@@ -155,6 +146,12 @@ fun DownloadsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(Res.string.downloads_settings_title),
+                        )
+                    }
                     IconButton(
                         onClick = {
                             if (!DownloadsPlatformDownloader.openDownloadsDirectory()) {
@@ -196,6 +193,10 @@ fun DownloadsScreen(
                 onOpenActions = onOpenActions,
             )
         }
+    }
+
+    if (showSettings) {
+        DownloadSettingsSheet(onDismiss = { showSettings = false })
     }
 
     val actionsItem = actionsItemId?.let { id -> uiState.items.firstOrNull { it.id == id } }
@@ -303,107 +304,115 @@ internal fun LazyListScope.downloadsSettingsContent(
     onChooseFolder: (() -> Unit)?,
 ) {
     item(key = "downloads-settings") {
-        Surface(
+        DownloadSettingsCard(preferences = preferences, onChooseFolder = onChooseFolder)
+    }
+}
+
+/** Download location, Wi-Fi only and subtitle languages. */
+@Composable
+internal fun DownloadSettingsCard(
+    preferences: DownloadPreferencesState,
+    onChooseFolder: (() -> Unit)?,
+    modifier: Modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(Res.string.downloads_settings_location),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.size(12.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(Res.string.downloads_settings_location),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = preferences.folderLabel?.takeIf { preferences.folderUri != null }
-                                ?: stringResource(Res.string.downloads_settings_location_internal),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    Text(
+                        text = preferences.folderLabel?.takeIf { preferences.folderUri != null }
+                            ?: stringResource(Res.string.downloads_settings_location_internal),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (onChooseFolder != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onChooseFolder) {
+                        Text(stringResource(Res.string.downloads_settings_location_change))
+                    }
+                    if (preferences.folderUri != null) {
+                        TextButton(onClick = { DownloadPreferences.setFolder(null, null) }) {
+                            Text(stringResource(Res.string.downloads_settings_location_reset))
+                        }
                     }
                 }
-                if (onChooseFolder != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onChooseFolder) {
-                            Text(stringResource(Res.string.downloads_settings_location_change))
-                        }
-                        if (preferences.folderUri != null) {
-                            TextButton(onClick = { DownloadPreferences.setFolder(null, null) }) {
-                                Text(stringResource(Res.string.downloads_settings_location_reset))
-                            }
-                        }
-                    }
+                Text(
+                    text = stringResource(Res.string.downloads_settings_location_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                // The whole row is the switch: a bigger target, and screen readers read its title.
+                modifier = Modifier.toggleable(
+                    value = preferences.wifiOnly,
+                    role = Role.Switch,
+                    onValueChange = { DownloadPreferences.setWifiOnly(it) },
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = stringResource(Res.string.downloads_settings_location_hint),
+                        text = stringResource(Res.string.downloads_settings_wifi_only),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(Res.string.downloads_settings_wifi_only_description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    // The whole row is the switch: a bigger target, and screen readers read its title.
-                    modifier = Modifier.toggleable(
-                        value = preferences.wifiOnly,
-                        role = Role.Switch,
-                        onValueChange = { DownloadPreferences.setWifiOnly(it) },
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(Res.string.downloads_settings_wifi_only),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(Res.string.downloads_settings_wifi_only_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = preferences.wifiOnly,
-                        onCheckedChange = null,
+                Switch(
+                    checked = preferences.wifiOnly,
+                    onCheckedChange = null,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier.toggleable(
+                    value = preferences.allSubtitleLanguages,
+                    role = Role.Switch,
+                    onValueChange = DownloadPreferences::setAllSubtitleLanguages,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(Res.string.downloads_settings_subtitles_all), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(Res.string.downloads_settings_subtitles_all_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier.toggleable(
-                        value = preferences.allSubtitleLanguages,
-                        role = Role.Switch,
-                        onValueChange = DownloadPreferences::setAllSubtitleLanguages,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(Res.string.downloads_settings_subtitles_all), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            stringResource(Res.string.downloads_settings_subtitles_all_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = preferences.allSubtitleLanguages, onCheckedChange = null)
-                }
+                Switch(checked = preferences.allSubtitleLanguages, onCheckedChange = null)
             }
         }
     }
@@ -736,7 +745,7 @@ private fun DownloadsEmptyState(
 }
 
 @Composable
-private fun DeleteDownloadDialog(
+internal fun DeleteDownloadDialog(
     item: DownloadItem,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -797,7 +806,7 @@ private fun List<DownloadItem>.downloadedEntries(): List<DownloadedEntry> {
     return (movies + shows).sortedByDescending { it.addedAtEpochMs }
 }
 
-private fun DownloadItem.toggleTransfer() {
+internal fun DownloadItem.toggleTransfer() {
     when (status) {
         DownloadStatus.Downloading -> DownloadsRepository.pauseDownload(id)
         DownloadStatus.Paused -> DownloadsRepository.resumeDownload(id)

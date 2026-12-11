@@ -35,9 +35,17 @@ object TmdbSettingsRepository {
     }
 
     fun onProfileChanged() {
-        CatalogContentLanguages.clear()
+        // Nuvio Plus: called at start-up and on every settings sync. Card results are dropped only
+        // when the profile or something cards show changed; otherwise every card would blank and
+        // look itself up again on each sync, which showed as titles and posters flickering.
+        val wasLoaded = hasLoaded
+        val before = cardSettings()
         loadFromDisk()
+        if (!wasLoaded || cardSettings() != before) CatalogContentLanguages.clear()
     }
+
+    private fun cardSettings() =
+        listOf(ProfileRepository.activeProfileId, enabled, apiKey, language, contentLanguages)
 
     fun snapshot(): TmdbSettings {
         ensureLoaded()
