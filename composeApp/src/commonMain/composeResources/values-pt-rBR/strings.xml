@@ -574,7 +574,7 @@
     <string name="sentry_turn_off">Desativar</string>
     <string name="sentry_turn_on">Ativar</string>
     <string name="settings_advanced_clear_cw_cache">Limpar cache de Continuar assistindo</string>
-    <string name="settings_advanced_clear_cw_cache_subtitle">Remove os dados em cache de Continuar assistindo e atualiza o progresso de reprodução</string>
+    <string name="settings_advanced_clear_cw_cache_subtitle">Remove os dados em cache de Continuar assistindo, atualiza o progresso de reprodução e verifica novamente os horários do calendário</string>
     <string name="settings_advanced_clear_cw_cache_done">Cache limpo</string>
     <string name="settings_licenses_attributions_section_app">LICENÇA DO APP</string>
     <string name="settings_licenses_attributions_section_data">DADOS E SERVIÇOS</string>
@@ -647,6 +647,7 @@
     <string name="downloads_status_paused">Pausado • %1$s</string>
     <string name="downloads_watched_count">%1$d assistidos</string>
     <string name="episodes_cd_watched">Assistido</string>
+    <string name="cd_in_library">Na biblioteca</string>
     <string name="episodes_unavailable">Indisponível</string>
     <string name="episodes_season">Temporada %1$d</string>
     <string name="episodes_specials">Especiais</string>
@@ -680,6 +681,7 @@
     <string name="settings_appearance_app_icon_change_failed">Não foi possível alterar o ícone. Tente novamente.</string>
     <string name="settings_appearance_app_icon_copper">Cobre</string>
     <string name="settings_appearance_app_icon_emerald">Esmeralda</string>
+    <string name="settings_appearance_app_icon_gold">Dourado</string>
     <string name="settings_appearance_app_icon_graphite">Grafite</string>
     <string name="settings_appearance_app_icon_original">Original</string>
     <string name="settings_appearance_app_icon_rose_gold">Ouro rosé</string>
@@ -721,6 +723,8 @@
     <string name="settings_homescreen_no_sources_selected">Nenhuma fonte de destaque selecionada</string>
     <string name="settings_homescreen_not_in_hero">Fora do destaque</string>
     <string name="settings_homescreen_pin_to_move_toast">Desafixe do topo da coleção para mover</string>
+    <string name="settings_homescreen_follow_addons_order">Seguir ordem dos addons</string>
+    <string name="settings_homescreen_follow_addons_order_description">Os catálogos seguem a ordem dos addons e o manifesto de cada addon. As coleções ainda podem ser movidas entre addons.</string>
     <string name="settings_homescreen_pinned">Fixado</string>
     <string name="settings_homescreen_pinned_to_top">Fixado no topo</string>
     <string name="settings_homescreen_reorder">Reordenar</string>
@@ -779,6 +783,7 @@
     <string name="settings_poster_description">Ajuste largura do card e raio dos cantos.</string>
     <string name="settings_poster_hide_labels">Ocultar rótulos</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Sempre usar imagem de fundo com logo para pôsteres em paisagem</string>
+    <string name="settings_poster_show_library_badge">Mostrar selo \"Na biblioteca\"</string>
     <string name="settings_poster_landscape_mode">Pôsteres em paisagem</string>
     <string name="settings_poster_live_preview">Pré-visualização ao vivo</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
@@ -817,7 +822,11 @@
     <string name="settings_continue_watching_resume_prompt_title">Aviso de retomada ao iniciar</string>
     <string name="settings_continue_watching_blur_next_up_description">Desfocar miniaturas de episódios não assistidos em Continuar assistindo para evitar spoilers.</string>
     <string name="settings_continue_watching_blur_next_up_title">Desfocar não assistidos</string>
+    <string name="settings_continue_watching_blur_calendar_title">Desfocar não assistidos no calendário</string>
+    <string name="settings_continue_watching_calendar_only_description">Os cartões de pôster não exibem miniaturas de episódios, então isso se aplica apenas ao calendário de episódios.</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Incluir episódios futuros em Continuar assistindo antes de serem exibidos.</string>
+    <string name="settings_continue_watching_show_premieres_title">Mostrar estreias em Continuar assistindo</string>
+    <string name="settings_continue_watching_show_premieres_description">Mostra o primeiro episódio de novas séries da sua biblioteca em Continuar assistindo.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Mostrar episódios futuros</string>
     <string name="settings_continue_watching_section_sort_order">ORDENAR POR</string>
     <string name="settings_continue_watching_sort_mode_title">Ordenar por</string>
@@ -852,6 +861,7 @@
     <string name="settings_continue_watching_up_next_title">Próximo a partir do episódio mais avançado</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Preferir miniaturas de episódios quando disponíveis.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Preferir miniaturas de episódios</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Preferir miniaturas de episódios no calendário</string>
     <string name="settings_content_discovery_section_home">PÁGINA INICIAL</string>
     <string name="settings_content_discovery_section_sources">FONTES</string>
     <string name="settings_content_discovery_section_search">BUSCA</string>
@@ -986,6 +996,7 @@
     <string name="settings_meta_details_description">Duração, status, lançamento, idioma e informações relacionadas.</string>
     <string name="settings_meta_hero_trailer_playback">Reprodução do trailer em destaque</string>
     <string name="settings_meta_hero_trailer_playback_description">Reproduz pré-visualizações de trailers no destaque dos metadados quando houver um trailer disponível.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Reproduz prévias de trailers no destaque de metadados quando há trailer disponível. Requer um addon de metadados que retorne streams diretos de trailer; trailers do YouTube não são suportados nesta versão.</string>
     <string name="settings_meta_episode_cards">Cards de episódio</string>
     <string name="settings_meta_episode_cards_description">Escolha como os episódios são renderizados na tela de metadados.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
@@ -1011,18 +1022,10 @@
     <string name="settings_meta_tab_layout_description">Agrupe seções em abas como no app de TV. Atribua até 3 seções por grupo de abas.</string>
     <string name="settings_meta_trailers">Trailers</string>
     <string name="settings_meta_trailers_description">Fileira de trailers e atalhos de reprodução.</string>
-    <string name="settings_notifications_disabled_in_app">Notificações estão atualmente desativadas no Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Alertas de lançamento de episódios</string>
     <string name="settings_notifications_episode_release_alerts_description">Agende notificações locais quando um novo episódio de uma série salva se tornar disponível.</string>
     <string name="settings_notifications_permission_disabled">Notificações do sistema estão desativadas para o Nuvio. Ative-as para receber alertas e testar notificações.</string>
-    <string name="settings_notifications_scheduled_count">%1$d alertas de lançamento estão atualmente agendados neste dispositivo.</string>
     <string name="settings_notifications_section_alerts">ALERTAS</string>
-    <string name="settings_notifications_section_test">TESTE</string>
-    <string name="settings_notifications_send_test">Enviar notificação de teste</string>
-    <string name="settings_notifications_sending_test">Enviando notificação de teste…</string>
-    <string name="settings_notifications_test_for_title">Testar notificação local em %1$s.</string>
-    <string name="settings_notifications_test_requires_saved_show">Salve uma série na sua biblioteca primeiro para testar notificações.</string>
-    <string name="settings_notifications_test_title">Notificação de teste</string>
     <string name="community_section_title">Comunidade</string>
     <string name="community_section_description">Veja as pessoas que constroem e apoiam o Nuvio em Mobile, TV e Web.</string>
     <string name="community_membership_title">Assinatura de apoiador do Nuvio</string>
@@ -1089,6 +1092,9 @@
     <string name="settings_playback_auto_play_next_episode_description">Iniciar próximo episódio automaticamente quando o aviso aparecer.</string>
     <string name="settings_playback_auto_play_next_episode_fallback">Alternativa quando o grupo de maratona falhar</string>
     <string name="settings_playback_auto_play_next_episode_fallback_description">Seleciona automaticamente a primeira stream disponível se o grupo de maratona não for encontrado. Quando desativado, exibe o seletor de streams.</string>
+    <string name="settings_playback_still_watching">Você ainda está assistindo?</string>
+    <string name="settings_playback_still_watching_description">Pergunta após episódios consecutivos em reprodução automática.</string>
+    <string name="settings_playback_still_watching_threshold">Limite de episódios</string>
     <string name="settings_playback_decoder_device_only">Apenas decodificadores do dispositivo</string>
     <string name="settings_playback_decoder_prefer_app">Preferir decodificadores do app (FFmpeg)</string>
     <string name="settings_playback_decoder_prefer_device">Preferir decodificadores do dispositivo</string>
@@ -1214,6 +1220,7 @@
     <string name="settings_playback_subtitle_outline_description">Desenha um contorno ao redor do texto das legendas.</string>
     <string name="settings_playback_subtitle_show_preferred_only">Mostrar apenas idiomas preferidos</string>
     <string name="settings_playback_subtitle_show_preferred_only_description">Mostra apenas legendas que correspondam aos idiomas preferidos.</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Escolha primeiro um idioma de legenda preferido ou secundário.</string>
     <string name="settings_playback_subtitle_size">Tamanho das legendas</string>
     <string name="settings_playback_subtitle_strip_sdh">Remover legendas SDH</string>
     <string name="settings_playback_subtitle_strip_sdh_description">Oculta descrições sonoras e identificações de personagens em legendas de texto.</string>
@@ -1487,6 +1494,9 @@
     <string name="player_next_episode_playing_via_countdown">Reproduzindo via %1$s em %2$ds…</string>
     <string name="player_next_episode_thumbnail">Miniatura do próximo episódio</string>
     <string name="player_next_episode_unaired">Não exibido</string>
+    <string name="player_still_watching_title">Você ainda está assistindo?</string>
+    <string name="player_still_watching_countdown">Parando em %1$d</string>
+    <string name="player_still_watching_exit">Sair</string>
     <string name="player_skip">Pular</string>
     <string name="player_skip_intro">Pular abertura</string>
     <string name="player_skip_outro">Pular encerramento</string>
@@ -1826,9 +1836,6 @@
     <string name="library_remove_title">Remover da biblioteca?</string>
     <string name="media_movie">Filme</string>
     <string name="notifications_channel_episode_releases_description">Alertas quando um novo episódio de uma série salva é lançado.</string>
-    <string name="notifications_test_preview_body">Pré-visualização de alerta de lançamento de episódio.</string>
-    <string name="notifications_test_send_failed">Falha ao enviar notificação de teste.</string>
-    <string name="notifications_test_sent_for">Notificação de teste enviada para %1$s.</string>
     <string name="player_unable_to_play_stream">Não foi possível reproduzir esta stream.</string>
     <string name="player_error_stream_expired">O link da stream expirou. Tente outra fonte.</string>
     <string name="player_error_stream_removed">O link da stream expirou ou foi removido. Tente outra fonte.</string>
@@ -2381,6 +2388,10 @@
     <string name="cw_new_episode">Novo episódio</string>
     <string name="cw_new_season">Nova temporada</string>
     <!-- Pass 4 — platform stubs and dynamic title fallbacks -->
+    <string name="cw_premiere">Estreia</string>
+    <string name="cw_premiere_date">Estreia em %1$s</string>
+    <string name="cw_premiere_tomorrow">Estreia amanhã</string>
+    <string name="cw_premiere_today">Estreia hoje</string>
     <string name="collections_editor_trakt_list_title_format">Lista do Trakt %1$s</string>
     <string name="external_player_android_system">Player do sistema Android</string>
     <string name="p2p_consent_title">Streaming P2P</string>
@@ -2589,8 +2600,6 @@
     <string name="settings_playback_page_up_next">A seguir</string>
     <string name="compose_settings_page_layout">Layout</string>
     <string name="settings_group_you">Você</string>
-    <string name="player_android_libmpv_output_gpu_next_desc">Renderer libmpv moderno com processamento de maior qualidade.</string>
-    <string name="player_android_libmpv_output_gpu_desc">Renderer de compatibilidade para dispositivos com problemas com GPU next.</string>
     <string name="subtitle_outline_width">Espessura do contorno</string>
     <string name="library_watched_filter_unwatched">Não assistidos</string>
     <string name="library_filter_watched">Assistidos</string>
@@ -2602,4 +2611,22 @@
     <string name="library_type_all">Todos</string>
     <string name="addons_tracking_consent_checkbox">Concordo em compartilhar minha atividade de reprodução e minha biblioteca com este addon</string>
     <string name="library_watched_filter_all">Todos</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Renderizador libmpv moderno com processamento de qualidade superior.</string>
+    <string name="calendar_view_agenda">Agenda</string>
+    <string name="calendar_next_airing">Próximo: %1$s</string>
+    <string name="calendar_premiere">Estreia</string>
+    <string name="calendar_upcoming">Em breve</string>
+    <string name="calendar_aired">Exibido</string>
+    <string name="calendar_day_empty">Nada em exibição</string>
+    <string name="calendar_next_month">Próximo mês</string>
+    <string name="calendar_previous_month">Mês anterior</string>
+    <string name="calendar_view_month">Mês</string>
+    <string name="calendar_empty_subtitle">Novos episódios de séries da sua biblioteca e das séries que você assiste aparecem aqui</string>
+    <string name="calendar_empty_title">Nenhum episódio futuro</string>
+    <string name="calendar_updating">Atualizando…</string>
+    <string name="calendar_yesterday">Ontem</string>
+    <string name="calendar_tomorrow">Amanhã</string>
+    <string name="calendar_today">Hoje</string>
+    <string name="calendar_title">Calendário</string>
+    <string name="player_android_libmpv_output_gpu_desc">Renderizador de compatibilidade para dispositivos com problemas no GPU next.</string>
 </resources>
