@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_picture_in_picture">Nuvio sedang diputar dalam mode gambar dalam gambar.</string>
+    <plurals name="details_season_count">
+        <item quantity="one">%1$d Musim</item>
+        <item quantity="other">%1$d Musim</item>
+    </plurals>
+    <plurals name="entity_browse_title_count">
+        <item quantity="one">%d judul</item>
+        <item quantity="other">%d judul</item>
+    </plurals>
 </resources>
