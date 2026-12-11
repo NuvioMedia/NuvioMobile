@@ -196,7 +196,7 @@ object StreamBadgeMatcher {
                 if (!filter.isEnabled || filter.name.isBlank() || filter.pattern.isBlank()) {
                     return@mapNotNull null
                 }
-                val regex = runCatching { Regex(filter.pattern) }.getOrNull() ?: return@mapNotNull null
+                val regex = compileBadgeRegex(filter.pattern) ?: return@mapNotNull null
                 CompiledStreamBadgeFilter(
                     name = filter.name,
                     badge = StreamBadge(
@@ -310,7 +310,7 @@ object StreamBadgeMatcher {
 data class CompiledStreamBadgeFilter(
     val name: String,
     val badge: StreamBadge,
-    val regex: Regex,
+    val regex: BadgeRegex,
     val groupId: String = "",
 )
 
