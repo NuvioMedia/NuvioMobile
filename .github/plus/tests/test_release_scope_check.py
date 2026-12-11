@@ -55,7 +55,8 @@ class ReleaseScopeTest(unittest.TestCase):
         self.assertEqual(sorted(scope.gate_mandatory(ROOT)), sorted(manifest["mandatory_requirements"]))
         self.assertEqual(scope.portkit_version(ROOT), manifest["portkit_sha256"])
         self.assertEqual("custom-subtitles", manifest["branch"])
-        self.assertIn("2", manifest["excluded_pull_requests"])
+        # #2 (beta.2 trial merge) was excluded until Nuvio 1.1.0-beta.2 entered through the reviewed sync #165.
+        self.assertIn(165, manifest["required_pull_requests"])
         self.assertNotIn(2, manifest["required_pull_requests"])
 
     def test_complete_scope_passes(self):
