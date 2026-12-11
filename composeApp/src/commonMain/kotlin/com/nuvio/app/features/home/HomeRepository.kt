@@ -256,6 +256,8 @@ object HomeRepository {
             sections = sections,
             errorMessage = if (sections.isEmpty()) lastErrorMessage else null,
         )
+        // Nuvio Plus: start content-language lookups for the first cards of each row now.
+        com.nuvio.app.features.tmdb.CatalogContentLanguages.prefetch(sections.map { it.items })
     }
 
     private suspend fun HomeCatalogDefinition.toSection(forceRefresh: Boolean): HomeCatalogSection {

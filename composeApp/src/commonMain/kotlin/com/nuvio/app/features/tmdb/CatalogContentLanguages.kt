@@ -90,9 +90,55 @@ internal object CatalogContentLanguages {
 
     private val nothing = Localized()
 
-    fun clear() = synchronized(lock) {
-        requests = Requests()
-        revision.longValue++
+    fun clear() {
+        synchronized(lock) {
+            requests = Requests()
+            revision.longValue++
+        }
+        warmUp()
+    }
+
+    /**
+     * Nuvio Plus: reads the saved results of this profile in the background right away, so cards
+     * seen before show their chosen languages from their first frame instead of a placeholder.
+     */
+    fun warmUp() {
+        val batch = synchronized(lock) { requests }
+        if (batch.diskLoaded) return
+        storageScope.launch { runCatching { ensureDisk(batch) } }
+    }
+
+    private var prefetchJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Nuvio Plus: looks up the first cards of each row as soon as the rows arrive, before they are
+     * scrolled into view; rows are taken in turn so the top of every row is ready first. Cards on
+     * screen share the same requests (no duplicates) and are never held back by this.
+     */
+    fun prefetch(rows: List<List<MetaPreview>>) {
+        val settings = TmdbSettingsRepository.snapshot()
+        val wanted = buildList {
+            for (index in 0 until PREFETCH_PER_ROW) rows.forEach { row -> row.getOrNull(index)?.let(::add) }
+        }.filter { cacheKey(it, settings) != null }.distinctBy { cacheKey(it, settings) }
+        if (wanted.isEmpty()) return
+        synchronized(lock) {
+            prefetchJob?.cancel()
+            prefetchJob = storageScope.launch {
+                val batch = synchronized(lock) { requests }
+                ensureDisk(batch)
+                val queue = kotlinx.coroutines.channels.Channel<MetaPreview>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+                wanted.forEach { queue.trySend(it) }
+                queue.close()
+                List(PREFETCH_WORKERS) {
+                    launch {
+                        for (item in queue) {
+                            if (synchronized(lock) { requests !== batch }) return@launch
+                            runCatching { localize(item, settings, persistent = true) }
+                        }
+                    }
+                }.forEach { it.join() }
+            }
+        }
     }
 
     fun cached(item: MetaPreview, settings: TmdbSettings): MetaPreview? =
@@ -267,9 +313,11 @@ internal object CatalogContentLanguages {
     }
 
     private const val CACHE_SIZE = 600
-    private const val CACHE_AGE_MS = 7 * 24 * 60 * 60 * 1000L
+    private const val CACHE_AGE_MS = 30 * 24 * 60 * 60 * 1000L
     private const val MAX_CACHE_CHARS = 1_000_000
-    private const val CONCURRENT_REQUESTS = 4
+    private const val CONCURRENT_REQUESTS = 8
+    private const val PREFETCH_PER_ROW = 10
+    private const val PREFETCH_WORKERS = 3
 }
 
 /** Use exactly the same request language and append set on both paths. Automatic is untouched. */
@@ -304,7 +352,7 @@ internal class TmdbCombinedDetailsCache {
     private val lock = SynchronizedObject()
     private val results = BoundedCache<String, Entry>(24)
     private val pending = mutableMapOf<String, Pending>()
-    private val permits = Semaphore(4)
+    private val permits = Semaphore(8)
 
     suspend fun get(key: String, fetch: suspend () -> String?): String? {
         val request = synchronized(lock) { pending.getOrPut(key) { Pending() }.also { it.users++ } }

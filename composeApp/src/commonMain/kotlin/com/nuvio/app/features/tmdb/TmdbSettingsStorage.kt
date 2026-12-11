@@ -35,6 +35,9 @@ internal expect object TmdbSettingsStorage {
     fun saveContentLanguages(value: String)
     fun loadCardLanguageCache(profileId: Int): String?
     fun saveCardLanguageCache(profileId: Int, value: String)
+    /** Nuvio Plus: IMDb to TMDB id pairs; they never change, so they are kept for all profiles. */
+    fun loadTmdbIdMap(): String?
+    fun saveTmdbIdMap(value: String)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }
