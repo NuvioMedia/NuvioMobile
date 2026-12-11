@@ -634,19 +634,31 @@
     <string name="detail_tab_trailer">Trailer</string>
     <string name="detail_trailer_category_count">%1$s (%2$d)</string>
     <string name="detail_trailers_title">Trailers</string>
-    <string name="downloads_empty_episodes">No completed episodes</string>
+    <string name="downloads_delete_message">This frees %1$s on this device.</string>
+    <string name="downloads_delete_title">Delete %1$s?</string>
+    <string name="downloads_downloading_count">%1$d downloading</string>
+    <string name="downloads_empty_message">Long-press a stream and choose Download file to watch it offline.</string>
     <string name="downloads_empty_title">No downloads yet</string>
-    <string name="downloads_episode_count">%1$d downloaded episode(s)</string>
     <string name="downloads_open_directory">Open downloads folder</string>
     <string name="downloads_open_directory_failed">Couldn&apos;t open downloads folder</string>
+    <string name="downloads_pause_all">Pause all</string>
+    <string name="downloads_resume_all">Resume all</string>
     <string name="downloads_section_active">Active</string>
-    <string name="downloads_section_movies">Movies</string>
-    <string name="downloads_section_shows">Shows</string>
+    <string name="downloads_section_downloaded">Downloaded</string>
     <string name="downloads_show_downloads">Show Downloads</string>
-    <string name="downloads_status_completed">Completed • %1$s</string>
+    <string name="downloads_speed">%1$s/s</string>
     <string name="downloads_status_downloading">Downloading • %1$s</string>
     <string name="downloads_status_failed">Failed</string>
     <string name="downloads_status_paused">Paused • %1$s</string>
+    <string name="downloads_watched_count">%1$d watched</string>
+    <plurals name="downloads_episodes">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="downloads_titles">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
     <string name="episodes_cd_watched">Watched</string>
     <string name="episodes_unavailable">Unavailable</string>
     <string name="episodes_season">Season %1$d</string>
@@ -1976,9 +1988,16 @@
     <string name="library_empty_message">Saved titles will appear here after you tap Save on a details screen.</string>
     <string name="library_empty_title">Your library is empty</string>
     <string name="library_filter_all_types">All types</string>
+    <string name="library_filter_genre">Genre</string>
     <string name="library_filter_list">Select list</string>
     <string name="library_filter_sort">Sort library</string>
     <string name="library_filter_type">Select type</string>
+    <string name="library_filter_watched">Watched</string>
+    <string name="library_filter_year">Year</string>
+    <string name="library_type_all">All</string>
+    <string name="library_watched_filter_all">All</string>
+    <string name="library_watched_filter_watched">Watched</string>
+    <string name="library_watched_filter_unwatched">Unwatched</string>
     <string name="library_layout_show_horizontal">Show horizontal shelves</string>
     <string name="library_layout_show_vertical">Show vertical grid</string>
     <string name="library_load_failed">Couldn't load library</string>
@@ -2608,8 +2627,6 @@
     <string name="downloads_queue_season_paused">Season %1$s · paused</string>
     <string name="downloads_queue_pause_season">Pause season</string>
     <string name="downloads_queue_resume_season">Resume season</string>
-    <string name="downloads_pause_all">Pause all</string>
-    <string name="downloads_resume_all">Resume all</string>
     <string name="downloads_queue_clear">Clear queue</string>
     <string name="downloads_queue_retry">Retry</string>
     <string name="downloads_queue_remove">Remove</string>
@@ -2640,4 +2657,12 @@
     <string name="updates_archive_other_signer">The downloaded update is signed with a different key and cannot replace this app.</string>
     <string name="updates_archive_unsigned">The downloaded update carries no readable signature, so it was not installed.</string>
     <string name="updates_archive_installed_unreadable">This app could not read its own signature, so the update was not installed. Install it from the release page instead.</string>
+    <!-- Nuvio Plus: library reorganisation -->
+    <string name="downloads_settings_title">Download settings</string>
+    <string name="downloads_show_episodes">Episodes</string>
+    <string name="downloads_show_delete_all">Delete all episodes</string>
+    <string name="library_media_all">All</string>
+    <string name="library_media_movies">Movies</string>
+    <string name="library_media_series">Series</string>
+    <string name="library_media_empty">Nothing here in this tab</string>
 </resources>

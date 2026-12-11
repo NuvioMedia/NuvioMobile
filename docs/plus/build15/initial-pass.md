@@ -52,7 +52,7 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 | features/collection | 18 | run-blocking 7 | B15-NUV-02 |
 | features/debrid | 20 | run-blocking 4 | B15-NUV-02 |
 | features/details | 55 | catch-throwable 1, cleartext-url 1, run-blocking 9 | B15-NUV-01, B15-NUV-02 |
-| features/downloads | 30 | catch-throwable 3, cleartext-url 3, run-blocking 19 | B15-NUV-01, B15-NUV-02 |
+| features/downloads | 37 | catch-throwable 3, cleartext-url 3, run-blocking 19 | B15-NUV-01, B15-NUV-02 |
 | features/home | 29 | catch-throwable 4, run-blocking 2 | B15-NUV-01, B15-NUV-02 |
 | features/library | 32 | catch-throwable 6, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
 | features/mdblist | 58 | catch-throwable 1, cleartext-url 1, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
