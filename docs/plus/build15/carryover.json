@@ -1718,11 +1718,11 @@
     },
     {
       "source": "#160",
-      "state": "INCOMPLETE",
+      "state": "REUSE VERIFIED",
       "area": "Build 21 targeted architectural fixes, metadata request sharing, SDR picture safety, historical Build 15 governance simplification.",
-      "tests_run": "At 59ad5823 Android 28/34/36 device tests, PortKit transfer, downloads and static checks passed; Plus scripts failed on a stale audit table. At 211a23b2 requirements gate failed due to renamed historical test reference. Final CI pending.",
-      "reusable": "Candidate, not yet merged.",
-      "to_complete": "Complete release scope, architectural acceptance, final CI and signed upgrade; owner-only device checks after release.",
+      "tests_run": "All nine workflow groups passed on the final head 5542a670, including the online requirements gate 48585549978, device tests, PortKit, download and playback comparisons.",
+      "reusable": "Merged as 2583e7d8.",
+      "to_complete": "Owner-only device checks after release (owner decision 2026-12-05).",
       "requirements": [
         "P1-02",
         "P7-01",
@@ -1731,6 +1731,93 @@
         "S12-02",
         "S19-03",
         "S20-02"
+      ],
+      "changes_app_source": true
+    },
+    {
+      "source": "#161",
+      "state": "REUSE VERIFIED",
+      "area": "Player zoom reset, subtitle pinch hit area, swipe seek, subtitle size and position limits (owner request).",
+      "tests_run": "All required checks passed on the final head 3462aae3: Nuvio Plus checks, device tests API 28/34/36, PortKit, static analysis, download notification and the online Build 15 requirements gate.",
+      "reusable": "Merged as 4036790a.",
+      "to_complete": "Owner-only device checks after release.",
+      "requirements": [
+        "P7-01",
+        "P7-03",
+        "P7-06",
+        "P7-09"
+      ],
+      "changes_app_source": true
+    },
+    {
+      "source": "#162",
+      "state": "REUSE VERIFIED",
+      "area": "Content-language cards keep the chosen title and poster without swapping; no clear on start-up or settings sync (owner report).",
+      "tests_run": "All required checks passed on the final head 2e0b5a8b: Nuvio Plus checks, device tests API 28/34/36, PortKit, static analysis, download notification and the online Build 15 requirements gate.",
+      "reusable": "Merged as 1da64171.",
+      "to_complete": "Owner-only device checks after release.",
+      "requirements": [
+        "P7-01",
+        "P7-03",
+        "P7-06",
+        "P7-09"
+      ],
+      "changes_app_source": true
+    },
+    {
+      "source": "#163",
+      "state": "REUSE VERIFIED",
+      "area": "Library holds downloads, poster actions, All/Movies/Series tabs; upstream 1.1.0-beta.2 library and downloads commits (owner approval 2026-12-10).",
+      "tests_run": "All required checks passed on the final head 1b19b2b9: Nuvio Plus checks, device tests API 28/34/36, PortKit, static analysis, download notification and the online Build 15 requirements gate.",
+      "reusable": "Merged as d79a87f4.",
+      "to_complete": "Owner-only device checks after release.",
+      "requirements": [
+        "P3-04",
+        "P6-18",
+        "P7-01",
+        "P7-03",
+        "P7-06",
+        "P7-09",
+        "S13-01",
+        "S19-01",
+        "S19-03"
+      ],
+      "changes_app_source": true
+    },
+    {
+      "source": "#164",
+      "state": "REUSE VERIFIED",
+      "area": "Content-language settings moved to Layout › Title and poster language (owner request).",
+      "tests_run": "All required checks passed on the final head 7f7d4ab9: Nuvio Plus checks, device tests API 28/34/36, PortKit, static analysis, download notification and the online Build 15 requirements gate.",
+      "reusable": "Merged as 00741ff9.",
+      "to_complete": "Owner-only device checks after release.",
+      "requirements": [
+        "P7-01",
+        "P7-03",
+        "P7-06",
+        "P7-09"
+      ],
+      "changes_app_source": true
+    },
+    {
+      "source": "#165",
+      "state": "REUSE VERIFIED",
+      "area": "Merge of Nuvio 1.1.0-beta.2 (81f836d4) with review record and PortKit base update.",
+      "tests_run": "All required checks passed on the final head 0119fe1c: Nuvio Plus checks, device tests API 28/34/36, PortKit, static analysis, download notification and the online Build 15 requirements gate.",
+      "reusable": "Merged as 1edbac6a.",
+      "to_complete": "Owner-only device checks after release.",
+      "requirements": [
+        "P1-02",
+        "P6-18",
+        "P7-01",
+        "P7-03",
+        "P7-04",
+        "P7-05",
+        "P7-06",
+        "P7-09",
+        "S13-01",
+        "S19-01",
+        "S19-03"
       ],
       "changes_app_source": true
     }
