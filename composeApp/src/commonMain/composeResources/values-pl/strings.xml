@@ -996,6 +996,7 @@
     <string name="settings_trakt_connected_as">Połączono jako %1$s</string>
     <string name="settings_trakt_default_user">Użytkownik Trakt</string>
     <string name="settings_trakt_disconnect">Rozłącz</string>
+    <string name="settings_trakt_sync_now">Synchronizuj teraz</string>
     <string name="settings_trakt_failed_open_browser">Nie udało się otworzyć przeglądarki</string>
     <string name="settings_trakt_features">FUNKCJE</string>
     <string name="settings_trakt_finish_sign_in">Dokończ logowanie Trakt w przeglądarce</string>
