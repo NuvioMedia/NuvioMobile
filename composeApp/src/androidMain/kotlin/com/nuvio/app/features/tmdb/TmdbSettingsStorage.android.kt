@@ -160,6 +160,12 @@ actual object TmdbSettingsStorage {
         preferences?.edit()?.putString(ProfileScopedKey.of("plus_card_language_cache_v1", profileId), value)?.apply()
     }
 
+    actual fun loadTmdbIdMap(): String? = preferences?.getString("plus_tmdb_id_map_v1", null)
+
+    actual fun saveTmdbIdMap(value: String) {
+        preferences?.edit()?.putString("plus_tmdb_id_map_v1", value)?.apply()
+    }
+
     private fun loadBoolean(key: String): Boolean? =
         preferences?.let { sharedPreferences ->
             val scopedKey = ProfileScopedKey.of(key)

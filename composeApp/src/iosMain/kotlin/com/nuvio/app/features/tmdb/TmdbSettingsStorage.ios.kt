@@ -143,6 +143,12 @@ actual object TmdbSettingsStorage {
         NSUserDefaults.standardUserDefaults.setObject(value, forKey = ProfileScopedKey.of("plus_card_language_cache_v1", profileId))
     }
 
+    actual fun loadTmdbIdMap(): String? = NSUserDefaults.standardUserDefaults.stringForKey("plus_tmdb_id_map_v1")
+
+    actual fun saveTmdbIdMap(value: String) {
+        NSUserDefaults.standardUserDefaults.setObject(value, forKey = "plus_tmdb_id_map_v1")
+    }
+
     private fun loadBoolean(key: String): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         val scopedKey = ProfileScopedKey.of(key)

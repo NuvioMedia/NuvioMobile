@@ -2,10 +2,12 @@ package com.nuvio.app.features.tmdb
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 object TmdbService {
@@ -14,6 +16,36 @@ object TmdbService {
     private val imdbToTmdbCache = linkedMapOf<String, String>()
     private val tmdbToImdbCache = linkedMapOf<String, String>()
     private val cacheMutex = Mutex()
+
+    // Nuvio Plus: IMDb -> TMDB ids never change, so they are kept on the device; a title seen
+    // once needs one TMDB request (details) instead of two (find, then details).
+    private var savedIdsLoaded = false
+    private var saveIdsJob: kotlinx.coroutines.Job? = null
+    private val idScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    private const val MAX_SAVED_IDS = 5_000
+
+    /** Call with [cacheMutex] held. */
+    private fun loadSavedIdsLocked() {
+        if (savedIdsLoaded) return
+        savedIdsLoaded = true
+        val saved = runCatching {
+            TmdbSettingsStorage.loadTmdbIdMap()?.let { json.decodeFromString<Map<String, String>>(it) }
+        }.getOrNull().orEmpty()
+        saved.forEach { (key, value) -> if (key !in imdbToTmdbCache) imdbToTmdbCache[key] = value }
+    }
+
+    /** Call with [cacheMutex] held. */
+    private fun scheduleSaveIdsLocked() {
+        if (saveIdsJob?.isActive == true) return
+        saveIdsJob = idScope.launch {
+            kotlinx.coroutines.delay(2_000)
+            val snapshot = cacheMutex.withLock {
+                while (imdbToTmdbCache.size > MAX_SAVED_IDS) imdbToTmdbCache.remove(imdbToTmdbCache.keys.first())
+                LinkedHashMap(imdbToTmdbCache)
+            }
+            runCatching { TmdbSettingsStorage.saveTmdbIdMap(json.encodeToString(snapshot)) }
+        }
+    }
 
     suspend fun ensureTmdbId(videoId: String, mediaType: String, fallbackImdbId: String? = null): String? {
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
@@ -70,6 +102,7 @@ object TmdbService {
         val normalizedType = normalizeMediaType(mediaType)
         val cacheKey = "$imdbId:$normalizedType"
         cacheMutex.withLock {
+            loadSavedIdsLocked()
             imdbToTmdbCache[cacheKey]?.let { return it }
         }
 
@@ -89,6 +122,7 @@ object TmdbService {
             cacheMutex.withLock {
                 imdbToTmdbCache[cacheKey] = resultId
                 tmdbToImdbCache["$resultId:$normalizedType"] = imdbId
+                scheduleSaveIdsLocked()
             }
         } else {
             log.d { "No TMDB ID found for $imdbId ($normalizedType)" }
