@@ -17,6 +17,8 @@ data class DebridSettings(
     val streamPreferences: DebridStreamPreferences = DebridStreamPreferences(),
     val streamNameTemplate: String = DebridStreamFormatterDefaults.NAME_TEMPLATE,
     val streamDescriptionTemplate: String = DebridStreamFormatterDefaults.DESCRIPTION_TEMPLATE,
+    /** On: media server results are shown with the stream templates too, instead of their usual details. */
+    val formatServerResults: Boolean = false,
 ) {
     val torboxApiKey: String
         get() = apiKeyFor(DebridProviders.TORBOX_ID)

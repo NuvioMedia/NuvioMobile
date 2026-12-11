@@ -933,6 +933,11 @@
     <string name="settings_debrid_name_template_description">Controls how result names appear. Leave blank to use the original result name.</string>
     <string name="settings_debrid_description_template">Description template</string>
     <string name="settings_debrid_description_template_description">Controls the metadata shown under each result. Leave blank to use the original result details.</string>
+    <string name="settings_debrid_formatter_detailed_title">Detailed preset</string>
+    <string name="settings_debrid_formatter_detailed_subtitle">Fill both templates with one line for each kind of detail: title, source, audio and languages, size, service, indexer and group.</string>
+    <string name="settings_debrid_formatter_detailed_action">Apply</string>
+    <string name="settings_debrid_format_server_results">Use for media servers</string>
+    <string name="settings_debrid_format_server_results_description">Show media server results with these templates instead of their usual details.</string>
     <string name="settings_debrid_formatter_reset_title">Reset formatting</string>
     <string name="settings_debrid_formatter_reset_subtitle">Restore default result formatting.</string>
     <string name="settings_stream_badges_section">FUSION STYLE</string>
