@@ -1352,7 +1352,7 @@ private fun ExoPlayerSurface(
                 }
             },
         )
-        StyledSubtitleOverlay(subtitlePresenter.text, currentSubtitleStyle)
+        StyledSubtitleOverlay(subtitlePresenter.cues, currentSubtitleStyle)
     }
 }
 
@@ -1737,7 +1737,7 @@ private fun LibmpvPlayerSurface(
             val primaryStyle = if (secondaryVisible) view.subtitleStyle.copy(
                 bottomOffset = view.subtitleStyle.bottomOffset.coerceAtMost(480),
             ) else view.subtitleStyle
-            StyledSubtitleOverlay(view.subtitleText, primaryStyle)
+            StyledSubtitleOverlay(view.subtitleCues, primaryStyle)
             if (secondaryVisible) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalSubtitleTouchBounds provides null) {
                     StyledSubtitleOverlay(view.secondaryText, view.subtitleStyle.copy(bottomOffset = 1000))
@@ -1775,7 +1775,7 @@ private class NuvioLibmpvView(
     @Volatile
     private var latestSubtitleTracks: List<LibmpvTrack> = emptyList()
 
-    var subtitleText by mutableStateOf("")
+    var subtitleCues by mutableStateOf(StyledSubtitleCues())
         private set
     var subtitleStyle by mutableStateOf(SubtitleStyleState.DEFAULT)
         private set
@@ -1802,11 +1802,17 @@ private class NuvioLibmpvView(
                 secondaryStyled = upperStyled
             }
             val upperText = if (upperStyled) mpv.getPropertyString("secondary-sub-text").orEmpty() else ""
-            val text = if (styled) mpv.getPropertyString("sub-text").orEmpty() else ""
+            // Nuvio 1.1.0: the ASS form keeps the cue's position and colours for the overlay.
+            val text = if (styled) {
+                mpv.getPropertyString("sub-text/ass") ?: mpv.getPropertyString("sub-text").orEmpty()
+            } else {
+                ""
+            }
+            val cues = parseMpvSubtitleText(text)
             val style = appliedSubtitleStyle
             post {
                 if (!released.get()) {
-                    subtitleText = text
+                    subtitleCues = cues
                     secondaryText = upperText
                     subtitleStyle = style
                 }
@@ -1815,7 +1821,7 @@ private class NuvioLibmpvView(
     }
 
     override fun initOptions() {
-        mpv.setOptionString("profile", "fast")
+        mpv.command("apply-profile", "fast")
         mpv.setOptionString("sub-use-margins", "yes")
         mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "auto" else "no")
         if (yuv420pEnabled) {
