@@ -12,7 +12,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import com.nuvio.app.AppScreenTab
@@ -111,7 +114,7 @@ class LibraryDownloadsJourneyTest {
         seed(movie("film-one", "Film One", DownloadStatus.Completed, videoFile("film-one.mkv")), *series())
         showRecorded()
         openDownloadsTab()
-        assertTrue("2 downloaded episode(s)" in posterDescription("Series One"), posterDescription("Series One"))
+        assertTrue("2 episodes" in posterDescription("Series One"), posterDescription("Series One"))
 
         poster("Series One").performClick()
 
@@ -127,15 +130,16 @@ class LibraryDownloadsJourneyTest {
 
         poster("Series One").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
-        compose.onNodeWithText("Second Night").assertIsDisplayed()
-        compose.onNodeWithText("Manage downloads").assertDoesNotExist()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Second Night", substring = true).assertIsDisplayed()
+        // The episodes page, not the Downloads tab: the tab's posters are gone.
+        poster("Film One").assertDoesNotExist()
 
         pressBack()
 
-        compose.onNodeWithText("Pilot").assertDoesNotExist()
+        compose.onNodeWithText("Pilot", substring = true).assertDoesNotExist()
         // Back lands on the Downloads tab it came from, not on the default Saved tab.
-        compose.onNodeWithText("Manage downloads").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         poster("Film One").assertIsDisplayed()
         poster("Series One").assertIsDisplayed()
     }
@@ -159,17 +163,23 @@ class LibraryDownloadsJourneyTest {
         assertTrue("Paused" in paused && "70%" in paused, paused)
         assertTrue(posterDescription("Broken Film").endsWith("Failed"), posterDescription("Broken Film"))
 
-        poster("Paused Film").performClick()
-        compose.runOnIdle { assertEquals(listOf(DownloadsRoute::class), navigated.map { it::class }) }
-        poster("Broken Film").performClick()
-        compose.runOnIdle {
-            assertEquals(listOf(DownloadsRoute::class, DownloadsRoute::class), navigated.map { it::class })
-        }
-        navigated.clear()
         poster("Lost Film").performClick()
         compose.runOnIdle {
             assertTrue(navigated.none { it is PlayerRoute }, "a download without its file started playback: $navigated")
         }
+    }
+
+    @Test fun unfinishedMovieOpensItsActionsInPlaceInsteadOfAnotherScreen() {
+        seed(movie("paused-film", "Paused Film", DownloadStatus.Paused, file = null, downloaded = 70, total = 100))
+        showRecorded()
+        openDownloadsTab()
+
+        poster("Paused Film").performClick()
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Resume") and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasText("Delete") and hasClickAction()).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(navigated.isEmpty(), "routes asked for: $navigated") }
     }
 
     // ---- Cancel / interrupt ----
@@ -188,7 +198,8 @@ class LibraryDownloadsJourneyTest {
         assertEquals(DownloadStatus.Paused, storedItems().single { it.id == "cut-film" }.status)
 
         poster("Cut Film").performClick()
-        compose.runOnIdle { assertEquals(listOf(DownloadsRoute::class), navigated.map { it::class }) }
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue(navigated.none { it is PlayerRoute }, "routes asked for: $navigated") }
     }
 
     // ---- Resume / restore ----
@@ -199,14 +210,14 @@ class LibraryDownloadsJourneyTest {
         openDownloadsTab()
         poster("Series One").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
 
         restoration.emulateSavedInstanceStateRestore()
 
-        compose.onNodeWithText("Pilot").assertIsDisplayed()
-        compose.onNodeWithText("Second Night").assertIsDisplayed()
+        compose.onNodeWithText("Pilot", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Second Night", substring = true).assertIsDisplayed()
         pressBack()
-        compose.onNodeWithText("Manage downloads").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         poster("Film One").assertIsDisplayed()
     }
 
@@ -225,7 +236,7 @@ class LibraryDownloadsJourneyTest {
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         compose.waitForIdle()
 
-        compose.onNodeWithText("Manage downloads").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         compose.onNodeWithContentDescription("Broken Film, ", substring = true).assertDoesNotExist()
         poster("Film One").assertIsDisplayed()
     }
@@ -250,10 +261,10 @@ class LibraryDownloadsJourneyTest {
         }
         restoration.emulateSavedInstanceStateRestore()
 
-        compose.onNodeWithText("Manage downloads").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         assertEquals("Film One, Movie", posterDescription("Film One"))
         assertTrue("Paused" in posterDescription("Paused Film"), posterDescription("Paused Film"))
-        assertTrue("2 downloaded episode(s)" in posterDescription("Series One"), posterDescription("Series One"))
+        assertTrue("2 episodes" in posterDescription("Series One"), posterDescription("Series One"))
         assertTrue(file.exists())
     }
 
@@ -272,18 +283,16 @@ class LibraryDownloadsJourneyTest {
         openDownloadsTab()
         poster("Film Two").assertIsDisplayed()
 
-        compose.onNodeWithText("Manage downloads").performClick()
+        // Long-press opens the title's actions; Delete asks once, saying how much space it frees.
+        poster("Film Two").performTouchInput { longClick() }
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("Delete") and hasAnyAncestor(hasText("Film Two"))).performClick()
+        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Yes").performClick()
+        compose.onNodeWithText("Delete Film Two?").assertIsDisplayed()
+        compose.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Film Two").assertDoesNotExist()
-        compose.onNodeWithText("Film One").assertIsDisplayed()
 
-        pressBack()
-
-        compose.onNodeWithText("Manage downloads").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         compose.onNodeWithContentDescription("Film Two, ", substring = true).assertDoesNotExist()
         poster("Film One").assertIsDisplayed()
         poster("Series One").assertIsDisplayed()
@@ -341,7 +350,7 @@ class LibraryDownloadsJourneyTest {
     private fun openDownloadsTab() {
         compose.onNode(hasText("Downloads", substring = true) and hasClickAction()).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Manage downloads").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         compose.runOnIdle { navigated.clear() }
     }
 

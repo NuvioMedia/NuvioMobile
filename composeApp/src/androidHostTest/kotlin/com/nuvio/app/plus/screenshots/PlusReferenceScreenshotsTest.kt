@@ -128,8 +128,8 @@ abstract class PlusReferenceScreenshots(private val device: String) {
         )
         LazyColumn(Modifier.fillMaxSize()) {
             libraryDownloadsContent(
-                entries = entries, activeCount = 2, queueCount = 0, columns = appColumns(),
-                onManageClick = {}, onEntryClick = {}, onEntryLongClick = {},
+                entries = entries, queue = emptyList(), holds = SeasonQueueHolds(), columns = appColumns(),
+                onSettingsClick = {}, onEntryClick = {}, onEntryLongClick = {},
             )
         }
     }
@@ -164,8 +164,8 @@ abstract class PlusReferenceScreenshots(private val device: String) {
         )
         LazyColumn(Modifier.fillMaxSize()) {
             libraryDownloadsContent(
-                entries = entries, activeCount = 1, queueCount = 0, columns = appColumns(),
-                onManageClick = {}, onEntryClick = {}, onEntryLongClick = {},
+                entries = entries, queue = emptyList(), holds = SeasonQueueHolds(), columns = appColumns(),
+                onSettingsClick = {}, onEntryClick = {}, onEntryLongClick = {},
             )
         }
     }
@@ -173,8 +173,8 @@ abstract class PlusReferenceScreenshots(private val device: String) {
     @Test fun libraryDownloadsEmpty() = shoot("library-downloads-empty") {
         LazyColumn(Modifier.fillMaxSize()) {
             libraryDownloadsContent(
-                entries = emptyList(), activeCount = 0, queueCount = 0, columns = appColumns(),
-                onManageClick = {}, onEntryClick = {}, onEntryLongClick = {},
+                entries = emptyList(), queue = emptyList(), holds = SeasonQueueHolds(), columns = appColumns(),
+                onSettingsClick = {}, onEntryClick = {}, onEntryLongClick = {},
             )
         }
     }
@@ -479,6 +479,9 @@ abstract class PlusReferenceScreenshots(private val device: String) {
             val left = max(0, bounds.left.toInt()); val top = max(0, bounds.top.toInt())
             val right = min(bitmap.width, bounds.right.toInt()); val bottom = min(bitmap.height, bounds.bottom.toInt())
             if (right - left < 4 || bottom - top < 4) return@mapNotNull null
+            // A line the list's or the screen's edge cuts through (the list goes on below it) shows
+            // no glyphs to measure: only text with at least half its own height visible is measured.
+            if (bottom - top < node.size.height / 2) return@mapNotNull null
             val counts = HashMap<Int, Int>()
             for (y in top until bottom) for (x in left until right) {
                 val pixel = bitmap.getPixel(x, y) or (0xFF shl 24)

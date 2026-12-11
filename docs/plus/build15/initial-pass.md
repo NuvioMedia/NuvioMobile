@@ -44,28 +44,28 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 | core/time | 4 | — | reviewed, none |
 | core/tracking | 1 | — | reviewed, none |
 | core/ui | 94 | — | reviewed, none |
-| features/addons | 10 | catch-throwable 2, cleartext-url 2, run-blocking 13 | B15-NUV-01, B15-NUV-02 |
+| features/addons | 12 | catch-throwable 3, cleartext-url 2, run-blocking 13 | B15-NUV-01, B15-NUV-02 |
 | features/auth | 4 | catch-throwable 1 | B15-NUV-01 |
 | features/autosync | 31 | cleartext-url 3 | reviewed, none |
 | features/catalog | 6 | catch-throwable 1 | B15-NUV-01 |
 | features/cloud | 5 | — | reviewed, none |
 | features/collection | 18 | run-blocking 7 | B15-NUV-02 |
 | features/debrid | 20 | run-blocking 4 | B15-NUV-02 |
-| features/details | 55 | catch-throwable 1, cleartext-url 1, run-blocking 9 | B15-NUV-01, B15-NUV-02 |
-| features/downloads | 30 | catch-throwable 3, cleartext-url 3, run-blocking 19 | B15-NUV-01, B15-NUV-02 |
+| features/details | 56 | catch-throwable 1, cleartext-url 1, run-blocking 9 | B15-NUV-01, B15-NUV-02 |
+| features/downloads | 39 | catch-throwable 3, cleartext-url 3, run-blocking 19 | B15-NUV-01, B15-NUV-02 |
 | features/home | 29 | catch-throwable 4, run-blocking 2 | B15-NUV-01, B15-NUV-02 |
-| features/library | 32 | catch-throwable 6, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
+| features/library | 34 | catch-throwable 6, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
 | features/mdblist | 58 | catch-throwable 1, cleartext-url 1, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
 | features/membership | 12 | — | reviewed, none |
 | features/notifications | 12 | run-blocking 5 | B15-NUV-02 |
 | features/p2p | 8 | catch-throwable 2, cleartext-url 2 | B15-NUV-01 |
 | features/party | 16 | catch-throwable 6 | B15-NUV-01 |
-| features/player | 173 | catch-throwable 6, cleartext-url 4, run-blocking 7, tls-trust 18 | B15-NUV-01, B15-NUV-02, B15-SEC-04 |
+| features/player | 175 | catch-throwable 6, cleartext-url 4, run-blocking 7, tls-trust 18 | B15-NUV-01, B15-NUV-02, B15-SEC-04 |
 | features/plugins | 27 | catch-throwable 3, cleartext-url 2, run-blocking 6 | B15-NUV-01, B15-NUV-02 |
 | features/profiles | 31 | catch-throwable 3, cleartext-url 2, run-blocking 1, secret-in-log 1 | B15-NUV-01, B15-NUV-02 |
 | features/search | 11 | — | reviewed, none |
-| features/servers | 20 | catch-throwable 8, cleartext-url 1, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
-| features/settings | 89 | run-blocking 2 | B15-NUV-02 |
+| features/servers | 32 | catch-throwable 8, cleartext-url 6, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
+| features/settings | 94 | run-blocking 2 | B15-NUV-02 |
 | features/shuffle | 8 | — | reviewed, none |
 | features/simkl | 36 | catch-throwable 5, secret-in-log 1 | B15-NUV-01 |
 | features/streams | 37 | catch-throwable 1, cleartext-url 1, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
@@ -78,4 +78,4 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 | features/watching | 11 | — | reviewed, none |
 | features/watchprogress | 30 | catch-throwable 10 | B15-NUV-01 |
 | iOS app | 22 | — | EXCLUDED: iOS app: not part of the Android Build 15 (no iOS build is made or published) |
-| resources (strings, fonts, images) | 162 | cleartext-url 7 | reviewed, none |
+| resources (strings, fonts, images) | 175 | cleartext-url 9 | reviewed, none |

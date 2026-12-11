@@ -7,8 +7,8 @@
   },
   "upstream_base": {
     "repository": "NuvioMedia/NuvioMobile",
-    "version": "1.0.1",
-    "commit": "3cfc311b494f25213f5b95a3afdfa619b83ceb50"
+    "version": "1.1.0-beta.2",
+    "commit": "81f836d40070ad96f17d8ff132fc7b72dfb4aef6"
   },
   "features": {
     "lazy-key-collisions": {
