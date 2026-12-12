@@ -2,14 +2,13 @@ from pathlib import Path
 import json
 import shutil
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
 ROOT = Path(__file__).resolve().parents[1]
 COLORWAYS = ROOT / "asset/Logo Colorways - Black"
 ANDROID_RES = ROOT / "composeApp/src/androidMain/res"
 ANDROID_THEMES = ANDROID_RES / "values/themes.xml"
-ANDROID_THEMES_V31 = ANDROID_RES / "values-v31/themes.xml"
 ANDROID_SPLASH = ANDROID_RES / "drawable-nodpi"
 COMPOSE_DRAWABLE = ROOT / "composeApp/src/commonMain/composeResources/drawable"
 IOS_ASSETS = ROOT / "iosApp/iosApp/Assets.xcassets"
@@ -125,6 +124,14 @@ def save_webp(image: Image.Image, path: Path) -> None:
     image.save(path, "WEBP", lossless=True, method=6)
 
 
+def launch_icon() -> Image.Image:
+    icon_dp = 288
+    symbol_dp = 220
+    with Image.open(COMPOSE_DRAWABLE / "launch_symbol.png") as symbol:
+        inset = round(symbol.width * (icon_dp - symbol_dp) / (2 * symbol_dp))
+        return ImageOps.expand(symbol, border=inset)
+
+
 def round_icon(image: Image.Image) -> Image.Image:
     rgba = image.convert("RGBA")
     mask = Image.new("L", rgba.size, 0)
@@ -185,24 +192,7 @@ def splash_theme_name(ios_name: str) -> str:
     return f"Theme.Nuvio.Splash.{ios_name.removeprefix('AppIcon')}"
 
 
-def base_theme_contents() -> str:
-    alternate_themes = "\n".join(
-        f'    <style name="{splash_theme_name(ios_name)}" parent="@style/Theme.Nuvio.Splash" />'
-        for _, _, ios_name, _ in VARIANTS[1:]
-    )
-    return f"""<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.Nuvio" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/nuvio_background</item>
-    </style>
-
-    <style name="Theme.Nuvio.Splash" parent="@style/Theme.Nuvio" />
-{alternate_themes}
-</resources>
-"""
-
-
-def v31_theme_contents() -> str:
+def theme_contents() -> str:
     alternate_themes = "\n\n".join(
         f"""    <style name="{splash_theme_name(ios_name)}" parent="@style/Theme.Nuvio.Splash">
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_{key}</item>
@@ -303,7 +293,8 @@ def generate() -> None:
         splash_name = "ic_splash_logo" if key == "original" else f"ic_splash_logo_{key}"
         previews.append((label, black))
 
-        save_webp(transparent, ANDROID_SPLASH / f"{splash_name}.webp")
+        splash = launch_icon() if key == "original" else transparent
+        save_webp(splash, ANDROID_SPLASH / f"{splash_name}.webp")
 
         adaptive_directory = ANDROID_RES / "mipmap-anydpi-v26"
         adaptive_directory.mkdir(parents=True, exist_ok=True)
@@ -352,8 +343,7 @@ def generate() -> None:
                 )
 
     generate_preview_board(previews)
-    ANDROID_THEMES.write_text(base_theme_contents(), encoding="utf-8")
-    ANDROID_THEMES_V31.write_text(v31_theme_contents(), encoding="utf-8")
+    ANDROID_THEMES.write_text(theme_contents(), encoding="utf-8")
 
 
 if __name__ == "__main__":
