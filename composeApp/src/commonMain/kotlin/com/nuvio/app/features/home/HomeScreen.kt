@@ -134,7 +134,7 @@ fun HomeScreen(
     onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
     continueWatchingDisintegrationRequest: DisintegrationRequest<String>? = null,
     onFolderClick: ((collectionId: String, folderId: String) -> Unit)? = null,
-    onFirstCatalogRendered: (() -> Unit)? = null,
+    onInitialContentRendered: (() -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
         AddonRepository.initialize()
@@ -917,13 +917,6 @@ fun HomeScreen(
     val addonManifestsLoading = addonSignals.manifestsLoading
     val addonManifestErrorMessage = addonSignals.manifestErrorMessage
     val isResolvingHeroSources = addonManifestsLoading || homeUiState.isLoading
-    var firstCatalogReported by remember { mutableStateOf(false) }
-
-    LaunchedEffect(homeUiState.sections.firstOrNull()?.key, onFirstCatalogRendered) {
-        if (firstCatalogReported || homeUiState.sections.isEmpty()) return@LaunchedEffect
-        firstCatalogReported = true
-        onFirstCatalogRendered?.invoke()
-    }
 
     val visibleCollections = remember(collections) {
         collections.filter { it.folders.isNotEmpty() }
@@ -987,6 +980,15 @@ fun HomeScreen(
         addonManifestsLoading = addonManifestsLoading,
         homeCatalogLoading = homeUiState.isLoading,
     )
+    val showNoSources = !hasActiveAddons && !hasServerLibraries && !hasRenderableCollectionRows
+    val initialContentReady = hasRenderableHomeRows || (showNoSources && !isInitialHomeContentLoading)
+    var initialContentReported by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialContentReady, onInitialContentRendered) {
+        if (initialContentReported || !initialContentReady) return@LaunchedEffect
+        initialContentReported = true
+        onInitialContentRendered?.invoke()
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val homeSectionPadding = homeSectionHorizontalPaddingForWidth(maxWidth.value)
@@ -1099,7 +1101,7 @@ fun HomeScreen(
                     }
                 }
 
-                !hasActiveAddons && !hasServerLibraries && !hasRenderableCollectionRows -> {
+                showNoSources -> {
                     homeContinueWatchingSections(
                         preferences = continueWatchingPreferences,
                         continueWatchingItems = continueWatchingItems,
