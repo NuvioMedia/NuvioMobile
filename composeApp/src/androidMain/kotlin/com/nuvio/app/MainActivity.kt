@@ -51,6 +51,7 @@ import com.nuvio.app.features.details.SeasonViewModeStorage
 import com.nuvio.app.features.search.DiscoverSelectionStorage
 import com.nuvio.app.features.search.SearchHistoryStorage
 import com.nuvio.app.features.settings.SentrySettingsStorage
+import com.nuvio.app.features.settings.AppIconOption
 import com.nuvio.app.features.settings.AppIconPlatform
 import com.nuvio.app.features.settings.ThemeSettingsStorage
 import com.nuvio.app.features.trakt.TraktAuthStorage
@@ -159,10 +160,14 @@ open class MainActivity : AppCompatActivity() {
         handleIncomingAppIntent(intent)
 
         var loadingAnimation = false
+        val launchIcon = AppIconOption.fromPlatformName(intent?.component?.className?.substringAfterLast('.'))
         splashScreen.setKeepOnScreenCondition { loadingAnimation }
         splashScreen.setOnExitAnimationListener { it.remove() }
         setContent {
-            CompositionLocalProvider(LocalLaunchAnimationLoading provides { loadingAnimation = it }) {
+            CompositionLocalProvider(
+                LocalLaunchAnimationLoading provides { loadingAnimation = it },
+                LocalLaunchIcon provides launchIcon,
+            ) {
                 App()
             }
         }

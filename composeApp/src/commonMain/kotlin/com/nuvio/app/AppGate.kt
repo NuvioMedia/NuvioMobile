@@ -50,11 +50,10 @@ import com.nuvio.app.features.profiles.ProfileSelectionScreen
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
 import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.features.settings.rememberPreloadedWordmark
+import com.nuvio.app.features.settings.wordmarkResource
 import com.nuvio.app.navigation.AppRoute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.app_logo_wordmark_original
 
 private enum class AppGateScreen {
     Loading,
@@ -85,7 +84,8 @@ internal fun AppGate(
     nativeProfileSwitcherController: NativeProfileSwitcherController?,
     appGateController: AppGateController?,
 ) {
-    val wordmark = rememberPreloadedWordmark()
+    val wordmark = rememberPreloadedWordmark(launchWordmarkIcon)
+    val launchIcon = LocalLaunchIcon.current
     if (bypassAppGate) {
         MainAppContent(
             initialTab = initialTab,
@@ -168,7 +168,7 @@ internal fun AppGate(
     val scope = rememberCoroutineScope()
     var introPending by rememberSaveable {
         mutableStateOf(
-            ownsAppRuntime && wordmark == Res.drawable.app_logo_wordmark_original &&
+            ownsAppRuntime && wordmark == launchIcon.wordmarkResource &&
                 scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f,
         )
     }

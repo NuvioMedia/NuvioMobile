@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.alexzhirkevich.compottie.LottieCompositionSpec
 import io.github.alexzhirkevich.compottie.rememberLottieComposition
 import io.github.alexzhirkevich.compottie.rememberLottiePainter
+import com.nuvio.app.features.settings.AppIconOption
 import kotlinx.coroutines.flow.first
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.app_brand_name
@@ -29,11 +30,19 @@ import org.jetbrains.compose.resources.stringResource
 
 internal val LocalLaunchAnimationLoading = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
 
+internal val LocalLaunchIcon = staticCompositionLocalOf { AppIconOption.ORIGINAL }
+
 @Composable
 internal fun LaunchAnimation(onFinished: () -> Unit) {
     val currentOnFinished by rememberUpdatedState(onFinished)
+    val icon = LocalLaunchIcon.current
+    val animationPath = if (icon == AppIconOption.ORIGINAL) {
+        "files/splash.json"
+    } else {
+        "files/splash_${icon.key}.json"
+    }
     val result = rememberLottieComposition(cache = null) {
-        LottieCompositionSpec.JsonString(Res.readBytes("files/splash.json").decodeToString())
+        LottieCompositionSpec.JsonString(Res.readBytes(animationPath).decodeToString())
     }
     val setLoading = LocalLaunchAnimationLoading.current
     if (setLoading != null && !result.isComplete) {
