@@ -389,6 +389,10 @@
     <string name="usenet_stats_first_byte">Primeiro byte</string>
     <string name="usenet_stats_sessions">Sessões</string>
     <string name="usenet_stats_sessions_failed">%1$d (%2$d não abriram)</string>
+    <plurals name="usenet_stats_releases_average">
+        <item quantity="one">%1$s · %2$d lançamento em média</item>
+        <item quantity="other">%1$s · %2$d lançamentos em média</item>
+    </plurals>
     <string name="usenet_provider_tune">Ajustar conexões</string>
     <string name="usenet_provider_tune_description">Encontra o limite de conexões, a porta e a cota de conexões que funcionam melhor nesta rede.</string>
     <string name="usenet_provider_tune_data_warning">Usa muitos dados: muitas vezes mais de 1 GB, e até cerca de 4 GB em uma linha rápida. Isso consome de uma conta por bloco e, em dados móveis, do seu plano.</string>
