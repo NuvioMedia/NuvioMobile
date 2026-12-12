@@ -434,12 +434,13 @@
     <string name="cast_transcode_audio_desc">Włącz, jeśli na TV nie słychać dźwięku</string>
     <string name="cast_section_info">JAK TO DZIAŁA</string>
     <string name="cast_info_title">Prosto i bez kabli</string>
-    <string name="cast_info_body">1. Włącz film i naciśnij ikonę „Wyślij na TV”.\n2. Wybierz swój telewizor z listy.\n3. Film pojawi się na dużym ekranie, a telefon stanie się pilotem (pauza, przewijanie, napisy).</string>
-    <string name="cast_info_note">Działa z Chromecast, Android TV, Apple TV i innymi telewizorami.</string>
+    <string name="cast_info_body">1. Włącz film i naciśnij ikonę „Wyślij na TV”.\n2. Wybierz swój telewizor z listy.\n3. Film pojawi się na dużym ekranie, a telefon stanie się pilotem (pauza, przewijanie, głośność).</string>
+    <string name="cast_info_note">Działa z Chromecast i telewizorami DLNA w tej samej sieci Wi-Fi. Tylko bezpośrednie strumienie (lokalnych torrentów nie można przesłać).</string>
     <string name="cast_searching">Szukam telewizorów...</string>
     <string name="cast_choose_device">Wybierz urządzenie</string>
     <string name="cast_no_devices">Nie znaleziono urządzeń</string>
     <string name="cast_playing_on_tv">Odtwarzanie na TV</string>
+    <string name="cast_connecting">Łączenie z TV...</string>
     <string name="cast_error">Błąd</string>
     <string name="cast_devices_in_network">Dostępne urządzenia</string>
     <string name="cast_phone_tv_same_wifi">Telefon i telewizor muszą być w tej samej sieci Wi-Fi.</string>

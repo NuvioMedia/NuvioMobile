@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward10
@@ -66,6 +67,7 @@ import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.features.cast.CastProtocol
 import com.nuvio.app.features.cast.DlnaCastRequest
 import com.nuvio.app.features.cast.SubtitleTrackInfo
 import com.nuvio.app.features.cast.UnifiedCastRepository
@@ -1016,19 +1018,30 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
         }
     }
 
-    // Pause local playback when casting starts
+    var wasCasting by remember { mutableStateOf(false) }
+    // Pause local playback only after the TV confirms the load.
     LaunchedEffect(isCasting) {
         if (isCasting) {
+            wasCasting = true
             shouldPlay = false
             playerController?.pause()
             controlsVisible = true
+        } else if (wasCasting) {
+            wasCasting = false
+            shouldPlay = true
+            playerController?.play()
         }
     }
     if (!isCasting) return
     val castingInfo = unifiedState as? UnifiedCastState.Casting ?: return
     val castingDevice = castingInfo.device
     val castingName = castingDevice.name
-    val castingProtocol = castingDevice.protocol.name
+    val castingProtocol = when (castingDevice.protocol) {
+        CastProtocol.CHROMECAST -> "Chromecast"
+        CastProtocol.DLNA -> "DLNA"
+        CastProtocol.DIAL -> "DIAL"
+        CastProtocol.AIRPLAY -> "AirPlay"
+    }
 
     var remotePosMs by remember { mutableStateOf(playbackSnapshot.positionMs) }
     val remoteDurationMs = playbackSnapshot.durationMs
@@ -1046,7 +1059,7 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                 val pos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     UnifiedCastRepository.getPosition()
                 }
-                if (pos != null && pos >= 0L) {
+                if (pos != null && (pos > 0L || remotePosMs <= 0L)) {
                     remotePosMs = pos
                     playbackSnapshot = playbackSnapshot.copy(positionMs = pos)
                     tickCount++
@@ -1065,6 +1078,7 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
 
     val stopCastingAndResume: () -> Unit = {
         val resumePos = remotePosMs
+        wasCasting = false
         UnifiedCastRepository.stop()
         playbackSnapshot = playbackSnapshot.copy(positionMs = resumePos)
         flushWatchProgress()
@@ -1111,9 +1125,13 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
 
             // Center controls
             Column(
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2)
                 if (activeEpisodeTitle != null) {
@@ -1204,7 +1222,9 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                         value = remoteVolume,
                         onValueChange = { newVol ->
                             remoteVolume = newVol
-                            UnifiedCastRepository.setVolume(newVol)
+                        },
+                        onValueChangeFinished = {
+                            UnifiedCastRepository.setVolume(remoteVolume)
                         },
                         valueRange = 0f..1f,
                         modifier = Modifier.weight(1f)
@@ -1225,43 +1245,25 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Subtitles - with icon
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(
-                            onClick = {
-                                refreshTracks()
-                                showSubtitleModal = true
-                            },
-                            modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
-                        ) {
-                            Icon(Icons.Rounded.Subtitles, contentDescription = "Subtitles", tint = Color.White, modifier = Modifier.size(22.dp))
+                    if (castingDevice.protocol == CastProtocol.CHROMECAST) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(
+                                onClick = {
+                                    refreshTracks()
+                                    showSubtitleModal = true
+                                },
+                                modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
+                            ) {
+                                Icon(Icons.Rounded.Subtitles, contentDescription = "Subtitles", tint = Color.White, modifier = Modifier.size(22.dp))
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (useCustomSubtitles) selectedAddonSubtitle?.language?.uppercase() ?: "On" else "Off",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.8f),
+                                maxLines = 1
+                            )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (useCustomSubtitles) selectedAddonSubtitle?.language?.uppercase() ?: "On" else "Off",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.8f),
-                            maxLines = 1
-                        )
-                    }
-                    // Audio - with icon
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(
-                            onClick = {
-                                refreshTracks()
-                                showAudioModal = true
-                            },
-                            modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
-                        ) {
-                            Icon(Icons.Rounded.Audiotrack, contentDescription = "Audio", tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = audioTracks.firstOrNull { it.index == selectedAudioIndex }?.label?.take(8) ?: "Audio",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.8f),
-                            maxLines = 1
-                        )
                     }
                     // Stop button
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {

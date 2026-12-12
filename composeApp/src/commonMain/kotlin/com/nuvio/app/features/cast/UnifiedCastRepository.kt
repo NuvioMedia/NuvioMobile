@@ -1,5 +1,6 @@
 package com.nuvio.app.features.cast
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,6 +17,7 @@ sealed interface UnifiedCastState {
     data object Scanning : UnifiedCastState
     data class DevicesFound(val devices: List<UnifiedCastDevice>) : UnifiedCastState
     data object NoDevices : UnifiedCastState
+    data class Connecting(val device: UnifiedCastDevice) : UnifiedCastState
     data class Casting(val device: UnifiedCastDevice, val proxyUrl: String) : UnifiedCastState
     data class Error(val message: String) : UnifiedCastState
 }
@@ -40,7 +42,6 @@ object UnifiedCastRepository {
         private set
 
     fun startScan() {
-        if (_state.value is UnifiedCastState.Scanning) return
         scanJob?.cancel()
         _state.value = UnifiedCastState.Scanning
         scanJob = scope.launch {
@@ -79,6 +80,8 @@ object UnifiedCastRepository {
                 val all = allUnsorted.sortedBy { priority[it.protocol] ?: 99 }.distinctBy { it.id }
                 _devices.value = all
                 _state.value = if (all.isEmpty()) UnifiedCastState.NoDevices else UnifiedCastState.DevicesFound(all)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = UnifiedCastState.Error(e.message ?: "Scan error")
             }
@@ -87,14 +90,23 @@ object UnifiedCastRepository {
 
     fun castToDevice(device: UnifiedCastDevice, dlnaRequest: DlnaCastRequest, chromecastPoster: String? = null) {
         castJob?.cancel()
+        if (!isDirectlyCastable(dlnaRequest.sourceUrl)) {
+            clearActiveCast()
+            _state.value = UnifiedCastState.Error(
+                "This stream is only available through the phone's local proxy. Choose a direct stream to cast."
+            )
+            return
+        }
         castJob = scope.launch {
             try {
-                _state.value = UnifiedCastState.Casting(device, "")
+                _state.value = UnifiedCastState.Connecting(device)
                 // Reuse same proxy preparation for both protocols (headers/ torrent)
                 val proxyUrl = withContext(Dispatchers.IO) { DlnaCastPlatform.prepareProxyUrl(dlnaRequest) }
-                currentDevice = device
-                currentProxyUrl = proxyUrl
-                _state.value = UnifiedCastState.Casting(device, proxyUrl)
+                if (proxyUrl.isBlank()) {
+                    clearActiveCast()
+                    _state.value = UnifiedCastState.Error("This source cannot be sent to the TV")
+                    return@launch
+                }
 
                 val success = withContext(Dispatchers.Main) {
                     when (device.protocol) {
@@ -132,12 +144,44 @@ object UnifiedCastRepository {
                 }
 
                 if (!success) {
+                    clearActiveCast()
                     _state.value = UnifiedCastState.Error("Failed to send to ${device.name}")
+                    return@launch
                 }
+                currentDevice = device
+                currentProxyUrl = proxyUrl
+                _state.value = UnifiedCastState.Casting(device, proxyUrl)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                clearActiveCast()
                 _state.value = UnifiedCastState.Error(e.message ?: "Cast error")
             }
         }
+    }
+
+    private fun clearActiveCast() {
+        currentDevice = null
+        currentProxyUrl = null
+        isPaused = false
+    }
+
+    private fun isDirectlyCastable(rawUrl: String): Boolean {
+        val url = rawUrl.trim()
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val authority = url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+        val host = when {
+            authority.startsWith("[") -> authority.substringBefore(']') + "]"
+            else -> authority.substringBefore(':')
+        }.lowercase()
+        return host.isNotEmpty() &&
+            host != "localhost" &&
+            host != "127.0.0.1" &&
+            host != "0.0.0.0" &&
+            host != "[::1]" &&
+            host != "::1"
     }
 
     fun pause() {
@@ -182,9 +226,7 @@ object UnifiedCastRepository {
         castJob?.cancel()
         val dev = currentDevice
         // Immediate UI - X works instantly
-        isPaused = false
-        currentDevice = null
-        currentProxyUrl = null
+        clearActiveCast()
         _state.value = UnifiedCastState.Idle
         scope.launch(Dispatchers.IO) {
             try {

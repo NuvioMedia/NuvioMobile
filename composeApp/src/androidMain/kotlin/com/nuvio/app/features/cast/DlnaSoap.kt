@@ -97,8 +97,8 @@ internal object DlnaSoap {
 
             if (avTransportControlUrl == null) return null
 
-            val base = baseUrl ?: locationUrl.substringBefore("/", locationUrl) // fallback
-            // Actually use locationUrl's origin
+            val base = baseUrl?.trim()?.takeIf { it.isNotEmpty() } ?: locationUrl.substringBefore("/", locationUrl)
+            // UPnP resolves relative control URLs against URLBase (including its path).
             val origin = try {
                 val uri = java.net.URI(locationUrl)
                 val portPart = if (uri.port != -1) ":${uri.port}" else ""
@@ -106,13 +106,14 @@ internal object DlnaSoap {
             } catch (_: Exception) {
                 baseUrl ?: ""
             }
+            val baseWithSlash = if (base.endsWith("/")) base else "$base/"
 
             fun absolutize(url: String?): String? {
                 if (url == null) return null
                 return when {
                     url.startsWith("http://") || url.startsWith("https://") -> url
                     url.startsWith("/") -> "$origin$url"
-                    else -> "$origin/$url"
+                    else -> "$baseWithSlash$url"
                 }
             }
 

@@ -52,6 +52,7 @@ import nuvio.composeapp.generated.resources.cast_choose_device
 import nuvio.composeapp.generated.resources.cast_chromecast_label
 import nuvio.composeapp.generated.resources.cast_chromecast_playing
 import nuvio.composeapp.generated.resources.cast_close
+import nuvio.composeapp.generated.resources.cast_connecting
 import nuvio.composeapp.generated.resources.cast_detects
 import nuvio.composeapp.generated.resources.cast_devices_in_network
 import nuvio.composeapp.generated.resources.cast_dlna_label
@@ -118,6 +119,7 @@ fun CastBottomSheet(
                         unifiedState is UnifiedCastState.Scanning -> stringResource(Res.string.cast_searching)
                         unifiedState is UnifiedCastState.DevicesFound -> stringResource(Res.string.cast_choose_device)
                         unifiedState is UnifiedCastState.NoDevices -> stringResource(Res.string.cast_no_devices)
+                        unifiedState is UnifiedCastState.Connecting -> stringResource(Res.string.cast_connecting)
                         isUnifiedCasting -> stringResource(Res.string.cast_playing_on_tv)
                         unifiedState is UnifiedCastState.Error -> stringResource(Res.string.cast_error)
                         else -> stringResource(Res.string.cast_devices_in_network)
@@ -174,6 +176,19 @@ fun CastBottomSheet(
                     }
                     Button(onClick = { UnifiedCastRepository.startScan() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.cast_try_again)) }
                 }
+                unifiedState is UnifiedCastState.Connecting -> {
+                    val connecting = unifiedState as UnifiedCastState.Connecting
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator()
+                        Text(connecting.device.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(Res.string.cast_connecting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { UnifiedCastRepository.stop() }) { Text(stringResource(Res.string.cast_stop)) }
+                    }
+                }
                 isUnifiedCasting -> {
                     val casting = unifiedState as UnifiedCastState.Casting
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
@@ -208,14 +223,13 @@ fun CastBottomSheet(
                             }
                         }
                     } else {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(modifier = Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(unifiedDevices) { device ->
                                 UnifiedDeviceRow(device = device, onClick = {
                                     if (castRequest != null) {
                                         UnifiedCastRepository.castToDevice(device, castRequest, chromecastPoster = null)
                                         device.dlnaDevice?.let { onDeviceSelected(it) }
                                     }
-                                    dismiss()
                                 })
                             }
                         }

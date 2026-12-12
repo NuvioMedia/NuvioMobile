@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -117,38 +120,42 @@ internal actual object DlnaCastPlatform {
 
             val client = httpClient
 
-            val devices = mutableListOf<DlnaDevice>()
-            for (location in locations) {
-                try {
-                    val req = Request.Builder().url(location).get().build()
-                    val resp = client.newCall(req).execute()
-                    if (!resp.isSuccessful) {
-                        Log.w(TAG, "GET $location failed ${resp.code}")
-                        continue
+            val devices = coroutineScope {
+                locations.map { location ->
+                    async(Dispatchers.IO) {
+                        try {
+                            val req = Request.Builder().url(location).get().build()
+                            val resp = client.newCall(req).execute()
+                            if (!resp.isSuccessful) {
+                                Log.w(TAG, "GET $location failed ${resp.code}")
+                                return@async null
+                            }
+                            val xml = resp.body?.string() ?: return@async null
+                            val parsed = DlnaSoap.parseDeviceDescription(xml, location) ?: run {
+                                Log.w(TAG, "Parse failed for $location")
+                                return@async null
+                            }
+                            val ip = try { URL(location).host } catch (_: Exception) { null }
+                            val device = DlnaDevice(
+                                id = parsed.udn,
+                                friendlyName = parsed.friendlyName,
+                                modelName = parsed.modelName,
+                                manufacturer = parsed.manufacturer,
+                                locationUrl = location,
+                                controlUrl = parsed.controlUrl,
+                                eventSubUrl = parsed.eventSubUrl,
+                                avTransportServiceType = parsed.serviceType,
+                                ipAddress = ip,
+                                renderingControlUrl = parsed.renderingControlUrl,
+                            )
+                            Log.i(TAG, "Parsed device: ${device.friendlyName} control=${device.controlUrl}")
+                            device
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Error fetching $location: ${e.message}")
+                            null
+                        }
                     }
-                    val xml = resp.body?.string() ?: continue
-                    val parsed = DlnaSoap.parseDeviceDescription(xml, location) ?: run {
-                        Log.w(TAG, "Parse failed for $location")
-                        continue
-                    }
-                    val ip = try { URL(location).host } catch (_: Exception) { null }
-                    val device = DlnaDevice(
-                        id = parsed.udn,
-                        friendlyName = parsed.friendlyName,
-                        modelName = parsed.modelName,
-                        manufacturer = parsed.manufacturer,
-                        locationUrl = location,
-                        controlUrl = parsed.controlUrl,
-                        eventSubUrl = parsed.eventSubUrl,
-                        avTransportServiceType = parsed.serviceType,
-                        ipAddress = ip,
-                        renderingControlUrl = parsed.renderingControlUrl,
-                    )
-                    devices.add(device)
-                    Log.i(TAG, "Parsed device: ${device.friendlyName} control=${device.controlUrl}")
-                } catch (e: Exception) {
-                    Log.w(TAG, "Error fetching $location: ${e.message}")
-                }
+                }.awaitAll().filterNotNull()
             }
 
             val distinct = devices.distinctBy { it.id }
@@ -225,7 +232,28 @@ internal actual object DlnaCastPlatform {
         val playResp = client.newCall(playReq).execute()
         val playBodyResp = playResp.body?.string() ?: ""
         Log.i(TAG, "Play response ${playResp.code} body=${playBodyResp.take(500)}")
-        playResp.isSuccessful
+        if (!playResp.isSuccessful) {
+            return@withContext false
+        }
+
+        // Some TVs start at 0:00 after Play, so resume needs an explicit seek.
+        if (request.startPositionMs > 1_000L) {
+            val target = DlnaSoap.formatDurationMs(request.startPositionMs)
+            val seekReq = Request.Builder()
+                .url(device.controlUrl)
+                .post(DlnaSoap.buildSeekBody(target = target).toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
+                .header("Content-Type", "text/xml; charset=\"utf-8\"")
+                .header("SOAPACTION", "\"${device.avTransportServiceType}#Seek\"")
+                .build()
+            try {
+                val seekResp = client.newCall(seekReq).execute()
+                Log.i(TAG, "Seek $target response ${seekResp.code}")
+            } catch (e: Exception) {
+                // The cast already started; a failed seek must not hide the video.
+                Log.w(TAG, "start-position seek failed: ${e.message}")
+            }
+        }
+        return@withContext true
     }
 
     actual suspend fun stopPlayback(device: DlnaDevice): Boolean = withContext(Dispatchers.IO) {
@@ -325,9 +353,9 @@ internal actual object DlnaCastPlatform {
     }
 
     actual suspend fun setVolume(device: DlnaDevice, volumePercent: Int): Boolean = withContext(Dispatchers.IO) {
+        val renderingUrl = device.renderingControlUrl ?: return@withContext false
         return@withContext try {
             val client = httpClient
-            val renderingUrl = device.renderingControlUrl ?: device.controlUrl
             val body = DlnaSoap.buildSetVolumeBody(desiredVolume = volumePercent.coerceIn(0, 100))
             val req = Request.Builder()
                 .url(renderingUrl)
