@@ -26,4 +26,11 @@ actual object P2pStreamingEngine {
     actual fun shutdown() {
         _state.value = P2pStreamingState.Idle
     }
+
+    actual suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream =
+        throw P2pStreamingException("P2P streaming is not available on this platform")
+
+    actual suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats? = null
+
+    actual suspend fun closeDownloadStream(streamId: String) = Unit
 }

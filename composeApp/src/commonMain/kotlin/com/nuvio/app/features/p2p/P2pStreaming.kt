@@ -4,6 +4,7 @@ import com.nuvio.app.core.build.AppFeaturePolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class P2pSettingsUiState(
     val p2pEnabled: Boolean = false,
@@ -238,6 +239,23 @@ sealed class P2pStreamingState {
 
 class P2pStreamingException(message: String) : Exception(message)
 
+internal const val P2pMetadataTimeoutMs = 60_000L
+
+internal suspend fun <T : Any> withP2pMetadataTimeout(block: suspend () -> T): T =
+    withTimeoutOrNull(P2pMetadataTimeoutMs) { block() }
+        ?: throw P2pStreamingException("Torrent metadata did not arrive in time")
+
+data class P2pDownloadStream(
+    val id: String,
+    val url: String,
+)
+
+data class P2pDownloadStreamStats(
+    val connectedPeers: Int,
+    val connectedSeeds: Int,
+    val downloadRateBytesPerSecond: Long,
+)
+
 expect object P2pStreamingEngine {
     val state: StateFlow<P2pStreamingState>
     val cacheState: StateFlow<P2pCacheUiState>
@@ -245,6 +263,9 @@ expect object P2pStreamingEngine {
     suspend fun clearCache(): P2pCacheClearResult
     fun stopStream()
     fun shutdown()
+    suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream
+    suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats?
+    suspend fun closeDownloadStream(streamId: String)
 }
 
 internal fun formatP2pSpeed(bytesPerSec: Long): String {
