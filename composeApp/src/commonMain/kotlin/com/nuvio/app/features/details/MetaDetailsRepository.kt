@@ -150,21 +150,21 @@ object MetaDetailsRepository {
                 return@launch
             }
 
-            for (manifest in manifests) {
-                val result = withContext(Dispatchers.Default) {
+            val result = withContext(Dispatchers.Default) {
+                resolveMetaFromManifests(type, manifests) { manifest ->
                     tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false)
                 }
-                if (result != null) {
-                    publishLoadedMeta(
-                        requestKey = requestKey,
-                        meta = result,
-                        fallbackItemId = metaLookupId,
-                        fallbackItemType = type,
-                        mdbListSettings = mdbListSettings,
-                        metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
-                    )
-                    return@launch
-                }
+            }
+            if (result != null) {
+                publishLoadedMeta(
+                    requestKey = requestKey,
+                    meta = result,
+                    fallbackItemId = metaLookupId,
+                    fallbackItemType = type,
+                    mdbListSettings = mdbListSettings,
+                    metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
+                )
+                return@launch
             }
 
             val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id)
@@ -219,19 +219,13 @@ object MetaDetailsRepository {
         val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
         val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
-        for (manifest in manifests) {
-            val result = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+        val meta = resolveMetaFromManifests(type, manifests) { manifest ->
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
                 tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false)
-            }
-            if (result != null) {
-                if (cacheResult) {
-                    cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
-                }
-                return result
             }
         }
 
-        return tryFetchTmdbFallbackMeta(type = type, id = id)?.also { result ->
+        return (meta ?: tryFetchTmdbFallbackMeta(type = type, id = id))?.also { result ->
             if (cacheResult) {
                 cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
             }
@@ -574,6 +568,39 @@ object MetaDetailsRepository {
         if (source != MoreLikeThisSourcePreference.SIMKL) return false
         com.nuvio.app.features.simkl.SimklAuthRepository.ensureLoaded()
         return com.nuvio.app.features.simkl.SimklAuthRepository.isAuthenticated.value
+    }
+
+    internal suspend fun <T> resolveMetaFromManifests(
+        requestedType: String,
+        manifests: List<T>,
+        fetchMeta: suspend (T) -> MetaDetails?,
+    ): MetaDetails? {
+        val isSeries = normalizeMoreLikeThisType(requestedType) == "series"
+        var preferred: MetaDetails? = null
+        for (manifest in manifests) {
+            val meta = fetchMeta(manifest) ?: continue
+            if (!isSeries) return meta
+            val series = if (meta.type == "series") meta else meta.copy(type = "series")
+            if (series.groupedEpisodesForDisplay().isEmpty()) {
+                if (preferred == null) preferred = meta
+                continue
+            }
+            val first = preferred ?: return series
+            return first.copy(
+                type = "series",
+                name = first.name.ifBlank { series.name },
+                poster = first.poster?.takeIf { it.isNotBlank() } ?: series.poster,
+                background = first.background?.takeIf { it.isNotBlank() } ?: series.background,
+                logo = first.logo?.takeIf { it.isNotBlank() } ?: series.logo,
+                description = first.description?.takeIf { it.isNotBlank() } ?: series.description,
+                imdbId = first.imdbId?.takeIf { it.isNotBlank() } ?: series.imdbId,
+                defaultVideoId = first.defaultVideoId?.takeIf { it.isNotBlank() } ?: series.defaultVideoId,
+                videos = series.videos,
+                seasonPosters = series.seasonPosters + first.seasonPosters,
+                hasScheduledVideos = first.hasScheduledVideos || series.hasScheduledVideos,
+            )
+        }
+        return preferred
     }
 
     private fun normalizeMoreLikeThisType(value: String?): String? =

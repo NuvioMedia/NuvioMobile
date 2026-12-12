@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,18 +33,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import coil3.compose.AsyncImage
+import com.nuvio.app.core.ui.ArtworkBackdrop
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.platformPhysicalTopInset
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.isIos
+import com.nuvio.app.navigation.LocalLibraryToolbarItem
 import com.nuvio.app.navigation.LocalUseNativeNavigation
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -52,6 +59,7 @@ fun DetailFloatingHeader(
     isSaved: Boolean,
     progress: Float,
     backgroundColor: Color? = null,
+    background: (@Composable () -> Unit)? = null,
     onBack: () -> Unit,
     onToggleSaved: () -> Unit,
     modifier: Modifier = Modifier,
@@ -72,6 +80,18 @@ fun DetailFloatingHeader(
     var logoLoadError by remember(meta.id, meta.logo) {
         mutableStateOf(false)
     }
+    val libraryToolbarItem = LocalLibraryToolbarItem.current
+    if (libraryToolbarItem != null) {
+        val libraryLabel = stringResource(
+            if (isSaved) Res.string.hero_remove_from_library else Res.string.hero_add_to_library,
+        )
+        SideEffect {
+            libraryToolbarItem.update(interactive, isSaved, libraryLabel, onToggleSaved)
+        }
+        DisposableEffect(libraryToolbarItem) {
+            onDispose { libraryToolbarItem.hide() }
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -89,8 +109,11 @@ fun DetailFloatingHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .clipToBounds()
-                .background(surfaceColor),
+                .then(if (background == null) Modifier.background(surfaceColor) else Modifier),
         ) {
+            if (background != null) {
+                Box(modifier = Modifier.matchParentSize()) { background() }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -145,11 +168,15 @@ fun DetailFloatingHeader(
                     }
                 }
 
-                DetailFloatingHeaderAction(
-                    isSaved = isSaved,
-                    enabled = interactive,
-                    onClick = onToggleSaved,
-                )
+                if (libraryToolbarItem != null) {
+                    Box(modifier = Modifier.size(40.dp))
+                } else {
+                    DetailFloatingHeaderAction(
+                        isSaved = isSaved,
+                        enabled = interactive,
+                        onClick = onToggleSaved,
+                    )
+                }
             }
 
             if (isIos) {
@@ -166,6 +193,21 @@ fun DetailFloatingHeader(
 }
 
 @Composable
+internal fun CinematicHeaderBackdrop(
+    image: ImageBitmap?,
+    screenHeight: Dp,
+    alignment: Alignment = Alignment.Center,
+) {
+    ArtworkBackdrop(
+        image = image,
+        alignment = alignment,
+        modifier = Modifier
+            .wrapContentHeight(align = Alignment.Top, unbounded = true)
+            .height(screenHeight),
+    )
+}
+
+@Composable
 private fun DetailFloatingHeaderAction(
     isSaved: Boolean,
     enabled: Boolean,
@@ -178,7 +220,7 @@ private fun DetailFloatingHeaderAction(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (isSaved) Icons.Default.Check else Icons.Default.Add,
+            imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.Add,
             contentDescription = if (isSaved) {
                 stringResource(Res.string.hero_remove_from_library)
             } else {

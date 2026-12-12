@@ -34,7 +34,10 @@ object PlayerNextEpisodeRules {
         thresholdMinutesBeforeEnd: Float,
     ): Boolean {
         if (isShortPlaceholderDuration(durationMs)) return false
-        val outroSegments = skipIntervals.filter { it.type in OUTRO_SEGMENT_TYPES }
+        val outroSegments = skipIntervals.filter {
+            it.type in OUTRO_SEGMENT_TYPES &&
+                (durationMs <= 0L || it.startTime * 1_000.0 < durationMs)
+        }
 
         if (outroSegments.isNotEmpty()) {
             if (durationMs <= 0L) return false
@@ -109,6 +112,17 @@ object PlayerNextEpisodeRules {
             }
         }
     }
+
+    fun postCreditsSkipStartMs(
+        skipIntervals: List<SkipInterval>,
+        durationMs: Long,
+    ): Long? =
+        skipIntervals
+            .filter {
+                it.startTime.isFinite() &&
+                    it.internalSkipAction(skipIntervals, durationMs)?.skipsToPostCredits == true
+            }
+            .minOfOrNull { (it.startTime * 1_000.0).toLong() }
 
     fun hasEpisodeAired(raw: String?): Boolean {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return true

@@ -42,6 +42,7 @@ import com.nuvio.app.core.ui.jelly.JellyTabTargets
 import com.nuvio.app.core.ui.jelly.drawJellyGlow
 import com.nuvio.app.core.ui.jelly.drawJellyPill
 import com.nuvio.app.core.ui.jelly.jellyPillPath
+import com.nuvio.app.core.ui.jelly.jellyTabLabelHeight
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
 import kotlin.math.max
@@ -82,7 +83,12 @@ internal actual fun FloatingNavigationBar(
     val currentItems by rememberUpdatedState(items)
     val currentIsRtl by rememberUpdatedState(isRtl)
     val density = LocalDensity.current
-    val trackHeight = 48.dp + (if (compactSize) 8.dp else 16.dp) * labelFraction
+    val iconSize = if (compactSize) 24.dp else 28.dp
+    val labelHeight = jellyTabLabelHeight(items, compactSize)
+    val trackHeight = maxOf(
+        48.dp + (if (compactSize) 8.dp else 16.dp) * labelFraction,
+        iconSize + labelHeight * labelFraction + 16.dp,
+    )
     val horizontalPadding = 58.dp - 30.dp * labelFraction
 
     LaunchedEffect(visualSelectedIndex, items.size) {
@@ -166,7 +172,10 @@ internal actual fun FloatingNavigationBar(
                                 }
                             },
                         ) {
-                            JellyTabRow(items, labelFraction, motion, active = false, compactSize = compactSize, modifier = Modifier.matchParentSize())
+                            JellyTabRow(
+                                items, labelHeight, labelFraction, motion, active = false,
+                                iconSize = iconSize, compactSize = compactSize, modifier = Modifier.matchParentSize(),
+                            )
                         }
                         if (selectedIndex >= 0) {
                             Box(
@@ -181,10 +190,13 @@ internal actual fun FloatingNavigationBar(
                                         ) { drawContent() }
                                     },
                             ) {
-                                JellyTabRow(items, labelFraction, motion, active = true, compactSize = compactSize, modifier = Modifier.matchParentSize())
+                                JellyTabRow(
+                                    items, labelHeight, labelFraction, motion, active = true,
+                                    iconSize = iconSize, compactSize = compactSize, modifier = Modifier.matchParentSize(),
+                                )
                             }
                         }
-                        JellyTabTargets(items, labelFraction, motion, compactSize, Modifier.matchParentSize())
+                        JellyTabTargets(items, labelHeight, labelFraction, motion, compactSize, Modifier.matchParentSize())
                     }
                 }
             }

@@ -52,6 +52,8 @@ import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.SurfaceEdge
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.features.membership.MemberAccessRepository
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
@@ -177,6 +179,13 @@ private fun AppIconPickerContent(
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
+    val access by remember {
+        MemberAccessRepository.ensureStarted()
+        MemberAccessRepository.access
+    }.collectAsStateWithLifecycle()
+    val icons = AppIconOption.entries.filter { icon ->
+        icon == state.selected || icon.entitlement?.let(access.entitlements::includes) ?: true
+    }
     val horizontalPadding = if (columns == 4) tokens.spacing.dialogPadding else tokens.spacing.screenHorizontal
     Column(
         modifier = modifier
@@ -210,7 +219,7 @@ private fun AppIconPickerContent(
 
         Spacer(modifier = Modifier.height(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppIconOption.entries.chunked(columns).forEach { rowIcons ->
+            icons.chunked(columns).forEach { rowIcons ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

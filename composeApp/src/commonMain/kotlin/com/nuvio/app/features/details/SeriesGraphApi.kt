@@ -15,14 +15,6 @@ internal object SeriesGraphApi {
         )
 }
 
-internal object ImdbTapframeApi {
-    suspend fun getSeasonRatings(imdbId: String): List<SeriesGraphSeasonRatingsDto> =
-        requestSeasonRatings(
-            baseUrl = ImdbEpisodeRatingsConfig.IMDB_TAPFRAME_API_BASE_URL,
-            showId = imdbId,
-        )
-}
-
 @Serializable
 internal data class SeriesGraphEpisodeRatingDto(
     @SerialName("season_number") val seasonNumber: Int? = null,
@@ -30,6 +22,7 @@ internal data class SeriesGraphEpisodeRatingDto(
     @SerialName("vote_average") val voteAverage: Double? = null,
     val name: String? = null,
     val tconst: String? = null,
+    @SerialName("air_date") val airDate: String? = null,
 )
 
 @Serializable

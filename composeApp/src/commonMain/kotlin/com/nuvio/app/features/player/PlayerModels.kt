@@ -3,6 +3,8 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_ios_hardware_decoder_off
+import nuvio.composeapp.generated.resources.player_android_libmpv_output_gpu_desc
+import nuvio.composeapp.generated.resources.player_android_libmpv_output_gpu_next_desc
 import nuvio.composeapp.generated.resources.player_ios_preset_compatibility_desc
 import nuvio.composeapp.generated.resources.player_ios_preset_compatibility_label
 import nuvio.composeapp.generated.resources.player_ios_preset_custom_desc
@@ -49,8 +51,13 @@ data class PlayerLaunch(
     val initialPositionMs: Long = 0L,
     val initialProgressFraction: Float? = null,
     val contentLanguage: String? = null,
+    val subtitleExtras: SubtitleRequestExtras? = null,
     val sourceFilename: String? = null,
     val stream: com.nuvio.app.features.streams.StreamItem? = null,
+    /** The source was taken from the reuse-last-link cache, not picked fresh from add-ons. */
+    val sourceFromLinkCache: Boolean = false,
+    /** The source was picked by auto source selection (or reused from the link cache). */
+    val sourceAutoSelected: Boolean = false,
 )
 
 object PlayerLaunchStore {
@@ -260,6 +267,12 @@ enum class IosAudioOutputMode(
 }
 
 @Composable
+fun AndroidLibmpvVideoOutput.localizedDescription(): String = when (this) {
+    AndroidLibmpvVideoOutput.GpuNext -> stringResource(Res.string.player_android_libmpv_output_gpu_next_desc)
+    AndroidLibmpvVideoOutput.Gpu -> stringResource(Res.string.player_android_libmpv_output_gpu_desc)
+}
+
+@Composable
 fun IosVideoOutputPreset.localizedLabel(): String = when (this) {
     IosVideoOutputPreset.NativeEdr -> stringResource(Res.string.player_ios_preset_native_edr_label)
     IosVideoOutputPreset.SdrToneMapped -> stringResource(Res.string.player_ios_preset_sdr_tone_mapped_label)
@@ -291,6 +304,8 @@ internal data class PlaybackKey(
 
 data class PlayerPlaybackSnapshot(
     val isLoading: Boolean = true,
+    /** The engine is still opening the source and has not read its tracks yet. */
+    val isOpening: Boolean = isLoading,
     val isPlaying: Boolean = false,
     val isEnded: Boolean = false,
     val durationMs: Long = 0L,

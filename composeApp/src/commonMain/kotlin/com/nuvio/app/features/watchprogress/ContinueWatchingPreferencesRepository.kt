@@ -18,12 +18,16 @@ private data class StoredContinueWatchingPreferences(
     val useEpisodeThumbnails: Boolean = true,
     @SerialName("show_unaired_next_up")
     val showUnairedNextUp: Boolean = true,
+    @SerialName("show_premieres_in_cw")
+    val showPremieresInCw: Boolean = true,
     @SerialName("blur_continue_watching_next_up")
     val blurNextUp: Boolean = false,
     val dismissedNextUpKeys: Set<String> = emptySet(),
     val showResumePromptOnLaunch: Boolean = true,
     @SerialName("sort_mode")
     val sortMode: ContinueWatchingSortMode = ContinueWatchingSortMode.DEFAULT,
+    @SerialName("click_action")
+    val clickAction: ContinueWatchingClickAction = ContinueWatchingClickAction.STREAM,
 )
 
 object ContinueWatchingPreferencesRepository {
@@ -68,10 +72,7 @@ object ContinueWatchingPreferencesRepository {
             useEpisodeThumbnails = useEpisodeThumbnails,
             showUnairedNextUp = showUnairedNextUp,
             blurNextUp = blurNextUp,
-            dismissedNextUpKeys = dismissedNextUpKeys
-                .map(String::trim)
-                .filter(String::isNotBlank)
-                .toSet(),
+            dismissedNextUpKeys = normalizeDismissedNextUpKeys(dismissedNextUpKeys),
         )
         persist()
     }
@@ -96,10 +97,12 @@ object ContinueWatchingPreferencesRepository {
                 upNextFromFurthestEpisode = stored.upNextFromFurthestEpisode,
                 useEpisodeThumbnails = stored.useEpisodeThumbnails,
                 showUnairedNextUp = stored.showUnairedNextUp,
+                showPremieresInCw = stored.showPremieresInCw,
                 blurNextUp = stored.blurNextUp,
-                dismissedNextUpKeys = stored.dismissedNextUpKeys,
+                dismissedNextUpKeys = normalizeDismissedNextUpKeys(stored.dismissedNextUpKeys),
                 showResumePromptOnLaunch = stored.showResumePromptOnLaunch,
                 sortMode = stored.sortMode,
+                clickAction = stored.clickAction,
             )
         } else {
             ContinueWatchingPreferencesUiState()
@@ -136,6 +139,12 @@ object ContinueWatchingPreferencesRepository {
         persist()
     }
 
+    fun setShowPremieresInCw(enabled: Boolean) {
+        ensureLoaded()
+        _uiState.value = _uiState.value.copy(showPremieresInCw = enabled)
+        persist()
+    }
+
     fun setBlurNextUp(enabled: Boolean) {
         ensureLoaded()
         _uiState.value = _uiState.value.copy(blurNextUp = enabled)
@@ -144,7 +153,7 @@ object ContinueWatchingPreferencesRepository {
 
     fun addDismissedNextUpKey(key: String) {
         ensureLoaded()
-        val normalizedKey = key.trim()
+        val normalizedKey = key.trim().substringBefore("|")
         if (normalizedKey.isBlank()) return
         val current = _uiState.value.dismissedNextUpKeys
         if (normalizedKey in current) return
@@ -165,6 +174,13 @@ object ContinueWatchingPreferencesRepository {
         persist()
     }
 
+    fun setClickAction(action: ContinueWatchingClickAction) {
+        ensureLoaded()
+        if (_uiState.value.clickAction == action) return
+        _uiState.value = _uiState.value.copy(clickAction = action)
+        persist()
+    }
+
     fun removeDismissedNextUpKeysForContent(contentId: String) {
         ensureLoaded()
         val normalizedContentId = contentId.trim()
@@ -178,6 +194,11 @@ object ContinueWatchingPreferencesRepository {
         persist()
     }
 
+    private fun normalizeDismissedNextUpKeys(keys: Set<String>): Set<String> =
+        keys.map { it.trim().substringBefore("|") }
+            .filter(String::isNotBlank)
+            .toSet()
+
     private fun persist() {
         ContinueWatchingPreferencesStorage.savePayload(
             json.encodeToString(
@@ -187,10 +208,12 @@ object ContinueWatchingPreferencesRepository {
                     upNextFromFurthestEpisode = _uiState.value.upNextFromFurthestEpisode,
                     useEpisodeThumbnails = _uiState.value.useEpisodeThumbnails,
                     showUnairedNextUp = _uiState.value.showUnairedNextUp,
+                    showPremieresInCw = _uiState.value.showPremieresInCw,
                     blurNextUp = _uiState.value.blurNextUp,
                     dismissedNextUpKeys = _uiState.value.dismissedNextUpKeys,
                     showResumePromptOnLaunch = _uiState.value.showResumePromptOnLaunch,
                     sortMode = _uiState.value.sortMode,
+                    clickAction = _uiState.value.clickAction,
                 ),
             ),
         )

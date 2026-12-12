@@ -3,12 +3,16 @@
 package com.nuvio.app.features.autosync
 
 import android.content.Context
-import android.widget.Toast
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
+import com.nuvio.app.features.audiosync.AudioSyncFallback
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
+import com.nuvio.app.features.player.addonSubtitleTrackId
+import com.nuvio.app.features.player.getAssHandlerCompat
+import com.nuvio.tv.libass.media.AssHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -16,12 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.autosync_toast_failed
-import nuvio.composeapp.generated.resources.autosync_toast_failed_no_reference
-import nuvio.composeapp.generated.resources.autosync_toast_failed_unsupported
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.getString
+import kotlinx.coroutines.withContext
 
 /** AutoSync for one mobile ExoPlayer session; subtitle changes invalidate every pending result. */
 internal class AutoSyncPlayerCoordinator(
@@ -41,13 +40,23 @@ internal class AutoSyncPlayerCoordinator(
     private var selectedBodyJob: Job? = null
     private var operationToken = 0L
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
+    private var contentType: String? = null
+    private var videoId: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
+    private var audioFallback: AudioSyncFallback? = null
 
     fun wrap(controller: PlayerEngineController): PlayerEngineController =
         AutoSyncPlayerEngineController(controller, this)
 
+    fun setContent(contentType: String?, videoId: String?) {
+        this.contentType = contentType
+        this.videoId = videoId
+        audioFallback?.setContent(contentType, videoId)
+    }
+
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
         candidates = value.distinctBy { it.url }
+        audioFallback?.setCandidates(candidates)
     }
 
     fun setAppliedListener(listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?) {
@@ -60,15 +69,45 @@ internal class AutoSyncPlayerCoordinator(
         job = null
         selectedBodyJob?.cancel()
         selectedBodyJob = null
+        audioFallback?.stop()
     }
 
     fun dispose() {
         cancel()
+        audioFallback?.release()
+        audioFallback = null
+        forgetLibassCopies()
         appliedListener = null
+    }
+
+    private fun ensureAudioFallback(): AudioSyncFallback? {
+        audioFallback?.let { return it }
+        return AudioSyncFallback.forExoPlayer(
+            context = context,
+            scope = scope,
+            player = player,
+            sidecar = sidecar,
+            sourceUrl = sourceUrl,
+            sourceHeaders = sourceHeaders,
+            getSubtitleHeaders = getSubtitleHeaders,
+            onMimeTypeSelected = onMimeTypeSelected,
+            onSubtitleDelayChanged = onSubtitleDelayChanged,
+            getAppliedListener = { appliedListener },
+        )?.also { fallback ->
+            fallback.setContent(contentType, videoId)
+            fallback.setCandidates(candidates)
+            audioFallback = fallback
+        }
+    }
+
+    /** The subtitle is replaced or cleared: libass must load the original again next time. */
+    fun forgetLibassCopies() {
+        AutoSyncLibassSubtitles.clear(player.getAssHandlerCompat())
     }
 
     fun attachWithoutAutoSync(url: String, attach: (String) -> Unit) {
         cancel()
+        forgetLibassCopies()
         val generationBefore = sidecar.currentGenerationFor(url)
         attach(url)
         val generationAfter = sidecar.currentGenerationFor(url)
@@ -79,20 +118,15 @@ internal class AutoSyncPlayerCoordinator(
         }
     }
 
-    private fun showFailure(token: Long, resource: StringResource) {
-        scope.launch {
-            val text = getString(resource)
-            if (operationToken == token) Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-        }
-    }
-
     fun start(url: String, candidateScope: AutoSyncCandidateScope, fallbackAttach: (String) -> Unit) {
         cancel()
+        forgetLibassCopies()
         val token = operationToken
         AutoSyncPreferencesRepository.ensureLoaded()
         if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
             AutoSyncStartAction.ATTACH_ORIGINAL ||
-            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))) {
+            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))
+        ) {
             fallbackAttach(url)
             return
         }
@@ -101,9 +135,14 @@ internal class AutoSyncPlayerCoordinator(
         val subtitleHeaders = getSubtitleHeaders(url)
         val subtitleLanguage = candidates.firstOrNull { it.url == url }?.language
             ?.takeIf { it.isNotBlank() } ?: getPreferredLanguage()
+        // ASS/SSA stays on libass's own path so its styling is kept; the result is applied there.
+        val assHandler = player.getAssHandlerCompat()
+        if (useLibass && assHandler != null && PlayerSubtitleUtils.mimeTypeFromUrl(url) == MimeTypes.TEXT_SSA) {
+            startLibass(token, url, candidateScope, subtitleHeaders, subtitleLanguage, assHandler, fallbackAttach)
+            return
+        }
         if (!sidecar.canAttachAddonSubtitleViaSidecar(url, useLibass)) {
             fallbackAttach(url)
-            showFailure(token, Res.string.autosync_toast_failed_unsupported)
             return
         }
 
@@ -115,15 +154,19 @@ internal class AutoSyncPlayerCoordinator(
                 headers = subtitleHeaders,
                 useLibass = useLibass,
                 rawBodyLoader = { bodyDeferred.await() ?: error("Subtitle body unavailable") },
-            )) {
+            )
+        ) {
             fallbackAttach(url)
-            showFailure(token, Res.string.autosync_toast_failed)
             return
         }
         onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(url))
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
+
+        val fallback = ensureAudioFallback()
+        fallback?.arm()
+        val statusRun = AutoSyncSyncedSubtitle.start(url)
 
         selectedBodyJob = scope.launch {
             val body = try {
@@ -145,31 +188,42 @@ internal class AutoSyncPlayerCoordinator(
         job = scope.launch {
             try {
                 var outcome: AutoSyncAnalysisOutcome? = null
-                val resolved = AutomaticSubtitleSync.findTimelineRetime(
-                    sourceKey = sourceUrl,
-                    sourceHeaders = sourceHeaders,
-                    selectedSubtitleUrl = url,
-                    selectedSubtitleHeaders = subtitleHeaders,
-                    selectedSubtitleBodyDeferred = bodyDeferred,
-                    preferredLanguage = subtitleLanguage,
-                    alternativeSubtitles = candidateScope.alternativeCandidates(candidates),
-                    alternativeSubtitlesProvider = if (candidateScope.usesAlternativeProvider) {
-                        { candidates }
-                    } else null,
-                    onAnalysisOutcome = { outcome = it },
-                )
+                suspend fun search(searchScope: AutoSyncCandidateScope) =
+                    AutomaticSubtitleSync.findTimelineRetime(
+                        sourceKey = sourceUrl,
+                        sourceHeaders = sourceHeaders,
+                        selectedSubtitleUrl = url,
+                        selectedSubtitleHeaders = subtitleHeaders,
+                        selectedSubtitleBodyDeferred = bodyDeferred,
+                        preferredLanguage = subtitleLanguage,
+                        alternativeSubtitles = searchScope.alternativeCandidates(candidates),
+                        alternativeSubtitlesProvider = if (searchScope.usesAlternativeProvider) {
+                            { candidates }
+                        } else null,
+                        onAnalysisOutcome = { outcome = it },
+                    )
+                var resolved = search(candidateScope)
+                // The restored subtitle does not fit: look for another one that does.
+                if (
+                    resolved == null && token == operationToken &&
+                    candidateScope.searchAfterSelectedFailed(outcome)
+                ) {
+                    resolved = search(AutoSyncCandidateScope.STARTUP_SEARCH)
+                }
                 currentCoroutineContext().ensureActive()
                 if (token != operationToken) return@launch
                 if (resolved == null) {
                     restoreOriginalIfRelevant()
-                    showFailure(token, when (outcome) {
-                        AutoSyncAnalysisOutcome.NO_SUBTITLE_TRACKS,
-                        AutoSyncAnalysisOutcome.NO_USABLE_REFERENCE -> Res.string.autosync_toast_failed_no_reference
-                        else -> Res.string.autosync_toast_failed
-                    })
+                    val audioTakesOver = outcome != AutoSyncAnalysisOutcome.SUBTITLE_UNAVAILABLE &&
+                        fallback?.takeOver(url) == true
+                    if (!audioTakesOver) {
+                        fallback?.disarm()
+                        AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
+                    }
                     return@launch
                 }
 
+                fallback?.disarm()
                 val chosenUrl = resolved.subtitleUrl
                 val tolerance = AutoSyncPreferencesRepository.syncToleranceMs.value
                 val withinTolerance = tolerance > 0 && chosenUrl == url &&
@@ -197,20 +251,155 @@ internal class AutoSyncPlayerCoordinator(
                 if (token != operationToken) return@launch
                 if (!applied) {
                     restoreOriginalIfRelevant()
-                    showFailure(token, Res.string.autosync_toast_failed)
+                    AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
                     return@launch
                 }
                 onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
                 onSubtitleDelayChanged(0)
                 appliedListener?.invoke(chosenUrl, 0)
-                AutoSyncSyncedSubtitle.mark(chosenUrl)
+                AutoSyncSyncedSubtitle.mark(
+                    chosenUrl,
+                    if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
+                )
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+                fallback?.disarm()
                 if (token != operationToken) return@launch
                 restoreOriginalIfRelevant()
-                showFailure(token, Res.string.autosync_toast_failed)
+                AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
             }
+        }.also { activeJob ->
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
+        }
+    }
+
+    /**
+     * ASS/SSA add-on subtitles drawn by libass. Nuvio loads the original as usual and libass keeps
+     * showing it while the analysis runs. A confident result is applied by loading a copy whose
+     * timestamps are rewritten into libass's track for it ([AutoSyncLibassSubtitles]), so styling is
+     * kept and the media source is not reloaded.
+     *
+     * The startup search tries ASS/SSA candidates first, so the styling is kept whenever one fits.
+     * Only when none does are the other formats tried; a fitting SRT/VTT is then attached through
+     * Nuvio's sidecar and retimed there, and the ASS subtitle is put back if that fails. A synced
+     * subtitle without styling beats a styled one that is out of sync.
+     */
+    private fun startLibass(
+        token: Long,
+        url: String,
+        candidateScope: AutoSyncCandidateScope,
+        subtitleHeaders: Map<String, String>,
+        subtitleLanguage: String?,
+        assHandler: AssHandler,
+        attach: (String) -> Unit,
+    ) {
+        attach(url)
+        EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
+        fun isAss(candidateUrl: String) =
+            PlayerSubtitleUtils.mimeTypeFromUrl(candidateUrl) == MimeTypes.TEXT_SSA
+
+        val statusRun = AutoSyncSyncedSubtitle.start(url)
+
+        job = scope.launch {
+            try {
+                var outcome: AutoSyncAnalysisOutcome? = null
+                var searchScope = candidateScope
+                suspend fun search(ass: Boolean): AutoSyncResolvedTimeline? {
+                    val pool = { candidates.filter { isAss(it.url) == ass } }
+                    return AutomaticSubtitleSync.findTimelineRetime(
+                        sourceKey = sourceUrl,
+                        sourceHeaders = sourceHeaders,
+                        selectedSubtitleUrl = url,
+                        selectedSubtitleHeaders = subtitleHeaders,
+                        preferredLanguage = subtitleLanguage,
+                        alternativeSubtitles = searchScope.alternativeCandidates(pool()),
+                        alternativeSubtitlesProvider = if (searchScope.usesAlternativeProvider) pool else null,
+                        onAnalysisOutcome = { outcome = it },
+                    )
+                }
+                var resolved = search(ass = true)
+                // The restored subtitle does not fit: look for another one that does.
+                if (
+                    resolved == null && token == operationToken &&
+                    candidateScope.searchAfterSelectedFailed(outcome)
+                ) {
+                    searchScope = AutoSyncCandidateScope.STARTUP_SEARCH
+                    resolved = search(ass = true)
+                }
+                // No ASS/SSA fits: try the other formats, unless the video has nothing to compare with.
+                if (
+                    resolved == null && searchScope.usesAlternativeProvider &&
+                    token == operationToken &&
+                    outcome != AutoSyncAnalysisOutcome.NO_SUBTITLE_TRACKS &&
+                    outcome != AutoSyncAnalysisOutcome.NO_USABLE_REFERENCE &&
+                    candidates.any { !isAss(it.url) }
+                ) {
+                    resolved = search(ass = false)
+                }
+                currentCoroutineContext().ensureActive()
+                if (token != operationToken) return@launch
+                if (resolved == null) {
+                    AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
+                    return@launch
+                }
+
+                val chosenUrl = resolved.subtitleUrl
+                if (!isAss(chosenUrl)) {
+                    // Nuvio's own switch shows the SRT/VTT through the sidecar; retime it there.
+                    attach(chosenUrl)
+                    if (!applyAutoSyncSidecarTimeline(sidecar, chosenUrl, resolved.timeline)) {
+                        if (token == operationToken) {
+                            attach(url)
+                            AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                        }
+                        return@launch
+                    }
+                    onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
+                    onSubtitleDelayChanged(0)
+                    appliedListener?.invoke(chosenUrl, 0)
+                    AutoSyncSyncedSubtitle.mark(chosenUrl, AutoSyncState.SYNCED)
+                    return@launch
+                }
+                val tolerance = AutoSyncPreferencesRepository.syncToleranceMs.value
+                val withinTolerance = tolerance > 0 && chosenUrl == url &&
+                    resolved.timeline.maxAlignmentShiftMs() <= tolerance
+                if (!withinTolerance) {
+                    val body = resolved.subtitleBody ?: AutomaticSubtitleSync.downloadSubtitleBody(
+                        url = chosenUrl,
+                        headers = resolved.subtitleHeaders.ifEmpty { getSubtitleHeaders(chosenUrl) },
+                        languageHint = subtitleLanguage,
+                    )
+                    val retimed = withContext(autoSyncCpuDispatcher) {
+                        AutoSyncSubtitleTextRetimer.retime(body, resolved.timeline)
+                    } ?: run {
+                        if (token == operationToken) AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                        return@launch
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (token != operationToken) return@launch
+                    val trackId = addonSubtitleTrackId(chosenUrl)
+                    if (chosenUrl == url) {
+                        AutoSyncLibassSubtitles.apply(assHandler, trackId, retimed)
+                    } else {
+                        // Nuvio's own switch loads the chosen subtitle; libass gets the synced copy.
+                        AutoSyncLibassSubtitles.remember(assHandler, trackId, retimed)
+                        attach(chosenUrl)
+                    }
+                }
+                onSubtitleDelayChanged(0)
+                appliedListener?.invoke(chosenUrl, 0)
+                AutoSyncSyncedSubtitle.mark(
+                    chosenUrl,
+                    if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (token == operationToken) AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+            }
+        }.also { activeJob ->
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
         }
     }
 }

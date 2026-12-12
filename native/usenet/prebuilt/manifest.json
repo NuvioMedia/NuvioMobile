@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "sourceSha256": "cbd2eff07c6471de3dca8811963271baad6d18804248f1b08214e1db20443882",
+  "binarySha256": {
+    "arm64-v8a": "aada5f0f528355605ecc45d3f87652819b51bb9cf50fc4fccd169f9bb08121bf",
+    "armeabi-v7a": "7de8988e126e9c4e6076967d9ab39f5c06ba04f5809e600200e70cc2e81bb7e1",
+    "x86_64": "f80f7f042072e1ea91af1648e10ec9b62932b18f0438d0ccf1a69931c7c3b8ff",
+    "x86": "5ec821a3a44baa5dcf75cf1d8453e0d6ec92e0cd326aa06cb481edde40e105b2"
+  },
+  "downloadBaseUrl": "https://github.com/NuvioMedia/nuvio-usenet-engine/releases/download/usenet-native-cbd2eff07c6471de",
+  "toolchain": {
+    "go": "go version go1.27.2 linux/amd64",
+    "ndk": "29.0.14206865"
+  }
+}

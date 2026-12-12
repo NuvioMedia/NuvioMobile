@@ -2,9 +2,14 @@ package com.nuvio.app.features.player
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Modifier
+import com.nuvio.app.features.details.MetaVideo
+import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamsUiState
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,9 +19,24 @@ import kotlin.test.assertTrue
 
 class PlayerScreenRuntimeStateTest {
 
+    @AfterTest
+    fun tearDown() {
+        WatchProgressRepository.clearLocalState()
+    }
+
     @Test
     fun controlsStartHidden() {
         assertFalse(PlayerScreenRuntime(testPlayerScreenArgs()).controlsVisible)
+    }
+
+    @Test
+    fun subtitleAppearanceUpdatesWithoutAPlaybackSnapshot() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs())
+        val visibleStyle = derivedStateOf { runtime.subtitleStyle }
+        assertEquals(SubtitleAppearance(), visibleStyle.value.appearance)
+        val style = runtime.subtitleStyle.copy(appearance = SubtitleAppearance(fontId = "serif", shadowEnabled = true))
+        runtime.playerSettingsUiState = runtime.playerSettingsUiState.copy(subtitleStyle = style)
+        assertEquals(style, visibleStyle.value)
     }
 
     @Test
@@ -181,6 +201,19 @@ class PlayerScreenRuntimeStateTest {
     }
 
     @Test
+    fun addonSubtitleUpdatesInvalidateUiWithoutPlaybackUpdates() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs())
+        val visible = derivedStateOf { runtime.addonSubtitles.map { it.id } to runtime.isLoadingAddonSubtitles }
+
+        assertEquals(emptyList<String>() to false, visible.value)
+
+        runtime.isLoadingAddonSubtitles = true
+        runtime.addonSubtitles = listOf(AddonSubtitle(id = "ro", url = "https://example.com/ro.srt", language = "ro", display = "Romanian"))
+
+        assertEquals(listOf("ro") to true, visible.value)
+    }
+
+    @Test
     fun episodeFilterUpdatesInvalidateUiWithoutPlaybackUpdates() {
         val runtime = PlayerScreenRuntime(testPlayerScreenArgs())
         val selectedFilter = derivedStateOf { runtime.episodeStreamsRepoState.selectedFilter }
@@ -297,7 +330,124 @@ class PlayerScreenRuntimeStateTest {
         )
     }
 
-    private fun testPlayerScreenArgs() = PlayerScreenArgs(
+    @Test
+    fun stillWatchingPromptPausesLikeAManualPause() = runTest {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs()).apply { scope = backgroundScope }
+        runtime.enterStillWatchingPrompt()
+        assertFalse(runtime.shouldPlay)
+        assertEquals(STILL_WATCHING_COUNTDOWN_SECONDS, runtime.stillWatchingCountdown)
+    }
+
+    @Test
+    fun stillWatchingPromptIgnoresThePlayingSnapshotFromBeforeItsPause() = runTest {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs()).apply { scope = backgroundScope }
+        runtime.enterStillWatchingPrompt()
+        runtime.onStillWatchingPlaybackChanged(isPlaying = true)
+        assertEquals(STILL_WATCHING_COUNTDOWN_SECONDS, runtime.stillWatchingCountdown)
+    }
+
+    @Test
+    fun resumingPlaybackAnswersTheStillWatchingPrompt() = runTest {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs()).apply {
+            scope = backgroundScope
+            consecutiveAutoPlayCount = 3
+            showNextEpisodeCard = true
+        }
+        runtime.enterStillWatchingPrompt()
+        runtime.onStillWatchingPlaybackChanged(isPlaying = false)
+        runtime.onStillWatchingPlaybackChanged(isPlaying = true)
+
+        assertNull(runtime.stillWatchingCountdown)
+        assertEquals(0, runtime.consecutiveAutoPlayCount)
+        assertTrue(runtime.shouldPlay)
+        assertTrue(runtime.nextEpisodeCardDismissed)
+        assertFalse(runtime.showNextEpisodeCard)
+    }
+
+    @Test
+    fun stillWatchingCountdownClosesThePlayer() = runTest {
+        var closed = false
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs().copy(onBack = { closed = true })).apply {
+            scope = backgroundScope
+            consecutiveAutoPlayCount = 3
+        }
+        runtime.enterStillWatchingPrompt()
+        advanceTimeBy(STILL_WATCHING_COUNTDOWN_SECONDS * 1_000L - 1L)
+        assertFalse(closed)
+        assertEquals(1, runtime.stillWatchingCountdown)
+
+        advanceTimeBy(2L)
+        assertTrue(closed)
+        assertNull(runtime.stillWatchingCountdown)
+        assertEquals(0, runtime.consecutiveAutoPlayCount)
+    }
+
+    @Test
+    fun onlyAutoPlayedEpisodeSwitchesCountTowardsStillWatching() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs())
+        val episode = MetaVideo(id = "tt1234567:1:2", title = "Episode 2", season = 1, episode = 2)
+        val stream = StreamItem(url = "https://example.com/episode.mp4", addonName = "Addon", addonId = "addon")
+
+        runtime.switchToEpisodeStream(stream, episode, isAutoPlay = true)
+        runtime.switchToEpisodeStream(stream, episode, isAutoPlay = true)
+        assertEquals(2, runtime.consecutiveAutoPlayCount)
+
+        runtime.switchToEpisodeStream(stream, episode)
+        assertEquals(0, runtime.consecutiveAutoPlayCount)
+    }
+
+    @Test
+    fun runtimeCarriesSubtitleRequestExtrasFromItsLaunch() {
+        val extras = SubtitleRequestExtras(filename = "Movie.2024.mkv", videoSize = 42L)
+        assertEquals(extras, PlayerScreenRuntime(testPlayerScreenArgs(subtitleExtras = extras)).activeSubtitleExtras)
+        assertNull(PlayerScreenRuntime(testPlayerScreenArgs()).activeSubtitleExtras)
+    }
+
+    @Test
+    fun activeSubtitleExtrasIsMutableForHashEnrichment() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs(
+            subtitleExtras = SubtitleRequestExtras(filename = "Movie.mkv", videoSize = 500L),
+        ))
+        assertEquals("Movie.mkv", runtime.activeSubtitleExtras?.filename)
+        assertNull(runtime.activeSubtitleExtras?.videoHash)
+
+        // Simulate hash computation enrichment (as done by onExtrasUpdated callback).
+        val enriched = runtime.activeSubtitleExtras!!.copy(videoHash = "0011223344556677")
+        runtime.activeSubtitleExtras = enriched
+
+        assertEquals("0011223344556677", runtime.activeSubtitleExtras?.videoHash)
+        assertEquals("Movie.mkv", runtime.activeSubtitleExtras?.filename)
+        assertEquals(500L, runtime.activeSubtitleExtras?.videoSize)
+    }
+
+    @Test
+    fun activeSubtitleExtrasCanBeResetToNull() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs(
+            subtitleExtras = SubtitleRequestExtras(filename = "Movie.mkv", videoHash = "abc"),
+        ))
+        assertEquals("abc", runtime.activeSubtitleExtras?.videoHash)
+
+        // Simulate switching to a downloaded episode (no stream extras).
+        runtime.activeSubtitleExtras = null
+        assertNull(runtime.activeSubtitleExtras)
+    }
+
+    @Test
+    fun activeSubtitleExtrasCanBeReplacedWithNewStreamExtras() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs(
+            subtitleExtras = SubtitleRequestExtras(filename = "OldFile.mkv", videoHash = "oldhash", videoSize = 100L),
+        ))
+
+        // Simulate switching to a new source with different behavior hints.
+        val newExtras = SubtitleRequestExtras(filename = "NewFile.mkv", videoSize = 999L)
+        runtime.activeSubtitleExtras = newExtras
+
+        assertEquals("NewFile.mkv", runtime.activeSubtitleExtras?.filename)
+        assertEquals(999L, runtime.activeSubtitleExtras?.videoSize)
+        assertNull(runtime.activeSubtitleExtras?.videoHash, "Old hash must not carry over")
+    }
+
+    private fun testPlayerScreenArgs(subtitleExtras: SubtitleRequestExtras? = null) = PlayerScreenArgs(
         profileId = 1,
         title = "Title",
         sourceUrl = "https://example.com/video.mp4",
@@ -332,6 +482,7 @@ class PlayerScreenRuntimeStateTest {
         torrentTrackers = emptyList(),
         initialPositionMs = 0L,
         initialProgressFraction = null,
+        subtitleExtras = subtitleExtras,
     )
 
     private fun testPlayerLaunch() = PlayerLaunch(

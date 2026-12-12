@@ -187,6 +187,8 @@ internal object StreamBadgeRulesParser {
 }
 
 object StreamBadgeMatcher {
+    private val WHITESPACE_PATTERN = Regex("\\s+")
+
     fun compile(rules: StreamBadgeRules): List<CompiledStreamBadgeFilter> {
         if (!rules.hasImport) return emptyList()
         return rules.normalized().imports.filter { it.isActive }.flatMap { import ->
@@ -194,7 +196,7 @@ object StreamBadgeMatcher {
                 if (!filter.isEnabled || filter.name.isBlank() || filter.pattern.isBlank()) {
                     return@mapNotNull null
                 }
-                val regex = runCatching { Regex(filter.pattern) }.getOrNull() ?: return@mapNotNull null
+                val regex = compileBadgeRegex(filter.pattern) ?: return@mapNotNull null
                 CompiledStreamBadgeFilter(
                     name = filter.name,
                     badge = StreamBadge(
@@ -206,6 +208,7 @@ object StreamBadgeMatcher {
                         borderColor = filter.borderColor,
                     ),
                     regex = regex,
+                    groupId = filter.groupId,
                 )
             }
         }
@@ -223,12 +226,47 @@ object StreamBadgeMatcher {
         return matchedBadges(badgeMatchCandidates(stream), filters)
     }
 
-    fun matchedBadges(candidates: List<String>, filters: List<CompiledStreamBadgeFilter>): List<StreamBadge> {
+    /** [ensureActive] runs before each filter, so a caller can stop a long match part way through. */
+    fun matchedBadges(
+        candidates: List<String>,
+        filters: List<CompiledStreamBadgeFilter>,
+        ensureActive: () -> Unit = {},
+    ): List<StreamBadge> {
         if (filters.isEmpty() || candidates.isEmpty()) return emptyList()
 
+        val normalized = candidates.map { it.replace(WHITESPACE_PATTERN, " ") }
         val matched = linkedMapOf<String, StreamBadge>()
         filters.forEach { filter ->
-            if (candidates.any { candidate -> filter.regex.containsMatchIn(candidate) }) {
+            ensureActive()
+            if (normalized.any { candidate -> filter.regex.containsMatchIn(candidate) }) {
+                val key = filter.badge.dedupeKey()
+                if (key !in matched) matched[key] = filter.badge
+            }
+        }
+        return matched.values.toList()
+    }
+
+    /**
+     * Two-phase badge matching for the player.
+     * @see [matchedBadges] for the single-phase stream list variant.
+     */
+    fun matchedPlayerBadges(
+        playbackCandidate: String?,
+        metaCandidates: List<String>,
+        filters: List<CompiledStreamBadgeFilter>
+    ): List<StreamBadge> {
+        if (filters.isEmpty()) return emptyList()
+        val playback = playbackCandidate?.replace(WHITESPACE_PATTERN, " ")
+        val meta = metaCandidates.map { it.replace(WHITESPACE_PATTERN, " ") }
+        val playbackHits = filters.map { playback != null && it.regex.containsMatchIn(playback) }
+        val coveredGroups = filters.filterIndexed { i, f -> playbackHits[i] && f.groupId.isNotBlank() }
+            .mapTo(hashSetOf()) { it.groupId }
+        val matched = linkedMapOf<String, StreamBadge>()
+        filters.forEachIndexed { i, filter ->
+            val hit = playbackHits[i] ||
+                (filter.groupId.isBlank() || filter.groupId !in coveredGroups) &&
+                meta.any { filter.regex.containsMatchIn(it) }
+            if (hit) {
                 val key = filter.badge.dedupeKey()
                 if (key !in matched) matched[key] = filter.badge
             }
@@ -237,10 +275,31 @@ object StreamBadgeMatcher {
     }
 
     fun badgeMatchCandidates(stream: StreamItem): List<String> {
+        val candidates = candidateSources(stream)
+            .filterNotNull()
+            .map { it.replace(WHITESPACE_PATTERN, " ").trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+
+        return if (candidates.size <= 1) {
+            candidates
+        } else {
+            candidates + candidates.joinToString(" ")
+        }
+    }
+
+    /**
+     * Joins everything [badgeMatchCandidates] reads from [stream], so streams with the same key
+     * match the same badges and a stream's badges can be found again after it is replaced.
+     */
+    fun matchKey(stream: StreamItem): String =
+        candidateSources(stream).joinToString(MATCH_KEY_SEPARATOR) { it.orEmpty() }
+
+    private fun candidateSources(stream: StreamItem): List<String?> {
         val resolve = stream.clientResolve
         val raw = resolve?.stream?.raw
         val parsed = raw?.parsed
-        val candidates = listOfNotNull(
+        return listOf(
             raw?.filename,
             resolve?.filename,
             stream.behaviorHints.filename,
@@ -263,22 +322,16 @@ object StreamBadgeMatcher {
             stream.sourceName,
             stream.addonName,
         )
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-
-        return if (candidates.size <= 1) {
-            candidates
-        } else {
-            candidates + candidates.joinToString(" ")
-        }
     }
 }
+
+private const val MATCH_KEY_SEPARATOR = "\u0001"
 
 data class CompiledStreamBadgeFilter(
     val name: String,
     val badge: StreamBadge,
-    val regex: Regex,
+    val regex: BadgeRegex,
+    val groupId: String = "",
 )
 
 private fun StreamBadge.dedupeKey(): String =

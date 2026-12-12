@@ -443,26 +443,39 @@ internal fun filterAddonSubtitlesForSettings(
     subtitles: List<AddonSubtitle>,
     settings: PlayerSettingsUiState,
 ): List<AddonSubtitle> {
-    val shouldFilter = settings.subtitleStyle.showOnlyPreferredLanguages
-    if (!shouldFilter) return subtitles
+    if (!settings.subtitleStyle.showOnlyPreferredLanguages) return subtitles
 
     val targets = preferredSubtitleTargetsForSettings(settings)
-    if (targets.isEmpty()) return emptyList()
+    if (targets.isEmpty()) return subtitles
 
     return subtitles.filter { subtitle ->
-        targets.any { target ->
-            SubtitleLanguageMatching.matchesLanguageCode(subtitle.language, target)
-        }
+        subtitleLanguageKey(subtitle.language) == SubtitleUnknownLanguageKey ||
+            targets.any { target ->
+                SubtitleLanguageMatching.matchesLanguageCode(subtitle.language, target)
+            }
     }
 }
 
-internal fun preferredSubtitleTargetsForSettings(settings: PlayerSettingsUiState): List<String> {
-    return resolvePreferredSubtitleLanguageTargets(
+internal fun preferredSubtitleTargetsForSettings(settings: PlayerSettingsUiState): List<String> =
+    preferredSubtitleTargets(
         preferredSubtitleLanguage = settings.preferredSubtitleLanguage,
         secondaryPreferredSubtitleLanguage = settings.secondaryPreferredSubtitleLanguage,
+    )
+
+internal fun preferredSubtitleTargets(
+    preferredSubtitleLanguage: String,
+    secondaryPreferredSubtitleLanguage: String?,
+): List<String> =
+    resolvePreferredSubtitleLanguageTargets(
+        preferredSubtitleLanguage = preferredSubtitleLanguage,
+        secondaryPreferredSubtitleLanguage = secondaryPreferredSubtitleLanguage,
         deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
     ).filterNot { it == SubtitleLanguageOption.FORCED }
-}
+
+internal fun hasPreferredSubtitleLanguage(
+    preferredSubtitleLanguage: String,
+    secondaryPreferredSubtitleLanguage: String?,
+): Boolean = preferredSubtitleTargets(preferredSubtitleLanguage, secondaryPreferredSubtitleLanguage).isNotEmpty()
 
 internal fun findPersistedAudioTrackIndex(
     tracks: List<AudioTrack>,
@@ -508,6 +521,16 @@ internal fun findPersistedAddonSubtitle(
 ): AddonSubtitle? {
     preference.addonSubtitleUrl?.takeIf { it.isNotBlank() }?.let { url ->
         subtitles.firstOrNull { it.url == url }?.let { return it }
+    }
+    // URLs usually change between episodes, but an addon may keep its ids stable: when it
+    // offers several subtitles in one language, the id tells the one the user picked.
+    preference.addonSubtitleId?.takeIf { it.isNotBlank() }?.let { id ->
+        subtitles.firstOrNull { subtitle ->
+            subtitle.id == id && (
+                preference.addonSubtitleAddonName.isNullOrBlank() ||
+                    subtitle.addonName.equals(preference.addonSubtitleAddonName, ignoreCase = true)
+                )
+        }?.let { return it }
     }
     val language = preference.subtitleLanguage?.takeIf { it.isNotBlank() } ?: return null
     val candidates = subtitles.filter { addonSubtitleMatchesLanguage(it, language) }

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.watching.application
 
+import com.nuvio.app.core.media.isEpisodicType
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
@@ -11,9 +12,12 @@ import com.nuvio.app.features.watched.releasedMainSeasonEpisodes
 import com.nuvio.app.features.watched.toEpisodeWatchedItem
 import com.nuvio.app.features.watched.toSeriesWatchedItem
 import com.nuvio.app.features.watched.toWatchedItem
+import com.nuvio.app.features.cloud.CloudLibraryContentType
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.features.watching.domain.isReleasedBy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +27,7 @@ object WatchingActions {
     private val actionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     suspend fun togglePosterWatched(preview: MetaPreview) {
-        if (!preview.type.isSeriesLikeType()) {
+        if (!preview.type.isEpisodicType()) {
             WatchedRepository.toggleWatched(preview.toWatchedItem(markedAtEpochMs = 0L))
             return
         }
@@ -138,7 +142,7 @@ object WatchingActions {
         meta: MetaDetails,
         todayIsoDate: String = CurrentDateProvider.todayIsoDate(),
     ) {
-        if (!meta.type.isSeriesLikeType()) return
+        if (!meta.type.isEpisodicType()) return
 
         WatchedRepository.reconcileSeriesWatchedState(
             meta = meta,
@@ -181,6 +185,20 @@ object WatchingActions {
         }
     }
 
+    fun markContinueWatchingWatched(item: ContinueWatchingItem) {
+        if (!item.canMarkWatched()) return
+        WatchedRepository.markWatched(item.toWatchedItem())
+        WatchProgressRepository.clearProgress(
+            videoId = item.videoId,
+            parentMetaId = item.parentMetaId,
+        )
+        if (!item.parentMetaType.isEpisodicType()) return
+        actionScope.launch {
+            MetaDetailsRepository.fetch(type = item.parentMetaType, id = item.parentMetaId)
+                ?.let { meta -> reconcileSeriesWatchedState(meta) }
+        }
+    }
+
     private fun toggleEpisodesWatched(
         meta: MetaDetails,
         episodes: Collection<MetaVideo>,
@@ -205,5 +223,22 @@ object WatchingActions {
     }
 }
 
-private fun String.isSeriesLikeType(): Boolean =
-    trim().lowercase() in setOf("series", "show", "tv", "tvshow")
+/** Cloud files have no catalog entry to track, and unreleased episodes cannot be watched yet. */
+internal fun ContinueWatchingItem.canMarkWatched(
+    todayIsoDate: String = CurrentDateProvider.todayIsoDate(),
+): Boolean =
+    !parentMetaType.equals(CloudLibraryContentType, ignoreCase = true) &&
+        (!isNextUp || isReleasedBy(todayIsoDate, released))
+
+/** Same shape as the details screen builds, so tracker sync takes the same path. */
+internal fun ContinueWatchingItem.toWatchedItem(markedAtEpochMs: Long = 0L): WatchedItem =
+    WatchedItem(
+        id = parentMetaId,
+        type = parentMetaType,
+        name = episodeTitle?.takeIf { it.isNotBlank() } ?: title,
+        poster = episodeThumbnail ?: background ?: poster,
+        season = seasonNumber,
+        episode = episodeNumber,
+        videoId = videoId,
+        markedAtEpochMs = markedAtEpochMs,
+    )

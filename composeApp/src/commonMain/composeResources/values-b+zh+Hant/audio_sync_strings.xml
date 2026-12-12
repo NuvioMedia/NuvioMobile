@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="audio_sync_setting_title">將字幕同步至音訊</string>
+	<string name="audio_sync_setting_description">當自動同步找不到可靠的匹配時，將字幕與對話對齊。</string>
+	<string name="audio_sync_model_title">英語語音模型（%1$d MB）</string>
+	<string name="audio_sync_model_description">選用。辨識英語語音並與外部英語字幕匹配，以獲得更快、更準確的同步。會使用更多 CPU 和記憶體。</string>
+	<string name="audio_sync_model_downloading">%1$d%% 下載中…</string>
+	<string name="audio_sync_model_ready">已下載。若播放不順暢，請將其刪除以僅使用語音偵測進行同步。</string>
+	<string name="audio_sync_model_failed">下載失敗。選取以重試。語音偵測仍可運作。</string>
+	<string name="audio_sync_model_download">下載</string>
+	<string name="audio_sync_model_delete">刪除</string>
+	<string name="audio_sync_sampling_title">音訊取樣</string>
+	<string name="audio_sync_sampling_description">在播放前預先聆聽對話，以便更快找到同步點。</string>
+	<string name="audio_sync_sampling_off">關閉</string>
+	<string name="audio_sync_sampling_low">低</string>
+	<string name="audio_sync_sampling_high">高</string>
+	<string name="audio_sync_sampling_off_description">僅聆聽正在播放的內容，因此同步需要較長時間。不適用於 mpv 播放器。</string>
+	<string name="audio_sync_sampling_low_description">透過一個額外連線預先聆聽幾個對話場景，每部影片最多 75 MB。在計量網路上也會代替「高」使用。</string>
+	<string name="audio_sync_sampling_high_description">同步最快。透過多個連線預先聆聽更多場景，每部影片通常最多 150 MB，並使用更多 CPU。部分伺服器會限制允許的連線數量。</string>
+	<string name="licenses_attributions_audio_sync_title">音訊字幕同步</string>
+	<string name="licenses_attributions_audio_sync_body">語音偵測使用 Silero VAD v5 權重（MIT，Silero Team）。選用的語音辨識使用 sherpa-onnx（Apache-2.0，k2-fsa）及其 Zipformer GigaSpeech 英語模型（Apache-2.0）。</string>
+	<string name="licenses_attributions_audio_sync_license">完整聲明隨應用程式附於 licenses/audio_sync_NOTICE.md。</string>
+</resources>
