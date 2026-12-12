@@ -45,7 +45,7 @@ object CastSettingsRepository {
     }
 }
 
-// Kept for binary compat - no longer used (proxy/transcode removed)
+// Profile-scoped storage for cast preferences.
 internal expect object CastSettingsStorage {
     fun loadProxyEnabled(): Boolean?
     fun saveProxyEnabled(enabled: Boolean)

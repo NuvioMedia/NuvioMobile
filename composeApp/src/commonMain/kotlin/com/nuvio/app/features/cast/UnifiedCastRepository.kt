@@ -302,25 +302,6 @@ object UnifiedCastRepository {
         }
     }
 
-    // Capability sniffing - checks GetProtocolInfo for DLNA, assumes modern for Cast
-    suspend fun getCapabilities(device: UnifiedCastDevice): DeviceCapabilities = withContext(Dispatchers.IO) {
-        when (device.protocol) {
-            CastProtocol.CHROMECAST -> DeviceCapabilities(supportsHevc = true, supportsAv1 = true, supportsHls = true, supportsMkv = true)
-            CastProtocol.AIRPLAY -> DeviceCapabilities(supportsHevc = true, supportsAv1 = false, supportsHls = true)
-            CastProtocol.DIAL -> DeviceCapabilities(supportsHevc = false, supportsAv1 = false, supportsMkv = false)
-            CastProtocol.DLNA -> {
-                // Old Samsung DLNA typically only mp4/avc/aac, try GetProtocolInfo
-                try {
-                    val d = device.dlnaDevice ?: return@withContext DeviceCapabilities()
-                    // Conservative: assume DLNA without hevc/av1
-                    val isSamsungOld = d.modelName?.contains("Samsung", ignoreCase = true) == true || d.locationUrl.contains("smp_")
-                    if (isSamsungOld) DeviceCapabilities(supportsHevc = false, supportsAv1 = false, supportsMkv = false)
-                    else DeviceCapabilities(supportsHevc = false, supportsAv1 = false, supportsMkv = true)
-                } catch (_: Exception) { DeviceCapabilities() }
-            }
-        }
-    }
-
     // WOL placeholder - send magic packet to TV MAC if known (future: store MAC from discovery)
     fun wakeOnLan(macAddress: String, broadcastIp: String = "255.255.255.255") {
         // Stub for universal WOL - magic packet 6x 0xFF + 16x MAC
