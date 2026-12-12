@@ -50,12 +50,13 @@ internal fun AppBrandWordmark(
 }
 
 @Composable
-internal fun PreloadAppBrandWordmark() {
+internal fun rememberPreloadedWordmark(): DrawableResource {
     val resource = rememberAppBrandWordmarkResource(icon = null)
     val environment = rememberResourceEnvironment()
     LaunchedEffect(resource, environment) {
         AppBrandWordmarkCache.load(resource, environment)
     }
+    return resource
 }
 
 @Composable
