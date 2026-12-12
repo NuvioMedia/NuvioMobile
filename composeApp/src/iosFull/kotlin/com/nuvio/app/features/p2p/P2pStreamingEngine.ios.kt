@@ -241,10 +241,12 @@ actual object P2pStreamingEngine {
                 val torrentId = if (torrentHash in knownTorrentIds) {
                     torrentHash
                 } else {
-                    addMagnet(
-                        activeEngine,
-                        buildP2pMagnetUri(request.infoHash, (DefaultTrackers + request.trackers).distinct()),
-                    ).also(knownTorrentIds::add)
+                    withP2pMetadataTimeout {
+                        addMagnet(
+                            activeEngine,
+                            buildP2pMagnetUri(request.infoHash, (DefaultTrackers + request.trackers).distinct()),
+                        )
+                    }.also(knownTorrentIds::add)
                 }
                 val stream = prepareStream(
                     activeEngine,
