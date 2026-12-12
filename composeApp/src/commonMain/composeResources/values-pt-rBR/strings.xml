@@ -511,6 +511,7 @@
     <string name="compose_settings_page_continue_watching">Continuar assistindo</string>
     <string name="compose_settings_page_debrid">Serviços conectados</string>
     <string name="compose_settings_page_homescreen">Layout da página inicial</string>
+    <string name="compose_settings_page_catalogs">Catálogos</string>
     <string name="compose_settings_page_integrations">Integrações</string>
     <string name="compose_settings_page_licenses_attributions">Licenças e atribuições</string>
     <string name="compose_settings_page_mdblist_ratings">Notas do MDBList</string>
@@ -557,7 +558,7 @@
     <string name="settings_advanced_section_diagnostics">DIAGNÓSTICOS</string>
     <string name="settings_advanced_section_cache">CACHE</string>
     <string name="settings_advanced_remember_last_profile">Lembrar último perfil</string>
-    <string name="settings_advanced_remember_last_profile_description">Lembra o último perfil selecionado ao iniciar</string>
+    <string name="settings_advanced_remember_last_profile_description">Abre o último perfil selecionado ao iniciar. Um perfil bloqueado ainda pede o PIN.</string>
     <string name="settings_advanced_sentry_reports">Relatórios de falhas do Sentry</string>
     <string name="settings_advanced_sentry_reports_subtitle">Envie relatórios de falhas e ANR com contexto seguro. Ativado por padrão.</string>
     <string name="sentry_enable_dialog_title">Ativar relatórios de falhas?</string>
@@ -873,6 +874,7 @@
     <string name="settings_content_discovery_homescreen_description">Ajuste layout da página inicial, visibilidade de conteúdo e comportamento de pôsteres</string>
     <string name="settings_content_discovery_meta_screen_description">Configurações para as telas de detalhes e episódios.</string>
     <string name="settings_content_discovery_collections_description">Crie agrupamentos personalizados de catálogos com pastas exibidas na Página Inicial.</string>
+    <string name="settings_content_discovery_catalogs_description">Escolha, renomeie e reordene os catálogos e coleções exibidos na tela inicial.</string>
     <string name="settings_integrations_section_title">INTEGRAÇÕES</string>
     <string name="settings_integrations_tmdb_description">Controles de enriquecimento de metadados</string>
     <string name="settings_integrations_mdblist_description">Provedores externos de notas</string>
