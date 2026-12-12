@@ -511,6 +511,7 @@
     <string name="compose_settings_page_continue_watching">Continuar assistindo</string>
     <string name="compose_settings_page_debrid">Serviços conectados</string>
     <string name="compose_settings_page_homescreen">Layout da página inicial</string>
+    <string name="compose_settings_page_catalogs">Catálogos</string>
     <string name="compose_settings_page_integrations">Integrações</string>
     <string name="compose_settings_page_licenses_attributions">Licenças e atribuições</string>
     <string name="compose_settings_page_mdblist_ratings">Notas do MDBList</string>
@@ -557,7 +558,7 @@
     <string name="settings_advanced_section_diagnostics">DIAGNÓSTICOS</string>
     <string name="settings_advanced_section_cache">CACHE</string>
     <string name="settings_advanced_remember_last_profile">Lembrar último perfil</string>
-    <string name="settings_advanced_remember_last_profile_description">Lembra o último perfil selecionado ao iniciar</string>
+    <string name="settings_advanced_remember_last_profile_description">Abrir o último perfil selecionado ao iniciar. Um perfil bloqueado ainda pede o PIN.</string>
     <string name="settings_advanced_sentry_reports">Relatórios de falhas do Sentry</string>
     <string name="settings_advanced_sentry_reports_subtitle">Envie relatórios de falhas e ANR com contexto seguro. Ativado por padrão.</string>
     <string name="sentry_enable_dialog_title">Ativar relatórios de falhas?</string>
@@ -646,6 +647,14 @@
     <string name="downloads_status_failed">Falhou</string>
     <string name="downloads_status_paused">Pausado • %1$s</string>
     <string name="downloads_watched_count">%1$d assistidos</string>
+    <plurals name="downloads_episodes">
+        <item quantity="one">%1$d episódio</item>
+        <item quantity="other">%1$d episódios</item>
+    </plurals>
+    <plurals name="downloads_titles">
+        <item quantity="one">%1$d título</item>
+        <item quantity="other">%1$d títulos</item>
+    </plurals>
     <string name="episodes_cd_watched">Assistido</string>
     <string name="cd_in_library">Na biblioteca</string>
     <string name="episodes_unavailable">Indisponível</string>
@@ -725,6 +734,10 @@
     <string name="settings_homescreen_pin_to_move_toast">Desafixe do topo da coleção para mover</string>
     <string name="settings_homescreen_follow_addons_order">Seguir ordem dos addons</string>
     <string name="settings_homescreen_follow_addons_order_description">Os catálogos seguem a ordem dos addons e o manifesto de cada addon. As coleções ainda podem ser movidas entre addons.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d catálogo</item>
+        <item quantity="other">%1$d catálogos</item>
+    </plurals>
     <string name="settings_homescreen_pinned">Fixado</string>
     <string name="settings_homescreen_pinned_to_top">Fixado no topo</string>
     <string name="settings_homescreen_reorder">Reordenar</string>
@@ -873,6 +886,7 @@
     <string name="settings_content_discovery_homescreen_description">Ajuste layout da página inicial, visibilidade de conteúdo e comportamento de pôsteres</string>
     <string name="settings_content_discovery_meta_screen_description">Configurações para as telas de detalhes e episódios.</string>
     <string name="settings_content_discovery_collections_description">Crie agrupamentos personalizados de catálogos com pastas exibidas na Página Inicial.</string>
+    <string name="settings_content_discovery_catalogs_description">Escolha, renomeie e reordene os catálogos e coleções exibidos na tela inicial.</string>
     <string name="settings_integrations_section_title">INTEGRAÇÕES</string>
     <string name="settings_integrations_tmdb_description">Controles de enriquecimento de metadados</string>
     <string name="settings_integrations_mdblist_description">Provedores externos de notas</string>
@@ -2392,6 +2406,10 @@
     <string name="cw_premiere_date">Estreia em %1$s</string>
     <string name="cw_premiere_tomorrow">Estreia amanhã</string>
     <string name="cw_premiere_today">Estreia hoje</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">Estreia em %1$d dia</item>
+        <item quantity="other">Estreia em %1$d dias</item>
+    </plurals>
     <string name="collections_editor_trakt_list_title_format">Lista do Trakt %1$s</string>
     <string name="external_player_android_system">Player do sistema Android</string>
     <string name="p2p_consent_title">Streaming P2P</string>
@@ -2611,6 +2629,10 @@
     <string name="library_type_all">Todos</string>
     <string name="addons_tracking_consent_checkbox">Concordo em compartilhar minha atividade de reprodução e minha biblioteca com este addon</string>
     <string name="library_watched_filter_all">Todos</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d episódio</item>
+        <item quantity="other">%1$d episódios</item>
+    </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Renderizador libmpv moderno com processamento de qualidade superior.</string>
     <string name="calendar_view_agenda">Agenda</string>
     <string name="calendar_next_airing">Próximo: %1$s</string>
