@@ -58,7 +58,10 @@ class MdbListSettingsRepositoryTest {
 
     @Test
     fun ratingOrderPersistsAndDrivesEnabledProviderPriority() {
-        MdbListSettingsRepository.moveProvider(MdbListMetadataService.PROVIDER_AUDIENCE, -5)
+        MdbListSettingsRepository.moveProvider(
+            MdbListMetadataService.PROVIDER_AUDIENCE,
+            -MdbListMetadataService.PROVIDER_PRIORITY_ORDER.indexOf(MdbListMetadataService.PROVIDER_AUDIENCE),
+        )
         MdbListSettingsRepository.setProviderEnabled(MdbListMetadataService.PROVIDER_TMDB, false)
         MdbListSettingsRepository.onProfileChanged()
 

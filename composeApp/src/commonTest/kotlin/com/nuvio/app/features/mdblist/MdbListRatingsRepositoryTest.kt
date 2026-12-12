@@ -44,7 +44,7 @@ class MdbListRatingsRepositoryTest {
         val ratings = repository.getRatings("movie", "tt1234567", credential, providers)
 
         assertEquals(providers, ratings.map { it.source })
-        assertEquals(listOf(8.1, 78.0, 92.0, 75.0, 81.0, 4.2, 89.0, 8.5), ratings.map { it.value })
+        assertEquals(listOf(8.1, 78.0, 81.0, 4.2, 8.5, 92.0, 89.0, 75.0), ratings.map { it.value })
         assertEquals(listOf("tomatoes", "audience"), ratings.filter { it.isCertified }.map { it.source })
         assertEquals(1, requests.size)
         assertEquals(null, requests.single().second)
