@@ -514,6 +514,7 @@
     <string name="compose_settings_page_continue_watching">Tiếp tục xem</string>
     <string name="compose_settings_page_debrid">Dịch vụ liên kết</string>
     <string name="compose_settings_page_homescreen">Bố cục Trang chủ</string>
+    <string name="compose_settings_page_catalogs">Danh mục</string>
     <string name="compose_settings_page_integrations">Tích hợp</string>
     <string name="compose_settings_page_licenses_attributions">Giấy phép &amp; Ghi công</string>
     <string name="compose_settings_page_mdblist_ratings">Điểm đánh giá MDBList</string>
@@ -560,7 +561,7 @@
     <string name="settings_advanced_section_diagnostics">CHẨN ĐOÁN</string>
     <string name="settings_advanced_section_cache">BỘ NHỚ ĐỆM</string>
     <string name="settings_advanced_remember_last_profile">Nhớ hồ sơ gần nhất</string>
-    <string name="settings_advanced_remember_last_profile_description">Nhớ hồ sơ được chọn lần cuối khi khởi động</string>
+    <string name="settings_advanced_remember_last_profile_description">Mở hồ sơ đã chọn gần nhất khi khởi động. Hồ sơ bị khóa vẫn sẽ yêu cầu mã PIN.</string>
     <string name="settings_advanced_sentry_reports">Báo cáo sự cố Sentry</string>
     <string name="settings_advanced_sentry_reports_subtitle">Gửi báo cáo sự cố và lỗi ứng dụng không phản hồi kèm thông tin an toàn. Bật theo mặc định.</string>
     <string name="sentry_enable_dialog_title">Bật báo cáo sự cố?</string>
@@ -888,6 +889,7 @@
     <string name="settings_content_discovery_homescreen_description">Điều chỉnh bố cục trang chủ, nội dung hiển thị và cách hiển thị poster.</string>
     <string name="settings_content_discovery_meta_screen_description">Cài đặt cho màn hình chi tiết và tập phim.</string>
     <string name="settings_content_discovery_collections_description">Tạo nhóm danh mục tùy chỉnh với các thư mục hiển thị trên Trang chủ</string>
+    <string name="settings_content_discovery_catalogs_description">Chọn, đổi tên và sắp xếp lại các danh mục, bộ sưu tập hiển thị trên Trang chủ.</string>
     <string name="settings_integrations_section_title">TÍCH HỢP</string>
     <string name="settings_integrations_tmdb_description">Kiểm soát việc bổ sung siêu dữ liệu</string>
     <string name="settings_integrations_mdblist_description">Nhà cung cấp điểm đánh giá bên ngoài</string>
