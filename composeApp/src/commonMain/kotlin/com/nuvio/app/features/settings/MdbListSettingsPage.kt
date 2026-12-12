@@ -6,7 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +34,8 @@ import nuvio.composeapp.generated.resources.settings_mdb_api_key_label
 import nuvio.composeapp.generated.resources.settings_mdb_api_key_title
 import nuvio.composeapp.generated.resources.settings_mdb_enable_ratings
 import nuvio.composeapp.generated.resources.settings_mdb_enable_ratings_description
+import nuvio.composeapp.generated.resources.settings_mdb_move_down
+import nuvio.composeapp.generated.resources.settings_mdb_move_up
 import nuvio.composeapp.generated.resources.settings_mdb_section_api_key
 import nuvio.composeapp.generated.resources.settings_mdb_section_rating_providers
 import nuvio.composeapp.generated.resources.settings_mdb_section_title
@@ -122,7 +129,7 @@ private fun ProviderRows(
     settings: MdbListSettings,
     controlsEnabled: Boolean,
 ) {
-    val providers = listOf(
+    val providerLabels = mapOf(
         MdbListMetadataService.PROVIDER_IMDB to Res.string.source_imdb,
         MdbListMetadataService.PROVIDER_TMDB to Res.string.source_tmdb,
         MdbListMetadataService.PROVIDER_TOMATOES to Res.string.source_rotten_tomatoes,
@@ -132,8 +139,10 @@ private fun ProviderRows(
         MdbListMetadataService.PROVIDER_AUDIENCE to Res.string.source_audience_score,
         MdbListMetadataService.PROVIDER_MAL to Res.string.source_mal,
     )
+    val providers = MdbListSettings.normalizeRatingOrder(settings.ratingOrder)
 
-    providers.forEachIndexed { index, (providerId, providerLabelRes) ->
+    providers.forEachIndexed { index, providerId ->
+        val providerLabelRes = providerLabels.getValue(providerId)
         SettingsSwitchRow(
             title = stringResource(providerLabelRes),
             checked = settings.isProviderEnabled(providerId),
@@ -141,6 +150,26 @@ private fun ProviderRows(
             isTablet = isTablet,
             onCheckedChange = { checked ->
                 MdbListSettingsRepository.setProviderEnabled(providerId, checked)
+            },
+            trailingContent = {
+                IconButton(
+                    onClick = { MdbListSettingsRepository.moveProvider(providerId, -1) },
+                    enabled = controlsEnabled && index > 0,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = stringResource(Res.string.settings_mdb_move_up),
+                    )
+                }
+                IconButton(
+                    onClick = { MdbListSettingsRepository.moveProvider(providerId, 1) },
+                    enabled = controlsEnabled && index < providers.lastIndex,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(Res.string.settings_mdb_move_down),
+                    )
+                }
             },
         )
         if (index < providers.lastIndex) {

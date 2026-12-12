@@ -986,6 +986,8 @@
     <string name="settings_mdb_enable_ratings_description">Fetch ratings from external providers in metadata detail screen</string>
     <string name="settings_mdb_section_api_key">API KEY</string>
     <string name="settings_mdb_section_rating_providers">EXTERNAL RATINGS PROVIDERS</string>
+    <string name="settings_mdb_move_up">Move up</string>
+    <string name="settings_mdb_move_down">Move down</string>
     <string name="settings_mdb_section_title">MDBList RATINGS</string>
     <string name="settings_mdb_show_on_hero">Use Ratings on Hero</string>
     <string name="settings_mdb_show_on_hero_description">Show MDBList ratings on the home hero</string>

@@ -209,10 +209,11 @@ internal fun RatingsRow(
     modifier: Modifier = Modifier,
     maxItems: Int = Int.MAX_VALUE,
 ) {
+    // Ratings arrive already ordered by the user's MDBList rating order.
     val orderedRatings = remember(ratings, maxItems) {
-        val bySource = ratings.associateBy { it.source }
-        ratingVisuals.mapNotNull { visuals ->
-            bySource[visuals.source]?.let { rating -> visuals to rating }
+        val visualsBySource = ratingVisuals.associateBy { it.source }
+        ratings.mapNotNull { rating ->
+            visualsBySource[rating.source]?.let { visuals -> visuals to rating }
         }.take(maxItems)
     }
 

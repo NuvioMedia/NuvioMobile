@@ -389,6 +389,7 @@ internal fun SettingsSwitchRow(
     enabled: Boolean = true,
     isTablet: Boolean,
     horizontalPadding: Dp = if (isTablet) 20.dp else 16.dp,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -436,6 +437,7 @@ internal fun SettingsSwitchRow(
                 uncheckedTrackColor = tokens.colors.borderDefault,
             ),
         )
+        trailingContent?.invoke(this)
     }
 }
 

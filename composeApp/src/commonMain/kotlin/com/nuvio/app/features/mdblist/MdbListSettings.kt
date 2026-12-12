@@ -12,6 +12,7 @@ data class MdbListSettings(
     val useAudience: Boolean = true,
     val useMal: Boolean = true,
     val showOnHero: Boolean = false,
+    val ratingOrder: List<String> = MdbListMetadataService.PROVIDER_PRIORITY_ORDER,
     val accountScope: MdbListAuthScope? = null,
 ) {
     val hasApiKey: Boolean
@@ -45,5 +46,17 @@ data class MdbListSettings(
         }
 
     fun enabledProvidersInPriorityOrder(): List<String> =
-        MdbListMetadataService.PROVIDER_PRIORITY_ORDER.filter(::isProviderEnabled)
+        normalizeRatingOrder(ratingOrder).filter(::isProviderEnabled)
+
+    companion object {
+        /** Drops unknown/duplicate ids and appends any provider missing from [order] in default order. */
+        fun normalizeRatingOrder(order: List<String>): List<String> {
+            val known = MdbListMetadataService.PROVIDER_PRIORITY_ORDER
+            val kept = order.map { it.trim() }.filter { it in known }.distinct()
+            return kept + known.filter { it !in kept }
+        }
+
+        fun parseRatingOrder(raw: String?): List<String> =
+            normalizeRatingOrder(raw.orEmpty().split(','))
+    }
 }

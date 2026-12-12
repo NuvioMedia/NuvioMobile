@@ -30,6 +30,7 @@ object MdbListSettingsRepository {
     private var useAudience = true
     private var useMal = true
     private var showOnHero = false
+    private var ratingOrder = MdbListMetadataService.PROVIDER_PRIORITY_ORDER
 
     fun ensureLoaded() {
         MdbListTracker.ensureLoaded()
@@ -70,6 +71,25 @@ object MdbListSettingsRepository {
         showOnHero = value
         publish()
         MdbListSettingsStorage.saveShowOnHero(value)
+    }
+
+    fun setRatingOrder(order: List<String>) {
+        ensureLoaded()
+        val normalized = MdbListSettings.normalizeRatingOrder(order)
+        if (ratingOrder == normalized) return
+        ratingOrder = normalized
+        publish()
+        MdbListSettingsStorage.saveRatingOrder(normalized.joinToString(","))
+    }
+
+    fun moveProvider(providerId: String, offset: Int) {
+        ensureLoaded()
+        val order = ratingOrder.toMutableList()
+        val from = order.indexOf(providerId)
+        val to = from + offset
+        if (from < 0 || to !in order.indices) return
+        order.add(to, order.removeAt(from))
+        setRatingOrder(order)
     }
 
     fun setProviderEnabled(providerId: String, value: Boolean) {
@@ -125,6 +145,7 @@ object MdbListSettingsRepository {
         useAudience = MdbListSettingsStorage.loadUseAudience() ?: true
         useMal = MdbListSettingsStorage.loadUseMal() ?: true
         showOnHero = MdbListSettingsStorage.loadShowOnHero() ?: false
+        ratingOrder = MdbListSettings.parseRatingOrder(MdbListSettingsStorage.loadRatingOrder())
         publish()
     }
 
@@ -141,6 +162,7 @@ object MdbListSettingsRepository {
             useAudience = useAudience,
             useMal = useMal,
             showOnHero = showOnHero,
+            ratingOrder = ratingOrder,
         )
     }
 }

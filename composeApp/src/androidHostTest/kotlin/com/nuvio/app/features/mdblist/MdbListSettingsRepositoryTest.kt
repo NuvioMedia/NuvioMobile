@@ -55,4 +55,25 @@ class MdbListSettingsRepositoryTest {
         assertEquals(true, MdbListSettingsStorage.loadEnabled())
         assertEquals("", MdbListSettingsStorage.loadApiKey())
     }
+
+    @Test
+    fun ratingOrderPersistsAndDrivesEnabledProviderPriority() {
+        MdbListSettingsRepository.moveProvider(MdbListMetadataService.PROVIDER_AUDIENCE, -5)
+        MdbListSettingsRepository.setProviderEnabled(MdbListMetadataService.PROVIDER_TMDB, false)
+        MdbListSettingsRepository.onProfileChanged()
+
+        val settings = MdbListSettingsRepository.snapshot()
+        assertEquals(MdbListMetadataService.PROVIDER_AUDIENCE, settings.ratingOrder.first())
+        assertEquals(MdbListMetadataService.PROVIDER_AUDIENCE, settings.enabledProvidersInPriorityOrder().first())
+        assertFalse(MdbListMetadataService.PROVIDER_TMDB in settings.enabledProvidersInPriorityOrder())
+    }
+
+    @Test
+    fun ratingOrderNormalizationDropsUnknownAndAppendsMissing() {
+        val normalized = MdbListSettings.parseRatingOrder("mal,bogus,mal,imdb")
+
+        assertEquals(listOf("mal", "imdb"), normalized.take(2))
+        assertEquals(MdbListMetadataService.PROVIDER_PRIORITY_ORDER.toSet(), normalized.toSet())
+        assertEquals(MdbListMetadataService.PROVIDER_PRIORITY_ORDER, MdbListSettings.parseRatingOrder(null))
+    }
 }

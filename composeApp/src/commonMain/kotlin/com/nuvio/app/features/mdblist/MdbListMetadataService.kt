@@ -15,12 +15,12 @@ object MdbListMetadataService {
     val PROVIDER_PRIORITY_ORDER = listOf(
         PROVIDER_IMDB,
         PROVIDER_TMDB,
-        PROVIDER_TOMATOES,
-        PROVIDER_METACRITIC,
         PROVIDER_TRAKT,
         PROVIDER_LETTERBOXD,
-        PROVIDER_AUDIENCE,
         PROVIDER_MAL,
+        PROVIDER_TOMATOES,
+        PROVIDER_AUDIENCE,
+        PROVIDER_METACRITIC,
     )
 
     private val ratingsRepository = lazy { MdbListRatingsRepository(MdbListTracker.ratings) }
