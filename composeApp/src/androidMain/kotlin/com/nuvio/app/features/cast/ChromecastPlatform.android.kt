@@ -165,10 +165,12 @@ internal actual object ChromecastPlatform {
             .build()
 
         val activeTrackIds = if (tracks.isNotEmpty()) {
-            val selectedIdx = request.selectedSubtitleIndex ?: 0
-            if (selectedIdx >= 0 && selectedIdx < tracks.size) {
+            val selectedIdx = request.selectedSubtitleIndex
+            if (selectedIdx != null && selectedIdx >= 0 && selectedIdx < tracks.size) {
                 longArrayOf((selectedIdx + 1).toLong())
-            } else longArrayOf()
+            } else {
+                longArrayOf()
+            }
         } else longArrayOf()
 
         val loadRequest = MediaLoadRequestData.Builder()
@@ -247,6 +249,15 @@ internal actual object ChromecastPlatform {
             val pos = client.approximateStreamPosition
             if (pos < 0) null else pos
         } catch (_: Exception) { null }
+    }
+
+    actual suspend fun getIsPlaying(): Boolean? = withContext(Dispatchers.Main) {
+        try {
+            val client = getRemoteClient() ?: return@withContext null
+            client.isPlaying
+        } catch (_: Exception) {
+            null
+        }
     }
 
     actual suspend fun setVolume(volume: Float): Boolean = withContext(Dispatchers.Main) {

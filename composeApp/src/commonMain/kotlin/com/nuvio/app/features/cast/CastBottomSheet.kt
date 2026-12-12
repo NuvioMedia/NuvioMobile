@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,6 +54,7 @@ import nuvio.composeapp.generated.resources.cast_chromecast_label
 import nuvio.composeapp.generated.resources.cast_chromecast_playing
 import nuvio.composeapp.generated.resources.cast_close
 import nuvio.composeapp.generated.resources.cast_connecting
+import nuvio.composeapp.generated.resources.cast_connecting_progress
 import nuvio.composeapp.generated.resources.cast_detects
 import nuvio.composeapp.generated.resources.cast_devices_in_network
 import nuvio.composeapp.generated.resources.cast_dlna_label
@@ -169,10 +171,11 @@ fun CastBottomSheet(
                         }
                     }
                 }
-                (unifiedState as? UnifiedCastState.Error)?.let { it.message } != null -> {
-                    val msg = (unifiedState as UnifiedCastState.Error).message
+                                unifiedState is UnifiedCastState.Error -> {
+                    val error = unifiedState as UnifiedCastState.Error
+                    val message = castFailureText(error.failure, error.deviceName)
                     Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
-                        Text(msg, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+                        Text(message, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
                     }
                     Button(onClick = { UnifiedCastRepository.startScan() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.cast_try_again)) }
                 }
@@ -183,9 +186,28 @@ fun CastBottomSheet(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator()
+                        val progress = connecting.progress
+                        if (progress == null) {
+                            CircularProgressIndicator()
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { progress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         Text(connecting.device.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(stringResource(Res.string.cast_connecting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (progress == null) {
+                                stringResource(Res.string.cast_connecting)
+                            } else {
+                                stringResource(
+                                    Res.string.cast_connecting_progress,
+                                    (progress.coerceIn(0f, 1f) * 100).toInt(),
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         TextButton(onClick = { UnifiedCastRepository.stop() }) { Text(stringResource(Res.string.cast_stop)) }
                     }
                 }

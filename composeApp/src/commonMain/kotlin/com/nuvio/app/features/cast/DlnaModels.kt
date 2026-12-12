@@ -25,19 +25,12 @@ data class DlnaCastRequest(
     val subtitleName: String? = null,
     val subtitleLanguage: String? = null,
     val subtitles: List<SubtitleTrackInfo> = emptyList(),
+    val selectedSubtitleIndex: Int? = null,
     val subtitleHeaders: Map<String, String> = emptyMap(),
     val startPositionMs: Long = 0L,
     val posterUrl: String? = null,
 )
 
-sealed interface DlnaCastState {
-    data object Idle : DlnaCastState
-    data object Scanning : DlnaCastState
-    data class DevicesFound(val devices: List<DlnaDevice>) : DlnaCastState
-    data object NoDevices : DlnaCastState
-    data class Casting(val device: DlnaDevice, val proxyUrl: String) : DlnaCastState
-    data class Error(val message: String) : DlnaCastState
-}
 
 sealed interface DlnaScanResult {
     data class Success(val devices: List<DlnaDevice>) : DlnaScanResult

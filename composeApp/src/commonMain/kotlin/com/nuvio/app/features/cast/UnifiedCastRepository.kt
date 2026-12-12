@@ -17,9 +17,13 @@ sealed interface UnifiedCastState {
     data object Scanning : UnifiedCastState
     data class DevicesFound(val devices: List<UnifiedCastDevice>) : UnifiedCastState
     data object NoDevices : UnifiedCastState
-    data class Connecting(val device: UnifiedCastDevice) : UnifiedCastState
+    data class Connecting(val device: UnifiedCastDevice, val progress: Float? = null) : UnifiedCastState
     data class Casting(val device: UnifiedCastDevice, val proxyUrl: String) : UnifiedCastState
-    data class Error(val message: String) : UnifiedCastState
+    data class Error(
+        val failure: CastFailure,
+        val deviceName: String? = null,
+        val detail: String? = null,
+    ) : UnifiedCastState
 }
 
 object UnifiedCastRepository {
@@ -83,79 +87,84 @@ object UnifiedCastRepository {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.value = UnifiedCastState.Error(e.message ?: "Scan error")
+                _state.value = UnifiedCastState.Error(CastFailure.ScanFailed, detail = e.message)
             }
         }
     }
 
     fun castToDevice(device: UnifiedCastDevice, dlnaRequest: DlnaCastRequest, chromecastPoster: String? = null) {
         castJob?.cancel()
-        if (!isDirectlyCastable(dlnaRequest.sourceUrl)) {
+        if (!isCastableSource(dlnaRequest.sourceUrl)) {
             clearActiveCast()
-            _state.value = UnifiedCastState.Error(
-                "This stream is only available through the phone's local proxy. Choose a direct stream to cast."
-            )
+            _state.value = UnifiedCastState.Error(CastFailure.InvalidSource)
             return
         }
         castJob = scope.launch {
             try {
                 _state.value = UnifiedCastState.Connecting(device)
-                // Reuse same proxy preparation for both protocols (headers/ torrent)
-                val proxyUrl = withContext(Dispatchers.IO) { DlnaCastPlatform.prepareProxyUrl(dlnaRequest) }
-                if (proxyUrl.isBlank()) {
+                val proxy = withContext(Dispatchers.IO) {
+                    DlnaCastPlatform.prepareProxyUrl(dlnaRequest) { progress ->
+                        _state.value = UnifiedCastState.Connecting(device, progress)
+                    }
+                }
+                if (proxy.url.isBlank()) {
                     clearActiveCast()
-                    _state.value = UnifiedCastState.Error("This source cannot be sent to the TV")
+                    _state.value = UnifiedCastState.Error(CastFailure.InvalidSource)
                     return@launch
+                }
+                val castRequest = if (proxy.mimeType == dlnaRequest.mimeType) {
+                    dlnaRequest
+                } else {
+                    dlnaRequest.copy(mimeType = proxy.mimeType)
                 }
 
                 val success = withContext(Dispatchers.Main) {
                     when (device.protocol) {
                         CastProtocol.DLNA -> {
                             val d = device.dlnaDevice ?: return@withContext false
-                            DlnaCastPlatform.castToDevice(d, dlnaRequest, proxyUrl)
+                            DlnaCastPlatform.castToDevice(d, castRequest, proxy.url)
                         }
                         CastProtocol.CHROMECAST -> {
                             val req = ChromecastMediaRequest(
-                                proxyUrl = proxyUrl,
-                                title = dlnaRequest.title,
-                                subtitle = dlnaRequest.subtitle,
-                                subtitleUrl = dlnaRequest.subtitleUrl,
-                                subtitleName = dlnaRequest.subtitleName,
-                                subtitleLanguage = dlnaRequest.subtitleLanguage ?: "en",
-                                subtitles = dlnaRequest.subtitles,
-                                mimeType = dlnaRequest.mimeType,
-                                durationMs = dlnaRequest.durationMs,
-                                startPositionMs = dlnaRequest.startPositionMs,
-                                posterUrl = chromecastPoster ?: dlnaRequest.posterUrl,
+                                proxyUrl = proxy.url,
+                                title = castRequest.title,
+                                subtitle = castRequest.subtitle,
+                                subtitleUrl = castRequest.subtitleUrl,
+                                subtitleName = castRequest.subtitleName,
+                                subtitleLanguage = castRequest.subtitleLanguage ?: "en",
+                                subtitles = castRequest.subtitles,
+                                selectedSubtitleIndex = castRequest.selectedSubtitleIndex,
+                                mimeType = proxy.mimeType,
+                                durationMs = castRequest.durationMs,
+                                startPositionMs = castRequest.startPositionMs,
+                                posterUrl = chromecastPoster ?: castRequest.posterUrl,
                             )
                             ChromecastPlatform.castToDevice(device, req)
                         }
                         CastProtocol.DIAL -> {
-                            // DIAL launch via Application-URL POST (Fire TV, Roku) - stub, fallback to DLNA if available
-                            // For now, try DLNA as fallback
                             val d = device.dlnaDevice
-                            if (d != null) DlnaCastPlatform.castToDevice(d, dlnaRequest, proxyUrl) else false
+                            if (d != null) DlnaCastPlatform.castToDevice(d, castRequest, proxy.url) else false
                         }
-                        CastProtocol.AIRPLAY -> {
-                            // AirPlay not yet implemented on Android (needs NsdManager + AirPlay protocol)
-                            false
-                        }
+                        CastProtocol.AIRPLAY -> false
                     }
                 }
 
                 if (!success) {
                     clearActiveCast()
-                    _state.value = UnifiedCastState.Error("Failed to send to ${device.name}")
+                    _state.value = UnifiedCastState.Error(CastFailure.SendFailed, device.name)
                     return@launch
                 }
                 currentDevice = device
-                currentProxyUrl = proxyUrl
-                _state.value = UnifiedCastState.Casting(device, proxyUrl)
+                currentProxyUrl = proxy.url
+                _state.value = UnifiedCastState.Casting(device, proxy.url)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: CastPlatformException) {
+                clearActiveCast()
+                _state.value = UnifiedCastState.Error(e.failure, detail = e.cause?.message)
             } catch (e: Exception) {
                 clearActiveCast()
-                _state.value = UnifiedCastState.Error(e.message ?: "Cast error")
+                _state.value = UnifiedCastState.Error(CastFailure.Unknown, detail = e.message)
             }
         }
     }
@@ -164,24 +173,17 @@ object UnifiedCastRepository {
         currentDevice = null
         currentProxyUrl = null
         isPaused = false
+        try {
+            DlnaCastPlatform.stopProxy()
+        } catch (_: Exception) {
+            // The session may already be gone; cleanup is best-effort.
+        }
     }
 
-    private fun isDirectlyCastable(rawUrl: String): Boolean {
+    private fun isCastableSource(rawUrl: String): Boolean {
         val url = rawUrl.trim()
-        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
-            return false
-        }
-        val authority = url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
-        val host = when {
-            authority.startsWith("[") -> authority.substringBefore(']') + "]"
-            else -> authority.substringBefore(':')
-        }.lowercase()
-        return host.isNotEmpty() &&
-            host != "localhost" &&
-            host != "127.0.0.1" &&
-            host != "0.0.0.0" &&
-            host != "[::1]" &&
-            host != "::1"
+        return url.startsWith("http://", ignoreCase = true) ||
+            url.startsWith("https://", ignoreCase = true)
     }
 
     fun pause() {
@@ -260,6 +262,21 @@ object UnifiedCastRepository {
             CastProtocol.DIAL -> dev.dlnaDevice?.let { DlnaCastPlatform.getPositionInfo(it) }
             CastProtocol.AIRPLAY -> null
         }
+    }
+
+    suspend fun getIsPlaying(): Boolean? {
+        val dev = currentDevice ?: return null
+        return when (dev.protocol) {
+            CastProtocol.DLNA -> dev.dlnaDevice?.let { DlnaCastPlatform.isPlaying(it) }
+            CastProtocol.CHROMECAST -> ChromecastPlatform.getIsPlaying()
+            CastProtocol.DIAL -> dev.dlnaDevice?.let { DlnaCastPlatform.isPlaying(it) }
+            CastProtocol.AIRPLAY -> null
+        }
+    }
+
+    fun markConnectionLost() {
+        stop()
+        _state.value = UnifiedCastState.Error(CastFailure.ConnectionLost)
     }
 
     fun setVolume(volumeFraction: Float) {

@@ -68,6 +68,7 @@ import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.features.cast.CastProtocol
+import com.nuvio.app.features.cast.castFailureText
 import com.nuvio.app.features.cast.DlnaCastRequest
 import com.nuvio.app.features.cast.SubtitleTrackInfo
 import com.nuvio.app.features.cast.UnifiedCastRepository
@@ -350,6 +351,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
 
+        DisposableEffect(Unit) {
+            onDispose {
+                val state = UnifiedCastRepository.state.value
+                if (state is UnifiedCastState.Casting || state is UnifiedCastState.Connecting) {
+                    UnifiedCastRepository.stop()
+                }
+            }
+        }
         // Casting overlay below modals so subtitle/audio sheets are usable (on top)
         RenderCastingOverlay()
         RenderPlayerControls(
@@ -498,7 +507,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             },
             onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
             onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
-            onCastClick = { showCastSheet = true },
+            onCastClick = if (isIos) null else { { showCastSheet = true } },
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
             onOpenInExternalPlayer = args.onOpenInExternalPlayer
@@ -717,6 +726,11 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         })
         val selectedSubName = if (useCustomSubtitles) selectedAddonSubtitle?.display else null
         val selectedSubLang = if (useCustomSubtitles) selectedAddonSubtitle?.language else null
+        val selectedSubIndex = if (useCustomSubtitles && subUrl != null) {
+            subtitleTrackList.indexOfFirst { it.url == subUrl }.takeIf { it >= 0 }
+        } else {
+            null
+        }
         val castRequest = DlnaCastRequest(
             sourceUrl = effectiveUrl,
             sourceHeaders = activeSourceHeaders,
@@ -734,6 +748,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             subtitleName = selectedSubName,
             subtitleLanguage = selectedSubLang,
             subtitles = subtitleTrackList,
+            selectedSubtitleIndex = selectedSubIndex,
             subtitleHeaders = subHeaders,
             startPositionMs = playbackSnapshot.positionMs,
             posterUrl = poster,
@@ -1011,10 +1026,12 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
     val isCasting = unifiedState is UnifiedCastState.Casting
 
     // Show feedback if an error occurs while connecting/casting
-    LaunchedEffect(unifiedState) {
-        val errorState = unifiedState as? UnifiedCastState.Error
-        if (errorState != null) {
-            showGestureMessage("Cast error: ${errorState.message}")
+    val castErrorText = (unifiedState as? UnifiedCastState.Error)?.let { error ->
+        castFailureText(error.failure, error.deviceName)
+    }
+    LaunchedEffect(castErrorText) {
+        if (castErrorText != null) {
+            showGestureMessage(castErrorText)
         }
     }
 
@@ -1037,8 +1054,8 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
     val castingDevice = castingInfo.device
     val castingName = castingDevice.name
     val castingProtocol = when (castingDevice.protocol) {
-        CastProtocol.CHROMECAST -> "Chromecast"
-        CastProtocol.DLNA -> "DLNA"
+        CastProtocol.CHROMECAST -> stringResource(Res.string.cast_chromecast_label)
+        CastProtocol.DLNA -> stringResource(Res.string.cast_dlna_label)
         CastProtocol.DIAL -> "DIAL"
         CastProtocol.AIRPLAY -> "AirPlay"
     }
@@ -1054,10 +1071,14 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
     val pollingDeviceId = castingDevice.id
     LaunchedEffect(pollingDeviceId) {
         var tickCount = 0
+        var missingTicks = 0
         while (isCasting) {
             try {
-                val pos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    UnifiedCastRepository.getPosition()
+                val (pos, playing) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    UnifiedCastRepository.getPosition() to UnifiedCastRepository.getIsPlaying()
+                }
+                if (playing != null) {
+                    isRemotePaused = !playing
                 }
                 if (pos != null && (pos > 0L || remotePosMs <= 0L)) {
                     remotePosMs = pos
@@ -1070,6 +1091,11 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                             syncRemote = false,
                         )
                     }
+                }
+                missingTicks = if (pos == null && playing == null) missingTicks + 1 else 0
+                if (missingTicks >= 5) {
+                    UnifiedCastRepository.markConnectionLost()
+                    break
                 }
             } catch (_: Exception) {}
             delay(1000)
@@ -1114,12 +1140,16 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                         Icon(Icons.Rounded.CastConnected, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     Column {
-                        Text("$castingProtocol • Playing on TV", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                        Text(
+                            text = "$castingProtocol • ${stringResource(Res.string.cast_playing_on_tv)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                        )
                         Text(castingName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
                     }
                 }
                 IconButton(onClick = stopCastingAndResume) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Stop casting", tint = Color.White)
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cast_cd_stop), tint = Color.White)
                 }
             }
 
@@ -1144,7 +1174,7 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                         remotePosMs = target
                         playbackSnapshot = playbackSnapshot.copy(positionMs = target)
                     }) {
-                        Icon(Icons.Rounded.Replay10, contentDescription = "Rewind 10s", tint = Color.White, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Rounded.Replay10, contentDescription = stringResource(Res.string.cast_cd_rewind), tint = Color.White, modifier = Modifier.size(32.dp))
                     }
                     Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
                         IconButton(onClick = {
@@ -1158,7 +1188,11 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                         }) {
                             Icon(
                                 imageVector = if (isRemotePaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                contentDescription = if (isRemotePaused) "Resume" else "Pause",
+                                contentDescription = if (isRemotePaused) {
+                                    stringResource(Res.string.cast_cd_resume)
+                                } else {
+                                    stringResource(Res.string.cast_cd_pause)
+                                },
                                 tint = Color.Black,
                                 modifier = Modifier.size(32.dp)
                             )
@@ -1170,7 +1204,7 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                         remotePosMs = target
                         playbackSnapshot = playbackSnapshot.copy(positionMs = target)
                     }) {
-                        Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10s", tint = Color.White, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Rounded.Forward10, contentDescription = stringResource(Res.string.cast_cd_forward), tint = Color.White, modifier = Modifier.size(32.dp))
                     }
                 }
                 // Position Slider
@@ -1216,7 +1250,7 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                         },
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.VolumeDown, contentDescription = "Volume Down", tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(Icons.AutoMirrored.Rounded.VolumeDown, contentDescription = stringResource(Res.string.cast_cd_volume_down), tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     Slider(
                         value = remoteVolume,
@@ -1237,7 +1271,7 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                         },
                         modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Volume Up", tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = stringResource(Res.string.cast_cd_volume_up), tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 }
                 // Subtitle / Audio / Stop actions
@@ -1254,11 +1288,16 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                                 },
                                 modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
                             ) {
-                                Icon(Icons.Rounded.Subtitles, contentDescription = "Subtitles", tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(Res.string.cast_cd_subtitles), tint = Color.White, modifier = Modifier.size(22.dp))
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (useCustomSubtitles) selectedAddonSubtitle?.language?.uppercase() ?: "On" else "Off",
+                                text = if (useCustomSubtitles) {
+                                    selectedAddonSubtitle?.language?.uppercase()
+                                        ?: stringResource(Res.string.cast_on)
+                                } else {
+                                    stringResource(Res.string.cast_off)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.8f),
                                 maxLines = 1
@@ -1271,7 +1310,7 @@ private fun PlayerScreenRuntime.RenderCastingOverlay() {
                             onClick = stopCastingAndResume,
                             modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
                         ) {
-                            Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.Stop, contentDescription = stringResource(Res.string.cast_cd_stop), tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(

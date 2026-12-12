@@ -40,6 +40,8 @@ import com.nuvio.app.features.player.ExternalPlayerPlatform
 import com.nuvio.app.features.player.SubtitleFileCache
 import com.nuvio.app.features.player.PlayerPictureInPictureManager
 import com.nuvio.app.features.player.PipRemoteActionReceiver
+import com.nuvio.app.features.cast.CastSettingsRepository
+import com.nuvio.app.features.cast.CastCache
 import com.nuvio.app.features.cast.CastSettingsStorage
 import com.nuvio.app.features.cast.ChromecastPlatform
 import com.nuvio.app.features.cast.DlnaCastPlatform
@@ -115,6 +117,8 @@ open class MainActivity : AppCompatActivity() {
         UsenetPlatform.initialize(applicationContext)
         ExternalPlayerPlatform.initialize(applicationContext)
         CastSettingsStorage.initialize(applicationContext)
+        CastSettingsRepository.ensureLoaded()
+        CastCache.cleanup(applicationContext)
         DlnaCastPlatform.initialize(applicationContext)
         ChromecastPlatform.initialize(applicationContext)
         SubtitleFileCache.initialize(applicationContext)

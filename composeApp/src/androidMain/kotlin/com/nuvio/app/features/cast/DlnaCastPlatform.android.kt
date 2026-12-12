@@ -16,6 +16,7 @@ import java.net.DatagramPacket
 import java.net.InetAddress
 import java.net.MulticastSocket
 import java.net.NetworkInterface
+import java.io.File
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
@@ -26,6 +27,8 @@ internal actual object DlnaCastPlatform {
     private const val SSDP_MX = 3
 
     private var appContext: Context? = null
+    private var activeServer: CastHttpProxyServer? = null
+    private var activeLocalFile: File? = null
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -180,12 +183,48 @@ internal actual object DlnaCastPlatform {
         return regex.find(response)?.groupValues?.getOrNull(1)?.trim()
     }
 
-    // Universal direct URL - no proxy, no transcode. TV must fetch original URL directly.
-    actual suspend fun prepareProxyUrl(request: DlnaCastRequest): String = withContext(Dispatchers.IO) {
-        // Direct URL to TV. Works for public https links, Chromecast, and DLNA TVs that support it.
-        // Torrents (127.0.0.1) will not work without proxy - intentionally removed per request.
-        Log.i(TAG, "Direct URL (no proxy) for ${request.sourceUrl.take(80)}")
-        request.sourceUrl
+    /**
+     * Builds a LAN URL for the TV. The phone forwards headers and Range requests,
+     * and optionally prepares a bounded H.264/AAC compatibility transcode.
+     */
+    actual suspend fun prepareProxyUrl(
+        request: DlnaCastRequest,
+        onProgress: (Float) -> Unit,
+    ): CastProxyInfo = withContext(Dispatchers.IO) {
+        stopProxy()
+        val context = appContext ?: throw CastPlatformException(CastFailure.Unknown)
+        CastCache.cleanup(context)
+        val localIp = getLocalIpAddress()
+            ?: throw CastPlatformException(CastFailure.NoWifi)
+
+        val transcoded = CastTranscoder.shouldTranscode(request)
+        val localFile = if (transcoded) {
+            onProgress(0f)
+            CastTranscoder.transcode(context, request, onProgress)
+                ?: throw CastPlatformException(CastFailure.TranscodeFailed)
+        } else {
+            null
+        }
+        val mimeType = if (localFile != null) "video/mp4" else request.mimeType
+        val subtitleHeaders = buildMap {
+            request.subtitleUrl?.let { put(it, request.subtitleHeaders) }
+        }
+        val server = CastHttpProxyServer(
+            sourceUrl = request.sourceUrl,
+            sourceHeaders = request.sourceHeaders,
+            mimeType = mimeType,
+            localFile = localFile,
+            subtitleHeaders = subtitleHeaders,
+        )
+        if (!server.startProxy()) {
+            CastCache.delete(localFile)
+            throw CastPlatformException(CastFailure.ProxyFailed)
+        }
+        activeServer = server
+        activeLocalFile = localFile
+        val url = server.videoUrl(localIp)
+        Log.i(TAG, "Cast proxy ready: transcoded=$transcoded url=$url")
+        CastProxyInfo(url = url, mimeType = mimeType, transcoded = localFile != null)
     }
 
     actual suspend fun castToDevice(device: DlnaDevice, request: DlnaCastRequest, proxyUrl: String): Boolean = withContext(Dispatchers.IO) {
@@ -332,6 +371,23 @@ internal actual object DlnaCastPlatform {
         }
     }
 
+    actual suspend fun isPlaying(device: DlnaDevice): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url(device.controlUrl)
+                .post(DlnaSoap.buildGetTransportInfoBody().toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
+                .header("Content-Type", "text/xml; charset=\"utf-8\"")
+                .header("SOAPACTION", "\"${device.avTransportServiceType}#GetTransportInfo\"")
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            if (!resp.isSuccessful) return@withContext null
+            DlnaSoap.parseTransportPlaying(resp.body?.string().orEmpty())
+        } catch (error: Exception) {
+            Log.w(TAG, "getTransportInfo failed: ${error.message}")
+            null
+        }
+    }
+
     actual suspend fun seekPlayback(device: DlnaDevice, positionMs: Long): Boolean = withContext(Dispatchers.IO) {
         return@withContext try {
             val client = httpClient
@@ -413,7 +469,13 @@ internal actual object DlnaCastPlatform {
     }
 
     actual fun stopProxy() {
-        // No-op now - proxy removed, direct URL only
-        Log.i(TAG, "stopProxy no-op (proxy removed)")
+        try {
+            activeServer?.stopProxy()
+        } catch (error: Exception) {
+            Log.w(TAG, "stopProxy failed: ${error.message}")
+        }
+        activeServer = null
+        CastCache.delete(activeLocalFile)
+        activeLocalFile = null
     }
 }

@@ -4,23 +4,43 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-// Universal Cast - no proxy / no transcode. Direct URL to TV.
-// Kept minimal for future global Cast toggle.
+/**
+ * Cast preferences. Direct sources are always proxied over the LAN so the TV
+ * can receive the same headers as the phone. Compatibility transcoding is
+ * optional because it is slower and writes a bounded cache file.
+ */
 data class CastSettingsUiState(
     val castEnabled: Boolean = true,
+    val transcodeEnabled: Boolean = true,
 )
 
 object CastSettingsRepository {
     private val _uiState = MutableStateFlow(CastSettingsUiState())
     val uiState: StateFlow<CastSettingsUiState> = _uiState.asStateFlow()
+    private var loaded = false
 
     fun ensureLoaded() {
-        // No-op now, kept for API compat
-        if (_uiState.value.castEnabled) return
+        if (loaded) return
+        loaded = true
+        val transcodeMode = CastSettingsStorage.loadTranscodeMode()
+        _uiState.value = _uiState.value.copy(
+            transcodeEnabled = transcodeMode?.uppercase() != "OFF",
+        )
     }
 
-    fun onProfileChanged() {}
+    fun setTranscodeEnabled(enabled: Boolean) {
+        ensureLoaded()
+        _uiState.value = _uiState.value.copy(transcodeEnabled = enabled)
+        CastSettingsStorage.saveTranscodeMode(if (enabled) "AUTO" else "OFF")
+    }
+
+    fun onProfileChanged() {
+        loaded = false
+        ensureLoaded()
+    }
+
     fun clearLocalState() {
+        loaded = false
         _uiState.value = CastSettingsUiState()
     }
 }
