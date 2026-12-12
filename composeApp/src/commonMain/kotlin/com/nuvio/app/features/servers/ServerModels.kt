@@ -160,6 +160,14 @@ enum class ServerPlayMethod(val wireName: String) {
     TRANSCODE("Transcode"),
 }
 
+class ServerDownload(
+    val url: String,
+    val headers: Map<String, String>,
+    val subtitles: List<StreamSubtitle> = emptyList(),
+) {
+    override fun toString(): String = "ServerDownload(headers=${headers.size}, subtitles=${subtitles.size})"
+}
+
 class ServerPlaybackSession(
     val target: ServerPlaybackTarget,
     val mediaSourceId: String,

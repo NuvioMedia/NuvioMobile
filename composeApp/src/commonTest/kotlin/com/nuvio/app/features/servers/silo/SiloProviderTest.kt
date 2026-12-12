@@ -514,4 +514,15 @@ class SiloProviderTest {
         assertFalse("truehd" in audio)
         assertFalse("dts" in audio)
     }
+
+    @Test
+    fun downloadsTheChosenFileDirectlyWithTheProfileHeaders() = runTest {
+        val (silo, http) = provider { error("no request expected: ${it.url}") }
+        val download = silo.download(session(), ServerPlaybackTarget(ServerItemRef("c1", "movie:7"), mediaSourceId = "42"))
+        assertEquals("$address/api/v2/direct-download?file_id=42", download.url)
+        assertEquals("Bearer access-1", download.headers["Authorization"])
+        assertEquals("p1", download.headers["X-Profile-Id"])
+        assertEquals("pin-token", download.headers["X-Profile-Token"])
+        assertTrue(http.requests.isEmpty())
+    }
 }

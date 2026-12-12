@@ -1099,7 +1099,7 @@ private fun ContinueWatchingPosterCard(
                             else stringResource(Res.string.cw_new_episode)
                         }
                         else -> {
-                            computeAirDateBadgeText(item.released, todayIsoDate)
+                            computeAirDateBadgeText(item.released, todayIsoDate, short = true)
                                 ?: stringResource(Res.string.home_continue_watching_up_next)
                         }
                     }

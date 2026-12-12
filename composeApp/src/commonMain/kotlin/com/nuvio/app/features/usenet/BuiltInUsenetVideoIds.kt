@@ -3,7 +3,6 @@ package com.nuvio.app.features.usenet
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.streams.StreamItem
-import java.util.Locale
 
 /** The content types the built-in Usenet search covers. */
 internal val BUILT_IN_USENET_TYPES = setOf("movie", "series", "tv", "show")
@@ -36,7 +35,7 @@ internal val ANIME_ID_PREFIXES = setOf("kitsu", "mal", "anilist", "anidb")
  */
 internal fun absoluteAnimeEpisodeNumber(videoId: String): Int? {
     val parts = videoId.trim().split(':')
-    if (parts.size != 3 || parts[0].lowercase(Locale.ROOT) !in ANIME_ID_PREFIXES) return null
+    if (parts.size != 3 || parts[0].lowercase() !in ANIME_ID_PREFIXES) return null
     if (parts[1].isBlank() || parts[1].toLongOrNull() == null) return null
     return parts[2].toIntOrNull()
 }
@@ -56,7 +55,7 @@ internal fun animeMetaId(videoId: String, series: Boolean): String? {
     if (series) return id.takeIf { absoluteAnimeEpisodeNumber(it) != null }?.substringBeforeLast(':')
     val parts = id.split(':')
     return id.takeIf {
-        parts.size == 2 && parts[0].lowercase(Locale.ROOT) in ANIME_ID_PREFIXES && parts[1].toLongOrNull() != null
+        parts.size == 2 && parts[0].lowercase() in ANIME_ID_PREFIXES && parts[1].toLongOrNull() != null
     }
 }
 

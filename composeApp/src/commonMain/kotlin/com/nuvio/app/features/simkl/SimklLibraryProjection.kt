@@ -2,9 +2,12 @@ package com.nuvio.app.features.simkl
 
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
+import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.tracking.parseTrackingExternalIds
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.library_status_completed
@@ -104,6 +107,34 @@ internal fun SimklSyncSnapshot.toSimklLibraryProjection(): SimklLibraryProjectio
         sections = sections,
     )
 }
+
+internal fun SimklSyncSnapshot.libraryMembershipLookup(): LibraryMembershipLookup {
+    val keys = HashSet<String>()
+    entries.forEach { entry ->
+        if (simklLibraryStatusDefinitions.none { definition -> definition.status == entry.status }) return@forEach
+        if (entry.status == SimklListStatus.DROPPED) return@forEach
+        val media = entry.media ?: return@forEach
+        val type = if (entry.mediaType == SimklMediaType.MOVIES || entry.animeType == "movie") "movie" else "series"
+        media.canonicalContentId()?.let { contentId -> keys += "$type|${contentId.lowercase()}" }
+        media.toTrackingExternalIds().membershipAliases().forEach { alias -> keys += "$type|$alias" }
+    }
+    return LibraryMembershipLookup { itemId, itemType ->
+        val type = if (itemType.equals("movie", ignoreCase = true)) "movie" else "series"
+        "$type|${itemId.trim().lowercase()}" in keys ||
+            parseTrackingExternalIds(itemId).membershipAliases().any { alias -> "$type|$alias" in keys }
+    }
+}
+
+private fun TrackingExternalIds.membershipAliases(): List<String> = listOfNotNull(
+    imdb?.takeIf(String::isNotBlank)?.let { "imdb:${it.lowercase()}" },
+    tmdb?.let { "tmdb:$it" },
+    tvdb?.takeIf(String::isNotBlank)?.let { "tvdb:${it.lowercase()}" },
+    simkl?.let { "simkl:$it" },
+    mal?.let { "mal:$it" },
+    anidb?.let { "anidb:$it" },
+    anilist?.let { "anilist:$it" },
+    kitsu?.let { "kitsu:$it" },
+)
 
 internal fun simklLibraryStatusDefinition(key: String): SimklLibraryStatusDefinition? =
     simklLibraryStatusDefinitions.firstOrNull { definition -> definition.key == key }

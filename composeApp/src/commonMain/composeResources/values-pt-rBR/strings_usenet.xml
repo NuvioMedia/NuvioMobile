@@ -3,6 +3,7 @@
     <string name="compose_settings_page_usenet">Usenet</string>
     <string name="settings_licenses_attributions_usenet_title">Mecanismo Usenet do Nuvio</string>
     <string name="settings_licenses_attributions_usenet_body">Transmite lançamentos NZB dos seus provedores NNTP. Roda como programa separado neste dispositivo; os avisos de terceiros acompanham o app.</string>
+    <string name="settings_licenses_attributions_usenet_body_ios">Transmite lançamentos NZB dos seus provedores NNTP. Integrado ao app; seus avisos de terceiros estão no repositório.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Provedores, indexadores, reprodução e diagnósticos</string>
     <string name="usenet_builtin_addon_title">Usenet embutido</string>

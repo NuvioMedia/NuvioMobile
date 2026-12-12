@@ -43,16 +43,20 @@ internal actual object UsenetPlatform {
             catalog = AppUsenetCatalogSource,
             sizeBadges = { withContext(Dispatchers.Main) { StreamBadgeSettingsRepository.showFileSizeBadgesSnapshot() } })
     }
-    private val sidecar by lazy { UsenetSidecar(appContext, { UsenetRepository.engineSettings() }, unplayable, sourceStats) }
+    private val sidecar by lazy {
+        UsenetSidecar(AndroidUsenetEngineHost(appContext), { UsenetRepository.engineSettings() }, unplayable, sourceStats)
+    }
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
-        UsenetStartupReports.initialize(appContext)
+        UsenetStartupReports.initialize(SharedUsenetPreferences(appContext, UsenetStartupReports.PREFERENCES))
     }
 
     private val ready: Boolean get() = ::appContext.isInitialized
 
     actual val isSupported: Boolean = true
+
+    actual val providerToolsSupported: Boolean = true
 
     // The statistics learn the providers' server URLs, so engine reports, which name servers by URL, count for them.
     actual fun loadSources(profileId: Int): UsenetSourceConfiguration =
