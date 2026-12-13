@@ -225,28 +225,18 @@ internal class AudioSyncTracker(
         lastEstimate = estimate
         val blocker = lockBlocker(estimate, segments, knownFrames, track, rivalRate(speech, track, estimate))
         if (blocker == null) {
-            waitingReason = ""
-            val locked = SubtitleSyncModel(listOf(SubtitleSyncSegment(0L, estimate.scale, estimate.shiftMs)))
-            model = locked
-            provisionalModel = null
-            liveConfirmed = false
-            revalidatedFrames = knownFrames
-            return Outcome.Locked(locked, estimate)
+            return commitLock(estimate, knownFrames)
         }
         localLock(timeline, segments, playbackPositionMs)?.let { return it }
-        if (provisionalModel == null && jointSearchDue(estimate, knownFrames, lastJointFrames)) {
+        if (jointSearchDue(estimate, knownFrames, lastJointFrames)) {
             lastJointFrames = knownFrames
             prepareJointStarts(segments)?.let { starts ->
                 val raw = speech.jointMatch(track, starts) ?: return@let
                 val timing = confirmedJointMatch(starts, track, raw)?.let { speech.jointEstimate(track, it) }
-                    ?: fallbackTiming(speech, starts, track, raw) ?: return@let
-                val locked = SubtitleSyncModel(listOf(SubtitleSyncSegment(0L, timing.scale, timing.shiftMs)))
-                lastEstimate = timing
-                model = locked
-                liveConfirmed = false
-                waitingReason = ""
-                revalidatedFrames = knownFrames
-                return Outcome.Locked(locked, timing)
+                    ?: fallbackTiming(speech, starts, track, raw)
+                    ?: withinWindowTiming(segments, knownFrames, estimate, starts)
+                    ?: return@let
+                return commitLock(timing, knownFrames)
             }
         }
         waitingReason = blocker
@@ -274,7 +264,7 @@ internal class AudioSyncTracker(
         val near = nearRated ?: nearUnit
         val useNear = near != null && !near.atSearchEdge &&
             (abs(candidate.shiftMs) <= provisionalPolicy.nearRangeMs || near.peak >= candidate.peak - NEAR_PEAK_TOLERANCE)
-        val best = if (useNear) near!! else candidate
+        val best = if (useNear) near else candidate
         if (provisionalPolicy.rateVetoMargin >= 0 && best.scale == 1.0 && estimate.scale != 1.0 &&
             estimate.peak >= best.peak + provisionalPolicy.rateVetoMargin
         ) {
@@ -284,6 +274,71 @@ internal class AudioSyncTracker(
         retraction(best, estimate)?.let { return it }
         if (provisionalBlocked) return Outcome.Searching(estimate)
         return provisional(best, segments, near = useNear) ?: Outcome.Searching(estimate)
+    }
+
+    private fun commitLock(estimate: SubtitleAudioAligner.Estimate, knownFrames: Int): Outcome.Locked {
+        waitingReason = ""
+        val locked = SubtitleSyncModel(listOf(SubtitleSyncSegment(0L, estimate.scale, estimate.shiftMs)))
+        lastEstimate = estimate
+        model = locked
+        provisionalModel = null
+        liveConfirmed = false
+        revalidatedFrames = knownFrames
+        return Outcome.Locked(locked, estimate)
+    }
+
+    /**
+     * When a quiet opening creates a global step-function plateau across segments, within-window
+     * centering removes the between-segment mean difference and restores peak separation.
+     * Prepares the within-window transform once and checks both ordinary lockability and joint
+     * overlap+onset confirmation.
+     */
+    private fun withinWindowTiming(
+        segments: List<SpeechSegment>,
+        knownFrames: Int,
+        global: SubtitleAudioAligner.Estimate,
+        starts: SubtitleAudioAligner.JointStarts,
+    ): SubtitleAudioAligner.Estimate? {
+        if (segments.size < 2) return null
+        val within = SubtitleAudioAligner.prepare(segments, -MAX_SHIFT_MS, MAX_SHIFT_MS, perWindowCenter = true)
+            ?: return null
+        val rawWithin = within.estimate(track)
+        if (rawWithin != null) {
+            val candidate = RATE_23976_FOR[rawWithin.scale]?.let { palRate(within, segments, rawWithin, it) }
+                ?: rawWithin
+            val agreesWithGlobal = candidate.scale == global.scale &&
+                abs(candidate.shiftMs - global.shiftMs) <= HALF_AGREEMENT_MS
+            val rateTrusted = candidate.scale == 1.0 || !isStandardRate(candidate.scale) || agreesWithGlobal
+            val penalty = (if (candidate.scale != 1.0) NON_STANDARD_RATE_PENALTY else 0.0) +
+                (if (abs(candidate.shiftMs) > NEAR_SHIFT_MS) FAR_SHIFT_PENALTY else 0.0)
+            if (rateTrusted &&
+                lockBlocker(
+                    candidate, segments, knownFrames, track, rivalRate(within, track, candidate),
+                    perWindowCenter = true,
+                ) == null &&
+                (agreesWithGlobal || (
+                    startsAgree(segments, candidate, track, penalty) &&
+                        startSupport(starts.rises, track, candidate.scale, candidate.shiftMs).let {
+                            it.scenes >= 2 && it.hits >= 8 && it.score >= 3.5
+                        }
+                    ))
+            ) {
+                return candidate
+            }
+        }
+        val fit = within.jointMatch(track, starts) ?: return null
+        if (abs(fit.shiftMs) >= MAX_SHIFT_MS - SubtitleAudioAligner.EDGE_MARGIN_MS) return null
+        if (fit.scale == 1.0 && abs(fit.shiftMs) < HALF_AGREEMENT_MS) return null
+        if (fit.scale != 1.0 && isStandardRate(fit.scale) && abs(fit.shiftMs) > NEAR_SHIFT_MS) return null
+        val distantOrRated = fit.scale != 1.0 || abs(fit.shiftMs) > NEAR_SHIFT_MS
+        val minMargin = if (distantOrRated) 0.12 else 0.10
+        val minFamilyMargin = if (distantOrRated) 0.14 else 0.12
+        if (fit.overlap < 0.30 || fit.onset < 0.16 || fit.margin < minMargin || fit.familyMargin < minFamilyMargin ||
+            fit.overlapLoss > 0.02 || fit.onsetLoss > 0.02
+        ) return null
+        val support = startSupport(starts.rises, track, fit.scale, fit.shiftMs)
+        if (support.scenes < 2 || support.hits < 8 || support.cues < 12 || support.score < 4.5) return null
+        return within.jointEstimate(track, fit)
     }
 
     /**
@@ -527,7 +582,7 @@ internal class AudioSyncTracker(
             return Outcome.Unchanged(refined)
         }
         val movement = abs(refined.shiftMs - segment.shiftMs)
-        if (movement < REFINE_MIN_MOVEMENT_MS || movement > REFINE_RANGE_MS - 2 * frameMs) {
+        if (movement < REFINE_MIN_MOVEMENT_MS || movement > REFINE_MAX_STEP_MS) {
             return Outcome.Unchanged(refined)
         }
         val updated = SubtitleSyncModel(current.segments.dropLast(1) + segment.copy(shiftMs = refined.shiftMs))
@@ -556,6 +611,37 @@ internal class AudioSyncTracker(
         return Outcome.Jumped(relocked, refined)
     }
 
+    // A lock made from distant samples can fail both the ordinary two-half test
+    // and the local jump test once playback reaches a different scene. Only replace
+    // it if the full overlap peak and independent line starts beat the old timing.
+    private fun supportsCorrection(
+        speech: SubtitleAudioAligner.PreparedSpeech,
+        heard: List<SpeechSegment>,
+        old: SubtitleSyncSegment,
+        fresh: SubtitleAudioAligner.Estimate,
+    ): Boolean {
+        if (fresh.scale != 1.0 || abs(fresh.shiftMs) > NEAR_SHIFT_MS || fresh.peak < 0.55 ||
+            fresh.separation < ACCEPT_START_SEPARATION || !hasEnoughEvidence(fresh)
+        ) return false
+        if (old.scale == fresh.scale && abs(fresh.shiftMs - old.shiftMs) <= RELOCK_MIN_MS) return false
+        val previous = speech.estimate(
+            track, doubleArrayOf(old.scale), old.shiftMs - SUPPORT_WINDOW_MS, old.shiftMs + SUPPORT_WINDOW_MS,
+        ) ?: return false
+        if (previous.peak + RATE_FAMILY_MARGIN > fresh.peak) return false
+        val starts = prepareJointStarts(heard) ?: return false
+        val fit = speech.jointMatch(track, starts) ?: return false
+        if (fit.scale != fresh.scale || abs(fit.shiftMs - fresh.shiftMs) > HALF_AGREEMENT_MS ||
+            fit.familyMargin < ACCEPT_SEPARATION
+        ) return false
+        val support = startSupport(starts.rises, track, fit.scale, fit.shiftMs)
+        if (support.scenes < 2 || support.hits < MIN_LOCAL_CUES) return false
+        // Nearby rates often tie. When coverage improves decisively over the
+        // current mapping, require agreement across an additional scene instead.
+        val decisive = fresh.peak - previous.peak >= ACCEPT_START_SEPARATION &&
+            support.scenes >= 3 && support.score >= 3.5
+        return decisive || (fit.margin >= RATE_FAMILY_MARGIN && support.score >= 4.0)
+    }
+
     /**
      * Every [REVALIDATE_FRAMES] of new audio, searches everything heard as if no lock existed. When
      * that search would itself lock, and on a mapping more than [RELOCK_MIN_MS] away from the
@@ -574,8 +660,15 @@ internal class AudioSyncTracker(
             )
             if (support != null && support.peak < MIN_LOCK_SUPPORT) return withdrawLock(support)
         }
-        val fresh = speech.estimate(track)?.let { stretchedWhenClear(speech, heard, it) } ?: return null
-        if (lockBlocker(fresh, heard, heardFrames, track, rivalRate(speech, track, fresh)) != null) return null
+        val peak = speech.estimate(track) ?: return null
+        val candidate = stretchedWhenClear(speech, heard, peak)
+        val fresh = when {
+            lockBlocker(candidate, heard, heardFrames, track, rivalRate(speech, track, candidate)) == null -> candidate
+            // A small rate adjustment can disguise an offset error. Check the original
+            // peak before stretching, and respect timings confirmed during playback.
+            !liveConfirmed && supportsCorrection(speech, heard, segment, peak) -> peak
+            else -> return null
+        }
         // Compare where the two mappings put a line in the middle of what was heard.
         val midMs = heard[heard.size / 2].let { (it.fromFrame + it.probabilities.size / 2) * SpeechTimeline.FRAME_DURATION_MS }
         val subtitleMs = (midMs - segment.shiftMs) / segment.scale
@@ -600,6 +693,7 @@ internal class AudioSyncTracker(
         previousCandidate = null
         pendingJump = null
         liveConfirmed = false
+        lastJointFrames = 0
         agreeingRuns = 0
         disagreeingRuns = 0
         lastEstimate = support
@@ -798,11 +892,17 @@ internal class AudioSyncTracker(
             raw: SubtitleAudioAligner.JointMatch,
         ): SubtitleAudioAligner.Estimate? {
             val onset = startSupport(starts.rises, track, raw.scale, raw.shiftMs)
-            if (abs(raw.shiftMs) < NEAR_SHIFT_MS && raw.onset >= 0.20 && raw.overlap >= 0.15 &&
-                raw.margin >= 0.03 && raw.familyMargin >= 0.04 && onset.score >= 5.0 &&
-                onset.hits >= 15 && onset.strongScenes >= 3
-            ) return speech.jointEstimate(track, raw, allowWeakerOverlap = true)
+            val strongOnsetOnly = raw.overlap >= 0.15 && onset.hits >= 15 && onset.strongScenes >= 3 && (
+                (abs(raw.shiftMs) < NEAR_SHIFT_MS && raw.onset >= 0.20 && raw.margin >= 0.03 &&
+                    raw.familyMargin >= 0.04 && onset.score >= 5.0) ||
+                (abs(raw.shiftMs) < DISTANT_SHIFT_MS && raw.onset >= 0.22 && raw.margin >= 0.06 &&
+                    raw.familyMargin >= 0.10 && onset.score >= 5.5 &&
+                    (raw.scale == 1.0 || !isStandardRate(raw.scale)))
+                )
+            if (strongOnsetOnly) return speech.jointEstimate(track, raw, allowWeakerOverlap = true)
+            // A tiny drift should not overrule a materially better overlap peak.
             if (raw.scale != 1.0 && isStandardRate(raw.scale) && abs(raw.shiftMs) < NEAR_SHIFT_MS &&
+                raw.overlapLoss <= RATE_FAMILY_MARGIN &&
                 raw.overlap >= 0.70 && raw.onset >= 0.25 && raw.margin >= 0.02 &&
                 raw.familyMargin >= 0.05 && onset.score >= 4.0 && onset.hits >= 12 && onset.scenes >= 2
             ) return speech.jointEstimate(track, raw, allowWeakerOverlap = true)
@@ -816,10 +916,33 @@ internal class AudioSyncTracker(
             } else {
                 startSupport(starts.rises, track, fit.scale, fit.shiftMs)
             }
+            // Sparse dialogue can miss the normal cue minimum even late in the search.
+            // Allow a PAL conversion only with a decisive lead over other rate families
+            // and line starts supporting at least a third of the available cues.
+            val sparsePal = fit.scale in RATE_23976_FOR.values && offset <= NEAR_SHIFT_MS &&
+                support.cues < MIN_CUES && fit.familyMargin >= 2 * ACCEPT_SEPARATION &&
+                fit.overlap >= 0.6 && fit.onset >= 0.2 && fit.margin >= 0.025 &&
+                support.score >= 4.0 && support.hits >= 4 && support.hits * 3 >= support.cues &&
+                support.strongScenes >= 1 &&
+                starts.rises.sumOf { it.knownFrames } >= JOINT_MIN_FRAMES + JOINT_RETRY_FRAMES
+            val smallOffset = fit.scale == 1.0 && offset in HALF_AGREEMENT_MS..NEAR_SHIFT_MS
+            val dense = smallOffset && support.scenes >= 3 && support.cues >= 12 &&
+                support.hits >= MIN_HALF_CUES && support.score >= 2.0 && fit.overlap >= 0.75 &&
+                fit.overlapLoss <= NEAR_PEAK_TOLERANCE && fit.familyMargin >= ACCEPT_SEPARATION
+            if (sparsePal || dense) {
+                // Both coverage alone and the weighted search must agree on rate and offset.
+                val peak = speech.estimate(track) ?: return null
+                if (fit.scale == peak.scale && abs(fit.shiftMs - peak.shiftMs) <= HALF_AGREEMENT_MS) return peak
+            }
             if (support.scenes < 2 || support.cues < 12 || support.hits < 6) return null
-            val strong = fit.onset >= 0.25 && fit.overlap >= 0.65 &&
-                fit.margin >= ACCEPT_SEPARATION && support.score >= 4.5
-            val near = fit.scale == 1.0 && offset in HALF_AGREEMENT_MS..NEAR_SHIFT_MS &&
+            val preciseStarts = smallOffset && fit.overlap >= 0.5 && fit.onset >= 0.2 &&
+                fit.margin >= ACCEPT_START_SEPARATION && fit.familyMargin >= ACCEPT_SEPARATION &&
+                support.score >= 5.0 && support.strongScenes >= 2
+            val consistent = support.strongScenes >= 3 && offset <= NEAR_SHIFT_MS &&
+                fit.margin >= ACCEPT_START_SEPARATION && fit.familyMargin >= ACCEPT_SEPARATION
+            val strong = fit.onset >= 0.25 && fit.overlap >= 0.6 && support.score >= 4.5 &&
+                (fit.margin >= ACCEPT_SEPARATION || consistent)
+            val near = smallOffset &&
                 fit.overlap >= 0.75 && fit.onset >= 0.16 && fit.margin >= 0.02 &&
                 fit.familyMargin >= ACCEPT_SEPARATION && support.score >= 2.7 && support.hits >= MIN_HALF_CUES
             // For a large PAL conversion also require the unweighted overlap peak at the same lag.
@@ -828,7 +951,7 @@ internal class AudioSyncTracker(
                 fit.margin >= 0.04 && fit.familyMargin >= 0.04 && fit.overlapLoss <= 0.01 &&
                 support.score >= 2.7 && support.strongScenes >= 2 && support.hits >= 8 &&
                 fit.shiftMs - (speech.estimate(track, doubleArrayOf(fit.scale))?.shiftMs ?: return null) in 0.0..HALF_AGREEMENT_MS
-            if (!strong && !near && !pal) return null
+            if (!preciseStarts && !strong && !near && !pal) return null
             return speech.jointEstimate(track, fit, allowWeakerOverlap = true)
         }
 
@@ -918,6 +1041,7 @@ internal class AudioSyncTracker(
             knownFrames: Int,
             track: SubtitleSpeechTrack,
             rival: SubtitleAudioAligner.Estimate? = null,
+            perWindowCenter: Boolean = false,
         ): String? {
             // Separation, not prominence: a true match's own slope 2.5 s away must not count as a
             // competitor. Any rate other than 1.0 (including 23.976/24) and offsets beyond the
@@ -936,7 +1060,7 @@ internal class AudioSyncTracker(
                 !(estimate.separation >= requiredSeparation) &&
                     !(knownFrames >= START_MIN_KNOWN_FRAMES && startsAgree(segments, estimate, track, requiredSeparation - ACCEPT_SEPARATION)) ->
                     "Several timings match similarly; waiting for a clearer match"
-                !confirmedByBothHalves(segments, estimate, track) -> "Timing does not agree across both halves of the analysed audio"
+                !confirmedByBothHalves(segments, estimate, track, perWindowCenter) -> "Timing does not agree across both halves of the analysed audio"
                 !distantShiftSupported(segments, track, estimate) -> "Timing lacks support from speech starts"
                 else -> null
             }
@@ -996,21 +1120,85 @@ internal class AudioSyncTracker(
             segments: List<SpeechSegment>,
             estimate: SubtitleAudioAligner.Estimate,
             track: SubtitleSpeechTrack,
+            perWindowCenter: Boolean = false,
         ): Boolean {
-            val halves = splitByKnownFrames(segments)
-            return halves.all { half ->
-                val result = SubtitleAudioAligner.estimate(
-                    segments = half,
-                    track = track,
-                    scales = doubleArrayOf(estimate.scale),
-                    minShiftMs = -MAX_SHIFT_MS,
-                    maxShiftMs = MAX_SHIFT_MS,
-                )
-                result != null &&
-                    !result.atSearchEdge &&
-                    result.cueCount >= MIN_HALF_CUES &&
-                    abs(result.shiftMs - estimate.shiftMs) <= HALF_AGREEMENT_MS
+            val frameHalves = splitByKnownFrames(segments)
+            if (halvesAgree(frameHalves, estimate, track, perWindowCenter)) return true
+            if (segments.size < 2) return false
+            // Only fall back to speech-balanced halves when one frame half is genuinely
+            // speech-starved (e.g. a silent opening credits sequence) and at least two
+            // separate segments contain meaningful speech, so one scene is never split in half.
+            val firstSpeech = speechSum(frameHalves[0])
+            val secondSpeech = speechSum(frameHalves[1])
+            val totalSpeech = firstSpeech + secondSpeech
+            if (totalSpeech <= 0.0 || minOf(firstSpeech, secondSpeech) >= totalSpeech * 0.25) return false
+            val speechHalves = splitSegmentsBySpeech(segments) ?: return false
+            return halvesAgree(speechHalves, estimate, track, perWindowCenter)
+        }
+
+        private fun speechSum(segments: List<SpeechSegment>): Double {
+            var sum = 0.0
+            for (segment in segments) sum += segmentSpeechSum(segment)
+            return sum
+        }
+
+        private fun segmentSpeechSum(segment: SpeechSegment): Double {
+            var sum = 0.0
+            for (p in segment.probabilities) if (!p.isNaN()) sum += p
+            return sum
+        }
+
+        private fun halvesAgree(
+            halves: List<List<SpeechSegment>>,
+            estimate: SubtitleAudioAligner.Estimate,
+            track: SubtitleSpeechTrack,
+            perWindowCenter: Boolean = false,
+        ): Boolean = halves.all { half ->
+            val result = SubtitleAudioAligner.prepare(
+                segments = half,
+                minShiftMs = -MAX_SHIFT_MS,
+                maxShiftMs = MAX_SHIFT_MS,
+                perWindowCenter = perWindowCenter,
+            )?.estimate(track, doubleArrayOf(estimate.scale))
+            result != null &&
+                !result.atSearchEdge &&
+                result.cueCount >= MIN_HALF_CUES &&
+                abs(result.shiftMs - estimate.shiftMs) <= HALF_AGREEMENT_MS
+        }
+
+        /**
+         * Splits [segments] at a segment boundary into two disjoint parts with balanced speech.
+         * Returns null unless at least two separate segments carry meaningful speech, so a single
+         * noisy or voiceover stretch can never confirm itself.
+         */
+        private fun splitSegmentsBySpeech(segments: List<SpeechSegment>): List<List<SpeechSegment>>? {
+            if (segments.size < 2) return null
+            val minSegmentSpeech = MIN_HALF_SPEECH_SECONDS * FRAMES_PER_SECOND
+            val perSegment = DoubleArray(segments.size) { segmentSpeechSum(segments[it]) }
+            var richSegments = 0
+            var totalSpeech = 0.0
+            for (s in perSegment) {
+                totalSpeech += s
+                if (s >= minSegmentSpeech) richSegments++
             }
+            if (richSegments < 2) return null
+            val target = totalSpeech / 2.0
+            var bestSplit = -1
+            var bestDiff = Double.POSITIVE_INFINITY
+            var acc = 0.0
+            for (i in 0 until segments.lastIndex) {
+                acc += perSegment[i]
+                val other = totalSpeech - acc
+                if (acc >= minSegmentSpeech && other >= minSegmentSpeech) {
+                    val diff = abs(acc - target)
+                    if (diff < bestDiff) {
+                        bestDiff = diff
+                        bestSplit = i + 1
+                    }
+                }
+            }
+            if (bestSplit <= 0) return null
+            return listOf(segments.subList(0, bestSplit), segments.subList(bestSplit, segments.size))
         }
 
         /** The last line-start search prepared, reused while the same [segments] are checked. */
@@ -1081,6 +1269,7 @@ internal class AudioSyncTracker(
         private const val RATE_STARTS_MARGIN = 0.03
         private const val MIN_CUES = 20
         private const val MIN_HALF_CUES = 8
+        private const val MIN_HALF_SPEECH_SECONDS = 4.0
         const val HALF_AGREEMENT_MS = 400.0
         private const val NON_STANDARD_RATE_PENALTY = 0.04
         private const val MIN_LOCAL_CUES = 15
@@ -1132,6 +1321,7 @@ internal class AudioSyncTracker(
         private const val STABLE_SHIFT_TOLERANCE_MS = 250.0
         private const val JUMP_THRESHOLD_MS = 1_000.0
         private const val REFINE_RANGE_MS = 1_500.0
+        private const val REFINE_MAX_STEP_MS = JUMP_THRESHOLD_MS
         private const val REFINE_MIN_PROMINENCE = 0.05
         private const val REFINE_MIN_MOVEMENT_MS = 40.0
         private const val MIN_SEGMENT_MS = 30_000L

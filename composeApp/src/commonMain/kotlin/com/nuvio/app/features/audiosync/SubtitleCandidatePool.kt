@@ -278,13 +278,27 @@ internal class SubtitleCandidatePool(
         var paired: Pair<Candidate, SubtitleAudioAligner.JointMatch>? = null
         for ((candidate, fit) in alternatives) {
             if (abs(fit.shiftMs) > MAX_INTERIOR_SHIFT_MS) continue
-            if (coherent && fit.onset >= 0.15 && fit.overlap > 0.4 &&
+            // Different frame rates provide a cross-check on ambiguous nearby offsets.
+            // Require agreement over the film as well as starts in separate scenes.
+            if (preferred.scale != fit.scale && abs(preferred.shiftMs) <= AudioSyncTracker.NEAR_SHIFT_MS &&
+                abs(fit.shiftMs) <= AudioSyncTracker.NEAR_SHIFT_MS &&
+                minOf(preferred.overlap, fit.overlap) >= 0.7 && minOf(preferred.onset, fit.onset) >= 0.15 &&
+                agreement(target, preferred, candidate.track, fit) >= 0.7
+            ) {
+                val support = AudioSyncTracker.startSupport(starts.rises, target, preferred.scale, preferred.shiftMs)
+                if (support.scenes >= 3 && support.hits >= 8 && support.score >= 3.0) {
+                    val timing = speech.jointEstimate(target, preferred, allowWeakerOverlap = true) ?: continue
+                    return confirmChosen(timing)
+                }
+            }
+            // Two copies with the same timing can both match the same unrelated scene.
+            val sameTiming = selected.scale == fit.scale &&
+                abs(selected.shiftMs - fit.shiftMs) <= AudioSyncTracker.HALF_AGREEMENT_MS
+            if (coherent && !sameTiming && fit.onset >= 0.15 && fit.overlap > 0.4 &&
                 abs(fit.shiftMs) > AudioSyncTracker.NEAR_SHIFT_MS && abs(fit.shiftMs - selected.shiftMs) < 10_000 &&
                 agreement(target, selected, candidate.track, fit) > 0.40
             ) {
-                val model = SubtitleSyncModel(listOf(SubtitleSyncSegment(0L, primary.scale, primary.shiftMs)))
-                finish("the chosen subtitle agrees with independent speech timing")
-                return Winner("", model, "speech agreement", chosen = true)
+                return confirmChosen(primary)
             }
             if (fit.overlap < 0.4 || fit.familyMargin < 0.04 || fit.margin < 0.01 || fit.overlapLoss > 0.04) continue
             val support = AudioSyncTracker.startSupport(starts.rises, candidate.track, fit.scale, fit.shiftMs)
@@ -305,6 +319,12 @@ internal class SubtitleCandidatePool(
         val (candidate, fit) = paired ?: return null
         val timing = speech.jointEstimate(candidate.track, fit, allowWeakerOverlap = true) ?: return null
         return win(candidate, timing.scale, timing.shiftMs, "corroborated speech")
+    }
+
+    private fun confirmChosen(timing: SubtitleAudioAligner.Estimate): Winner {
+        val model = SubtitleSyncModel(listOf(SubtitleSyncSegment(0L, timing.scale, timing.shiftMs)))
+        finish("the chosen subtitle agrees with independent speech timing")
+        return Winner("", model, "speech agreement", chosen = true)
     }
 
     // Pearson correlation of projected dialogue coverage over the common duration.
