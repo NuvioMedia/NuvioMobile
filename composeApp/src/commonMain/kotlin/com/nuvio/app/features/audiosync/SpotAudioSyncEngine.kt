@@ -598,7 +598,7 @@ internal class SpotAudioSyncEngine(
             current.tracker.adopt(winner.model)
             model = winner.model
             estimated = false
-            log("LOCK of the chosen subtitle through the recognised reference: ${winner.model}")
+            log("LOCK of the chosen subtitle via ${winner.method}: ${winner.model}")
             notify(
                 AudioSyncStatus.Synced(
                     offsetMs = winner.model.delayUsAt(playbackPositionMs * 1_000L) / 1_000L,

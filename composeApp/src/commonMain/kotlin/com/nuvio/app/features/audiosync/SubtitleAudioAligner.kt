@@ -250,17 +250,41 @@ internal object SubtitleAudioAligner {
         private val maxLag: Int,
         private val detectorBiasMs: Double,
     ) {
+        // Dense dialogue can give unrelated scenes similar scores. In the fallback
+        // search discount large offsets smoothly and prefer common release rates.
+        // Keep this table out of the normal search and reuse it across the batch.
+        private val offsetPenalties by lazy(LazyThreadSafetyMode.NONE) {
+            DoubleArray(maxLag - minLag + 1) { i ->
+                val offset = abs((maxLag - i) * SpeechTimeline.FRAME_DURATION_MS - detectorBiasMs)
+                0.02 * kotlin.math.ln(1.0 + offset / 1_800.0)
+            }
+        }
+
+        private fun ratePenalty(scale: Double): Double = when (scale) {
+            1.0 -> 0.0
+            25.0 / 23.976, 23.976 / 25.0 -> 0.025
+            25.0 / 24.0, 24.0 / 25.0 -> 0.065
+            else -> 0.045
+        }
+
         // Search all rate/shift pairs together. A long opening without dialogue can make
         // coverage alone look good at many offsets. Line starts distinguish those offsets.
-        fun jointMatch(track: SubtitleSpeechTrack, evidence: JointStarts): JointMatch? {
+        fun jointMatch(
+            track: SubtitleSpeechTrack,
+            evidence: JointStarts,
+            preferCommon: Boolean = false,
+        ): JointMatch? {
             val starts = evidence.prepared
             require(minLag == starts.minLag && maxLag == starts.maxLag && detectorBiasMs == starts.detectorBiasMs)
             val scales = CANDIDATE_SCALES.toList()
             computeCorrelations(track, scales.filter { (track to it) !in correlations })
             // Only the current file needs its onset scores. Reuse the transform
             // and working buffers without keeping seven lag arrays per file.
-            starts.correlations.clear()
-            starts.computeCorrelations(track.starts, scales)
+            if (starts.correlations.size != scales.size || starts.correlations.keys.firstOrNull()?.first !== track.starts) {
+                starts.correlations.clear()
+                starts.computeCorrelations(track.starts, scales)
+            }
+            val penalties = if (preferCommon) offsetPenalties else null
             var top = 0.0
             var best = -1
             var rate = 0.0
@@ -271,10 +295,11 @@ internal object SubtitleAudioAligner {
             for (scale in scales) {
                 val x = correlations.getValue(track to scale)
                 val y = starts.correlations.getValue(track.starts to scale)
+                val penalty = ratePenalty(scale)
                 for (i in x.indices) {
                     if (x[i] > maxOverlap) maxOverlap = x[i]
                     if (y[i] > maxOnset) maxOnset = y[i]
-                    val score = x[i] + y[i]
+                    val score = if (penalties == null) x[i] + y[i] else x[i] + 0.8 * y[i] - penalty - penalties[i]
                     if (score > top) {
                         top = score
                         best = i
@@ -290,9 +315,10 @@ internal object SubtitleAudioAligner {
             for (scale in scales) {
                 val x = correlations.getValue(track to scale)
                 val y = starts.correlations.getValue(track.starts to scale)
+                val penalty = ratePenalty(scale)
                 for (i in x.indices) {
                     if (scale == rate && abs(i - best) * SpeechTimeline.FRAME_DURATION_MS <= 1_000.0) continue
-                    val score = x[i] + y[i]
+                    val score = if (penalties == null) x[i] + y[i] else x[i] + 0.8 * y[i] - penalty - penalties[i]
                     if (score > rival) rival = score
                     if (abs(scale - rate) > 0.002 && score > family) family = score
                 }
@@ -304,7 +330,11 @@ internal object SubtitleAudioAligner {
         // Use the ordinary sub-frame overlap timing when the two peaks agree. Prefer
         // the earlier of the two, since line starts can lead speech. Never jump to a
         // different dialogue line just because its coverage score was slightly higher.
-        fun jointEstimate(track: SubtitleSpeechTrack, fit: JointMatch): Estimate? {
+        fun jointEstimate(
+            track: SubtitleSpeechTrack,
+            fit: JointMatch,
+            allowWeakerOverlap: Boolean = false,
+        ): Estimate? {
             val ordinary = estimate(track, doubleArrayOf(fit.scale)) ?: return null
             if (fit.shiftMs - ordinary.shiftMs in 0.0..400.0) return ordinary
             val frameMs = SpeechTimeline.FRAME_DURATION_MS
@@ -312,9 +342,8 @@ internal object SubtitleAudioAligner {
             val peak = correlationPeak(
                 correlations.getValue(track to fit.scale), maxLag, fit.scale, frameMs, detectorBiasMs, index,
             ) ?: return null
-            // If another stretch of dialogue fits the same rate better, line
-            // starts alone cannot resolve which offset to display.
-            if (peak.separation < 0.0) return null
+            // Only independent scene or file support may overrule a better coverage peak.
+            if (!allowWeakerOverlap && peak.separation < 0.0) return null
             return withEvidence(peak, track)
         }
 
