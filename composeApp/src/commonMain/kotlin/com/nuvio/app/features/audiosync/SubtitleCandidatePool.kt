@@ -37,6 +37,7 @@ internal class SubtitleCandidatePool(
     private class Candidate(val key: String, val track: SubtitleSpeechTrack) {
         /** Frame-rate ratios that fit the video's length; null until the length is known. */
         var scales: DoubleArray? = null
+        var lastJointFrames = 0
     }
 
     private class Reference(val key: String, val track: SubtitleSpeechTrack, val matcher: WordAnchorMatcher)
@@ -198,6 +199,7 @@ internal class SubtitleCandidatePool(
         val batch = List(minOf(BATCH_SIZE, candidates.size)) { candidates[(cursor + it) % candidates.size] }
         cursor = (cursor + batch.size) % candidates.size
         synchronized(lock) { scoredInPass += batch.size }
+        val inconclusive = ArrayList<Candidate>()
         for (candidate in batch) {
             val scales = candidate.scales ?: SubtitleAudioAligner.CANDIDATE_SCALES
             val estimate = speech.estimate(candidate.track, scales)
@@ -207,6 +209,10 @@ internal class SubtitleCandidatePool(
                 )
             ) {
                 if (best == null || estimate.prominence > best.second.prominence) best = candidate to estimate
+            } else if (estimate != null && segments.size >= 2 &&
+                AudioSyncTracker.jointSearchDue(estimate, knownFrames, candidate.lastJointFrames)
+            ) {
+                inconclusive += candidate
             }
             // VAD is probabilistic. Music, sparse dialogue, or a different opening can make a
             // correct file look weak now; a later sampled scene may confirm it. Keep every
@@ -215,6 +221,20 @@ internal class SubtitleCandidatePool(
         best?.let { (candidate, estimate) ->
             log("candidate ${candidate.key} locked by speech detection: $estimate")
             return win(candidate, estimate.scale, estimate.shiftMs, "speech detection")
+        }
+        // A switch needs a wider lead than keeping the viewer's selected file.
+        if (inconclusive.isEmpty()) return null
+        val starts = AudioSyncTracker.prepareJointStarts(segments) ?: return null
+        var rescue: Pair<Candidate, SubtitleAudioAligner.JointMatch>? = null
+        for (candidate in inconclusive) {
+            candidate.lastJointFrames = knownFrames
+            val fit = AudioSyncTracker.jointLock(speech, starts, candidate.track) ?: continue
+            if (fit.margin < 0.07 || candidate.scales?.none { it == fit.scale } == true) continue
+            if (rescue == null || fit.margin > rescue.second.margin) rescue = candidate to fit
+        }
+        rescue?.let { (candidate, fit) ->
+            val timing = speech.jointEstimate(candidate.track, fit) ?: return null
+            return win(candidate, timing.scale, timing.shiftMs, "speech and line starts")
         }
         return null
     }
