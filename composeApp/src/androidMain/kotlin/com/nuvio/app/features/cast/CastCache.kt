@@ -1,6 +1,7 @@
 package com.nuvio.app.features.cast
 
 import android.content.Context
+import android.os.StatFs
 import android.util.Log
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -13,11 +14,22 @@ import java.util.concurrent.TimeUnit
  */
 internal object CastCache {
     private const val TAG = "CastCache"
-    private const val MAX_BYTES = 2L * 1024L * 1024L * 1024L
+    private const val MAX_BYTES = 1L * 1024L * 1024L * 1024L
     private val MAX_AGE_MS = TimeUnit.HOURS.toMillis(12)
 
     fun directory(context: Context): File =
         File(context.cacheDir, "cast").apply { mkdirs() }
+
+    fun availableBytes(context: Context): Long {
+        return try {
+            StatFs(context.cacheDir.absolutePath).availableBytes
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    fun hasSpace(context: Context, requiredBytes: Long = 512L * 1024L * 1024L): Boolean =
+        availableBytes(context) >= requiredBytes
 
     fun createOutput(context: Context): File {
         val dir = directory(context)

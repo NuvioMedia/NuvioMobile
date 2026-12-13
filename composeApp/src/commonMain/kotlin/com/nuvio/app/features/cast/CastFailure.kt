@@ -6,6 +6,7 @@ enum class CastFailure {
     NoWifi,
     TranscodeFailed,
     ProxyFailed,
+    NoSpace,
     SendFailed,
     ScanFailed,
     ConnectionLost,

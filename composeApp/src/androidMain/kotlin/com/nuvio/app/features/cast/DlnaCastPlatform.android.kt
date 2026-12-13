@@ -198,6 +198,9 @@ internal actual object DlnaCastPlatform {
             ?: throw CastPlatformException(CastFailure.NoWifi)
 
         val transcoded = CastTranscoder.shouldTranscode(request)
+        if (transcoded && !CastCache.hasSpace(context)) {
+            throw CastPlatformException(CastFailure.NoSpace)
+        }
         val localFile = if (transcoded) {
             onProgress(0f)
             CastTranscoder.transcode(context, request, onProgress)

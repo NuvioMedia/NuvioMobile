@@ -438,6 +438,7 @@
     <string name="cast_on">Wł.</string>
     <string name="cast_off">Wył.</string>
     <string name="cast_error_connection_lost">Utracono połączenie z telewizorem.</string>
+    <string name="cast_error_no_space">Za mało wolnego miejsca, aby przygotować to źródło dla TV.</string>
     <string name="cast_action">Wyślij na TV</string>
     <string name="cast_section_dlna">POŁĄCZENIE</string>
     <string name="cast_proxy_enabled">Włącz wysyłanie na TV</string>
@@ -446,7 +447,7 @@
     <string name="cast_section_transcode">JAKOŚĆ I KOMPATYBILNOŚĆ</string>
     <string name="cast_transcode_toggle">Transkodowanie zgodności</string>
     <string name="cast_transcode_toggle_desc">Transkoduj do H.264/AAC tylko wtedy, gdy TV nie odtworzy źródła. Pliki tymczasowe są usuwane po zakończeniu.</string>
-    <string name="cast_cache_note">Cache transkodowania ma limit 2 GB i jest czyszczony automatycznie.</string>
+    <string name="cast_cache_note">Pliki tymczasowe transkodowania mają limit 1 GB i są usuwane po zakończeniu.</string>
     <string name="cast_transcode_mode">Tryb poprawy kompatybilności</string>
     <string name="cast_transcode_disabled">Wyłączony</string>
     <string name="cast_transcode_auto">Automatyczny (zalecany)</string>

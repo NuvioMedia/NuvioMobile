@@ -556,6 +556,7 @@
     <string name="cast_on">On</string>
     <string name="cast_off">Off</string>
     <string name="cast_error_connection_lost">Lost connection to the TV.</string>
+    <string name="cast_error_no_space">Not enough free space to prepare this source for the TV.</string>
     <string name="cast_action">Send to TV</string>
     <string name="cast_section_dlna">CONNECTION</string>
     <string name="cast_proxy_enabled">Enable Send to TV</string>
@@ -564,7 +565,7 @@
     <string name="cast_section_transcode">QUALITY &amp; COMPATIBILITY</string>
     <string name="cast_transcode_toggle">Compatibility transcode</string>
     <string name="cast_transcode_toggle_desc">Transcode to H.264/AAC only when the TV cannot play the source. Temporary files are removed after casting.</string>
-    <string name="cast_cache_note">Transcode cache is capped at 2 GB and cleaned automatically.</string>
+    <string name="cast_cache_note">Temporary transcode files are capped at 1 GB and deleted after casting.</string>
     <string name="cast_transcode_mode">Compatibility mode</string>
     <string name="cast_transcode_disabled">Off</string>
     <string name="cast_transcode_auto">Automatic (recommended)</string>

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 data class CastSettingsUiState(
     val castEnabled: Boolean = true,
-    val transcodeEnabled: Boolean = true,
+    val transcodeEnabled: Boolean = false,
 )
 
 object CastSettingsRepository {
@@ -22,9 +22,9 @@ object CastSettingsRepository {
     fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        val transcodeMode = CastSettingsStorage.loadTranscodeMode()
+        val transcodeMode = CastSettingsStorage.loadTranscodeMode()?.uppercase()
         _uiState.value = _uiState.value.copy(
-            transcodeEnabled = transcodeMode?.uppercase() != "OFF",
+            transcodeEnabled = transcodeMode == "AUTO" || transcodeMode == "ALWAYS",
         )
     }
 
