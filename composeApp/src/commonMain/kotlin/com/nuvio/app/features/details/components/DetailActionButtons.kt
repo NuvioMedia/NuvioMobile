@@ -12,14 +12,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -50,9 +53,12 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_play
 import nuvio.composeapp.generated.resources.details_actions_menu_label
 import nuvio.composeapp.generated.resources.hero_add_to_library
+import nuvio.composeapp.generated.resources.hero_library_short
 import nuvio.composeapp.generated.resources.hero_mark_unwatched
 import nuvio.composeapp.generated.resources.hero_mark_watched
+import nuvio.composeapp.generated.resources.hero_open_categories
 import nuvio.composeapp.generated.resources.hero_remove_from_library
+import nuvio.composeapp.generated.resources.hero_watched_short
 import nuvio.composeapp.generated.resources.playback_unavailable
 import nuvio.composeapp.generated.resources.random_episode_title
 import nuvio.composeapp.generated.resources.shuffle_stop
@@ -61,6 +67,7 @@ import org.jetbrains.compose.resources.stringResource
 data class DetailSecondaryAction(
     val label: String,
     val icon: ImageVector,
+    val shortLabel: String? = null,
     val isActive: Boolean = false,
     val onClick: () -> Unit = {},
     val onLongClick: (() -> Unit)? = null,
@@ -170,13 +177,14 @@ fun DetailActionButtons(
                             .width(iconButtonSize * menuProgress)
                             .height(iconButtonSize)
                             .graphicsLayer {
-                                clip = true
+                                clip = menuProgress < 0.99f
                             },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (actionsExpanded || menuProgress > 0.01f) {
                             DetailIconAction(
                                 label = action.label,
+                                shortLabel = action.shortLabel,
                                 icon = action.icon,
                                 active = action.isActive,
                                 progress = menuProgress,
@@ -251,6 +259,7 @@ fun DetailActions(
     isWatched: Boolean,
     isTablet: Boolean,
     shuffleEnabled: Boolean,
+    libraryCategoryLabel: String? = null,
     onPlayClick: () -> Unit,
     onPlayLongClick: (() -> Unit)?,
     onShuffleClick: (() -> Unit)?,
@@ -275,6 +284,7 @@ fun DetailActions(
             add(
                 DetailSecondaryAction(
                     label = stringResource(if (isWatched) Res.string.hero_mark_unwatched else Res.string.hero_mark_watched),
+                    shortLabel = stringResource(Res.string.hero_watched_short),
                     icon = if (isWatched) Icons.Default.CheckCircle else Icons.Default.CheckCircleOutline,
                     isActive = isWatched,
                     onClick = onWatchedClick,
@@ -282,8 +292,11 @@ fun DetailActions(
             )
             add(
                 DetailSecondaryAction(
-                    label = stringResource(if (isSaved) Res.string.hero_remove_from_library else Res.string.hero_add_to_library),
-                    icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.Add,
+                    label = libraryCategoryLabel?.takeIf { it.isNotBlank() }
+                        ?: stringResource(if (isSaved) Res.string.hero_open_categories else Res.string.hero_add_to_library),
+                    shortLabel = libraryCategoryLabel?.takeIf { it.isNotBlank() }
+                        ?: stringResource(Res.string.hero_library_short),
+                    icon = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                     isActive = isSaved,
                     onClick = onSaveClick,
                     onLongClick = onSaveLongClick,
@@ -304,43 +317,70 @@ private fun DetailIconAction(
     progress: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shortLabel: String? = null,
     size: Dp,
     onLongClick: (() -> Unit)? = null,
 ) {
-    Surface(
-        modifier = modifier.graphicsLayer {
-            alpha = progress
-            scaleX = 0.86f + (0.14f * progress)
-            scaleY = 0.86f + (0.14f * progress)
-        },
-        shape = CircleShape,
-        color = if (active) {
-            MaterialTheme.colorScheme.onBackground
-        } else {
-            backdropControlColor(MaterialTheme.colorScheme.surfaceVariant)
-        },
-        contentColor = if (active) {
-            MaterialTheme.colorScheme.background
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        tonalElevation = 6.dp,
+    val labelAlpha = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                    role = Role.Button,
-                ),
-            contentAlignment = Alignment.Center,
+        if (!shortLabel.isNullOrBlank() && labelAlpha > 0.01f) {
+            Surface(
+                modifier = Modifier
+                    .wrapContentSize(unbounded = true)
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-24).dp)
+                    .graphicsLayer { alpha = labelAlpha },
+                shape = RoundedCornerShape(999.dp),
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
+                contentColor = androidx.compose.ui.graphics.Color.White,
+            ) {
+                Text(
+                    text = shortLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Surface(
+            modifier = Modifier.graphicsLayer {
+                alpha = progress
+                scaleX = 0.86f + (0.14f * progress)
+                scaleY = 0.86f + (0.14f * progress)
+            },
+            shape = CircleShape,
+            color = if (active) {
+                MaterialTheme.colorScheme.onBackground
+            } else {
+                backdropControlColor(MaterialTheme.colorScheme.surfaceVariant)
+            },
+            contentColor = if (active) {
+                MaterialTheme.colorScheme.background
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            tonalElevation = 6.dp,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(21.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        role = Role.Button,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
         }
     }
 }

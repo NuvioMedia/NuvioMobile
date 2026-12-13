@@ -1,18 +1,25 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,11 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.DialogOption
 import com.nuvio.app.core.ui.DialogSurface
+import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.features.home.components.ContinueWatchingStylePreview
 import com.nuvio.app.features.watchprogress.ContinueWatchingClickAction
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
@@ -45,6 +58,14 @@ import nuvio.composeapp.generated.resources.settings_continue_watching_click_act
 import nuvio.composeapp.generated.resources.settings_continue_watching_click_action_stream
 import nuvio.composeapp.generated.resources.settings_continue_watching_click_action_stream_desc
 import nuvio.composeapp.generated.resources.settings_continue_watching_click_action_title
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_blur_tag
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_in_progress_badge
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_sample_title
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_thumb_ep
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_thumb_poster
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_title
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_up_next_badge
+import nuvio.composeapp.generated.resources.settings_continue_watching_preview_watched_tag
 import nuvio.composeapp.generated.resources.settings_continue_watching_resume_prompt_description
 import nuvio.composeapp.generated.resources.settings_continue_watching_resume_prompt_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_blur_calendar_title
@@ -117,11 +138,22 @@ internal fun LazyListScope.continueWatchingSettingsContent(
             title = stringResource(Res.string.settings_continue_watching_section_card_style),
             isTablet = isTablet,
         ) {
-            ContinueWatchingStyleSelector(
-                isTablet = isTablet,
-                selectedStyle = style,
-                onStyleSelected = ContinueWatchingPreferencesRepository::setStyle,
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ContinueWatchingInteractivePreview(
+                    style = style,
+                    useEpisodeThumbnails = useEpisodeThumbnails,
+                    blurNextUp = blurNextUp,
+                    isTablet = isTablet,
+                )
+                ContinueWatchingStyleSelector(
+                    isTablet = isTablet,
+                    selectedStyle = style,
+                    onStyleSelected = ContinueWatchingPreferencesRepository::setStyle,
+                )
+            }
         }
     }
     item {
@@ -289,6 +321,414 @@ private fun ContinueWatchingStyleSelector(
                     onClick = { onStyleSelected(style) },
                 )
             }
+        }
+    }
+}
+
+/** Live preview showing how the selected style, thumbnail source, and blur toggle look together. */
+@Composable
+private fun ContinueWatchingInteractivePreview(
+    style: ContinueWatchingSectionStyle,
+    useEpisodeThumbnails: Boolean,
+    blurNextUp: Boolean,
+    isTablet: Boolean,
+) {
+    val episodeThumbnailsApply = style != ContinueWatchingSectionStyle.Poster
+    val useEpisodeArt = episodeThumbnailsApply && useEpisodeThumbnails
+    val effectiveBlurred = useEpisodeArt && blurNextUp
+    val colors = MaterialTheme.colorScheme
+    val sampleTitle = stringResource(Res.string.settings_continue_watching_preview_sample_title)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (isTablet) 16.dp else 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(Res.string.settings_continue_watching_preview_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PreviewStatusPill(
+                        label = stringResource(
+                            if (useEpisodeArt) {
+                                Res.string.settings_continue_watching_preview_thumb_ep
+                            } else {
+                                Res.string.settings_continue_watching_preview_thumb_poster
+                            },
+                        ),
+                        highlighted = false,
+                    )
+                    if (effectiveBlurred) {
+                        PreviewStatusPill(
+                            label = stringResource(Res.string.settings_continue_watching_preview_blur_tag),
+                            highlighted = true,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (isTablet) 14.dp else 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                PreviewContinueWatchingCard(
+                    modifier = Modifier.weight(1f),
+                    style = style,
+                    title = sampleTitle,
+                    subtitle = "S1 · E4",
+                    badgeText = stringResource(Res.string.settings_continue_watching_preview_in_progress_badge),
+                    progress = 0.25f,
+                    isWatched = false,
+                    isBlurred = false,
+                    useEpisodeArt = useEpisodeArt,
+                )
+                PreviewContinueWatchingCard(
+                    modifier = Modifier.weight(1f),
+                    style = style,
+                    title = sampleTitle,
+                    subtitle = "S1 · E5",
+                    badgeText = stringResource(Res.string.settings_continue_watching_preview_up_next_badge),
+                    progress = null,
+                    isWatched = true,
+                    isBlurred = effectiveBlurred,
+                    useEpisodeArt = useEpisodeArt,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewStatusPill(
+    label: String,
+    highlighted: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (highlighted) colors.primaryContainer else colors.surfaceContainerHigh,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = if (highlighted) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PreviewContinueWatchingCard(
+    style: ContinueWatchingSectionStyle,
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    progress: Float?,
+    isWatched: Boolean,
+    isBlurred: Boolean,
+    useEpisodeArt: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val artBrush = if (useEpisodeArt) {
+        Brush.linearGradient(
+            listOf(Color(0xFF1D3557), Color(0xFF457B9D), Color(0xFF2B2D42)),
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(Color(0xFF3A1C71), Color(0xFFD76D77), Color(0xFF2C1654)),
+        )
+    }
+    when (style) {
+        ContinueWatchingSectionStyle.Card -> {
+            Box(
+                modifier = modifier
+                    .height(92.dp)
+                    .clip(RoundedCornerShape(10.dp)),
+            ) {
+                PreviewArtworkLayer(
+                    brush = artBrush,
+                    isBlurred = isBlurred,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.85f),
+                            ),
+                        ),
+                )
+                PreviewTopBadge(
+                    badgeText = badgeText,
+                    isWatched = isWatched,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                progress?.let { fraction ->
+                    NuvioProgressBar(
+                        progress = fraction,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        height = 3.dp,
+                        trackColor = Color.White.copy(alpha = 0.25f),
+                    )
+                }
+            }
+        }
+
+        ContinueWatchingSectionStyle.Wide -> {
+            Row(
+                modifier = modifier
+                    .height(82.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surface),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(66.dp)
+                        .fillMaxHeight(),
+                ) {
+                    PreviewArtworkLayer(
+                        brush = artBrush,
+                        isBlurred = isBlurred,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (isWatched) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(Res.string.settings_continue_watching_preview_watched_tag),
+                            tint = colors.primary,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(14.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(20.dp),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = if (progress != null) colors.primary else colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (progress != null) {
+                        NuvioProgressBar(
+                            progress = progress,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 3.dp,
+                            trackColor = colors.surfaceVariant,
+                        )
+                    } else {
+                        PreviewStatusPill(
+                            label = stringResource(Res.string.settings_continue_watching_preview_watched_tag),
+                            highlighted = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        ContinueWatchingSectionStyle.Poster -> {
+            Column(
+                modifier = modifier,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(74.dp)
+                        .height(104.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                ) {
+                    PreviewArtworkLayer(
+                        brush = artBrush,
+                        isBlurred = isBlurred,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (isWatched) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(Res.string.settings_continue_watching_preview_watched_tag),
+                            tint = colors.primary,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(5.dp)
+                                .size(15.dp),
+                        )
+                    }
+                    if (progress != null) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(6.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.Black.copy(alpha = 0.72f),
+                        ) {
+                            NuvioProgressBar(
+                                progress = progress,
+                                modifier = Modifier
+                                    .width(48.dp)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                height = 3.dp,
+                                trackColor = Color.White.copy(alpha = 0.22f),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (progress != null) badgeText else subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = if (progress != null) colors.primary else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewArtworkLayer(
+    brush: Brush,
+    isBlurred: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isBlurred) Modifier.blur(12.dp) else Modifier)
+                .background(brush),
+        )
+        if (isBlurred) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BlurOn,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewTopBadge(
+    badgeText: String,
+    isWatched: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = Color.Black.copy(alpha = 0.70f),
+        ) {
+            Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            )
+        }
+        if (isWatched) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = stringResource(Res.string.settings_continue_watching_preview_watched_tag),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
         }
     }
 }

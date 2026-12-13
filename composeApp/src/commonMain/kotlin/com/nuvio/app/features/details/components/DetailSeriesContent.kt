@@ -87,6 +87,7 @@ import com.nuvio.app.features.details.seasonSortKey
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.watching.application.WatchingState
+import com.nuvio.app.supportsEpisodeArtworkBlur
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -810,7 +811,9 @@ private fun EpisodeHorizontalCard(
     val formattedDate = remember(video.released) { video.released?.let { formatCompactReleaseDate(it) } }
     val runtimeLabel = remember(video.runtime) { video.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime) }
     val imageUrl = video.thumbnail ?: fallbackImage
-    val visibleProgressEntry = progressEntry?.takeIf { it.durationMs > 0L && !it.isCompleted }
+    val resumeEntry = progressEntry?.takeIf { !it.isCompleted && (it.durationMs > 0L || it.lastPositionMs > 0L) }
+    val resumeLabel = resumeEntry?.let(::formatEpisodeResumeProgress)
+    val visibleProgressEntry = resumeEntry?.takeIf { it.durationMs > 0L }
     val progressBarHeight = 4.dp
     val progressBarContentSpacing = 6.dp
     val progressBarBottomSpacing = 8.dp
@@ -819,6 +822,7 @@ private fun EpisodeHorizontalCard(
     } else {
         metrics.contentBottomPadding
     }
+    val shouldBlurArtwork = isEpisodic && blurUnwatchedEpisodes && !isWatched
     Box(
         modifier = Modifier
             .width(metrics.cardWidth)
@@ -833,12 +837,11 @@ private fun EpisodeHorizontalCard(
             .posterCardClickable(
                 onClick = onClick,
                 onLongClick = onLongPress,
-                zoomImageUrl = imageUrl,
+                zoomImageUrl = imageUrl.takeUnless { shouldBlurArtwork },
                 zoomCornerRadius = metrics.cornerRadius,
             ),
     ) {
-        val shouldBlurArtwork = isEpisodic && blurUnwatchedEpisodes && !isWatched
-        if (imageUrl != null) {
+        if (imageUrl != null && (!shouldBlurArtwork || supportsEpisodeArtworkBlur)) {
             AsyncImage(
                 model = imageUrl,
                 contentDescription = video.title,
@@ -926,12 +929,23 @@ private fun EpisodeHorizontalCard(
                 )
             }
 
-            if (runtimeLabel != null || ratingLabel != null || formattedDate != null) {
+            if (resumeLabel != null || runtimeLabel != null || ratingLabel != null || formattedDate != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    resumeLabel?.let { resume ->
+                        Text(
+                            text = resume,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = metrics.metaTextSize,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                    }
                     runtimeLabel?.let { runtime ->
                         Text(
                             text = runtime,
@@ -1235,7 +1249,7 @@ private fun EpisodeListCard(
             ) {
                 val imageUrl = video.thumbnail ?: fallbackImage
                 val shouldBlurArtwork = isEpisodic && blurUnwatchedEpisodes && !isWatched
-                if (imageUrl != null) {
+                if (imageUrl != null && (!shouldBlurArtwork || supportsEpisodeArtworkBlur)) {
                     AsyncImage(
                         model = imageUrl,
                         contentDescription = video.title,
@@ -1314,11 +1328,25 @@ private fun EpisodeListCard(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                if (formattedDate != null || ratingLabel != null) {
+                val listResumeLabel = progressEntry
+                    ?.takeIf { !it.isCompleted && (it.durationMs > 0L || it.lastPositionMs > 0L) }
+                    ?.let(::formatEpisodeResumeProgress)
+                if (listResumeLabel != null || formattedDate != null || ratingLabel != null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        listResumeLabel?.let { resume ->
+                            Text(
+                                text = resume,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = sizing.metaTextSize,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
                         formattedDate?.let { date ->
                             Text(
                                 text = date,
@@ -1549,4 +1577,41 @@ private fun formatEpisodeRating(rating: Double): String {
     val whole = roundedTenths / 10
     val tenth = (roundedTenths % 10).absoluteValue
     return "$whole.$tenth"
+}
+
+internal fun formatEpisodeResumeTimestamp(positionMs: Long): String {
+    val totalSeconds = (positionMs.coerceAtLeast(0L) / 1_000L)
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    val secPadded = seconds.toString().padStart(2, '0')
+    return if (hours > 0L) {
+        "$hours:${minutes.toString().padStart(2, '0')}:$secPadded"
+    } else {
+        "$minutes:$secPadded"
+    }
+}
+
+internal fun formatEpisodeRemainingLabel(remainingMs: Long): String {
+    val totalSeconds = (remainingMs.coerceAtLeast(0L) / 1_000L)
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return when {
+        hours > 0L -> "${hours}h ${minutes}m left"
+        minutes > 0L -> "${minutes}m left"
+        else -> "${seconds}s left"
+    }
+}
+
+internal fun formatEpisodeResumeProgress(entry: WatchProgressEntry): String? {
+    if (entry.isCompleted || entry.lastPositionMs <= 0L) return null
+    val current = formatEpisodeResumeTimestamp(entry.lastPositionMs)
+    return if (entry.durationMs > 0L) {
+        val total = formatEpisodeResumeTimestamp(entry.durationMs)
+        val remaining = formatEpisodeRemainingLabel((entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L))
+        "$current / $total · $remaining"
+    } else {
+        current
+    }
 }
