@@ -182,6 +182,7 @@ import com.kmpalette.extensions.painter.rememberPainterDominantColorState
 import com.nuvio.app.core.ui.platformPhysicalTopInset
 import com.nuvio.app.navigation.DetailEpisodeFocus
 import com.nuvio.app.navigation.LocalUseNativeNavigation
+import com.nuvio.app.supportsEpisodeArtworkBlur
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
@@ -565,6 +566,28 @@ fun MetaDetailsScreen(
                         }
                         Unit
                     }
+                }
+                val availableListTabs = remember(
+                    meta.id,
+                    meta.type,
+                    libraryUiState.items,
+                    libraryUiState.sections,
+                    libraryUiState.sourceMode,
+                ) {
+                    LibraryRepository.libraryListTabs(meta.toLibraryItem(savedAtEpochMs = 0L))
+                }
+                val hasListPicker = availableListTabs.size > 1
+                val activeLibraryCategoryLabel = remember(
+                    meta.id,
+                    libraryUiState.items,
+                    libraryUiState.sections,
+                    availableListTabs,
+                ) {
+                    LibraryRepository.savedItem(meta.id)
+                        ?.listKeys
+                        ?.firstNotNullOfOrNull { key ->
+                            availableListTabs.firstOrNull { tab -> tab.key == key }?.title
+                        }
                 }
                 val toggleSaved = remember(meta, trackingListsUpdateFailedMessage) {
                     {
@@ -1274,11 +1297,12 @@ fun MetaDetailsScreen(
                                                             isWatched = isWatched,
                                                             isTablet = true,
                                                             shuffleEnabled = shuffleSettings.enabled,
+                                                            libraryCategoryLabel = activeLibraryCategoryLabel,
                                                             onPlayClick = onPrimaryPlayClick,
                                                             onPlayLongClick = if (showManualPlayOption) onPrimaryPlayLongClick else null,
                                                             onShuffleClick = onShuffleClick,
                                                             onWatchedClick = toggleWatched,
-                                                            onSaveClick = toggleSaved,
+                                                            onSaveClick = if (hasListPicker) openLibraryListPicker else toggleSaved,
                                                             onSaveLongClick = openLibraryListPicker,
                                                         )
                                                     }
@@ -1322,11 +1346,12 @@ fun MetaDetailsScreen(
                                         isPrimaryPlayEnabled = isPrimaryPlayEnabled,
                                         isSaved = isSaved,
                                         isWatched = isWatched,
+                                        libraryCategoryLabel = activeLibraryCategoryLabel,
                                         onPrimaryPlayClick = onPrimaryPlayClick,
                                         onShuffleClick = onShuffleClick,
                                         shuffleEnabled = shuffleSettings.enabled,
                                         onPrimaryPlayLongClick = onPrimaryPlayLongClick,
-                                        onSaveClick = toggleSaved,
+                                        onSaveClick = if (hasListPicker) openLibraryListPicker else toggleSaved,
                                         onSaveLongClick = openLibraryListPicker,
                                         onWatchedClick = toggleWatched,
                                         showManualPlayOption = showManualPlayOption,
@@ -1452,7 +1477,7 @@ fun MetaDetailsScreen(
                                 null
                             },
                             onBack = onBackFromDetails,
-                            onToggleSaved = toggleSaved,
+                            onToggleSaved = if (hasListPicker) openLibraryListPicker else toggleSaved,
                         )
 
                         selectedEpisodeForActions
@@ -1782,12 +1807,14 @@ fun MetaDetailsScreen(
             val episodeRating = remember(meta, selectedEpisode) {
                 TrackingRatings.current(meta.ratingReference(selectedEpisode))
             }
+            val blurArtwork = metaScreenSettingsUiState.blurUnwatchedEpisodes && !isSelectedEpisodeWatched
             NuvioPosterZoomActionOverlay(
-                imageUrl = zoomAnchor.imageUrl ?: selectedEpisode.thumbnail ?: meta.background ?: meta.poster,
+                imageUrl = (zoomAnchor.imageUrl ?: selectedEpisode.thumbnail ?: meta.background ?: meta.poster)
+                    .takeUnless { blurArtwork && !supportsEpisodeArtworkBlur },
                 title = selectedEpisode.title,
                 subtitle = localizedSeasonEpisodeCode(selectedEpisode.season, selectedEpisode.episode) ?: seasonLabel,
                 isWatched = isSelectedEpisodeWatched,
-                blurred = metaScreenSettingsUiState.blurUnwatchedEpisodes && !isSelectedEpisodeWatched,
+                blurred = blurArtwork,
                 depthSurface = NuvioCardDepthSurface.EpisodeCards,
                 anchor = zoomAnchor,
                 actions = buildList {
@@ -2130,6 +2157,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     isPrimaryPlayEnabled: Boolean,
     isSaved: Boolean,
     isWatched: Boolean,
+    libraryCategoryLabel: String? = null,
     onPrimaryPlayClick: () -> Unit,
     onShuffleClick: (() -> Unit)?,
     shuffleEnabled: Boolean,
@@ -2193,6 +2221,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     isPrimaryPlayEnabled = isPrimaryPlayEnabled,
                     isSaved = isSaved,
                     isWatched = isWatched,
+                    libraryCategoryLabel = libraryCategoryLabel,
                     onPrimaryPlayClick = onPrimaryPlayClick,
                     onShuffleClick = onShuffleClick,
                     shuffleEnabled = shuffleEnabled,
@@ -2373,6 +2402,7 @@ private fun ConfiguredMetaSections(
     isPrimaryPlayEnabled: Boolean,
     isSaved: Boolean,
     isWatched: Boolean,
+    libraryCategoryLabel: String? = null,
     onPrimaryPlayClick: () -> Unit,
     onShuffleClick: (() -> Unit)?,
     shuffleEnabled: Boolean,
@@ -2426,6 +2456,7 @@ private fun ConfiguredMetaSections(
                     isWatched = isWatched,
                     isTablet = isTablet,
                     shuffleEnabled = shuffleEnabled,
+                    libraryCategoryLabel = libraryCategoryLabel,
                     onPlayClick = onPrimaryPlayClick,
                     onPlayLongClick = if (showManualPlayOption) onPrimaryPlayLongClick else null,
                     onShuffleClick = onShuffleClick,

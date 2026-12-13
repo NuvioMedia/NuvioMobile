@@ -2655,4 +2655,19 @@
     </plurals>
     <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer with higher quality processing.</string>
     <string name="player_android_libmpv_output_gpu_desc">Compatibility renderer for devices that have issues with GPU next.</string>
+    <string name="hero_library_short">Lists</string>
+    <string name="hero_watched_short">Watched</string>
+    <string name="hero_open_categories">Choose list or category</string>
+    <string name="settings_continue_watching_preview_title">LIVE PREVIEW</string>
+    <string name="settings_continue_watching_preview_sample_title">Sample Series</string>
+    <string name="settings_continue_watching_preview_in_progress_badge">4:00 / 24:00 · 20m left</string>
+    <string name="settings_continue_watching_preview_up_next_badge">Up Next · E5</string>
+    <string name="settings_continue_watching_preview_blur_tag">Blurred</string>
+    <string name="settings_continue_watching_preview_watched_tag">Watched</string>
+    <string name="settings_continue_watching_preview_thumb_ep">Episode art</string>
+    <string name="settings_continue_watching_preview_thumb_poster">Show poster</string>
+    <string name="settings_meta_episode_preview_episode_title">Episode 4</string>
+    <string name="settings_meta_episode_preview_meta">24m · Apr 12</string>
+    <string name="settings_meta_episode_preview_code">S1 · E4</string>
+    <string name="settings_meta_episode_preview_resume">4:00 / 24:00 · 20m left</string>
 </resources>

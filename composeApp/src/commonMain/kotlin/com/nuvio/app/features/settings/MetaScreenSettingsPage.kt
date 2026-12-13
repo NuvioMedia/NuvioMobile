@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,10 +27,14 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,17 +54,24 @@ import nuvio.composeapp.generated.resources.shuffle_save_failed
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.build.TrailerPlaybackMode
 import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.NuvioActionLabel
+import com.nuvio.app.core.ui.NuvioProgressBar
+import com.nuvio.app.features.details.EpisodeRatingsVisibility
 import com.nuvio.app.features.details.MetaEpisodeCardStyle
 import com.nuvio.app.features.details.MetaScreenBackgroundMode
 import com.nuvio.app.features.details.MetaScreenSectionItem
@@ -84,6 +99,10 @@ import nuvio.composeapp.generated.resources.settings_meta_hero_trailer_playback_
 import nuvio.composeapp.generated.resources.settings_meta_hero_trailer_playback_description_direct_only
 import nuvio.composeapp.generated.resources.settings_meta_episode_cards
 import nuvio.composeapp.generated.resources.settings_meta_episode_cards_description
+import nuvio.composeapp.generated.resources.settings_meta_episode_preview_code
+import nuvio.composeapp.generated.resources.settings_meta_episode_preview_episode_title
+import nuvio.composeapp.generated.resources.settings_meta_episode_preview_meta
+import nuvio.composeapp.generated.resources.settings_meta_episode_preview_resume
 import nuvio.composeapp.generated.resources.settings_meta_episode_style_horizontal
 import nuvio.composeapp.generated.resources.settings_meta_episode_style_horizontal_description
 import nuvio.composeapp.generated.resources.settings_meta_episode_style_list
@@ -204,6 +223,8 @@ internal fun LazyListScope.metaScreenSettingsContent(
                 MetaEpisodeCardStyleSelector(
                     isTablet = isTablet,
                     selectedStyle = uiState.episodeCardStyle,
+                    blurUnwatchedEpisodes = uiState.blurUnwatchedEpisodes,
+                    episodeRatingsVisibility = uiState.episodeRatingsVisibility,
                     onStyleSelected = MetaScreenSettingsRepository::setEpisodeCardStyle,
                 )
                 SettingsGroupDivider(isTablet = isTablet)
@@ -446,6 +467,8 @@ private val MetaScreenBackgroundMode.descriptionRes: StringResource
 private fun MetaEpisodeCardStyleSelector(
     isTablet: Boolean,
     selectedStyle: MetaEpisodeCardStyle,
+    blurUnwatchedEpisodes: Boolean,
+    episodeRatingsVisibility: EpisodeRatingsVisibility,
     onStyleSelected: (MetaEpisodeCardStyle) -> Unit,
 ) {
     Column(
@@ -467,7 +490,7 @@ private fun MetaEpisodeCardStyleSelector(
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isTablet) 12.dp else 8.dp),
         ) {
             MetaEpisodeCardStyle.entries.forEach { style ->
                 Box(modifier = Modifier.weight(1f)) {
@@ -475,6 +498,8 @@ private fun MetaEpisodeCardStyleSelector(
                         style = style,
                         selected = selectedStyle == style,
                         isTablet = isTablet,
+                        blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                        showEpisodeRating = episodeRatingsVisibility.showRating(isWatched = false),
                         onClick = { onStyleSelected(style) },
                     )
                 }
@@ -488,6 +513,8 @@ private fun MetaEpisodeCardStyleOption(
     style: MetaEpisodeCardStyle,
     selected: Boolean,
     isTablet: Boolean,
+    blurUnwatchedEpisodes: Boolean,
+    showEpisodeRating: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -504,36 +531,52 @@ private fun MetaEpisodeCardStyleOption(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+                .padding(
+                    horizontal = if (isTablet) 12.dp else 10.dp,
+                    vertical = if (isTablet) 14.dp else 10.dp,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isTablet) 8.dp else 6.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(if (isTablet) 24.dp else 18.dp)
+                        .alpha(if (selected) 1f else 0f),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(148.dp),
+                    .height(if (isTablet) 124.dp else 108.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                MetaEpisodeCardStylePreview(style = style)
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.align(Alignment.TopEnd).size(if (isTablet) 24.dp else 18.dp),
-                    )
-                }
+                MetaEpisodeCardStylePreview(
+                    style = style,
+                    blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                    showEpisodeRating = showEpisodeRating,
+                )
             }
             Text(
                 text = stringResource(style.labelRes),
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (isTablet) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stringResource(style.descriptionRes),
-                style = if (isTablet) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelMedium,
+                style = if (isTablet) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -579,99 +622,354 @@ private val MetaScreenSectionKey.descriptionRes: StringResource
         MetaScreenSectionKey.MORE_LIKE_THIS -> Res.string.settings_meta_more_like_this_description
     }
 
+/** Visual miniature of Horizontal and List episode cards reflecting blur and rating settings. */
 @Composable
 private fun MetaEpisodeCardStylePreview(
     style: MetaEpisodeCardStyle,
+    blurUnwatchedEpisodes: Boolean,
+    showEpisodeRating: Boolean,
 ) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        when (style) {
-            MetaEpisodeCardStyle.Horizontal -> {
+    val colors = MaterialTheme.colorScheme
+    val codeLabel = stringResource(Res.string.settings_meta_episode_preview_code)
+    val episodeTitle = stringResource(Res.string.settings_meta_episode_preview_episode_title)
+    val metaLabel = stringResource(Res.string.settings_meta_episode_preview_meta)
+    val resumeLabel = stringResource(Res.string.settings_meta_episode_preview_resume)
+    val primaryArtBrush = remember {
+        Brush.linearGradient(
+            listOf(Color(0xFF162447), Color(0xFF1F4068), Color(0xFF2C5364)),
+        )
+    }
+    val secondaryArtBrush = remember {
+        Brush.linearGradient(
+            listOf(Color(0xFF3A1C71), Color(0xFFD76D77), Color(0xFF2B2D42)),
+        )
+    }
+
+    when (style) {
+        MetaEpisodeCardStyle.Horizontal -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(98.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Box(
                     modifier = Modifier
-                        .width(128.dp)
-                        .height(80.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)),
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, colors.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
                 ) {
+                    EpisodePreviewThumbnail(
+                        brush = primaryArtBrush,
+                        accentColor = Color(0xFF7FD1AE),
+                        isBlurred = blurUnwatchedEpisodes,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.15f),
+                                    0.45f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.88f),
+                                ),
+                            ),
+                    )
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(26.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f)),
-                    )
-                    Box(
+                            .align(Alignment.TopCenter)
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EpisodePreviewBadge(text = codeLabel)
+                        if (showEpisodeRating) {
+                            EpisodePreviewRatingPill(ratingText = "8.7")
+                        }
+                    }
+                    Column(
                         modifier = Modifier
-                            .width(42.dp)
-                            .height(7.dp)
-                            .align(Alignment.TopStart)
-                            .padding(start = 6.dp, top = 6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.26f)),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(72.dp)
-                            .height(6.dp)
                             .align(Alignment.BottomStart)
-                            .padding(start = 8.dp, bottom = 8.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
+                            .fillMaxWidth()
+                            .padding(horizontal = 7.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = episodeTitle,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = metaLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        NuvioProgressBar(
+                            progress = 0.36f,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            height = 3.dp,
+                            trackColor = Color.White.copy(alpha = 0.25f),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))
+                        .border(
+                            1.dp,
+                            colors.outlineVariant.copy(alpha = 0.25f),
+                            RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp),
+                        ),
+                ) {
+                    EpisodePreviewThumbnail(
+                        brush = secondaryArtBrush,
+                        accentColor = Color(0xFFFFB4A2),
+                        isBlurred = blurUnwatchedEpisodes,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.35f)),
                     )
                 }
             }
+        }
 
-            MetaEpisodeCardStyle.List -> {
-                Row(
-                    modifier = Modifier
-                        .width(132.dp)
-                        .height(78.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(48.dp)
-                            .height(78.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
+        MetaEpisodeCardStyle.List -> {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                EpisodePreviewListRow(
+                    code = codeLabel,
+                    title = episodeTitle,
+                    subtitle = resumeLabel,
+                    progress = 0.36f,
+                    ratingText = if (showEpisodeRating) "8.7" else null,
+                    artBrush = primaryArtBrush,
+                    accentColor = Color(0xFF7FD1AE),
+                    isBlurred = false,
+                )
+                EpisodePreviewListRow(
+                    code = "S1 · E5",
+                    title = "Next Up",
+                    subtitle = metaLabel,
+                    progress = null,
+                    ratingText = if (showEpisodeRating) "8.9" else null,
+                    artBrush = secondaryArtBrush,
+                    accentColor = Color(0xFFFFB4A2),
+                    isBlurred = blurUnwatchedEpisodes,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodePreviewListRow(
+    code: String,
+    title: String,
+    subtitle: String,
+    progress: Float?,
+    ratingText: String?,
+    artBrush: Brush,
+    accentColor: Color,
+    isBlurred: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(colors.surfaceContainerHigh)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.28f), RoundedCornerShape(9.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(50.dp)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            EpisodePreviewThumbnail(
+                brush = artBrush,
+                accentColor = accentColor,
+                isBlurred = isBlurred,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!isBlurred) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(horizontal = 7.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$code · $title",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (ratingText != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(start = 4.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.82f)
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFC857),
+                            modifier = Modifier.size(9.dp),
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.52f)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        Text(
+                            text = ratingText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
             }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                color = if (progress != null) colors.primary else colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (progress != null) {
+                NuvioProgressBar(
+                    progress = progress,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 2.5.dp,
+                    trackColor = colors.surfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodePreviewThumbnail(
+    brush: Brush,
+    accentColor: Color,
+    isBlurred: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isBlurred) Modifier.blur(10.dp) else Modifier)
+                .background(brush),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 8.dp, y = (-6).dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.28f)),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-10).dp, y = 10.dp)
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f)),
+            )
+        }
+        if (isBlurred) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BlurOn,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodePreviewBadge(text: String) {
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = Color.Black.copy(alpha = 0.68f),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+            color = Color.White,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun EpisodePreviewRatingPill(ratingText: String) {
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = Color.Black.copy(alpha = 0.68f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Star,
+                contentDescription = null,
+                tint = Color(0xFFFFC857),
+                modifier = Modifier.size(8.5.dp),
+            )
+            Text(
+                text = ratingText,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                color = Color.White,
+                maxLines = 1,
+            )
         }
     }
 }
