@@ -899,6 +899,14 @@ object ExternalExtensionRunner {
                         return@mapNotNull null
                     }
                 }
+                // For non-anime series with known targetSeason, reject explicit mismatched season numbers;
+                // results with no explicit season marker remain unchanged.
+                if (!isMovie && !strictSeasonMarker && targetSeason != null) {
+                    val explicitResultSeason = extractSeasonNumber(result.name)
+                    if (explicitResultSeason != null && explicitResultSeason != targetSeason) {
+                        return@mapNotNull null
+                    }
+                }
                 // Year check: hard reject when both years known and differ by >1.
                 if (targetYear != null && resultYear != null &&
                     kotlin.math.abs(targetYear - resultYear) > 1) {

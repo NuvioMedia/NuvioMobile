@@ -336,4 +336,78 @@ class PluginTitleMatchTest {
             "Expected 'Season 2' to be rejected for S1",
         )
     }
+
+    @Test
+    fun findBestMatchNonAnimeExplicitSeasonGuard() {
+        val season3Wrong = testApi.newTvSeriesSearchResponse(
+            name = "مسلسل Percy Jackson and the Olympians الموسم الثالث",
+            url = "https://example.com/pj-s3",
+            type = TvType.TvSeries,
+        ) { year = 2023 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season3Wrong),
+                candidateTitles = listOf("Percy Jackson and the Olympians"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = false,
+                targetSeason = 2,
+            ),
+            "Expected 'الموسم الثالث' to be rejected for non-anime S2",
+        )
+
+        val season2Right = testApi.newTvSeriesSearchResponse(
+            name = "مسلسل Percy Jackson and the Olympians الموسم الثاني",
+            url = "https://example.com/pj-s2",
+            type = TvType.TvSeries,
+        ) { year = 2023 }
+        assertEquals(
+            season2Right,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season2Right),
+                candidateTitles = listOf("Percy Jackson and the Olympians"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = false,
+                targetSeason = 2,
+            ),
+            "Expected 'الموسم الثاني' to be accepted for non-anime S2",
+        )
+
+        val unseasoned = testApi.newTvSeriesSearchResponse(
+            name = "Percy Jackson and the Olympians",
+            url = "https://example.com/pj",
+            type = TvType.TvSeries,
+        ) { year = 2023 }
+        assertEquals(
+            unseasoned,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(unseasoned),
+                candidateTitles = listOf("Percy Jackson and the Olympians"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = false,
+                targetSeason = 2,
+            ),
+            "Expected unseasoned result to remain accepted for non-anime S2",
+        )
+
+        val movieResult = testApi.newMovieSearchResponse(
+            name = "Companion Season 3",
+            url = "https://example.com/companion",
+            type = TvType.Movie,
+        ) { year = 2025 }
+        assertEquals(
+            movieResult,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(movieResult),
+                candidateTitles = listOf("Companion"),
+                targetYear = 2025,
+                mediaType = "movie",
+                strictSeasonMarker = false,
+                targetSeason = 2,
+            ),
+            "Expected movies to remain unchanged even with targetSeason set",
+        )
+    }
 }
