@@ -159,7 +159,7 @@ internal class NrFallbackCoordinator(
         installedAddonOrder: List<String>,
         preferredGroupIds: Set<String>,
         uiState: MutableStateFlow<StreamsUiState>,
-        isPrimaryEmpty: () -> Boolean,
+        isPrimaryEmpty: suspend () -> Boolean,
     ) {
         if (fallbackGroups.isEmpty()) return
         val ctx = NrFallbackSearchContext(

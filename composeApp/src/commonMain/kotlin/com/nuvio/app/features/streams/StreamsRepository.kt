@@ -542,7 +542,7 @@ object StreamsRepository {
                 null
             }
 
-            val primaryPluginStreams = mutableListOf<StreamItem>()
+            val primaryPluginStreams = SynchronizedStreamList()
             nrFallback.arm(this, scope, requestToken, requestKey, type, videoId, season, episode, routing.fallbackGroups, installedAddonOrder, preferredGroupIds, _uiState) { primaryPluginStreams.isEmpty() }
 
             StreamSearchSessions.search(
@@ -557,7 +557,7 @@ object StreamsRepository {
                     }
 
                     is StreamLoadCompletion.PluginScraper -> {
-                        primaryPluginStreams += completion.streams
+                        primaryPluginStreams.addAll(completion.streams)
                         val remaining = (pluginRemainingByAddonId[completion.addonId] ?: 1) - 1
                         pluginRemainingByAddonId[completion.addonId] = remaining.coerceAtLeast(0)
                         if (!completion.error.isNullOrBlank() && pluginFirstErrorByAddonId[completion.addonId].isNullOrBlank()) {
@@ -636,7 +636,7 @@ object StreamsRepository {
                 settleAutoPlay(evaluateAutoPlay())
             }
             timeoutJob?.cancel()
-            nrFallback.onPrimaryCompleted(scope, primaryPluginStreams, _uiState)
+            nrFallback.onPrimaryCompleted(scope, primaryPluginStreams.snapshot(), _uiState)
         }
     }
 

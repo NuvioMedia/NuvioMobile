@@ -7,6 +7,8 @@ import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.streams_plugin_repository_fallback
 import org.jetbrains.compose.resources.getString
@@ -27,6 +29,27 @@ internal data class PluginProviderGroup(
     val addonName: String,
     val scrapers: List<PluginScraper>,
 )
+
+/** Thread-safe stream list protected by a [Mutex] for concurrent producer/reader access. */
+internal class SynchronizedStreamList {
+    private val mutex = Mutex()
+    private val items = mutableListOf<StreamItem>()
+
+    suspend fun addAll(streams: List<StreamItem>) {
+        if (streams.isEmpty()) return
+        mutex.withLock {
+            items += streams
+        }
+    }
+
+    suspend fun isEmpty(): Boolean = mutex.withLock {
+        items.isEmpty()
+    }
+
+    suspend fun snapshot(): List<StreamItem> = mutex.withLock {
+        items.toList()
+    }
+}
 
 internal sealed interface StreamLoadCompletion {
     data class Addon(val group: AddonStreamGroup) : StreamLoadCompletion

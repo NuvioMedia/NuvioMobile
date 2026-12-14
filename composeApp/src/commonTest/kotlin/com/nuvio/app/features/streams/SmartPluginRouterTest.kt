@@ -624,4 +624,35 @@ class SmartPluginRouterTest {
         coordinator.reset()
         advanceUntilIdle()
     }
+
+    @Test
+    fun synchronizedStreamListHandlesConcurrentWritesAndReadsSafely() = runBlocking {
+        val list = SynchronizedStreamList()
+        val gate = CompletableDeferred<Unit>()
+        val jobs = withContext(Dispatchers.Default) {
+            val writers = (1..20).map { writerIdx ->
+                launch {
+                    gate.await()
+                    repeat(25) { itemIdx ->
+                        list.addAll(listOf(stream("W$writerIdx-$itemIdx")))
+                    }
+                }
+            }
+            val readers = (1..10).map {
+                launch {
+                    gate.await()
+                    repeat(25) {
+                        list.isEmpty()
+                        list.snapshot()
+                    }
+                }
+            }
+            gate.complete(Unit)
+            writers + readers
+        }
+        jobs.forEach { it.join() }
+
+        assertFalse(list.isEmpty())
+        assertEquals(500, list.snapshot().size)
+    }
 }
