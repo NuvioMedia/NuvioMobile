@@ -1,0 +1,243 @@
+package com.nuvio.app.features.plugins.cloudstream
+
+import android.util.Log
+import com.lagradost.cloudstream3.app
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.DecodeSequenceMode
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeToSequence
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+
+private const val TAG = "AnimeIdMapper"
+private const val INDEX_FILE_NAME = "anime_tmdb_index.json"
+private const val WEEKLY_REFRESH_MS = 7L * 24L * 60L * 60L * 1000L
+private const val DOWNLOAD_TIMEOUT_MS = 15_000L
+
+private val ANIME_LIST_URLS = listOf(
+    "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json",
+    "https://cdn.jsdelivr.net/gh/Fribb/anime-lists@master/anime-list-mini.json",
+)
+
+@Serializable
+internal data class CompactAnimeIndexEntry(
+    val s: Int,
+    val off: Int = 0,
+    val al: Int? = null,
+    val kt: Int? = null,
+    val mal: Int? = null,
+)
+
+@Serializable
+internal data class CompactAnimeIndexFile(
+    val updatedAtMs: Long = 0L,
+    val entries: Map<String, List<CompactAnimeIndexEntry>> = emptyMap(),
+)
+
+@Serializable
+private data class RawAnimeListEntry(
+    val type: String? = null,
+    @SerialName("anilist_id") val anilistId: Int? = null,
+    @SerialName("kitsu_id") val kitsuId: Int? = null,
+    @SerialName("mal_id") val malId: Int? = null,
+    @SerialName("themoviedb_id") val themoviedbId: RawTmdbId? = null,
+    val season: RawSeasonInfo? = null,
+    @SerialName("episode_offset") val episodeOffset: RawOffsetInfo? = null,
+)
+
+@Serializable
+private data class RawTmdbId(
+    val tv: Int? = null,
+)
+
+@Serializable
+private data class RawSeasonInfo(
+    val tmdb: Int? = null,
+)
+
+@Serializable
+private data class RawOffsetInfo(
+    val tmdb: Int? = null,
+)
+
+internal data class MappedAnimeEpisode(
+    val animeId: String,
+    val localEpisode: Int,
+)
+
+internal object AnimeIdMapper {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+    private val refreshMutex = Mutex()
+
+    @Volatile
+    private var cachedIndex: CompactAnimeIndexFile? = null
+
+    private val httpClient: OkHttpClient by lazy {
+        app.baseClient.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    internal fun clearCacheForTests() {
+        cachedIndex = null
+    }
+
+    suspend fun resolveForTmdb(
+        tmdbId: String,
+        tmdbSeason: Int?,
+        episode: Int?,
+        storageDir: File?,
+        clockMs: () -> Long = System::currentTimeMillis,
+        streamFetcher: ((String) -> InputStream?)? = null,
+    ): MappedAnimeEpisode? = withContext(Dispatchers.IO) {
+        val numericTmdb = tmdbId.trim().toIntOrNull() ?: return@withContext null
+        if (tmdbSeason == null || tmdbSeason < 1 || episode == null || episode < 1) return@withContext null
+
+        val index = loadOrRefreshIndex(
+            storageDir = storageDir,
+            clockMs = clockMs,
+            streamFetcher = streamFetcher ?: ::defaultOpenStream,
+        ) ?: return@withContext null
+
+        val candidates = index.entries[numericTmdb.toString()].orEmpty()
+        val match = selectMappingEntry(candidates, tmdbSeason, episode) ?: return@withContext null
+        val localEpisode = episode - match.off
+        val targetId = when {
+            match.al != null -> "anilist:${match.al}:$localEpisode"
+            match.kt != null -> "kitsu:${match.kt}:$localEpisode"
+            match.mal != null -> "mal:${match.mal}:$localEpisode"
+            else -> return@withContext null
+        }
+        MappedAnimeEpisode(animeId = targetId, localEpisode = localEpisode)
+    }
+
+    internal fun selectMappingEntry(
+        entries: List<CompactAnimeIndexEntry>,
+        tmdbSeason: Int,
+        episode: Int,
+    ): CompactAnimeIndexEntry? {
+        return entries
+            .asSequence()
+            .filter { it.s == tmdbSeason && it.off <= episode - 1 }
+            .maxByOrNull { it.off }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    internal fun buildCompactIndexFromStream(
+        input: InputStream,
+        nowMs: Long,
+    ): CompactAnimeIndexFile {
+        val grouped = HashMap<String, MutableList<CompactAnimeIndexEntry>>()
+        input.buffered().use { buffered ->
+            val seq = json.decodeToSequence<RawAnimeListEntry>(buffered, DecodeSequenceMode.ARRAY_WRAPPED)
+            for (raw in seq) {
+                if (!raw.type.equals("TV", ignoreCase = true)) continue
+                val tmdbTv = raw.themoviedbId?.tv ?: continue
+                val tmdbSeason = raw.season?.tmdb?.takeIf { it >= 1 } ?: continue
+                if (raw.anilistId == null && raw.kitsuId == null && raw.malId == null) continue
+
+                val offset = raw.episodeOffset?.tmdb?.takeIf { it >= 0 } ?: 0
+                val entry = CompactAnimeIndexEntry(
+                    s = tmdbSeason,
+                    off = offset,
+                    al = raw.anilistId,
+                    kt = raw.kitsuId,
+                    mal = raw.malId,
+                )
+                grouped.getOrPut(tmdbTv.toString()) { mutableListOf() }.add(entry)
+            }
+        }
+        return CompactAnimeIndexFile(updatedAtMs = nowMs, entries = grouped)
+    }
+
+    internal suspend fun loadOrRefreshIndex(
+        storageDir: File?,
+        clockMs: () -> Long,
+        streamFetcher: (String) -> InputStream?,
+    ): CompactAnimeIndexFile? {
+        val now = clockMs()
+        val diskFile = storageDir?.let { File(it, INDEX_FILE_NAME) }
+
+        val current = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
+        if (current != null && (now - current.updatedAtMs) < WEEKLY_REFRESH_MS) {
+            return current
+        }
+
+        return refreshMutex.withLock {
+            val latest = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
+            if (latest != null && (clockMs() - latest.updatedAtMs) < WEEKLY_REFRESH_MS) {
+                return@withLock latest
+            }
+
+            val downloaded = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
+                try {
+                    var parsed: CompactAnimeIndexFile? = null
+                    for (url in ANIME_LIST_URLS) {
+                        val stream = streamFetcher(url) ?: continue
+                        parsed = buildCompactIndexFromStream(stream, clockMs())
+                        if (parsed.entries.isNotEmpty()) break
+                    }
+                    parsed
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    runCatching { Log.w(TAG, "AnimeIdMapper refresh failed: ${e.message}") }
+                    null
+                }
+            }
+
+            if (downloaded != null && downloaded.entries.isNotEmpty()) {
+                cachedIndex = downloaded
+                writeIndexToDisk(diskFile, downloaded)
+                downloaded
+            } else {
+                latest
+            }
+        }
+    }
+
+    private fun readIndexFromDisk(file: File?): CompactAnimeIndexFile? {
+        if (file == null || !file.isFile) return null
+        return runCatching {
+            json.decodeFromString<CompactAnimeIndexFile>(file.readText(Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    private fun writeIndexToDisk(file: File?, index: CompactAnimeIndexFile) {
+        if (file == null) return
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(json.encodeToString(index), Charsets.UTF_8)
+        }
+    }
+
+    private fun defaultOpenStream(url: String): InputStream? {
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .build()
+        val resp = httpClient.newCall(req).execute()
+        if (!resp.isSuccessful) {
+            resp.close()
+            return null
+        }
+        return resp.body?.byteStream()
+    }
+}

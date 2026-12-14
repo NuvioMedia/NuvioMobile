@@ -1,0 +1,153 @@
+package com.nuvio.app.features.plugins.cloudstream
+
+import kotlinx.coroutines.runBlocking
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class AnimeIdMapperTest {
+    private val sampleAnimeListJson = """
+        [
+          {
+            "type": "SPECIAL",
+            "anilist_id": 999999,
+            "themoviedb_id": { "tv": 220542 },
+            "season": { "tmdb": 1 }
+          },
+          {
+            "type": "TV",
+            "anilist_id": 888888,
+            "themoviedb_id": { "tv": 220542 }
+          },
+          {
+            "type": "TV",
+            "anilist_id": 161645,
+            "kitsu_id": 47083,
+            "mal_id": 54492,
+            "themoviedb_id": { "tv": 220542 },
+            "season": { "tvdb": 1, "tmdb": 1 }
+          },
+          {
+            "type": "TV",
+            "anilist_id": 176301,
+            "kitsu_id": 48649,
+            "mal_id": 58514,
+            "themoviedb_id": { "tv": 220542 },
+            "season": { "tvdb": 2, "tmdb": 1 },
+            "episode_offset": { "tmdb": 24 }
+          }
+        ]
+    """.trimIndent()
+
+    @BeforeTest
+    fun reset() {
+        AnimeIdMapper.clearCacheForTests()
+        AnimeEnrichmentService.clearCacheForTests()
+    }
+
+    @Test
+    fun apothecaryDiariesS1E10AndS1E30MapToCorrectSeasonAndLocalEpisode() = runBlocking {
+        val tempDir = Files.createTempDirectory("anime_mapper_test").toFile()
+        try {
+            val downloads = AtomicInteger(0)
+            val fetcher: (String) -> java.io.InputStream = {
+                downloads.incrementAndGet()
+                ByteArrayInputStream(sampleAnimeListJson.toByteArray(Charsets.UTF_8))
+            }
+
+            val s1e10 = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 1,
+                episode = 10,
+                storageDir = tempDir,
+                clockMs = { 1_000_000L },
+                streamFetcher = fetcher,
+            )
+            assertNotNull(s1e10)
+            assertEquals("anilist:161645:10", s1e10.animeId)
+            assertEquals(10, s1e10.localEpisode)
+
+            val s1e30 = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 1,
+                episode = 30,
+                storageDir = tempDir,
+                clockMs = { 1_000_500L },
+                streamFetcher = fetcher,
+            )
+            assertNotNull(s1e30)
+            assertEquals("anilist:176301:6", s1e30.animeId)
+            assertEquals(6, s1e30.localEpisode)
+
+            // Weekly cache: only 1 download within 7 days, and compact index saved to disk.
+            assertEquals(1, downloads.get())
+            assertTrue(File(tempDir, "anime_tmdb_index.json").isFile)
+
+            // Non-existent TMDB ID returns null (falls back to old TMDB path).
+            val missing = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "9999999",
+                tmdbSeason = 1,
+                episode = 1,
+                storageDir = tempDir,
+                clockMs = { 1_000_600L },
+                streamFetcher = fetcher,
+            )
+            assertNull(missing)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun missingFileAndDownloadFailureReturnsNullSafelyForTmdbFallback() = runBlocking {
+        val tempDir = Files.createTempDirectory("anime_mapper_fail").toFile()
+        try {
+            val res = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 1,
+                episode = 30,
+                storageDir = tempDir,
+                streamFetcher = { null },
+            )
+            assertNull(res)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun mappedEpisodeExceedingEpisodeCountFallsBackToNullInRunner() = runBlocking {
+        val tempDir = Files.createTempDirectory("anime_mapper_bounds").toFile()
+        try {
+            val fetcher: (String) -> java.io.InputStream = {
+                ByteArrayInputStream(sampleAnimeListJson.toByteArray(Charsets.UTF_8))
+            }
+            val mappedOutOfRange = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 1,
+                episode = 60, // 60 - 24 = 36 > 24 (episodeCount of 176301)
+                storageDir = tempDir,
+                streamFetcher = fetcher,
+            )
+            assertNotNull(mappedOutOfRange)
+            assertEquals(36, mappedOutOfRange.localEpisode)
+            // When checked against episodeCount = 24, localEpisode > episodeCount -> rejected.
+            val enrichment = AnimeEnrichment(
+                primaryTitle = "Kusuriya no Hitorigoto 2nd Season",
+                candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season"),
+                year = 2025,
+                episodeCount = 24,
+            )
+            assertTrue(ExternalExtensionRunner.isMappedEpisodeOutOfBounds(mappedOutOfRange.localEpisode, enrichment.episodeCount))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+}
