@@ -298,6 +298,7 @@ internal class SidecarSubtitleController(
         newUrl: String,
         cues: List<CuesWithTiming>,
         expectedGeneration: Long? = null,
+        replaceActiveJobOnSameUrl: Boolean = false,
     ): Boolean {
         if (cues.isEmpty() || activeSidecarSubtitleKey != expectedCurrentUrl) return false
         if (expectedGeneration != null && activeSidecarGeneration != expectedGeneration) return false
@@ -307,6 +308,10 @@ internal class SidecarSubtitleController(
             sidecarSubtitleJob?.cancel()
             activeSidecarSubtitleKey = newUrl
             activeSidecarGeneration = ++sidecarGenerationCounter
+        } else if (replaceActiveJobOnSameUrl) {
+            // Stop any in-flight original download/parse job so it cannot overwrite synced cues,
+            // while keeping activeSidecarGeneration unchanged for audio sync compatibility.
+            sidecarSubtitleJob?.cancel()
         }
 
         val committedGeneration = activeSidecarGeneration
@@ -317,7 +322,7 @@ internal class SidecarSubtitleController(
         }
         renderSidecarCuesAtCurrentPosition()
 
-        if (urlChanged) {
+        if (urlChanged || replaceActiveJobOnSameUrl) {
             sidecarSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
                 while (
                     isActive &&
@@ -327,6 +332,34 @@ internal class SidecarSubtitleController(
                     renderSidecarCuesAtCurrentPosition()
                     delay(SIDECAR_RENDER_INTERVAL_MS)
                 }
+            }
+        }
+        return true
+    }
+
+    internal fun startPreparedSidecarSubtitle(
+        newUrl: String,
+        cues: List<CuesWithTiming>,
+    ): Boolean {
+        if (cues.isEmpty()) return false
+        sidecarSubtitleJob?.cancel()
+        val generation = ++sidecarGenerationCounter
+        activeSidecarGeneration = generation
+        activeSidecarSubtitleKey = newUrl
+        sidecarTimedCues = cues
+        resetSidecarCursor()
+        postToSubtitleView { view ->
+            view.setTag(R.id.player_view_sidecar_generation_tag, generation)
+        }
+        renderSidecarCuesAtCurrentPosition()
+        sidecarSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
+            while (
+                isActive &&
+                activeSidecarSubtitleKey == newUrl &&
+                activeSidecarGeneration == generation
+            ) {
+                renderSidecarCuesAtCurrentPosition()
+                delay(SIDECAR_RENDER_INTERVAL_MS)
             }
         }
         return true
