@@ -46,6 +46,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
         TraktAuthRepository.isAuthenticated.value
     }
     internal var storage: TraktSyncPayloadStore = PlatformTraktSyncPayloadStore
+    internal var activeProfileId: () -> Int = { ProfileRepository.activeProfileId }
     internal var now: () -> Long = TraktPlatformClock::nowEpochMs
 
     private val _state = MutableStateFlow(TraktSyncState())
@@ -79,7 +80,8 @@ internal object TraktSyncRepository : TrackingProfileStore {
             if (hasLoaded) return
             hasLoaded = true
             val generation = profileGeneration
-            loadJob = scope.launch { load(generation) }
+            val profileId = activeProfileId()
+            loadJob = scope.launch { load(profileId, generation) }
         }
     }
 
@@ -88,8 +90,8 @@ internal object TraktSyncRepository : TrackingProfileStore {
         synchronized(loadLock) { loadJob }?.join()
     }
 
-    private suspend fun load(generation: Long) {
-        val persisted = storage.load()
+    private suspend fun load(profileId: Int, generation: Long) {
+        val persisted = storage.load(profileId)
             ?.trim()
             ?.takeIf(String::isNotEmpty)
             ?.let { payload ->
@@ -98,7 +100,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
                     .getOrNull()
             }
         val playback = persisted?.let { stored ->
-            storage.loadPlayback()
+            storage.loadPlayback(profileId)
                 ?.trim()
                 ?.takeIf(String::isNotEmpty)
                 ?.let { payload ->
@@ -131,7 +133,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
     suspend fun refresh(intent: TrackingRefreshIntent) {
         awaitLoaded()
         val generation = profileGeneration
-        val profileId = ProfileRepository.activeProfileId
+        val profileId = activeProfileId()
         refreshGate.runIfNeeded(
             profileGeneration = generation,
             shouldRun = {
@@ -154,7 +156,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
         awaitLoaded()
         profileGeneration += 1L
         snapshotMutex.withLock {
-            storage.save("")
+            storage.save(activeProfileId(), "")
             _projection.value = TraktSnapshotProjection.Empty
             _state.value = TraktSyncState(hasLoaded = true)
         }
@@ -163,14 +165,14 @@ internal object TraktSyncRepository : TrackingProfileStore {
     internal suspend fun commit(receipt: TraktMutationReceipt) {
         awaitLoaded()
         val generation = profileGeneration
-        val profileId = ProfileRepository.activeProfileId
+        val profileId = activeProfileId()
         snapshotMutex.withLock {
             if (!isCurrent(profileId, generation)) return@withLock
             val current = _state.value
             val snapshot = current.snapshot.applyReceipt(receipt)
             if (snapshot == current.snapshot) return@withLock
             val projection = projectionFor(current.snapshot, snapshot)
-            val stored = store(current.snapshot, snapshot)
+            val stored = store(profileId, current.snapshot, snapshot)
             if (isCurrent(profileId, generation)) {
                 _projection.value = projection
                 _state.value = current.copy(snapshot = stored)
@@ -201,7 +203,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
         }
         if (!isCurrent(profileId, generation)) return@withLock
         val projection = projectionFor(previous.snapshot, result)
-        val stored = store(previous.snapshot, result)
+        val stored = store(profileId, previous.snapshot, result)
         if (isCurrent(profileId, generation)) {
             _projection.value = projection
             _state.value = TraktSyncState(snapshot = stored, hasLoaded = true)
@@ -216,10 +218,10 @@ internal object TraktSyncRepository : TrackingProfileStore {
         }
 
     @OptIn(ExperimentalUuidApi::class)
-    private suspend fun store(previous: TraktSyncSnapshot, next: TraktSyncSnapshot): TraktSyncSnapshot {
+    private suspend fun store(profileId: Int, previous: TraktSyncSnapshot, next: TraktSyncSnapshot): TraktSyncSnapshot {
         if (!next.hasSameListsAs(previous)) {
             val stored = next.copy(storageRevision = Uuid.random().toString())
-            storage.save(encode(stored))
+            storage.save(profileId, encode(stored))
             return stored
         }
         val stored = next.copy(storageRevision = previous.storageRevision)
@@ -235,7 +237,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
                 ),
             )
         }
-        storage.savePlayback(payload)
+        storage.savePlayback(profileId, payload)
         return stored
     }
 
@@ -249,7 +251,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
             ratings === previous.ratings
 
     private fun isCurrent(profileId: Int, generation: Long): Boolean =
-        profileId == ProfileRepository.activeProfileId && generation == profileGeneration
+        profileId == activeProfileId() && generation == profileGeneration
 
     private suspend fun buildProjection(snapshot: TraktSyncSnapshot): TraktSnapshotProjection =
         withContext(Dispatchers.Default) { TraktSnapshotProjection.create(snapshot) }
@@ -274,7 +276,7 @@ internal object TraktSyncRepository : TrackingProfileStore {
         }
         _projection.value = TraktSnapshotProjection.Empty
         _state.value = TraktSyncState()
-        storage.save("")
+        storage.save(activeProfileId(), "")
     }
 
     override fun removeStoredProfile(profileId: Int) {
@@ -283,23 +285,23 @@ internal object TraktSyncRepository : TrackingProfileStore {
 }
 
 internal interface TraktSyncPayloadStore {
-    fun load(): String?
-    fun save(payload: String)
-    fun loadPlayback(): String?
-    fun savePlayback(payload: String)
+    fun load(profileId: Int): String?
+    fun save(profileId: Int, payload: String)
+    fun loadPlayback(profileId: Int): String?
+    fun savePlayback(profileId: Int, payload: String)
 }
 
 private object PlatformTraktSyncPayloadStore : TraktSyncPayloadStore {
-    override fun load(): String? = TraktSyncStorage.loadPayload()
+    override fun load(profileId: Int): String? = TraktSyncStorage.loadPayload(profileId)
 
-    override fun save(payload: String) {
-        TraktSyncStorage.savePayload(payload)
+    override fun save(profileId: Int, payload: String) {
+        TraktSyncStorage.savePayload(profileId, payload)
     }
 
-    override fun loadPlayback(): String? = TraktSyncStorage.loadPlayback()
+    override fun loadPlayback(profileId: Int): String? = TraktSyncStorage.loadPlayback(profileId)
 
-    override fun savePlayback(payload: String) {
-        TraktSyncStorage.savePlayback(payload)
+    override fun savePlayback(profileId: Int, payload: String) {
+        TraktSyncStorage.savePlayback(profileId, payload)
     }
 }
 

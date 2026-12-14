@@ -19,21 +19,21 @@ internal actual object TraktSyncStorage {
         mappingPreferences = context.getSharedPreferences(MAPPINGS_PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
 
-    actual fun loadPayload(): String? =
-        preferences?.getString(ProfileScopedKey.of(PAYLOAD_KEY), null)
+    actual fun loadPayload(profileId: Int): String? =
+        preferences?.getString(ProfileScopedKey.of(PAYLOAD_KEY, profileId), null)
 
-    actual fun savePayload(payload: String) {
+    actual fun savePayload(profileId: Int, payload: String) {
         preferences?.edit()
-            ?.putString(ProfileScopedKey.of(PAYLOAD_KEY), payload)
-            ?.remove(ProfileScopedKey.of(PLAYBACK_KEY))
+            ?.putString(ProfileScopedKey.of(PAYLOAD_KEY, profileId), payload)
+            ?.remove(ProfileScopedKey.of(PLAYBACK_KEY, profileId))
             ?.apply()
     }
 
-    actual fun loadPlayback(): String? =
-        preferences?.getString(ProfileScopedKey.of(PLAYBACK_KEY), null)
+    actual fun loadPlayback(profileId: Int): String? =
+        preferences?.getString(ProfileScopedKey.of(PLAYBACK_KEY, profileId), null)
 
-    actual fun savePlayback(payload: String) {
-        preferences?.edit()?.putString(ProfileScopedKey.of(PLAYBACK_KEY), payload)?.apply()
+    actual fun savePlayback(profileId: Int, payload: String) {
+        preferences?.edit()?.putString(ProfileScopedKey.of(PLAYBACK_KEY, profileId), payload)?.apply()
     }
 
     actual fun removeProfile(profileId: Int) {
