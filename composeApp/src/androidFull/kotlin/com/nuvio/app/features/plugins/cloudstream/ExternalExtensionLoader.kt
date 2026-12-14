@@ -217,6 +217,9 @@ object ExternalExtensionLoader {
     /** Every MainAPI an extension registered, by scraper ID. An empty list means it registered none. */
     private val apiCache = ConcurrentHashMap<String, List<MainAPI>>()
 
+    /** Per-scraperId load lock so the same extension is loaded once without serializing others. */
+    private val extensionLoadLocks = ConcurrentHashMap<String, Any>()
+
     /** Cache of loaded class loaders by scraper ID */
     private val classLoaderCache = ConcurrentHashMap<String, DexClassLoader>()
 
@@ -335,6 +338,14 @@ object ExternalExtensionLoader {
     fun loadExtension(scraperId: String): List<MainAPI> {
         // Check cache first
         apiCache[scraperId]?.let { return it }
+        val lock = extensionLoadLocks.computeIfAbsent(scraperId) { Any() }
+        synchronized(lock) {
+            apiCache[scraperId]?.let { return it }
+            return loadExtensionLocked(scraperId)
+        }
+    }
+
+    private fun loadExtensionLocked(scraperId: String): List<MainAPI> {
         CloudStreamBootstrap.ensureInitialized(com.nuvio.app.features.plugins.PluginStorage.appContext)
 
         val dexFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")

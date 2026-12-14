@@ -1,4 +1,4 @@
-﻿package com.nuvio.app.features.plugins.cloudstream
+package com.nuvio.app.features.plugins.cloudstream
 
 import android.util.Log
 import com.lagradost.cloudstream3.SubtitleFile
@@ -16,10 +16,17 @@ private const val TAG = "ExtExtractorRegistry"
  */
 object ExternalExtractorRegistry {
 
-    private val missingExtractorDomains = mutableSetOf<String>()
+    private val extractorLock = Any()
+    private val missingExtractorDomains = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private var installed = false
 
     fun registerExtractor(extractor: ExtractorApi) {
+        synchronized(extractorLock) {
+            registerExtractorLocked(extractor)
+        }
+    }
+
+    private fun registerExtractorLocked(extractor: ExtractorApi) {
         // Avoid duplicates by mainUrl
         if (extractorApis.any { it.mainUrl == extractor.mainUrl }) return
         extractorApis.add(extractor)
@@ -27,7 +34,9 @@ object ExternalExtractorRegistry {
     }
 
     fun registerAll(extractorList: List<ExtractorApi>) {
-        extractorList.forEach { registerExtractor(it) }
+        synchronized(extractorLock) {
+            extractorList.forEach { registerExtractorLocked(it) }
+        }
     }
 
     fun clear() {
@@ -73,11 +82,15 @@ object ExternalExtractorRegistry {
      * This method ensures the library's built-in extractors are available.
      */
     fun installGlobal() {
-        if (installed) return
-        installed = true
-        Log.d(TAG, "installGlobal: library extractorApis has ${extractorApis.size} built-in extractors")
+        synchronized(extractorLock) {
+            if (installed) return
+            installed = true
+            Log.d(TAG, "installGlobal: library extractorApis has ${extractorApis.size} built-in extractors")
+        }
     }
 
-    fun getMissingExtractorDomains(): Set<String> = missingExtractorDomains.toSet()
+    fun getMissingExtractorDomains(): Set<String> = synchronized(missingExtractorDomains) {
+        missingExtractorDomains.toSet()
+    }
 }
 
