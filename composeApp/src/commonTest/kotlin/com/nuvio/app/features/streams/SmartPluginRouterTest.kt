@@ -175,6 +175,56 @@ class SmartPluginRouterTest {
                 enrichment = null,
             ),
         )
+
+        val japaneseLiveActionDrama = MetaDetails(
+            id = "tt7890001",
+            type = "series",
+            name = "Unnatural",
+            genres = listOf("Drama", "Mystery"),
+            country = "JP",
+            language = "ja",
+        )
+        val japaneseDramaEnrichment = enrichment(
+            originalTitle = "アンナチュラル",
+            localizedTitle = "Unnatural",
+            genres = listOf("Drama", "Mystery"),
+            countries = listOf("JP"),
+            language = "ja",
+        )
+        assertFalse(
+            SmartPluginRouter.isAnimeContent(
+                type = "series",
+                videoId = "tt7890001",
+                parentMetaId = null,
+                meta = japaneseLiveActionDrama,
+                enrichment = japaneseDramaEnrichment,
+            ),
+        )
+
+        val ghibliMovie = MetaDetails(
+            id = "tt0096283",
+            type = "movie",
+            name = "My Neighbor Totoro",
+            genres = listOf("Animation", "Fantasy"),
+            country = "JP",
+            language = "ja",
+        )
+        val ghibliEnrichment = enrichment(
+            originalTitle = "となりのトトロ",
+            localizedTitle = "My Neighbor Totoro",
+            genres = listOf("Animation", "Fantasy"),
+            countries = listOf("JP"),
+            language = "ja",
+        )
+        assertTrue(
+            SmartPluginRouter.isAnimeContent(
+                type = "movie",
+                videoId = "tt0096283",
+                parentMetaId = null,
+                meta = ghibliMovie,
+                enrichment = ghibliEnrichment,
+            ),
+        )
     }
 
     @Test

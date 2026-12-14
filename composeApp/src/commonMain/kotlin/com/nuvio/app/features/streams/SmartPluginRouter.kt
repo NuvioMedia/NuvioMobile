@@ -90,7 +90,7 @@ internal object SmartPluginRouter {
         val hasJapaneseKana = enrichment?.originalTitle?.any { ch ->
             ch in '\u3040'..'\u30FF'
         } == true
-        if (!hasAnimationGenre && !hasJapaneseKana) return false
+        if (!hasAnimationGenre) return false
 
         val isJapanese = hasJapaneseKana ||
             meta?.language.equals("ja", ignoreCase = true) ||
