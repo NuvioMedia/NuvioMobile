@@ -14,7 +14,8 @@ internal fun pluginContentId(
         else -> trimmed
     }
 
-    val withoutEpisodeSuffix = if (season != null && episode != null) {
+    val isAnimePrefixed = withoutPrefix.substringBefore(':').lowercase() in ANIME_ID_PREFIXES
+    val withoutEpisodeSuffix = if (!isAnimePrefixed && season != null && episode != null) {
         withoutPrefix.removeSuffix(":$season:$episode")
     } else {
         withoutPrefix

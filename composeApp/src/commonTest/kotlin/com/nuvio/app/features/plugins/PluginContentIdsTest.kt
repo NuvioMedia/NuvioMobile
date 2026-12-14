@@ -52,4 +52,24 @@ class PluginContentIdsTest {
             ),
         )
     }
+
+    @Test
+    fun `anime prefixed playback id preserves episode suffix`() {
+        assertEquals(
+            "kitsu:1:5",
+            pluginContentId(
+                videoId = "kitsu:1:5",
+                season = 1,
+                episode = 5,
+            ),
+        )
+        assertEquals(
+            "kitsu:1:1",
+            pluginContentId(
+                videoId = "kitsu:1:1",
+                season = 1,
+                episode = 1,
+            ),
+        )
+    }
 }

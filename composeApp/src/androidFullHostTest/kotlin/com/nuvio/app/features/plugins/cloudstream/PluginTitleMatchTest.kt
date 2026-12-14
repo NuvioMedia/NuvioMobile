@@ -132,4 +132,76 @@ class PluginTitleMatchTest {
         )
         assertEquals(larozaMovie, matched)
     }
+
+    @Test
+    fun findBestMatchRejectsGameOfThronesWithMismatchedYear() {
+        val wrongYear = testApi.newTvSeriesSearchResponse(
+            name = "Game of Thrones",
+            url = "https://example.com/got-2019",
+            type = TvType.TvSeries,
+        ) {
+            year = 2019
+        }
+        val rightYear = testApi.newTvSeriesSearchResponse(
+            name = "Game of Thrones",
+            url = "https://example.com/got-2011",
+            type = TvType.TvSeries,
+        ) {
+            year = 2011
+        }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(wrongYear),
+                candidateTitles = listOf("Game of Thrones"),
+                targetYear = 2011,
+                mediaType = "series",
+            ),
+            "Expected Game of Thrones (2019) to be rejected when targetYear is 2011",
+        )
+        val matched = ExternalExtensionRunner.findBestMatch(
+            results = listOf(wrongYear, rightYear),
+            candidateTitles = listOf("Game of Thrones"),
+            targetYear = 2011,
+            mediaType = "series",
+        )
+        assertEquals(rightYear, matched)
+    }
+
+    @Test
+    fun findBestMatchRejectsUnseasonedTvSeriesWhenCandidateHasSeasonMarker() {
+        val unseasoned = testApi.newTvSeriesSearchResponse(
+            name = "Show",
+            url = "https://example.com/show",
+            type = TvType.TvSeries,
+        ) {
+            year = 2025
+        }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(unseasoned),
+                candidateTitles = listOf("Show 3rd Season"),
+                targetYear = 2025,
+                mediaType = "series",
+            ),
+            "Expected unseasoned TvSeries 'Show' to be rejected for 'Show 3rd Season'",
+        )
+    }
+
+    @Test
+    fun findBestMatchAllowsMovieWithPart2InTitle() {
+        val movieResult = testApi.newMovieSearchResponse(
+            name = "Harry Potter and the Deathly Hallows Part 2",
+            url = "https://example.com/hp7-2",
+            type = TvType.Movie,
+        ) {
+            year = 2011
+        }
+        val matched = ExternalExtensionRunner.findBestMatch(
+            results = listOf(movieResult),
+            candidateTitles = listOf("Harry Potter and the Deathly Hallows: Part 2"),
+            targetYear = 2011,
+            mediaType = "movie",
+        )
+        assertEquals(movieResult, matched)
+    }
 }

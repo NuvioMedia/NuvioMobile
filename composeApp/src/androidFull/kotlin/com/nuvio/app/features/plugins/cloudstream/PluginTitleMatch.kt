@@ -68,6 +68,13 @@ private val EPISODE_MARKER = Regex(
 
 internal fun hasEpisodeMarker(title: String): Boolean = EPISODE_MARKER.containsMatchIn(title)
 
+private val SEASON_MARKER = Regex(
+    "\\b(?:\\d+(?:st|nd|rd|th)\\s+season|season\\s+\\d+|part\\s+\\d+)\\b|(?<!\\p{L})(?:الموسم|الجزء)(?!\\p{L})",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun hasSeasonMarker(title: String): Boolean = SEASON_MARKER.containsMatchIn(title)
+
 private fun normalizeTitleForMatch(lowered: String): String {
     return lowered
         .replace(Regex("\\(\\d{4}\\)"), " ")

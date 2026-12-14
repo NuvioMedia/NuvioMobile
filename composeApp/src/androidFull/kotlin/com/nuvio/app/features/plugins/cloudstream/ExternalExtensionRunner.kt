@@ -1,4 +1,4 @@
-﻿package com.nuvio.app.features.plugins.cloudstream
+package com.nuvio.app.features.plugins.cloudstream
 
 import com.nuvio.app.features.plugins.PluginRunProblems
 import com.nuvio.app.features.plugins.PluginRunReason
@@ -29,6 +29,7 @@ import com.nuvio.app.features.plugins.computeAbsoluteAnimeEpisode
 import com.nuvio.app.features.plugins.extractYearFromTextOrUrl
 import com.nuvio.app.features.plugins.isAnimeGenreList
 import com.nuvio.app.features.plugins.matchPluginEpisodeIndex
+import com.nuvio.app.features.plugins.resolvePluginSeasonEpisode
 import com.nuvio.app.features.plugins.stripTrailingYearForMatching
 import com.nuvio.app.features.tmdb.TmdbMetadataService
 import com.nuvio.app.features.tmdb.TmdbService
@@ -228,6 +229,48 @@ object ExternalExtensionRunner {
         return links.filterValid().map { it.toLocalScraperResult(api.name, domainSubtitles) }
     }
 
+    private data class ResolvedSearchMetadata(
+        val title: String,
+        val year: Int?,
+        val candidateTitles: List<String>,
+        val genres: List<String> = emptyList(),
+        val seasonEpisodeCounts: Map<Int, Int> = emptyMap(),
+        val isAnimeId: Boolean = false,
+    )
+
+    private suspend fun resolveSearchMetadata(
+        contentId: String,
+        mediaType: String,
+    ): ResolvedSearchMetadata? {
+        if (AnimeEnrichmentService.isAnimeExternalId(contentId)) {
+            val anime = AnimeEnrichmentService.fetchAnimeEnrichment(contentId) ?: return null
+            return ResolvedSearchMetadata(
+                title = anime.primaryTitle,
+                year = anime.year,
+                candidateTitles = anime.candidateTitles,
+                genres = listOf("Anime"),
+                isAnimeId = true,
+            )
+        }
+        val enrichment = TmdbMetadataService.fetchPluginEnrichment(contentId, mediaType) ?: return null
+        val title = enrichment.localizedTitle ?: return null
+        val year = enrichment.releaseInfo?.take(4)?.toIntOrNull()
+        val candidateTitles = buildList {
+            add(title)
+            enrichment.originalTitle
+                ?.takeIf { it.isNotBlank() && !equalsIgnoreCase(it, title) }
+                ?.let(::add)
+        }
+        return ResolvedSearchMetadata(
+            title = title,
+            year = year,
+            candidateTitles = candidateTitles,
+            genres = enrichment.genres,
+            seasonEpisodeCounts = enrichment.seasonEpisodeCounts,
+            isAnimeId = false,
+        )
+    }
+
     private suspend fun executeSearchBasedWithDiagnostics(
         api: MainAPI,
         tmdbId: String,
@@ -236,22 +279,18 @@ object ExternalExtensionRunner {
         episode: Int?,
         diagnostics: TestDiagnostics
     ): List<PluginRuntimeResult> {
-        
-
-        diagnostics.addStep("Fetching TMDB metadata...")
-        val enrichment = TmdbMetadataService.fetchPluginEnrichment(tmdbId, mediaType)
-        if (enrichment == null) {
-            diagnostics.addStep("TMDB enrichment FAILED")
+        val isAnime = AnimeEnrichmentService.isAnimeExternalId(tmdbId)
+        diagnostics.addStep(if (isAnime) "Fetching anime metadata..." else "Fetching TMDB metadata...")
+        val meta = resolveSearchMetadata(tmdbId, mediaType)
+        if (meta == null) {
+            diagnostics.addStep(if (isAnime) "Anime enrichment FAILED" else "TMDB enrichment FAILED")
             return emptyList()
         }
 
-        val title = enrichment.localizedTitle
-        if (title == null) {
-            diagnostics.addStep("TMDB returned no title")
-            return emptyList()
-        }
-        val year = enrichment.releaseInfo?.take(4)?.toIntOrNull()
-        diagnostics.addStep("TMDB: \"$title\" ($year)")
+        val title = meta.title
+        val year = meta.year
+        val (effectiveSeason, effectiveEpisode) = resolvePluginSeasonEpisode(tmdbId, season, episode)
+        diagnostics.addStep("${if (isAnime) "Anime" else "TMDB"}: \"$title\" ($year) [S=$effectiveSeason E=$effectiveEpisode]")
 
         // Check if search() is actually overridden
         val searchMethod = try {
@@ -321,7 +360,7 @@ object ExternalExtensionRunner {
 
         if (searchResults.isNullOrEmpty()) return emptyList()
 
-        val bestMatch = findBestMatch(searchResults, listOf(title), year, mediaType)
+        val bestMatch = findBestMatch(searchResults, meta.candidateTitles, year, mediaType)
         if (bestMatch == null) {
             diagnostics.addStep("No match above similarity threshold ($MIN_TITLE_SIMILARITY)")
             searchResults.take(3).forEachIndexed { i, r ->
@@ -340,14 +379,15 @@ object ExternalExtensionRunner {
         }
         diagnostics.addStep("Loaded: ${loadResponse.javaClass.simpleName}")
 
-        val absEp = if (isAnimeGenreList(enrichment.genres) || loadResponse is AnimeLoadResponse) {
-            computeAbsoluteAnimeEpisode(season, episode, enrichment.seasonEpisodeCounts)
-        } else {
-            null
+        val absEp = when {
+            meta.isAnimeId -> effectiveEpisode
+            isAnimeGenreList(meta.genres) || loadResponse is AnimeLoadResponse ->
+                computeAbsoluteAnimeEpisode(effectiveSeason, effectiveEpisode, meta.seasonEpisodeCounts)
+            else -> null
         }
-        val data = extractData(loadResponse, mediaType, season, episode, absEp)
+        val data = extractData(loadResponse, mediaType, effectiveSeason, effectiveEpisode, absEp)
         if (data == null) {
-            diagnostics.addStep("No episode data for S${season}E${episode}")
+            diagnostics.addStep("No episode data for S${effectiveSeason}E${effectiveEpisode}")
             return emptyList()
         }
 
@@ -520,27 +560,16 @@ object ExternalExtensionRunner {
         season: Int?,
         episode: Int?
     ): List<PluginRuntimeResult> {
-        
-        val enrichment = TmdbMetadataService.fetchPluginEnrichment(tmdbId, mediaType)
-        if (enrichment == null) {
-            Log.e(TAG, "Failed to fetch TMDB enrichment for $tmdbId")
+        val meta = resolveSearchMetadata(tmdbId, mediaType)
+        if (meta == null) {
+            Log.e(TAG, "Failed to fetch metadata for $tmdbId")
             return emptyList()
         }
 
-        val title = enrichment.localizedTitle ?: return emptyList()
-        val year = enrichment.releaseInfo?.take(4)?.toIntOrNull()
-
-        // Build candidate titles for multi-language matching: primary localized title,
-        // TMDB original title (often non-English for foreign content), plus alt titles
-        // per country. Filter alts to Latin-script and cap the list â€” TMDB returns
-        // translations in every script (Cyrillic/CJK/Arabic/Thai/etc.), and trying
-        // each one against a Spanish/Portuguese/English provider wastes requests.
-        val candidateTitles = buildList {
-            add(title)
-            enrichment.originalTitle
-                ?.takeIf { it.isNotBlank() && !equalsIgnoreCase(it, title) }
-                ?.let(::add)
-        }
+        val title = meta.title
+        val year = meta.year
+        val (effectiveSeason, effectiveEpisode) = resolvePluginSeasonEpisode(tmdbId, season, episode)
+        val candidateTitles = meta.candidateTitles
 
         Log.d(TAG, "SearchBased ${api.name}: searching for \"$title\" (${candidateTitles.size} candidates)")
 
@@ -621,19 +650,20 @@ object ExternalExtensionRunner {
         }
         Log.d(TAG, "SearchBased ${api.name}: loaded ${loadResponse.javaClass.simpleName}")
 
-        val absEp = if (isAnimeGenreList(enrichment.genres) || loadResponse is AnimeLoadResponse) {
-            computeAbsoluteAnimeEpisode(season, episode, enrichment.seasonEpisodeCounts)
-        } else {
-            null
+        val absEp = when {
+            meta.isAnimeId -> effectiveEpisode
+            isAnimeGenreList(meta.genres) || loadResponse is AnimeLoadResponse ->
+                computeAbsoluteAnimeEpisode(effectiveSeason, effectiveEpisode, meta.seasonEpisodeCounts)
+            else -> null
         }
-        val data = extractData(loadResponse, mediaType, season, episode, absEp)
+        val data = extractData(loadResponse, mediaType, effectiveSeason, effectiveEpisode, absEp)
         if (data == null) {
             val epSample = when (loadResponse) {
                 is TvSeriesLoadResponse -> loadResponse.episodes.take(3).joinToString { "S${it.season}E${it.episode}" }
                 is AnimeLoadResponse -> loadResponse.episodes.values.flatten().take(3).joinToString { "S${it.season}E${it.episode}" }
                 else -> ""
             }
-            Log.d(TAG, "No data extracted from ${api.name} for S${season}E${episode} (abs=$absEp, genres=${enrichment.genres}, sample=[$epSample])")
+            Log.d(TAG, "No data extracted from ${api.name} for S${effectiveSeason}E${effectiveEpisode} (abs=$absEp, genres=${meta.genres}, sample=[$epSample])")
             return emptyList()
         }
 
@@ -702,6 +732,7 @@ object ExternalExtensionRunner {
         // like MundoDonghua matching "The Invincible" for the "Invincible" series.
         val catchAllTvTypes = setOf(TvType.Anime, TvType.OVA, TvType.AsianDrama)
         val targetHasEpisodeMarker = candidateTitles.any { hasEpisodeMarker(it) }
+        val candidateHasSeasonMarker = candidateTitles.any { hasSeasonMarker(it) }
 
         return results
             .mapNotNull { result ->
@@ -730,6 +761,10 @@ object ExternalExtensionRunner {
                 }
                 // Catch-all TV types need stronger title evidence.
                 if (!isMovie && resultType in catchAllTvTypes && titleSimilarity < 0.9) {
+                    return@mapNotNull null
+                }
+                // Seasoned candidates (e.g. "Show 3rd Season") must match at >= 0.9 across all series/anime types.
+                if (!isMovie && candidateHasSeasonMarker && titleSimilarity < 0.9) {
                     return@mapNotNull null
                 }
                 // Year check: hard reject when both years known and differ by >1.
