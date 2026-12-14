@@ -94,6 +94,7 @@ internal object AnimeEnrichmentService {
         app.baseClient.newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
             .build()
     }
 

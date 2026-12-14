@@ -169,7 +169,7 @@ class PluginTitleMatchTest {
 
     @Test
     fun findBestMatchRejectsUnseasonedTvSeriesWhenCandidateHasSeasonMarker() {
-        val unseasoned = testApi.newTvSeriesSearchResponse(
+        val unseasonedShort = testApi.newTvSeriesSearchResponse(
             name = "Show",
             url = "https://example.com/show",
             type = TvType.TvSeries,
@@ -178,19 +178,36 @@ class PluginTitleMatchTest {
         }
         assertNull(
             ExternalExtensionRunner.findBestMatch(
-                results = listOf(unseasoned),
+                results = listOf(unseasonedShort),
                 candidateTitles = listOf("Show 3rd Season"),
                 targetYear = 2025,
                 mediaType = "series",
             ),
             "Expected unseasoned TvSeries 'Show' to be rejected for 'Show 3rd Season'",
         )
+
+        val unseasonedLong = testApi.newTvSeriesSearchResponse(
+            name = "That Time I Got Reincarnated as a Slime",
+            url = "https://example.com/slime",
+            type = TvType.TvSeries,
+        ) {
+            year = 2024
+        }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(unseasonedLong),
+                candidateTitles = listOf("That Time I Got Reincarnated as a Slime 3rd Season"),
+                targetYear = 2024,
+                mediaType = "series",
+            ),
+            "Expected unseasoned TvSeries to be rejected when similarity is between 0.5 and 0.9",
+        )
     }
 
     @Test
     fun findBestMatchAllowsMovieWithPart2InTitle() {
         val movieResult = testApi.newMovieSearchResponse(
-            name = "Harry Potter and the Deathly Hallows Part 2",
+            name = "Deathly Hallows Part 2",
             url = "https://example.com/hp7-2",
             type = TvType.Movie,
         ) {
@@ -203,5 +220,25 @@ class PluginTitleMatchTest {
             mediaType = "movie",
         )
         assertEquals(movieResult, matched)
+    }
+
+    @Test
+    fun findBestMatchRejectsSeasonedTvSeriesWhenCandidateHasNoSeasonMarker() {
+        val seasonedResult = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto 2nd Season",
+            url = "https://example.com/kusuriya-s2",
+            type = TvType.TvSeries,
+        ) {
+            year = 2024
+        }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(seasonedResult),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+            ),
+            "Expected seasoned TvSeries 'Kusuriya no Hitorigoto 2nd Season' to be rejected for unseasoned target",
+        )
     }
 }

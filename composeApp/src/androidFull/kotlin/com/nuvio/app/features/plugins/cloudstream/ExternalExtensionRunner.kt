@@ -767,6 +767,10 @@ object ExternalExtensionRunner {
                 if (!isMovie && candidateHasSeasonMarker && titleSimilarity < 0.9) {
                     return@mapNotNull null
                 }
+                // Reverse guard: reject seasoned series/anime result when candidate has no season marker, unless >= 0.9.
+                if (!isMovie && !candidateHasSeasonMarker && hasSeasonMarker(result.name) && titleSimilarity < 0.9) {
+                    return@mapNotNull null
+                }
                 // Year check: hard reject when both years known and differ by >1.
                 if (targetYear != null && resultYear != null &&
                     kotlin.math.abs(targetYear - resultYear) > 1) {
