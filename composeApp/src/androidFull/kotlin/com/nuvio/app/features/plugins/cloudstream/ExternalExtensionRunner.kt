@@ -393,7 +393,8 @@ object ExternalExtensionRunner {
 
         if (searchResults.isNullOrEmpty()) return emptyList()
 
-        val bestMatch = findBestMatch(searchResults, meta.candidateTitles, year, mediaType)
+        val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
+        val bestMatch = findBestMatch(searchResults, meta.candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker)
         if (bestMatch == null) {
             diagnostics.addStep("No match above similarity threshold ($MIN_TITLE_SIMILARITY)")
             searchResults.take(3).forEachIndexed { i, r ->
@@ -656,7 +657,8 @@ object ExternalExtensionRunner {
         }
         Log.d(TAG, "SearchBased ${api.name}: ${searchResults.size} results")
 
-        val bestMatch = findBestMatch(searchResults, candidateTitles, year, mediaType)
+        val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
+        val bestMatch = findBestMatch(searchResults, candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker)
         if (bestMatch == null) {
             Log.d(TAG, "No suitable match in ${api.name} results for: $title ($year) [candidates=${candidateTitles.size}]")
             searchResults.take(5).forEachIndexed { i, r ->
@@ -758,7 +760,8 @@ object ExternalExtensionRunner {
         results: List<SearchResponse>,
         candidateTitles: List<String>,
         targetYear: Int?,
-        mediaType: String
+        mediaType: String,
+        strictSeasonMarker: Boolean = false,
     ): SearchResponse? {
         val isMovie = mediaType.lowercase() == "movie"
         val movieTypes = setOf(TvType.Movie, TvType.AnimeMovie, TvType.Documentary)
@@ -800,12 +803,11 @@ object ExternalExtensionRunner {
                 if (!isMovie && resultType in catchAllTvTypes && titleSimilarity < 0.9) {
                     return@mapNotNull null
                 }
-                // Seasoned candidates (e.g. "Show 3rd Season") must match at >= 0.9 across all series/anime types.
-                if (!isMovie && candidateHasSeasonMarker && titleSimilarity < 0.9) {
-                    return@mapNotNull null
-                }
-                // Reverse guard: reject seasoned series/anime result when candidate has no season marker, unless >= 0.9.
-                if (!isMovie && !candidateHasSeasonMarker && hasSeasonMarker(result.name) && titleSimilarity < 0.9) {
+                // In anime context, enforce strict season-marker matching (no marker mismatch and >= 0.9).
+                val resultHasSeasonMarker = hasSeasonMarker(result.name)
+                if (!isMovie && strictSeasonMarker && (candidateHasSeasonMarker || resultHasSeasonMarker) &&
+                    (candidateHasSeasonMarker != resultHasSeasonMarker || titleSimilarity < 0.9)
+                ) {
                     return@mapNotNull null
                 }
                 // Year check: hard reject when both years known and differ by >1.

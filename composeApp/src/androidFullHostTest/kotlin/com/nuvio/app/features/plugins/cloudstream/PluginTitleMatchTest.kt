@@ -182,6 +182,7 @@ class PluginTitleMatchTest {
                 candidateTitles = listOf("Show 3rd Season"),
                 targetYear = 2025,
                 mediaType = "series",
+                strictSeasonMarker = true,
             ),
             "Expected unseasoned TvSeries 'Show' to be rejected for 'Show 3rd Season'",
         )
@@ -199,6 +200,7 @@ class PluginTitleMatchTest {
                 candidateTitles = listOf("That Time I Got Reincarnated as a Slime 3rd Season"),
                 targetYear = 2024,
                 mediaType = "series",
+                strictSeasonMarker = true,
             ),
             "Expected unseasoned TvSeries to be rejected when similarity is between 0.5 and 0.9",
         )
@@ -237,8 +239,28 @@ class PluginTitleMatchTest {
                 candidateTitles = listOf("Kusuriya no Hitorigoto"),
                 targetYear = 2023,
                 mediaType = "series",
+                strictSeasonMarker = true,
             ),
             "Expected seasoned TvSeries 'Kusuriya no Hitorigoto 2nd Season' to be rejected for unseasoned target",
         )
+    }
+
+    @Test
+    fun findBestMatchAllowsNormalTvSeriesWithSeason4WhenNotStrict() {
+        val seriesResult = testApi.newTvSeriesSearchResponse(
+            name = "The Boys Season 4",
+            url = "https://example.com/the-boys-s4",
+            type = TvType.TvSeries,
+        ) {
+            year = 2019
+        }
+        val matched = ExternalExtensionRunner.findBestMatch(
+            results = listOf(seriesResult),
+            candidateTitles = listOf("The Boys"),
+            targetYear = 2019,
+            mediaType = "series",
+            strictSeasonMarker = false,
+        )
+        assertEquals(seriesResult, matched)
     }
 }
