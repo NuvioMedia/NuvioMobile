@@ -365,6 +365,14 @@ actual object PluginRepository {
         }
     }
 
+    actual fun expandSearchSummary(contentKey: String, additionalTotal: Int) {
+        if (additionalTotal <= 0) return
+        _searchSummaries.update { current ->
+            val existing = current[contentKey] ?: return@update current
+            current + (contentKey to existing.copy(total = existing.total + additionalTotal))
+        }
+    }
+
     actual fun recordSearchOutcome(contentKey: String, outcome: PluginRunOutcome) {
         _uiState.update { it.copy(lastOutcomes = it.lastOutcomes + (outcome.scraperId to outcome)) }
         _searchSummaries.update { current ->

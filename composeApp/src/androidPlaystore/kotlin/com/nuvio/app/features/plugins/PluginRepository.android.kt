@@ -47,6 +47,8 @@ actual object PluginRepository {
 
     actual fun startSearchSummary(contentKey: String, total: Int) = Unit
 
+    actual fun expandSearchSummary(contentKey: String, additionalTotal: Int) = Unit
+
     actual fun recordSearchOutcome(contentKey: String, outcome: PluginRunOutcome) = Unit
 
     actual fun finishSearchSummary(contentKey: String, plannedScraperIds: List<String>) = Unit

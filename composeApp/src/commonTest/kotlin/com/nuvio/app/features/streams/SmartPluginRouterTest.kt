@@ -1,0 +1,247 @@
+package com.nuvio.app.features.streams
+
+import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.plugins.PluginScraper
+import com.nuvio.app.features.tmdb.TmdbEnrichment
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SmartPluginRouterTest {
+
+    private fun scraper(id: String, name: String, filename: String = "$name.cs3") = PluginScraper(
+        id = id,
+        repositoryUrl = "https://example.com/repo.json",
+        name = name,
+        description = "",
+        version = "1",
+        filename = filename,
+        supportedTypes = listOf("series", "movie"),
+        enabled = true,
+        manifestEnabled = true,
+        code = "",
+    )
+
+    private fun enrichment(
+        originalTitle: String?,
+        localizedTitle: String?,
+        genres: List<String>,
+        countries: List<String>,
+        language: String?,
+    ) = TmdbEnrichment(
+        originalTitle = originalTitle,
+        localizedTitle = localizedTitle,
+        description = null,
+        genres = genres,
+        backdrop = null,
+        logo = null,
+        poster = null,
+        people = emptyList(),
+        director = emptyList(),
+        writer = emptyList(),
+        releaseInfo = null,
+        rating = null,
+        runtimeMinutes = null,
+        ageRating = null,
+        status = null,
+        countries = countries,
+        language = language,
+        productionCompanies = emptyList(),
+        networks = emptyList(),
+    )
+
+    private fun stream(name: String, streamType: String = "http", url: String? = "https://cdn.example.com/v.mp4") =
+        StreamItem(
+            addonName = "Test",
+            addonId = "test",
+            name = name,
+            title = name,
+            description = null,
+            url = url,
+            streamType = streamType,
+        )
+
+    @Test
+    fun detectsAnimeFromJapaneseOriginalTitleOrArabicGenres() {
+        val jpMeta = MetaDetails(
+            id = "tt26743760",
+            type = "series",
+            name = "The Apothecary Diaries",
+            genres = listOf("Animation", "Mystery"),
+        )
+        val jpEnrichment = enrichment(
+            originalTitle = "薬屋のひとりごと",
+            localizedTitle = "The Apothecary Diaries",
+            genres = listOf("Animation", "Mystery"),
+            countries = listOf("JP"),
+            language = "ja",
+        )
+        assertTrue(
+            SmartPluginRouter.isAnimeContent(
+                type = "series",
+                videoId = "tt26743760",
+                parentMetaId = null,
+                meta = jpMeta,
+                enrichment = jpEnrichment,
+            ),
+        )
+
+        val arabicAnimeMeta = MetaDetails(
+            id = "tt0000001",
+            type = "series",
+            name = "أنمي",
+            genres = listOf("أنمي", "أكشن"),
+        )
+        assertTrue(
+            SmartPluginRouter.isAnimeContent(
+                type = "series",
+                videoId = "tt0000001",
+                parentMetaId = null,
+                meta = arabicAnimeMeta,
+                enrichment = null,
+            ),
+        )
+    }
+
+    @Test
+    fun treatsDonghuaArcaneAndInvincibleAsNonAnimeOnAllProviders() {
+        val donghuaMeta = MetaDetails(
+            id = "tt13721912",
+            type = "series",
+            name = "Ling Cage",
+            genres = listOf("Animation", "Sci-Fi"),
+            country = "CN",
+            language = "zh",
+        )
+        val donghuaEnrichment = enrichment(
+            originalTitle = "灵笼",
+            localizedTitle = "Ling Cage",
+            genres = listOf("Animation", "Sci-Fi"),
+            countries = listOf("CN"),
+            language = "zh",
+        )
+        assertFalse(
+            SmartPluginRouter.isAnimeContent(
+                type = "series",
+                videoId = "tt13721912",
+                parentMetaId = null,
+                meta = donghuaMeta,
+                enrichment = donghuaEnrichment,
+            ),
+        )
+
+        val arcaneMeta = MetaDetails(
+            id = "tt11126994",
+            type = "series",
+            name = "Arcane",
+            genres = listOf("Animation", "Action", "Drama"),
+            country = "US",
+            language = "en",
+        )
+        assertFalse(
+            SmartPluginRouter.isAnimeContent(
+                type = "series",
+                videoId = "tt11126994",
+                parentMetaId = null,
+                meta = arcaneMeta,
+                enrichment = null,
+            ),
+        )
+
+        val invincibleMeta = MetaDetails(
+            id = "tt6741278",
+            type = "series",
+            name = "Invincible",
+            genres = listOf("Animation", "Action", "Adventure"),
+            country = "US",
+            language = "en",
+        )
+        assertFalse(
+            SmartPluginRouter.isAnimeContent(
+                type = "series",
+                videoId = "tt6741278",
+                parentMetaId = null,
+                meta = invincibleMeta,
+                enrichment = null,
+            ),
+        )
+    }
+
+    @Test
+    fun splitsPrimaryAndFallbackScrapersForAnimeWithoutFilteringNonAnime() {
+        val all = listOf(
+            scraper("1", "AnimeBlkom"),
+            scraper("2", "Witanime"),
+            scraper("3", "Top Cinema"),
+            scraper("4", "EgyBest"),
+        )
+
+        val animePlan = SmartPluginRouter.splitScrapersForContent(all, isAnime = true)
+        assertEquals(listOf("AnimeBlkom", "Witanime"), animePlan.primary.map { it.name })
+        assertEquals(listOf("Top Cinema", "EgyBest"), animePlan.fallback.map { it.name })
+
+        // Non-anime keeps ALL providers (no filterNot).
+        val nonAnimePlan = SmartPluginRouter.splitScrapersForContent(all, isAnime = false)
+        assertEquals(listOf("AnimeBlkom", "Witanime", "Top Cinema", "EgyBest"), nonAnimePlan.primary.map { it.name })
+        assertTrue(nonAnimePlan.fallback.isEmpty())
+    }
+
+    @Test
+    fun detectsCompletionFallbackReasonsEmptyLowQualityAndHighQuality() {
+        assertEquals(FallbackTriggerReason.PRIMARY_EMPTY, SmartPluginRouter.completionFallbackReason(emptyList()))
+        assertEquals(
+            FallbackTriggerReason.PRIMARY_LOW_QUALITY,
+            SmartPluginRouter.completionFallbackReason(listOf(stream("Server 480p"))),
+        )
+        assertNull(SmartPluginRouter.completionFallbackReason(listOf(stream("Server 1080p"))))
+        assertNull(
+            SmartPluginRouter.completionFallbackReason(
+                listOf(stream("Master", streamType = "hls", url = "https://cdn.example.com/master.m3u8")),
+            ),
+        )
+    }
+
+    @Test
+    fun twelveSecondTimerTriggersFallbackOnceWithoutDuplicateOnEmptyCompletion() = runTest {
+        val guard = FallbackTriggerGuard()
+        val triggeredReasons = mutableListOf<FallbackTriggerReason>()
+        val primaryStreams = mutableListOf<StreamItem>()
+
+        val timerJob = launch {
+            delay(SmartPluginRouter.FALLBACK_TIMEOUT_MS)
+            if (primaryStreams.isEmpty() && guard.tryAcquire()) {
+                triggeredReasons += FallbackTriggerReason.TIMEOUT_12S
+            }
+        }
+
+        // Before 12s: fallback has not started yet.
+        advanceTimeBy(11_999L)
+        runCurrent()
+        assertTrue(triggeredReasons.isEmpty())
+
+        // At 12s with no primary streams: fallback starts with TIMEOUT_12S.
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(listOf(FallbackTriggerReason.TIMEOUT_12S), triggeredReasons)
+
+        // Later when primary finishes empty: guard prevents duplicate fallback launch.
+        SmartPluginRouter.completionFallbackReason(primaryStreams)?.let { reason ->
+            if (guard.tryAcquire()) {
+                triggeredReasons += reason
+            }
+        }
+        timerJob.cancel()
+        advanceUntilIdle()
+        assertEquals(listOf(FallbackTriggerReason.TIMEOUT_12S), triggeredReasons)
+    }
+}

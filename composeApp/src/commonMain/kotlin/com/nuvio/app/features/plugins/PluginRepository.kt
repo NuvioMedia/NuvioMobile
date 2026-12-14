@@ -38,6 +38,8 @@ expect object PluginRepository {
 
     fun startSearchSummary(contentKey: String, total: Int)
 
+    fun expandSearchSummary(contentKey: String, additionalTotal: Int)
+
     fun recordSearchOutcome(contentKey: String, outcome: PluginRunOutcome)
 
     fun finishSearchSummary(contentKey: String, plannedScraperIds: List<String>)
