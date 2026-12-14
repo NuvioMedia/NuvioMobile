@@ -1,0 +1,310 @@
+package com.nuvio.app.features.streams
+
+import co.touchlab.kermit.Logger
+import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.plugins.PluginRepository
+import com.nuvio.app.features.plugins.PluginRunOutcome
+import com.nuvio.app.features.plugins.PluginRunProblems
+import com.nuvio.app.features.plugins.PluginRunState
+import com.nuvio.app.features.plugins.PluginScraper
+import com.nuvio.app.features.plugins.PluginsUiState
+import com.nuvio.app.features.plugins.pluginContentId
+import com.nuvio.app.features.plugins.pluginSearchKey
+import com.nuvio.app.features.tmdb.TmdbMetadataService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal data class NrRoutingOutcome(
+    val primaryGroups: List<PluginProviderGroup>,
+    val fallbackGroups: List<PluginProviderGroup>,
+    val fallbackScraperCount: Int,
+)
+
+private data class NrFallbackSearchContext(
+    val requestKey: String,
+    val type: String,
+    val videoId: String,
+    val season: Int?,
+    val episode: Int?,
+    val fallbackGroups: List<PluginProviderGroup>,
+    val installedAddonOrder: List<String>,
+    val preferredGroupIds: Set<String>,
+)
+
+internal class NrFallbackCoordinator {
+    private val animeMapLog = Logger.withTag("AnimeMap")
+    private var fallbackJob: Job? = null
+    private var fallbackTimerJob: Job? = null
+    private var fallbackContext: NrFallbackSearchContext? = null
+    private var fallbackGuard: FallbackTriggerGuard? = null
+
+    fun reset() {
+        fallbackTimerJob?.cancel()
+        fallbackJob?.cancel()
+        fallbackTimerJob = null
+        fallbackJob = null
+        fallbackContext = null
+        fallbackGuard = null
+    }
+
+    suspend fun resolveRoutingPlan(
+        type: String,
+        videoId: String,
+        parentMetaId: String?,
+        allEnabledScrapers: List<PluginScraper>,
+        pluginUiState: PluginsUiState,
+    ): NrRoutingOutcome {
+        val currentMeta = MetaDetailsRepository.uiState.value.meta
+            ?.takeIf { meta ->
+                val targetParent = parentMetaId ?: videoId.substringBefore(':')
+                meta.id == targetParent || meta.imdbId == targetParent
+            }
+        val enrichment = if (currentMeta == null && allEnabledScrapers.isNotEmpty()) {
+            withTimeoutOrNull(2_500L) {
+                runCatching {
+                    TmdbMetadataService.fetchPluginEnrichment(
+                        tmdbId = pluginContentId(videoId = videoId, season = null, episode = null),
+                        mediaType = type,
+                    )
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
+        val isAnime = SmartPluginRouter.isAnimeContent(
+            type = type,
+            videoId = videoId,
+            parentMetaId = parentMetaId,
+            meta = currentMeta,
+            enrichment = enrichment,
+        )
+        val routingPlan = SmartPluginRouter.splitScrapersForContent(allEnabledScrapers, isAnime)
+        animeMapLog.i {
+            "SmartPluginRouter: isAnime=$isAnime primary=${routingPlan.primary.size} fallback=${routingPlan.fallback.size} type=$type id=$videoId"
+        }
+        return NrRoutingOutcome(
+            primaryGroups = routingPlan.primary.toPluginProviderGroups(
+                repositories = pluginUiState.repositories,
+                groupByRepository = pluginUiState.groupStreamsByRepository,
+            ),
+            fallbackGroups = routingPlan.fallback.toPluginProviderGroups(
+                repositories = pluginUiState.repositories,
+                groupByRepository = pluginUiState.groupStreamsByRepository,
+            ),
+            fallbackScraperCount = routingPlan.fallback.size,
+        )
+    }
+
+    fun arm(
+        timerScope: CoroutineScope,
+        fallbackScope: CoroutineScope,
+        requestKey: String,
+        type: String,
+        videoId: String,
+        season: Int?,
+        episode: Int?,
+        fallbackGroups: List<PluginProviderGroup>,
+        installedAddonOrder: List<String>,
+        preferredGroupIds: Set<String>,
+        uiState: MutableStateFlow<StreamsUiState>,
+        isPrimaryEmpty: () -> Boolean,
+    ) {
+        if (fallbackGroups.isEmpty()) return
+        val ctx = NrFallbackSearchContext(
+            requestKey = requestKey,
+            type = type,
+            videoId = videoId,
+            season = season,
+            episode = episode,
+            fallbackGroups = fallbackGroups,
+            installedAddonOrder = installedAddonOrder,
+            preferredGroupIds = preferredGroupIds,
+        )
+        val guard = FallbackTriggerGuard()
+        fallbackContext = ctx
+        fallbackGuard = guard
+        fallbackTimerJob = timerScope.launch {
+            delay(SmartPluginRouter.FALLBACK_TIMEOUT_MS)
+            if (isPrimaryEmpty()) {
+                trigger(fallbackScope, ctx, guard, FallbackTriggerReason.TIMEOUT_12S, uiState)
+            }
+        }
+    }
+
+    suspend fun onPrimaryCompleted(
+        fallbackScope: CoroutineScope,
+        primaryStreams: List<StreamItem>,
+        uiState: MutableStateFlow<StreamsUiState>,
+    ) {
+        fallbackTimerJob?.cancel()
+        val ctx = fallbackContext ?: return
+        val guard = fallbackGuard ?: return
+        val reason = SmartPluginRouter.completionFallbackReason(primaryStreams) ?: return
+        trigger(fallbackScope, ctx, guard, reason, uiState)
+    }
+
+    private suspend fun trigger(
+        fallbackScope: CoroutineScope,
+        ctx: NrFallbackSearchContext,
+        guard: FallbackTriggerGuard,
+        reason: FallbackTriggerReason,
+        uiState: MutableStateFlow<StreamsUiState>,
+    ) {
+        if (!guard.tryAcquire()) return
+        val scrapersTotal = ctx.fallbackGroups.sumOf { it.scrapers.size }
+        animeMapLog.i { "SmartPluginRouter: starting fallback count=$scrapersTotal reason=${reason.logLabel}" }
+        launchFallbackSearch(fallbackScope, ctx, uiState)
+    }
+
+    private fun launchFallbackSearch(
+        fallbackScope: CoroutineScope,
+        ctx: NrFallbackSearchContext,
+        uiState: MutableStateFlow<StreamsUiState>,
+    ) {
+        if (fallbackJob?.isActive == true) return
+        fallbackContext = null
+        val scrapersTotal = ctx.fallbackGroups.sumOf { it.scrapers.size }
+        if (scrapersTotal == 0) return
+
+        val remainingByAddonId = ctx.fallbackGroups
+            .associate { it.addonId to it.scrapers.size }
+            .toMutableMap()
+        val firstErrorByAddonId = mutableMapOf<String, String>()
+        val summaryKey = pluginSearchKey(ctx.type, ctx.videoId, ctx.season, ctx.episode)
+        PluginRepository.expandSearchSummary(summaryKey, scrapersTotal)
+
+        uiState.update { current ->
+            val existingIds = current.groups.map { it.addonId }.toSet()
+            val addedLoadingGroups = ctx.fallbackGroups
+                .filter { it.addonId !in existingIds }
+                .map { pg ->
+                    AddonStreamGroup(
+                        addonName = pg.addonName,
+                        addonId = pg.addonId,
+                        streams = emptyList(),
+                        isLoading = true,
+                    )
+                }
+            val updatedGroups = StreamAutoPlaySelector.orderAddonStreams(
+                groups = current.groups.map { g ->
+                    if (ctx.fallbackGroups.any { it.addonId == g.addonId }) g.copy(isLoading = true) else g
+                } + addedLoadingGroups,
+                installedOrder = ctx.installedAddonOrder,
+                preferredGroupIds = ctx.preferredGroupIds,
+            )
+            current.copy(
+                groups = updatedGroups,
+                activeAddonIds = updatedGroups.map { it.addonId }.toSet(),
+                isAnyLoading = true,
+                isLoadingFallback = true,
+                fallbackScraperCount = 0,
+            )
+        }
+
+        fallbackJob = fallbackScope.launch {
+            try {
+                coroutineScope {
+                    ctx.fallbackGroups.forEach { providerGroup ->
+                        providerGroup.scrapers.forEach { scraper ->
+                            launch {
+                                val problems = PluginRunProblems()
+                                val completion = withContext(problems) {
+                                    PluginRepository.executeScraper(
+                                        scraper = scraper,
+                                        tmdbId = pluginContentId(
+                                            videoId = ctx.videoId,
+                                            season = ctx.season,
+                                            episode = ctx.episode,
+                                        ),
+                                        mediaType = ctx.type,
+                                        season = ctx.season,
+                                        episode = ctx.episode,
+                                    )
+                                }.fold(
+                                    onSuccess = { results ->
+                                        PluginRepository.recordSearchOutcome(summaryKey, problems.outcome(scraper.id, results.size))
+                                        StreamLoadCompletion.PluginScraper(
+                                            addonId = providerGroup.addonId,
+                                            streams = results.map { result ->
+                                                result.toStreamItem(
+                                                    scraper = scraper,
+                                                    addonName = providerGroup.addonName,
+                                                    addonId = providerGroup.addonId,
+                                                    includeScraperNameInSubtitle = false,
+                                                )
+                                            },
+                                            error = null,
+                                        )
+                                    },
+                                    onFailure = { error ->
+                                        if (error is CancellationException) {
+                                            PluginRepository.recordSearchOutcome(summaryKey, PluginRunOutcome(scraper.id, PluginRunState.STOPPED))
+                                            throw error
+                                        }
+                                        problems.noteFailure(error)
+                                        PluginRepository.recordSearchOutcome(summaryKey, problems.outcome(scraper.id, 0))
+                                        StreamLoadCompletion.PluginScraper(
+                                            addonId = providerGroup.addonId,
+                                            streams = emptyList(),
+                                            error = error.message,
+                                        )
+                                    },
+                                )
+                                val remaining = (remainingByAddonId[completion.addonId] ?: 1) - 1
+                                remainingByAddonId[completion.addonId] = remaining.coerceAtLeast(0)
+                                if (!completion.error.isNullOrBlank() && firstErrorByAddonId[completion.addonId].isNullOrBlank()) {
+                                    firstErrorByAddonId[completion.addonId] = completion.error
+                                }
+                                uiState.update { current ->
+                                    val updated = StreamAutoPlaySelector.orderAddonStreams(
+                                        groups = current.groups.map { group ->
+                                            if (group.addonId != completion.addonId) {
+                                                group
+                                            } else {
+                                                val mergedStreams = if (completion.streams.isEmpty()) {
+                                                    group.streams
+                                                } else {
+                                                    (group.streams + completion.streams).sortedForGroupedDisplay()
+                                                }
+                                                val stillLoading = remaining > 0
+                                                val finalError = if (mergedStreams.isEmpty() && !stillLoading) {
+                                                    firstErrorByAddonId[completion.addonId]
+                                                } else {
+                                                    null
+                                                }
+                                                group.copy(
+                                                    streams = mergedStreams,
+                                                    isLoading = stillLoading,
+                                                    error = finalError,
+                                                )
+                                            }
+                                        },
+                                        installedOrder = ctx.installedAddonOrder,
+                                        preferredGroupIds = ctx.preferredGroupIds,
+                                    )
+                                    val anyLoading = updated.any { it.isLoading }
+                                    current.copy(
+                                        groups = updated,
+                                        isAnyLoading = anyLoading,
+                                        isLoadingFallback = remainingByAddonId.values.any { it > 0 },
+                                        emptyStateReason = updated.toEmptyStateReason(anyLoading),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } finally {
+                uiState.update { it.copy(isLoadingFallback = false) }
+            }
+        }
+    }
+}
