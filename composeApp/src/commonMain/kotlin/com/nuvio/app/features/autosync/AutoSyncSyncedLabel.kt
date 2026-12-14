@@ -89,9 +89,8 @@ internal object AutoSyncSyncedSubtitle {
     fun start(subtitleUrl: String): Status =
         Status(subtitleUrl, AutoSyncState.IN_PROGRESS).also { _status.value = it }
 
-    fun mark(subtitleUrl: String, state: AutoSyncState = AutoSyncState.SYNCED) {
-        _status.value = Status(subtitleUrl, state)
-    }
+    fun mark(subtitleUrl: String, state: AutoSyncState = AutoSyncState.SYNCED): Status =
+        Status(subtitleUrl, state).also { _status.value = it }
 
     fun fail(run: Status?) {
         if (run != null) _status.compareAndSet(run, Status(run.url, AutoSyncState.FAILED))

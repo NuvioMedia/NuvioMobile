@@ -107,8 +107,20 @@ internal data class AutoSyncProgressiveProposal(
 
     override fun toString(): String =
         "Proposal(run=$runId, rev=$revision, key=$candidateKey, partial=$partial, " +
-            "sampled=$sampledReference, quality=${"%.3f".format(qualityScore)}, " +
-            "residualMs=${"%.0f".format(medianResidualMs)}, span=${"%.2f".format(spanRatio)})"
+            "sampled=$sampledReference, quality=${formatFixed(qualityScore, 3)}, " +
+            "residualMs=${kotlin.math.round(medianResidualMs).toLong()}, span=${formatFixed(spanRatio, 2)})"
+}
+
+private fun formatFixed(value: Double, decimals: Int): String {
+    if (!value.isFinite()) return value.toString()
+    var scale = 1L
+    repeat(decimals) { scale *= 10L }
+    val scaled = kotlin.math.round(value * scale).toLong()
+    val sign = if (scaled < 0L) "-" else ""
+    val absScaled = abs(scaled)
+    val whole = absScaled / scale
+    val frac = (absScaled % scale).toString().padStart(decimals, '0')
+    return "$sign$whole.$frac"
 }
 
 internal data class AutoSyncProposalSignature(
@@ -174,6 +186,9 @@ internal object AutoSyncProgressivePolicy {
     /** Margin around a partial subtitle's span when checking current playback coverage. */
     const val PARTIAL_POSITION_MARGIN_MS = 5_000L
 
+    /** Intro/logo lead window allowed before a partial subtitle's first cue near playback start. */
+    const val PARTIAL_START_LEAD_WINDOW_MS = 180_000L
+
     fun isOriginalWithinTolerance(
         proposal: AutoSyncProgressiveProposal,
         originalKey: AutoSyncSubtitleKey,
@@ -192,10 +207,15 @@ internal object AutoSyncProgressivePolicy {
     ): Boolean {
         val cues = timeline.cues
         if (cues.isEmpty()) return false
-        if (positionMs <= 0L) return true
+        if (positionMs < 0L) return true
         val firstStart = cues.first().startTimeMs
         val lastEnd = cues.last().endTimeMs
-        return positionMs >= firstStart - PARTIAL_POSITION_MARGIN_MS &&
+        val startMarginMs = if (positionMs <= PARTIAL_START_LEAD_WINDOW_MS) {
+            PARTIAL_START_LEAD_WINDOW_MS
+        } else {
+            PARTIAL_POSITION_MARGIN_MS
+        }
+        return positionMs >= firstStart - startMarginMs &&
             positionMs <= lastEnd + PARTIAL_POSITION_MARGIN_MS
     }
 

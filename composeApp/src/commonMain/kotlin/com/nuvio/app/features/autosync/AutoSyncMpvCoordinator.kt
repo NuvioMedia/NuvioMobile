@@ -50,6 +50,8 @@ internal class AutoSyncMpvCoordinator(
     private val getSubtitleHeaders: (String) -> Map<String, String>,
     private val getPreferredLanguage: () -> String?,
     private val platform: AutoSyncMpvPlatform,
+    private val getPlaybackPositionMs: () -> Long = { -1L },
+    private val isPlaybackPaused: () -> Boolean = { false },
     private val audioFallbackFactory: (() -> AutoSyncMpvAudioFallback?)? = null,
 ) {
     private var job: Job? = null
@@ -137,18 +139,21 @@ internal class AutoSyncMpvCoordinator(
         val fallback = ensureAudioFallback()
         fallback?.arm()
         val statusRun = AutoSyncSyncedSubtitle.start(url)
+        var activeInProgressRun: AutoSyncSyncedSubtitle.Status? = statusRun
         val originalKey = AutoSyncSubtitleKey.of(url, subtitleHeaders)
         val toleranceMs = AutoSyncPreferencesRepository.syncToleranceMs.value
         val sharedCandidateDeadlineMs = autoSyncElapsedRealtimeMs() + SHARED_PROVIDER_GRACE_BUDGET_MS
 
         job = scope.launch {
             var delayResetDone = false
-            var lastMarkedState: Pair<String, AutoSyncState>? = null
+            var activeExternalSubtitleSource = url
+            var lastMarkedState: Pair<String, AutoSyncState>? = url to AutoSyncState.IN_PROGRESS
             fun markStatusIfChanged(targetUrl: String, state: AutoSyncState) {
                 val next = targetUrl to state
                 if (lastMarkedState != next) {
                     lastMarkedState = next
-                    AutoSyncSyncedSubtitle.mark(targetUrl, state)
+                    val marked = AutoSyncSyncedSubtitle.mark(targetUrl, state)
+                    activeInProgressRun = if (state == AutoSyncState.IN_PROGRESS) marked else null
                 }
             }
 
@@ -161,24 +166,28 @@ internal class AutoSyncMpvCoordinator(
                 clockMs = { autoSyncElapsedRealtimeMs() },
                 delayFn = { ms -> delay(ms) },
                 isOwnerValid = ::isOwnerValid,
-                currentPlaybackPositionMs = { 0L },
-                isPlaybackPaused = { false },
+                currentPlaybackPositionMs = getPlaybackPositionMs,
+                isPlaybackPaused = isPlaybackPaused,
                 prepare = { proposal ->
                     writeRetimedSubtitle(proposal.subtitleUrl, proposal.toResolvedTimeline(), subtitleLanguage)
                 },
                 commit = { _, path, _ ->
                     if (!isOwnerValid()) return@AutoSyncProgressiveSession false
-                    replaceExternalSubtitle(url, path)
+                    replaceExternalSubtitle(activeExternalSubtitleSource, path)
+                    activeExternalSubtitleSource = path
                     true
                 },
                 onApplied = { proposal, keptOriginal ->
+                    val preserveReusedDelay = proposal.reused && proposal.subtitleUrl == url
                     if (!delayResetDone && !proposal.reused) {
                         delayResetDone = true
                         base.setSubtitleDelayMs(0)
                     }
                     fallback?.disarm()
                     AutomaticSubtitleSync.recordAppliedTimeline(sourceUrl, proposal)
-                    appliedListener?.invoke(proposal.subtitleUrl, 0)
+                    if (!preserveReusedDelay) {
+                        appliedListener?.invoke(proposal.subtitleUrl, 0)
+                    }
                     when {
                         keptOriginal -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.NOT_NEEDED)
                         !proposal.partial -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.SYNCED)
@@ -243,8 +252,13 @@ internal class AutoSyncMpvCoordinator(
                 throw cancel
             } catch (_: Exception) {
                 session.cancel()
-                if (session.currentApplied == null && isOwnerValid()) {
-                    AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                val applied = session.currentApplied
+                if (isOwnerValid()) {
+                    if (applied == null) {
+                        markStatusIfChanged(url, AutoSyncState.FAILED)
+                    } else if (applied.partial) {
+                        markStatusIfChanged(applied.subtitleUrl, AutoSyncState.PARTIAL)
+                    }
                 }
             } finally {
                 if (!audioTookOver && currentCoroutineContext().isActive) {
@@ -252,7 +266,7 @@ internal class AutoSyncMpvCoordinator(
                 }
             }
         }.also { activeJob ->
-            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(activeInProgressRun) }
         }
     }
 

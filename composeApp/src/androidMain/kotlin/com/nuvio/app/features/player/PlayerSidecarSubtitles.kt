@@ -126,10 +126,13 @@ internal class SidecarSubtitleController(
             view.setTag(R.id.player_view_sidecar_generation_tag, generation)
             view.setCues(presentCues(emptyList()))
         }
-        fun isCurrent() =
-            activeSidecarSubtitleKey == subtitleKey && activeSidecarGeneration == generation
-
         sidecarSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
+            val thisJob = coroutineContext[Job]
+            fun isCurrent() =
+                isActive &&
+                    sidecarSubtitleJob === thisJob &&
+                    activeSidecarSubtitleKey == subtitleKey &&
+                    activeSidecarGeneration == generation
             try {
                 val rawBody = rawBodyLoader?.invoke() ?: withContext(Dispatchers.IO) {
                     httpGetTextWithHeaders(url = url, headers = headers)
@@ -307,6 +310,7 @@ internal class SidecarSubtitleController(
         if (urlChanged) {
             sidecarSubtitleJob?.cancel()
             activeSidecarSubtitleKey = newUrl
+            subtitleMimeType = PlayerSubtitleUtils.mimeTypeFromUrl(newUrl)
             activeSidecarGeneration = ++sidecarGenerationCounter
         } else if (replaceActiveJobOnSameUrl) {
             // Stop any in-flight original download/parse job so it cannot overwrite synced cues,
@@ -346,6 +350,7 @@ internal class SidecarSubtitleController(
         val generation = ++sidecarGenerationCounter
         activeSidecarGeneration = generation
         activeSidecarSubtitleKey = newUrl
+        subtitleMimeType = PlayerSubtitleUtils.mimeTypeFromUrl(newUrl)
         sidecarTimedCues = cues
         resetSidecarCursor()
         postToSubtitleView { view ->

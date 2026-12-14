@@ -13,6 +13,7 @@ import com.nuvio.app.features.player.SidecarSubtitleController
 import com.nuvio.app.features.player.addonSubtitleTrackId
 import com.nuvio.app.features.player.getAssHandlerCompat
 import com.nuvio.tv.libass.media.AssHandler
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -158,11 +159,23 @@ internal class AutoSyncPlayerCoordinator(
         // Start index requests only once an add-on subtitle actually needs AutoSync.
         EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
         val bodyDeferred = CompletableDeferred<String?>()
+        val autoSyncCancelled = AtomicBoolean(false)
         if (!sidecar.startSidecarAddonSubtitle(
                 url = url,
                 headers = subtitleHeaders,
                 useLibass = useLibass,
-                rawBodyLoader = { bodyDeferred.await() ?: error("Subtitle body unavailable") },
+                rawBodyLoader = {
+                    val shared = bodyDeferred.await()
+                    when {
+                        shared != null -> shared
+                        autoSyncCancelled.get() -> AutomaticSubtitleSync.downloadSubtitleBody(
+                            url = url,
+                            headers = subtitleHeaders,
+                            languageHint = subtitleLanguage,
+                        )
+                        else -> error("Subtitle body unavailable")
+                    }
+                },
             )
         ) {
             fallbackAttach(url)
@@ -176,6 +189,7 @@ internal class AutoSyncPlayerCoordinator(
         val fallback = ensureAudioFallback()
         fallback?.arm()
         val statusRun = AutoSyncSyncedSubtitle.start(url)
+        var activeInProgressRun: AutoSyncSyncedSubtitle.Status? = statusRun
         val originalKey = AutoSyncSubtitleKey.of(url, subtitleHeaders)
         val toleranceMs = AutoSyncPreferencesRepository.syncToleranceMs.value
         val sharedCandidateDeadlineMs = autoSyncElapsedRealtimeMs() + SHARED_PROVIDER_GRACE_BUDGET_MS
@@ -185,6 +199,7 @@ internal class AutoSyncPlayerCoordinator(
             val body = try {
                 AutomaticSubtitleSync.downloadSubtitleBody(url, subtitleHeaders, subtitleLanguage)
             } catch (cancel: CancellationException) {
+                autoSyncCancelled.set(true)
                 throw cancel
             } catch (_: Exception) {
                 null
@@ -200,7 +215,10 @@ internal class AutoSyncPlayerCoordinator(
                 }
             }
         }.also { download ->
-            download.invokeOnCompletion { bodyDeferred.complete(null) }
+            download.invokeOnCompletion { cause ->
+                if (cause is CancellationException) autoSyncCancelled.set(true)
+                bodyDeferred.complete(null)
+            }
         }
 
         fun restoreOriginalIfRelevant() {
@@ -209,12 +227,13 @@ internal class AutoSyncPlayerCoordinator(
 
         job = scope.launch {
             var delayResetDone = false
-            var lastMarkedState: Pair<String, AutoSyncState>? = null
+            var lastMarkedState: Pair<String, AutoSyncState>? = url to AutoSyncState.IN_PROGRESS
             fun markStatusIfChanged(targetUrl: String, state: AutoSyncState) {
                 val next = targetUrl to state
                 if (lastMarkedState != next) {
                     lastMarkedState = next
-                    AutoSyncSyncedSubtitle.mark(targetUrl, state)
+                    val marked = AutoSyncSyncedSubtitle.mark(targetUrl, state)
+                    activeInProgressRun = if (state == AutoSyncState.IN_PROGRESS) marked else null
                 }
             }
 
@@ -255,6 +274,7 @@ internal class AutoSyncPlayerCoordinator(
                     }
                 },
                 onApplied = { proposal, keptOriginal ->
+                    val preserveReusedDelay = proposal.reused && proposal.subtitleUrl == url
                     if (!delayResetDone && !proposal.reused) {
                         delayResetDone = true
                         onSubtitleDelayChanged(0)
@@ -262,7 +282,9 @@ internal class AutoSyncPlayerCoordinator(
                     fallback?.disarm()
                     AutomaticSubtitleSync.recordAppliedTimeline(sourceUrl, proposal)
                     onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(proposal.subtitleUrl))
-                    appliedListener?.invoke(proposal.subtitleUrl, 0)
+                    if (!preserveReusedDelay) {
+                        appliedListener?.invoke(proposal.subtitleUrl, 0)
+                    }
                     when {
                         keptOriginal -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.NOT_NEEDED)
                         !proposal.partial -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.SYNCED)
@@ -325,14 +347,20 @@ internal class AutoSyncPlayerCoordinator(
                 fallback?.disarm()
                 markStatusIfChanged(finalApplied.subtitleUrl, summary.finalStatus.toAutoSyncState())
             } catch (cancel: CancellationException) {
+                autoSyncCancelled.set(true)
                 session.cancel()
                 throw cancel
             } catch (_: Exception) {
                 session.cancel()
                 fallback?.disarm()
-                if (session.currentApplied == null && isOwnerValid()) {
-                    restoreOriginalIfRelevant()
-                    AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                val applied = session.currentApplied
+                if (isOwnerValid()) {
+                    if (applied == null) {
+                        restoreOriginalIfRelevant()
+                        markStatusIfChanged(url, AutoSyncState.FAILED)
+                    } else if (applied.partial) {
+                        markStatusIfChanged(applied.subtitleUrl, AutoSyncState.PARTIAL)
+                    }
                 }
             } finally {
                 if (!audioTakesOver && currentCoroutineContext().isActive) {
@@ -340,7 +368,10 @@ internal class AutoSyncPlayerCoordinator(
                 }
             }
         }.also { activeJob ->
-            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
+            activeJob.invokeOnCompletion { cause ->
+                if (cause is CancellationException) autoSyncCancelled.set(true)
+                AutoSyncSyncedSubtitle.end(activeInProgressRun)
+            }
         }
     }
 
@@ -370,6 +401,7 @@ internal class AutoSyncPlayerCoordinator(
             PlayerSubtitleUtils.mimeTypeFromUrl(candidateUrl) == MimeTypes.TEXT_SSA
 
         val statusRun = AutoSyncSyncedSubtitle.start(url)
+        var activeInProgressRun: AutoSyncSyncedSubtitle.Status? = statusRun
         val originalKey = AutoSyncSubtitleKey.of(url, subtitleHeaders)
         val toleranceMs = AutoSyncPreferencesRepository.syncToleranceMs.value
         val sharedCandidateDeadlineMs = autoSyncElapsedRealtimeMs() + SHARED_PROVIDER_GRACE_BUDGET_MS
@@ -378,12 +410,13 @@ internal class AutoSyncPlayerCoordinator(
             var activeLibassUrl = url
             var switchedToSidecar = false
             var delayResetDone = false
-            var lastMarkedState: Pair<String, AutoSyncState>? = null
+            var lastMarkedState: Pair<String, AutoSyncState>? = url to AutoSyncState.IN_PROGRESS
             fun markStatusIfChanged(targetUrl: String, state: AutoSyncState) {
                 val next = targetUrl to state
                 if (lastMarkedState != next) {
                     lastMarkedState = next
-                    AutoSyncSyncedSubtitle.mark(targetUrl, state)
+                    val marked = AutoSyncSyncedSubtitle.mark(targetUrl, state)
+                    activeInProgressRun = if (state == AutoSyncState.IN_PROGRESS) marked else null
                 }
             }
 
@@ -470,13 +503,16 @@ internal class AutoSyncPlayerCoordinator(
                     }
                 },
                 onApplied = { proposal, keptOriginal ->
+                    val preserveReusedDelay = proposal.reused && proposal.subtitleUrl == url
                     if (!delayResetDone && !proposal.reused) {
                         delayResetDone = true
                         onSubtitleDelayChanged(0)
                     }
                     AutomaticSubtitleSync.recordAppliedTimeline(sourceUrl, proposal)
                     onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(proposal.subtitleUrl))
-                    appliedListener?.invoke(proposal.subtitleUrl, 0)
+                    if (!preserveReusedDelay) {
+                        appliedListener?.invoke(proposal.subtitleUrl, 0)
+                    }
                     when {
                         keptOriginal -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.NOT_NEEDED)
                         !proposal.partial -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.SYNCED)
@@ -546,12 +582,17 @@ internal class AutoSyncPlayerCoordinator(
                 throw cancel
             } catch (_: Exception) {
                 session.cancel()
-                if (session.currentApplied == null && isOwnerValid()) {
-                    AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                val applied = session.currentApplied
+                if (isOwnerValid()) {
+                    if (applied == null) {
+                        markStatusIfChanged(url, AutoSyncState.FAILED)
+                    } else if (applied.partial) {
+                        markStatusIfChanged(applied.subtitleUrl, AutoSyncState.PARTIAL)
+                    }
                 }
             }
         }.also { activeJob ->
-            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(activeInProgressRun) }
         }
     }
 }

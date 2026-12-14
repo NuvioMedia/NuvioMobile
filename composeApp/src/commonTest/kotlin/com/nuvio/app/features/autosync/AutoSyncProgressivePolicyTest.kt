@@ -3,7 +3,7 @@ package com.nuvio.app.features.autosync
 import com.nuvio.app.features.autosync.AutoSyncProgressiveTestFixtures.proposal
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import org.junit.Assert.assertNotEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.test.Test
 
