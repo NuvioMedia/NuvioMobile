@@ -5,14 +5,18 @@ import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
 import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.tmdb.TmdbEnrichment
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -440,5 +444,75 @@ class SmartPluginRouterTest {
         )
         assertEquals(listOf("AnimeBlkom", "Top Cinema"), errorOutcome.primaryGroups.flatMap { it.scrapers }.map { it.name })
         assertTrue(errorOutcome.fallbackGroups.isEmpty())
+    }
+
+    @Test
+    fun fallbackCompletionWith20ConcurrentProvidersClearsAllLoadingFlags() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val startedCount = MutableStateFlow(0)
+        val startedLock = kotlinx.coroutines.sync.Mutex()
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { scraper, _, _, _, _ ->
+                withContext(Dispatchers.Default) {
+                    startedLock.lock()
+                    try {
+                        startedCount.value = startedCount.value + 1
+                    } finally {
+                        startedLock.unlock()
+                    }
+                    gate.await()
+                    Result.success(
+                        listOf(
+                            PluginRuntimeResult(
+                                title = "1080p MP4",
+                                name = "${scraper.name} 1080p",
+                                url = "https://cdn.example.com/${scraper.id}.mp4",
+                            ),
+                        ),
+                    )
+                }
+            },
+        )
+        val fallbackGroups = (1..20).map { idx ->
+            PluginProviderGroup(
+                addonId = "plugin:fb$idx",
+                addonName = "Fallback $idx",
+                scrapers = listOf(scraper("fb$idx", "Fallback $idx")),
+            )
+        }
+        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req-20"))
+        val fallbackScope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = fallbackScope,
+            requestKey = "req-20",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = fallbackGroups,
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { true },
+        )
+
+        coordinator.onPrimaryCompleted(fallbackScope, emptyList(), uiState)
+        while (startedCount.value < 20) {
+            delay(5L)
+        }
+        gate.complete(Unit)
+        while (uiState.value.isLoadingFallback || uiState.value.groups.any { it.isLoading }) {
+            delay(5L)
+        }
+        coordinator.reset()
+
+        assertEquals(20, uiState.value.groups.size)
+        assertTrue(uiState.value.groups.all { !it.isLoading && it.streams.size == 1 })
+        assertFalse(uiState.value.isAnyLoading)
+        assertFalse(uiState.value.isLoadingFallback)
     }
 }

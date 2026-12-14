@@ -16,11 +16,14 @@ import com.nuvio.app.features.tmdb.TmdbMetadataService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -217,6 +220,7 @@ internal class NrFallbackCoordinator(
             .associate { it.addonId to it.scrapers.size }
             .toMutableMap()
         val firstErrorByAddonId = mutableMapOf<String, String>()
+        val stateMutex = Mutex()
         val summaryKey = pluginSearchKey(ctx.type, ctx.videoId, ctx.season, ctx.episode)
         summaryExpander(summaryKey, scrapersTotal)
 
@@ -297,52 +301,60 @@ internal class NrFallbackCoordinator(
                                         )
                                     },
                                 )
-                                val remaining = (remainingByAddonId[completion.addonId] ?: 1) - 1
-                                remainingByAddonId[completion.addonId] = remaining.coerceAtLeast(0)
-                                if (!completion.error.isNullOrBlank() && firstErrorByAddonId[completion.addonId].isNullOrBlank()) {
-                                    firstErrorByAddonId[completion.addonId] = completion.error
-                                }
-                                uiState.update { current ->
-                                    val updated = StreamAutoPlaySelector.orderAddonStreams(
-                                        groups = current.groups.map { group ->
-                                            if (group.addonId != completion.addonId) {
-                                                group
-                                            } else {
-                                                val mergedStreams = if (completion.streams.isEmpty()) {
-                                                    group.streams
+                                stateMutex.withLock {
+                                    val remaining = ((remainingByAddonId[completion.addonId] ?: 1) - 1).coerceAtLeast(0)
+                                    remainingByAddonId[completion.addonId] = remaining
+                                    if (!completion.error.isNullOrBlank() && firstErrorByAddonId[completion.addonId].isNullOrBlank()) {
+                                        firstErrorByAddonId[completion.addonId] = completion.error
+                                    }
+                                    val anyFallbackRemaining = remainingByAddonId.values.any { it > 0 }
+                                    val firstError = firstErrorByAddonId[completion.addonId]
+                                    uiState.update { current ->
+                                        val updated = StreamAutoPlaySelector.orderAddonStreams(
+                                            groups = current.groups.map { group ->
+                                                if (group.addonId != completion.addonId) {
+                                                    group
                                                 } else {
-                                                    (group.streams + completion.streams).sortedForGroupedDisplay()
+                                                    val mergedStreams = if (completion.streams.isEmpty()) {
+                                                        group.streams
+                                                    } else {
+                                                        (group.streams + completion.streams).sortedForGroupedDisplay()
+                                                    }
+                                                    val stillLoading = remaining > 0
+                                                    val finalError = if (mergedStreams.isEmpty() && !stillLoading) {
+                                                        firstError
+                                                    } else {
+                                                        null
+                                                    }
+                                                    group.copy(
+                                                        streams = mergedStreams,
+                                                        isLoading = stillLoading,
+                                                        error = finalError,
+                                                    )
                                                 }
-                                                val stillLoading = remaining > 0
-                                                val finalError = if (mergedStreams.isEmpty() && !stillLoading) {
-                                                    firstErrorByAddonId[completion.addonId]
-                                                } else {
-                                                    null
-                                                }
-                                                group.copy(
-                                                    streams = mergedStreams,
-                                                    isLoading = stillLoading,
-                                                    error = finalError,
-                                                )
-                                            }
-                                        },
-                                        installedOrder = ctx.installedAddonOrder,
-                                        preferredGroupIds = ctx.preferredGroupIds,
-                                    )
-                                    val anyLoading = updated.any { it.isLoading }
-                                    current.copy(
-                                        groups = updated,
-                                        isAnyLoading = anyLoading,
-                                        isLoadingFallback = remainingByAddonId.values.any { it > 0 },
-                                        emptyStateReason = updated.toEmptyStateReason(anyLoading),
-                                    )
+                                            },
+                                            installedOrder = ctx.installedAddonOrder,
+                                            preferredGroupIds = ctx.preferredGroupIds,
+                                        )
+                                        val anyLoading = updated.any { it.isLoading }
+                                        current.copy(
+                                            groups = updated,
+                                            isAnyLoading = anyLoading,
+                                            isLoadingFallback = anyFallbackRemaining,
+                                            emptyStateReason = updated.toEmptyStateReason(anyLoading),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             } finally {
-                uiState.update { it.copy(isLoadingFallback = false) }
+                withContext(NonCancellable) {
+                    stateMutex.withLock {
+                        uiState.update { it.copy(isLoadingFallback = false) }
+                    }
+                }
             }
         }
     }
