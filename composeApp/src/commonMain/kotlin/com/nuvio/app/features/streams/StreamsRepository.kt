@@ -542,7 +542,7 @@ object StreamsRepository {
             }
 
             val primaryPluginStreams = mutableListOf<StreamItem>()
-            nrFallback.arm(this, scope, requestKey, type, videoId, season, episode, routing.fallbackGroups, installedAddonOrder, preferredGroupIds, _uiState) { primaryPluginStreams.isEmpty() }
+            nrFallback.arm(this, scope, requestToken, requestKey, type, videoId, season, episode, routing.fallbackGroups, installedAddonOrder, preferredGroupIds, _uiState) { primaryPluginStreams.isEmpty() }
 
             StreamSearchSessions.search(
                 profileId = ProfileRepository.activeProfileId,

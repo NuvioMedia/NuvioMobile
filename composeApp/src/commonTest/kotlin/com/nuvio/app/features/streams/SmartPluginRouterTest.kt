@@ -8,6 +8,7 @@ import com.nuvio.app.features.tmdb.TmdbEnrichment
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -331,6 +332,7 @@ class SmartPluginRouterTest {
         coordinator.arm(
             timerScope = this,
             fallbackScope = this,
+            requestToken = "req1",
             requestKey = "req1",
             type = "series",
             videoId = "tt26743760",
@@ -380,6 +382,7 @@ class SmartPluginRouterTest {
         coordinator.arm(
             timerScope = this,
             fallbackScope = this,
+            requestToken = "req2",
             requestKey = "req2",
             type = "series",
             videoId = "tt26743760",
@@ -488,6 +491,7 @@ class SmartPluginRouterTest {
         coordinator.arm(
             timerScope = this,
             fallbackScope = fallbackScope,
+            requestToken = "req-20",
             requestKey = "req-20",
             type = "series",
             videoId = "tt26743760",
@@ -514,5 +518,110 @@ class SmartPluginRouterTest {
         assertTrue(uiState.value.groups.all { !it.isLoading && it.streams.size == 1 })
         assertFalse(uiState.value.isAnyLoading)
         assertFalse(uiState.value.isLoadingFallback)
+    }
+
+    @Test
+    fun staleFallbackCompletionAfterResetAndNewRequestDoesNotModifyNewUiState() = runTest {
+        val oldStarted = CompletableDeferred<Unit>()
+        val oldRelease = CompletableDeferred<Unit>()
+        val oldCompleted = CompletableDeferred<Unit>()
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { scraper, _, _, _, _ ->
+                if (scraper.id == "old-1") {
+                    withContext(NonCancellable) {
+                        oldStarted.complete(Unit)
+                        oldRelease.await()
+                        try {
+                            Result.success(
+                                listOf(
+                                    PluginRuntimeResult(
+                                        title = "1080p MP4",
+                                        name = "Stale Old Stream",
+                                        url = "https://cdn.example.com/old.mp4",
+                                    ),
+                                ),
+                            )
+                        } finally {
+                            oldCompleted.complete(Unit)
+                        }
+                    }
+                } else {
+                    Result.success(emptyList())
+                }
+            },
+        )
+        val oldGroup = PluginProviderGroup(
+            addonId = "plugin:old-fb",
+            addonName = "Old Fallback",
+            scrapers = listOf(scraper("old-1", "Old Fallback")),
+        )
+        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req-old"))
+
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-old",
+            requestKey = "req-old::pluginsGrouped=false",
+            type = "series",
+            videoId = "tt111",
+            season = 1,
+            episode = 1,
+            fallbackGroups = listOf(oldGroup),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { true },
+        )
+        coordinator.onPrimaryCompleted(this, emptyList(), uiState)
+        oldStarted.await()
+
+        coordinator.reset()
+        val newGroupState = AddonStreamGroup(
+            addonName = "New Group",
+            addonId = "addon:new",
+            streams = emptyList(),
+            isLoading = true,
+        )
+        val expectedNewState = StreamsUiState(
+            requestToken = "req-new",
+            groups = listOf(newGroupState),
+            activeAddonIds = setOf("addon:new"),
+            isAnyLoading = true,
+            isLoadingFallback = false,
+            fallbackScraperCount = 1,
+        )
+        uiState.value = expectedNewState
+
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-new",
+            requestKey = "req-new::pluginsGrouped=false",
+            type = "series",
+            videoId = "tt222",
+            season = 1,
+            episode = 2,
+            fallbackGroups = listOf(
+                PluginProviderGroup(
+                    addonId = "plugin:new-fb",
+                    addonName = "New Fallback",
+                    scrapers = listOf(scraper("new-1", "New Fallback")),
+                ),
+            ),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { true },
+        )
+
+        oldRelease.complete(Unit)
+        oldCompleted.await()
+        runCurrent()
+
+        assertEquals(expectedNewState, uiState.value)
+        coordinator.reset()
+        advanceUntilIdle()
     }
 }

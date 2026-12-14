@@ -34,6 +34,7 @@ internal data class NrRoutingOutcome(
 )
 
 private data class NrFallbackSearchContext(
+    val requestToken: String,
     val requestKey: String,
     val type: String,
     val videoId: String,
@@ -148,6 +149,7 @@ internal class NrFallbackCoordinator(
     fun arm(
         timerScope: CoroutineScope,
         fallbackScope: CoroutineScope,
+        requestToken: String,
         requestKey: String,
         type: String,
         videoId: String,
@@ -161,6 +163,7 @@ internal class NrFallbackCoordinator(
     ) {
         if (fallbackGroups.isEmpty()) return
         val ctx = NrFallbackSearchContext(
+            requestToken = requestToken,
             requestKey = requestKey,
             type = type,
             videoId = videoId,
@@ -215,6 +218,7 @@ internal class NrFallbackCoordinator(
         fallbackContext = null
         val scrapersTotal = ctx.fallbackGroups.sumOf { it.scrapers.size }
         if (scrapersTotal == 0) return
+        if (uiState.value.requestToken != ctx.requestToken) return
 
         val remainingByAddonId = ctx.fallbackGroups
             .associate { it.addonId to it.scrapers.size }
@@ -224,7 +228,9 @@ internal class NrFallbackCoordinator(
         val summaryKey = pluginSearchKey(ctx.type, ctx.videoId, ctx.season, ctx.episode)
         summaryExpander(summaryKey, scrapersTotal)
 
+        if (uiState.value.requestToken != ctx.requestToken) return
         uiState.update { current ->
+            if (current.requestToken != ctx.requestToken) return@update current
             val existingIds = current.groups.map { it.addonId }.toSet()
             val addedLoadingGroups = ctx.fallbackGroups
                 .filter { it.addonId !in existingIds }
@@ -302,6 +308,7 @@ internal class NrFallbackCoordinator(
                                     },
                                 )
                                 stateMutex.withLock {
+                                    if (uiState.value.requestToken != ctx.requestToken) return@withLock
                                     val remaining = ((remainingByAddonId[completion.addonId] ?: 1) - 1).coerceAtLeast(0)
                                     remainingByAddonId[completion.addonId] = remaining
                                     if (!completion.error.isNullOrBlank() && firstErrorByAddonId[completion.addonId].isNullOrBlank()) {
@@ -309,7 +316,9 @@ internal class NrFallbackCoordinator(
                                     }
                                     val anyFallbackRemaining = remainingByAddonId.values.any { it > 0 }
                                     val firstError = firstErrorByAddonId[completion.addonId]
+                                    if (uiState.value.requestToken != ctx.requestToken) return@withLock
                                     uiState.update { current ->
+                                        if (current.requestToken != ctx.requestToken) return@update current
                                         val updated = StreamAutoPlaySelector.orderAddonStreams(
                                             groups = current.groups.map { group ->
                                                 if (group.addonId != completion.addonId) {
@@ -352,7 +361,15 @@ internal class NrFallbackCoordinator(
             } finally {
                 withContext(NonCancellable) {
                     stateMutex.withLock {
-                        uiState.update { it.copy(isLoadingFallback = false) }
+                        if (uiState.value.requestToken == ctx.requestToken) {
+                            uiState.update { current ->
+                                if (current.requestToken != ctx.requestToken) {
+                                    current
+                                } else {
+                                    current.copy(isLoadingFallback = false)
+                                }
+                            }
+                        }
                     }
                 }
             }
