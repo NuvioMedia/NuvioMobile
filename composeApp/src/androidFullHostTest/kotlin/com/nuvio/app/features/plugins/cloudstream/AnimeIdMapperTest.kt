@@ -461,4 +461,52 @@ class AnimeIdMapperTest {
         assertEquals(1, results.size)
         assertEquals("https://cdn.example.com/ep30.m3u8", results.single().url)
     }
+
+    @Test
+    fun oldIndexWithoutSchemaVersionTriggersRebuild() = runBlocking {
+        val tempDir = Files.createTempDirectory("anime_mapper_schema_v1").toFile()
+        try {
+            // Write a fresh v1 index (no "v" field, recent updatedAtMs) without tvdb season info.
+            val oldIndexFile = File(tempDir, "anime_tmdb_index.json")
+            oldIndexFile.writeText(
+                """{"updatedAtMs":999000,"entries":{"220542":[{"s":1,"off":0,"al":161645}]}}""",
+                Charsets.UTF_8,
+            )
+
+            val raw = readFixture("fribb_220542.json")
+            val downloads = AtomicInteger(0)
+            val fetcher: (String) -> java.io.InputStream = {
+                downloads.incrementAndGet()
+                ByteArrayInputStream(raw.toByteArray(Charsets.UTF_8))
+            }
+
+            // First call reads old v1 index (missing S2) and schedules background rebuild despite fresh timestamp.
+            val initial = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 2,
+                episode = 6,
+                storageDir = tempDir,
+                clockMs = { 1_000_000L },
+                streamFetcher = fetcher,
+            )
+            assertNull(initial)
+
+            AnimeIdMapper.scheduleBackgroundRefresh(tempDir, { 1_000_000L }, fetcher).join()
+            assertEquals(1, downloads.get(), "Expected v1 index without schemaVersion to trigger rebuild")
+
+            val rebuilt = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 2,
+                episode = 6,
+                storageDir = tempDir,
+                clockMs = { 1_000_100L },
+                streamFetcher = fetcher,
+            )
+            assertNotNull(rebuilt)
+            assertEquals("anilist:176301:6", rebuilt.animeId)
+            assertEquals(6, rebuilt.localEpisode)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
