@@ -509,4 +509,77 @@ class AnimeIdMapperTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun realFribb20111AndTvdbOffsetEntriesResolveWithTvdbOffsetRule() = runBlocking {
+        val raw = """
+            [
+              {
+                "type": "TV",
+                "anilist_id": 93,
+                "kitsu_id": 72,
+                "mal_id": 93,
+                "themoviedb_id": { "tv": 20111 },
+                "season": { "tvdb": 1, "tmdb": 1 }
+              },
+              {
+                "type": "TV",
+                "anilist_id": 94,
+                "kitsu_id": 73,
+                "mal_id": 94,
+                "themoviedb_id": { "tv": 20111 },
+                "season": { "tvdb": 1, "tmdb": 1 }
+              },
+              {
+                "type": "TV",
+                "anilist_id": 690,
+                "kitsu_id": 7754,
+                "mal_id": 690,
+                "themoviedb_id": { "tv": 42460 },
+                "season": { "tvdb": 1, "tmdb": 1 },
+                "episode_offset": { "tvdb": 1, "tmdb": 1 }
+              },
+              {
+                "type": "TV",
+                "anilist_id": 7001,
+                "themoviedb_id": { "tv": 99001 },
+                "season": { "tvdb": 2 }
+              },
+              {
+                "type": "TV",
+                "anilist_id": 7002,
+                "themoviedb_id": { "tv": 99001 },
+                "season": { "tvdb": 2 },
+                "episode_offset": { "tvdb": 12 }
+              }
+            ]
+        """.trimIndent()
+        val tempDir = Files.createTempDirectory("anime_mapper_tvdb_offset").toFile()
+        try {
+            val fetcher: (String) -> java.io.InputStream = {
+                ByteArrayInputStream(raw.toByteArray(Charsets.UTF_8))
+            }
+            AnimeIdMapper.refreshIfNeeded(tempDir, { 1_000_000L }, fetcher)
+
+            val gundamEp1 = AnimeIdMapper.resolveForTmdb("20111", 1, 1, tempDir, { 1_000_100L }, fetcher)
+            assertNotNull(gundamEp1)
+            assertEquals("anilist:93:1", gundamEp1.animeId)
+
+            val gundamEp2 = AnimeIdMapper.resolveForTmdb("20111", 1, 2, tempDir, { 1_000_100L }, fetcher)
+            assertNotNull(gundamEp2)
+            assertEquals("anilist:93:2", gundamEp2.animeId)
+
+            val miyuEp2 = AnimeIdMapper.resolveForTmdb("42460", 1, 2, tempDir, { 1_000_100L }, fetcher)
+            assertNotNull(miyuEp2)
+            assertEquals("anilist:690:1", miyuEp2.animeId)
+            assertEquals(1, miyuEp2.localEpisode)
+
+            val tvdbOnlyOffset = AnimeIdMapper.resolveForTmdb("99001", 2, 15, tempDir, { 1_000_100L }, fetcher)
+            assertNotNull(tvdbOnlyOffset)
+            assertEquals("anilist:7002:3", tvdbOnlyOffset.animeId)
+            assertEquals(3, tvdbOnlyOffset.localEpisode)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

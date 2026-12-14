@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 private const val TAG = "AnimeIdMapper"
 private const val INDEX_FILE_NAME = "anime_tmdb_index.json"
 private const val WEEKLY_REFRESH_MS = 7L * 24L * 60L * 60L * 1000L
-private const val CURRENT_INDEX_VERSION = 2
+private const val CURRENT_INDEX_VERSION = 3
 private const val FAILURE_RETRY_BACKOFF_MS = 60L * 60L * 1000L
 private const val DOWNLOAD_TIMEOUT_MS = 15_000L
 
@@ -44,6 +44,7 @@ internal data class CompactAnimeIndexEntry(
     val s: Int,
     val tv: Int? = null,
     val off: Int = 0,
+    val tvOff: Int = 0,
     val al: Int? = null,
     val kt: Int? = null,
     val mal: Int? = null,
@@ -81,6 +82,7 @@ private data class RawSeasonInfo(
 @Serializable
 private data class RawOffsetInfo(
     val tmdb: Int? = null,
+    val tvdb: Int? = null,
 )
 
 internal data class MappedAnimeEpisode(
@@ -197,8 +199,12 @@ internal object AnimeIdMapper {
             return tmdbMatch to (episode - tmdbMatch.off)
         }
         // Fallback for TVDB-numbered catalogs (e.g. Cinemeta S2E6 / S3E1 when TMDB only has S1).
-        val tvdbMatch = entries.firstOrNull { it.tv == requestedSeason } ?: return null
-        return tvdbMatch to episode
+        val tvdbMatch = entries
+            .asSequence()
+            .filter { it.tv == requestedSeason && it.tvOff <= episode - 1 }
+            .maxByOrNull { it.tvOff }
+            ?: return null
+        return tvdbMatch to (episode - tvdbMatch.tvOff)
     }
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -218,10 +224,12 @@ internal object AnimeIdMapper {
                 if (raw.anilistId == null && raw.kitsuId == null && raw.malId == null) continue
 
                 val offset = raw.episodeOffset?.tmdb?.takeIf { it >= 0 } ?: 0
+                val tvdbOffset = raw.episodeOffset?.tvdb?.takeIf { it >= 0 } ?: 0
                 val entry = CompactAnimeIndexEntry(
                     s = tmdbSeason ?: 0,
                     tv = tvdbSeason,
                     off = offset,
+                    tvOff = tvdbOffset,
                     al = raw.anilistId,
                     kt = raw.kitsuId,
                     mal = raw.malId,
