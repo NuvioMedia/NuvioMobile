@@ -258,17 +258,49 @@ class AnimeIdMapperTest {
     }
 
     @Test
-    fun mergeCandidateTitlesUnionsAnimeAndTmdbWithoutDuplicates() {
+    fun mergeCandidateTitlesSkipsTmdbWhenAnimeHasSeasonMarkerAndRejectsUnseasonedResult() {
         val merged = ExternalExtensionRunner.mergeCandidateTitles(
             primary = listOf("Kusuriya no Hitorigoto 2nd Season", "The Apothecary Diaries Season 2"),
-            secondary = listOf("The Apothecary Diaries Season 2", "The Apothecary Diaries", "Kusuriya no Hitorigoto"),
+            secondary = listOf("The Apothecary Diaries", "Kusuriya no Hitorigoto"),
         )
         assertEquals(
             listOf(
                 "Kusuriya no Hitorigoto 2nd Season",
                 "The Apothecary Diaries Season 2",
-                "The Apothecary Diaries",
+            ),
+            merged,
+        )
+
+        val unseasonedResult = object : MainAPI() {
+            override var name: String = "Test"
+        }.newTvSeriesSearchResponse(
+            name = "The Apothecary Diaries",
+            url = "https://example.com/apothecary",
+            type = TvType.TvSeries,
+        ) {
+            year = 2023
+        }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(unseasonedResult),
+                candidateTitles = merged,
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+            ),
+        )
+    }
+
+    @Test
+    fun mergeCandidateTitlesUnionsUnseasonedAnimeAndTmdbWithoutDuplicates() {
+        val merged = ExternalExtensionRunner.mergeCandidateTitles(
+            primary = listOf("Kusuriya no Hitorigoto"),
+            secondary = listOf("Kusuriya no Hitorigoto", "The Apothecary Diaries"),
+        )
+        assertEquals(
+            listOf(
                 "Kusuriya no Hitorigoto",
+                "The Apothecary Diaries",
             ),
             merged,
         )

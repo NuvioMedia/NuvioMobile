@@ -252,7 +252,8 @@ object ExternalExtensionRunner {
         maxCount: Int = MAX_ALT_TITLES + 2,
     ): List<String> {
         val out = mutableListOf<String>()
-        for (raw in primary + secondary) {
+        val source = if (primary.any { hasSeasonMarker(it) }) primary else (primary + secondary)
+        for (raw in source) {
             val clean = raw.trim().takeIf { it.isNotBlank() } ?: continue
             if (out.none { equalsIgnoreCase(it, clean) }) {
                 out.add(clean)
