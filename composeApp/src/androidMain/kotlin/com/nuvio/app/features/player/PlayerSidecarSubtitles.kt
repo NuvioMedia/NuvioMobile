@@ -19,6 +19,7 @@ import com.nuvio.app.R
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.autosync.AutoSyncSyncedSubtitle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -126,7 +127,7 @@ internal class SidecarSubtitleController(
             view.setTag(R.id.player_view_sidecar_generation_tag, generation)
             view.setCues(presentCues(emptyList()))
         }
-        sidecarSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
+        val loadJob = scope.launch(Dispatchers.Main.immediate, start = CoroutineStart.LAZY) {
             val thisJob = coroutineContext[Job]
             fun isCurrent() =
                 isActive &&
@@ -188,6 +189,8 @@ internal class SidecarSubtitleController(
                 }
             }
         }
+        sidecarSubtitleJob = loadJob
+        loadJob.start()
         return true
     }
 

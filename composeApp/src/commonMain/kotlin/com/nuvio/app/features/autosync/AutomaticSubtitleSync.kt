@@ -677,7 +677,7 @@ internal object AutomaticSubtitleSync {
                 }
                 family.targetActivity?.let { activity ->
                     bytes += (activity.coarse.packed.size + activity.fine.packed.size).toLong() * 8L
-                    bytes += (activity.coarse.prefix.size + activity.fine.prefix.size).toLong() * 4L
+                    bytes += (activity.coarse.wordPrefix.size + activity.fine.wordPrefix.size).toLong() * 4L
                     bytes += activity.starts.size.toLong() * 8L
                 }
                 return bytes
@@ -831,7 +831,6 @@ internal object AutomaticSubtitleSync {
                             family = equivalent,
                             match = bestMatch!!,
                             revision = ++nextProposalRevision,
-                            runId = runId,
                         )?.let(onProposal)
                     } else if (equivalent !== bestFamily && !hasPendingPairsFor(equivalent)) {
                         releaseFamilyResourcesIfUnused(equivalent)
