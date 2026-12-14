@@ -2168,7 +2168,6 @@ internal object AutomaticSubtitleSync {
     private data class ParsedSubtitleCacheKey(
         val url: String,
         val headers: List<Pair<String, String>>,
-        val
     )
     private data class LoadedSubtitle(
         val cues: List<SubtitleSyncCue>,
