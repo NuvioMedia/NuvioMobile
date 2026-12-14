@@ -75,11 +75,18 @@ fun ProfileSelectionScreen(
     interactionEnabled: Boolean = true,
     activeProfileIndex: Int? = null,
     modifier: Modifier = Modifier,
+    startupUnlockProfileIndex: Int? = null,
 ) {
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var pinDialogProfile by remember { mutableStateOf<NuvioProfile?>(null) }
     var isEditMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(startupUnlockProfileIndex) {
+        if (startupUnlockProfileIndex != null && interactionEnabled && !isEditMode) {
+            pinDialogProfile = profileState.profiles.find { it.profileIndex == startupUnlockProfileIndex && it.pinEnabled }
+        }
+    }
 
     val titleAlpha = remember { Animatable(0f) }
     val titleOffset = remember { Animatable(20f) }

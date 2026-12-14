@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sync_setting_title">Sincronizar legendas com o áudio</string>
+    <string name="audio_sync_setting_description">Alinha as legendas ao diálogo quando a Sincronização automática não encontra uma correspondência confiável.</string>
+    <string name="audio_sync_model_title">Modelo de fala em inglês (%1$d MB)</string>
+    <string name="audio_sync_model_description">Opcional. Reconhece fala em inglês e a compara com legendas externas em inglês, para uma sincronização mais rápida e precisa. Usa mais CPU e memória.</string>
+    <string name="audio_sync_model_downloading">Baixando… %1$d%%</string>
+    <string name="audio_sync_model_ready">Baixado. Se a reprodução ficar pesada, exclua o modelo para sincronizar apenas com detecção de fala.</string>
+    <string name="audio_sync_model_failed">Falha no download. Toque para tentar de novo. A detecção de fala continua funcionando.</string>
+    <string name="audio_sync_model_download">Baixar</string>
+    <string name="audio_sync_model_delete">Excluir</string>
+    <string name="audio_sync_sampling_title">Amostragem de áudio</string>
+    <string name="audio_sync_sampling_description">Ouve o diálogo adiante da reprodução, para encontrar a sincronia mais cedo.</string>
+    <string name="audio_sync_sampling_off">Desligada</string>
+    <string name="audio_sync_sampling_low">Baixa</string>
+    <string name="audio_sync_sampling_high">Alta</string>
+    <string name="audio_sync_sampling_off_description">Ouve apenas o que está tocando, então a sincronia demora mais. Não funciona com o player mpv.</string>
+    <string name="audio_sync_sampling_low_description">Ouve alguns trechos de diálogo adiante por uma conexão extra, até 75 MB por título. Também é usada no lugar de Alta em redes medidas.</string>
+    <string name="audio_sync_sampling_high_description">Sincronia mais rápida. Ouve mais trechos adiante por várias conexões, geralmente até 150 MB por título, e usa mais CPU. Alguns servidores limitam o número de conexões.</string>
+    <string name="licenses_attributions_audio_sync_title">Sincronização de legendas por áudio</string>
+    <string name="licenses_attributions_audio_sync_body">A detecção de fala usa os pesos do Silero VAD v5 (MIT, Silero Team). O reconhecimento de fala opcional usa o sherpa-onnx (Apache-2.0, k2-fsa) e seu modelo inglês Zipformer GigaSpeech (Apache-2.0).</string>
+    <string name="licenses_attributions_audio_sync_license">Os avisos completos acompanham o app em licenses/audio_sync_NOTICE.md.</string>
+</resources>

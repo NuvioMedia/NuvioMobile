@@ -78,6 +78,11 @@ private fun <T> selectDebridFile(
         val matches = playable.matchingFiles(name, path)
         if (matches.isNotEmpty()) return matches.singleOrNull()
     }
+    // Some addons send the release/folder name without an extension; try only after every strict match.
+    for (name in names) {
+        val matches = playable.matchingReleaseName(name, path)
+        if (matches.isNotEmpty()) return matches.singleOrNull()
+    }
 
     val episodePattern = buildEpisodePattern(season ?: resolve.season, episode ?: resolve.episode)
     if (episodePattern != null) {
@@ -138,6 +143,27 @@ private fun <T> List<T>.matchingFiles(name: String, path: (T) -> String): List<T
     }
     return emptyList()
 }
+
+private fun <T> List<T>.matchingReleaseName(name: String, path: (T) -> String): List<T> {
+    for (normalize in listOf<(String) -> String>({ it }, { it.normalizeAmpersandConjunction() })) {
+        val release = normalize(name)
+        for (ignoreCase in listOf(false, true)) {
+            val matches = filter {
+                val file = normalize(path(it).normalizedPath().removeVideoExtension())
+                if (release.contains('/')) {
+                    file.equals(release, ignoreCase = ignoreCase) || file.endsWith("/$release", ignoreCase = ignoreCase)
+                } else {
+                    file.substringAfterLast('/').equals(release, ignoreCase = ignoreCase)
+                }
+            }
+            if (matches.isNotEmpty()) return matches
+        }
+    }
+    return emptyList()
+}
+
+private fun String.removeVideoExtension(): String =
+    videoExtensions.firstOrNull { endsWith(it, ignoreCase = true) }?.let { dropLast(it.length) } ?: this
 
 private fun String.normalizeAmpersandConjunction(): String = replace(" & ", " and ")
 

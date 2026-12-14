@@ -219,7 +219,9 @@ object StreamAutoPlaySelector {
                     p2pInfoHash != null &&
                     !isPendingDebridAutoPlay(debridEnabled, activeResolverProviderId)
             ) ||
-            (debridEnabled && isAddonDebridCandidate && isReadyDebridAutoPlay(activeResolverProviderId))
+            (debridEnabled && isAddonDebridCandidate && isReadyDebridAutoPlay(activeResolverProviderId)) ||
+            // nuvio:// links open a page inside Nuvio, unlike other external links.
+            (shouldOpenExternally && externalOpenUrl?.startsWith("nuvio://", ignoreCase = true) == true)
 
     private fun StreamItem.isReadyDebridAutoPlay(activeResolverProviderId: String?): Boolean =
         when {

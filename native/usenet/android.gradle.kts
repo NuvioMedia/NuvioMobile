@@ -40,8 +40,12 @@ val usenetBuildFromSource = providers.gradleProperty("buildUsenetFromSource")
     .get()
 val usenetOffline = gradle.startParameter.isOffline
 val usenetManifest = File(usenetNativeRoot, "prebuilt/manifest.json")
+// Read through providers: the configuration cache then notices a new pin. A plain file read
+// kept the old checksums, so the build packaged the previous engine.
 val usenetMetadata: Map<*, *> = if (usenetBuildFromSource) emptyMap<Any?, Any?>()
-    else JsonSlurper().parse(usenetManifest) as Map<*, *>
+    else JsonSlurper().parseText(
+        providers.fileContents(rootProject.layout.projectDirectory.file("native/usenet/prebuilt/manifest.json")).asText.get(),
+    ) as Map<*, *>
 val usenetBaseUrl: String = usenetMetadata["downloadBaseUrl"] as? String ?: ""
 
 val usenetBuildTasks = usenetAbis.map { (abi, target) ->

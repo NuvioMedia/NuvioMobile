@@ -19,5 +19,5 @@
     <string name="audio_sync_sampling_high_description">Synchronisation la plus rapide. Écoute à l’avance davantage de scènes via plusieurs connexions, généralement jusqu’à 150 Mo par titre, et utilise davantage le processeur. Certains serveurs limitent le nombre de connexions autorisées.</string>
     <string name="licenses_attributions_audio_sync_title">Synchronisation audio des sous-titres</string>
     <string name="licenses_attributions_audio_sync_body">La détection de la parole utilise les poids Silero VAD v5 (MIT, Silero Team). La reconnaissance vocale facultative utilise sherpa-onnx (Apache-2.0, k2-fsa) et son modèle anglais Zipformer GigaSpeech (Apache-2.0).</string>
-    <string name="licenses_attributions_audio_sync_license">Les mentions complètes sont fournies avec l’application dans licenses/audio_sync_NOTICE.md.</string>
+    <string name="licenses_attributions_audio_sync_license">Les mentions complètes sont fournies avec l’application dans licenses/audio_sync_NOTICE.md</string>
 </resources>

@@ -55,6 +55,7 @@ object StreamParser {
                 addonLogo = addonLogo,
                 streamType = normalizeStreamType(obj.string("type")),
                 clientResolve = clientResolve,
+                externalSubtitles = obj.subtitles(),
                 nzbUrl = nzbUrl,
                 nzbServers = obj.stringList("servers"),
                 fileMustInclude = obj.string("fileMustInclude"),
@@ -70,6 +71,21 @@ object StreamParser {
             )
         }
     }
+
+    private fun JsonObject.subtitles(): List<StreamSubtitle> =
+        (this["subtitles"] as? JsonArray)?.mapNotNull { element ->
+            val subtitle = element as? JsonObject ?: return@mapNotNull null
+            val url = subtitle.subtitleText("url") ?: return@mapNotNull null
+            StreamSubtitle(
+                url = url,
+                language = subtitle.subtitleText("lang") ?: subtitle.subtitleText("language") ?: "und",
+                name = subtitle.subtitleText("label") ?: subtitle.subtitleText("name"),
+            )
+        }.orEmpty()
+
+    private fun JsonObject.subtitleText(name: String): String? =
+        (this[name] as? JsonPrimitive)?.takeIf { it.isString }
+            ?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
 
     private fun JsonObject.string(name: String): String? =
         this[name]?.jsonPrimitive?.contentOrNull

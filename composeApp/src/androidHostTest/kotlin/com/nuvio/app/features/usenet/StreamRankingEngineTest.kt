@@ -156,6 +156,21 @@ class StreamRankingEngineTest {
         }
     }
 
+    @Test fun `sizes that look equal fall through to the next key`() {
+        fun copy(key: String, bytes: Long, indexerOrder: Int) = StreamRankingCandidate(key,
+            StreamRankingFacts.parse("Film.2160p.WEB-DL-GRP").copy(sizeBytes = bytes), key, indexerOrder = indexerOrder)
+        val gib = StreamRankingEngine.GIB.toLong()
+        val preferred = copy("preferred", 25 * gib, 1)
+        val repeat = copy("repeat", 25 * gib + 4096, 2)
+        val larger = copy("larger", 25 * gib + 20 * (1L shl 20), 2)
+        val engine = StreamRankingEngine(StreamRankingProfile(topPerBucket = 0,
+            sort = listOf(StreamRankingSort(StreamRankingKey.SIZE), StreamRankingSort(StreamRankingKey.INDEXER))))
+        assertEquals(listOf("larger", "preferred", "repeat"), engine.rank(listOf(repeat, preferred, larger)).map { it.candidate.value })
+        // Equal priorities tie, so the order falls to the name and then the key.
+        val tied = StreamRankingEngine(StreamRankingProfile(topPerBucket = 0, sort = listOf(StreamRankingSort(StreamRankingKey.INDEXER))))
+        assertEquals(listOf("larger", "repeat"), tied.rank(listOf(repeat, larger)).map { it.candidate.value })
+    }
+
     @Test fun `preferred languages are optional and follow the configured priority`() {
         val english = candidate("Film.1080p.WEB-DL.English-G")
         val japanese = candidate("Film.1080p.WEB-DL.Japanese-G")

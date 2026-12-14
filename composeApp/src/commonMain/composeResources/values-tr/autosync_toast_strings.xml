@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="autosync_label_synced">Otomatik senkronize edildi</string>
+    <string name="autosync_status_title">Otomatik Senkron Durumu</string>
+    <string name="autosync_status_synced">Senkronize edildi</string>
+    <string name="autosync_status_not_needed">Gerekmedi</string>
+    <string name="autosync_status_in_progress">Sürüyor</string>
+    <string name="autosync_status_no_fit">Eşleşmeyebilir</string>
+    <string name="autosync_status_no_reference">Gömülü altyazı yok</string>
+    <string name="autosync_status_failed">Başarısız</string>
 </resources>

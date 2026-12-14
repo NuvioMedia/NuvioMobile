@@ -2603,4 +2603,6 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="subtitle_shadow_size">גודל הצל</string>
     <string name="subtitle_outline_width">עובי המתאר</string>
     <string name="subtitle_reset_appearance">איפוס מראה</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">רנדרר libmpv מודרני עם עיבוד באיכות גבוהה יותר.</string>
+    <string name="player_android_libmpv_output_gpu_desc">רנדרר תאימות למכשירים עם בעיות ב-GPU next.</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +41,21 @@ internal actual object SubtitleFontStorage {
 
     actual fun fontFamily(id: String): FontFamily? = file(id).takeIf { it.isFile }?.let {
         FontFamily(Typeface.createFromFile(it))
+    }
+
+    actual fun lineHeightEm(id: String): Float? = when (id) {
+        "serif" -> paintLineHeightEm(Typeface.SERIF)
+        "mono" -> paintLineHeightEm(Typeface.MONOSPACE)
+        "default", "sans" -> paintLineHeightEm(Typeface.DEFAULT)
+        else -> read(id)?.let(::subtitleFontLineHeightEm) ?: paintLineHeightEm(Typeface.DEFAULT)
+    }
+
+    private fun paintLineHeightEm(typeface: Typeface): Float {
+        val metrics = Paint().apply {
+            this.typeface = typeface
+            textSize = 100f
+        }.fontMetrics
+        return (metrics.bottom - metrics.top) / 100f
     }
 }
 
