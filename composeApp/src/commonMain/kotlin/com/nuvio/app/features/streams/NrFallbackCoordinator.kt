@@ -6,6 +6,7 @@ import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.plugins.PluginRunOutcome
 import com.nuvio.app.features.plugins.PluginRunProblems
 import com.nuvio.app.features.plugins.PluginRunState
+import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
 import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.plugins.pluginContentId
@@ -39,7 +40,20 @@ private data class NrFallbackSearchContext(
     val preferredGroupIds: Set<String>,
 )
 
-internal class NrFallbackCoordinator {
+internal class NrFallbackCoordinator(
+    private val summaryExpander: (String, Int) -> Unit = PluginRepository::expandSearchSummary,
+    private val outcomeRecorder: (String, PluginRunOutcome) -> Unit = PluginRepository::recordSearchOutcome,
+    private val scraperExecutor: suspend (PluginScraper, String, String, Int?, Int?) -> Result<List<PluginRuntimeResult>> =
+        { scraper, tmdbId, mediaType, season, episode ->
+            PluginRepository.executeScraper(
+                scraper = scraper,
+                tmdbId = tmdbId,
+                mediaType = mediaType,
+                season = season,
+                episode = episode,
+            )
+        },
+) {
     private val animeMapLog = Logger.withTag("AnimeMap")
     private var fallbackJob: Job? = null
     private var fallbackTimerJob: Job? = null
@@ -179,7 +193,7 @@ internal class NrFallbackCoordinator {
             .toMutableMap()
         val firstErrorByAddonId = mutableMapOf<String, String>()
         val summaryKey = pluginSearchKey(ctx.type, ctx.videoId, ctx.season, ctx.episode)
-        PluginRepository.expandSearchSummary(summaryKey, scrapersTotal)
+        summaryExpander(summaryKey, scrapersTotal)
 
         uiState.update { current ->
             val existingIds = current.groups.map { it.addonId }.toSet()
@@ -217,20 +231,20 @@ internal class NrFallbackCoordinator {
                             launch {
                                 val problems = PluginRunProblems()
                                 val completion = withContext(problems) {
-                                    PluginRepository.executeScraper(
-                                        scraper = scraper,
-                                        tmdbId = pluginContentId(
+                                    scraperExecutor(
+                                        scraper,
+                                        pluginContentId(
                                             videoId = ctx.videoId,
                                             season = ctx.season,
                                             episode = ctx.episode,
                                         ),
-                                        mediaType = ctx.type,
-                                        season = ctx.season,
-                                        episode = ctx.episode,
+                                        ctx.type,
+                                        ctx.season,
+                                        ctx.episode,
                                     )
                                 }.fold(
                                     onSuccess = { results ->
-                                        PluginRepository.recordSearchOutcome(summaryKey, problems.outcome(scraper.id, results.size))
+                                        outcomeRecorder(summaryKey, problems.outcome(scraper.id, results.size))
                                         StreamLoadCompletion.PluginScraper(
                                             addonId = providerGroup.addonId,
                                             streams = results.map { result ->
@@ -246,11 +260,11 @@ internal class NrFallbackCoordinator {
                                     },
                                     onFailure = { error ->
                                         if (error is CancellationException) {
-                                            PluginRepository.recordSearchOutcome(summaryKey, PluginRunOutcome(scraper.id, PluginRunState.STOPPED))
+                                            outcomeRecorder(summaryKey, PluginRunOutcome(scraper.id, PluginRunState.STOPPED))
                                             throw error
                                         }
                                         problems.noteFailure(error)
-                                        PluginRepository.recordSearchOutcome(summaryKey, problems.outcome(scraper.id, 0))
+                                        outcomeRecorder(summaryKey, problems.outcome(scraper.id, 0))
                                         StreamLoadCompletion.PluginScraper(
                                             addonId = providerGroup.addonId,
                                             streams = emptyList(),

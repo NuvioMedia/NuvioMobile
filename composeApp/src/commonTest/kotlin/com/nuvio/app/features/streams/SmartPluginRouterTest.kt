@@ -1,10 +1,12 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
 import com.nuvio.app.features.tmdb.TmdbEnrichment
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -293,5 +295,109 @@ class SmartPluginRouterTest {
         timerJob.cancel()
         advanceUntilIdle()
         assertEquals(listOf(FallbackTriggerReason.TIMEOUT_12S), triggeredReasons)
+    }
+
+    @Test
+    fun fallbackPopulatesUiStateOnEmptyPrimaryCompletion() = runTest {
+        var executions = 0
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executions++
+                Result.success(
+                    listOf(
+                        PluginRuntimeResult(
+                            title = "1080p MP4",
+                            name = "Top Cinema 1080p",
+                            url = "https://cdn.example.com/fallback.mp4",
+                        ),
+                    ),
+                )
+            },
+        )
+        val fallbackGroup = PluginProviderGroup(
+            addonId = "plugin:topcinema",
+            addonName = "Top Cinema",
+            scrapers = listOf(scraper("tc1", "Top Cinema")),
+        )
+        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req1"))
+
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestKey = "req1",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = listOf(fallbackGroup),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { true },
+        )
+
+        coordinator.onPrimaryCompleted(this, emptyList(), uiState)
+        advanceUntilIdle()
+
+        assertEquals(1, executions)
+        val group = uiState.value.groups.firstOrNull { it.addonId == "plugin:topcinema" }
+        assertTrue(group != null && group.streams.size == 1 && !group.isLoading)
+    }
+
+    @Test
+    fun fallbackPopulatesUiStateAt12sTimerWithoutDuplicateOnLaterEmptyCompletion() = runTest {
+        var executions = 0
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executions++
+                Result.success(
+                    listOf(
+                        PluginRuntimeResult(
+                            title = "720p Stream",
+                            name = "EgyBest 720p",
+                            url = "https://cdn.example.com/egy.mp4",
+                        ),
+                    ),
+                )
+            },
+        )
+        val fallbackGroup = PluginProviderGroup(
+            addonId = "plugin:egybest",
+            addonName = "EgyBest",
+            scrapers = listOf(scraper("eb1", "EgyBest")),
+        )
+        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req2"))
+
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestKey = "req2",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = listOf(fallbackGroup),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { true },
+        )
+
+        advanceTimeBy(12_000L)
+        runCurrent()
+        advanceUntilIdle()
+
+        assertEquals(1, executions)
+        val group = uiState.value.groups.firstOrNull { it.addonId == "plugin:egybest" }
+        assertTrue(group != null && group.streams.size == 1)
+
+        // Primary finishing empty later must not launch fallback a second time.
+        coordinator.onPrimaryCompleted(this, emptyList(), uiState)
+        advanceUntilIdle()
+        assertEquals(1, executions)
     }
 }
