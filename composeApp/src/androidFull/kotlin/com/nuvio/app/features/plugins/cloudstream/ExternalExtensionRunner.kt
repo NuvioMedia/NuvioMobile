@@ -691,6 +691,7 @@ object ExternalExtensionRunner {
 
         logD("SearchBased ${api.name}: searching for \"$title\" (${candidateTitles.size} candidates)")
 
+        val triedQueries = mutableSetOf(title)
         var outcome = trySearch(api, title)
         var searchResults = outcome.items
         var hostDead = outcome.hostUnreachable
@@ -699,6 +700,7 @@ object ExternalExtensionRunner {
         if (searchResults.isNullOrEmpty() && !hostDead && !unsupported && title.contains(Regex("[:\\-â€“â€”]"))) {
             val simplified = title.replace(Regex("[:\\-â€“â€”]"), " ").replace(Regex("\\s+"), " ").trim()
             logD("SearchBased ${api.name}: retrying with simplified \"$simplified\"")
+            triedQueries.add(simplified)
             outcome = trySearch(api, simplified)
             searchResults = outcome.items
             if (outcome.hostUnreachable) hostDead = true
@@ -712,6 +714,7 @@ object ExternalExtensionRunner {
         if (searchResults.isNullOrEmpty() && !hostDead && !unsupported) {
             val alts = candidateTitles.drop(1)
             if (alts.isNotEmpty()) {
+                triedQueries.addAll(alts)
                 logD("SearchBased ${api.name}: trying ${alts.size} alt titles in parallel")
                 val altOutcomes = coroutineScope {
                     alts.map { alt -> async { alt to trySearch(api, alt) } }.awaitAll()
@@ -727,6 +730,48 @@ object ExternalExtensionRunner {
             }
         }
 
+        val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
+        val allowSeasonlessFallback = meta.isAnimeId && meta.mappedLocalEpisode != null
+        var matchSelection = if (!searchResults.isNullOrEmpty()) {
+            findBestMatchWithFallback(
+                searchResults,
+                candidateTitles,
+                year,
+                mediaType,
+                strictSeasonMarker = strictSeasonMarker,
+                targetSeason = effectiveSeason ?: season,
+                allowSeasonlessFallback = allowSeasonlessFallback,
+            )
+        } else {
+            null
+        }
+
+        if (allowSeasonlessFallback && !hostDead && !unsupported && (searchResults.isNullOrEmpty() || matchSelection == null)) {
+            val retryQueries = baseTitleRetryQueries(title, candidateTitles, triedQueries)
+            if (retryQueries.isNotEmpty()) {
+                val retryOutcomes = coroutineScope {
+                    retryQueries.map { q -> async { q to trySearch(api, q) } }.awaitAll()
+                }
+                retryOutcomes.firstOrNull { it.second.hostUnreachable }?.let { hostDead = true }
+                retryOutcomes.firstOrNull { it.second.unsupported }?.let { unsupported = true }
+                if (!hostDead && !unsupported) {
+                    retryOutcomes.firstOrNull { !it.second.items.isNullOrEmpty() }?.let { (q, o) ->
+                        runCatching { Log.i("AnimeMap", "base_retry provider=${api.name} req=$tmdbId query=\"$q\" results=${o.items?.size ?: 0}") }
+                        searchResults = o.items
+                        matchSelection = findBestMatchWithFallback(
+                            o.items.orEmpty(),
+                            candidateTitles,
+                            year,
+                            mediaType,
+                            strictSeasonMarker = strictSeasonMarker,
+                            targetSeason = effectiveSeason ?: season,
+                            allowSeasonlessFallback = true,
+                        )
+                    }
+                }
+            }
+        }
+
         if (searchResults.isNullOrEmpty()) {
             when {
                 hostDead -> logW("SearchBased ${api.name}: host unreachable, skipping (primary=\"$title\")")
@@ -737,9 +782,7 @@ object ExternalExtensionRunner {
         }
         logD("SearchBased ${api.name}: ${searchResults.size} results")
 
-        val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
-        val bestMatch = findBestMatch(searchResults, candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker, targetSeason = effectiveSeason ?: season)
-        if (bestMatch == null) {
+        if (matchSelection == null) {
             logD("No suitable match in ${api.name} results for: $title ($year) [candidates=${candidateTitles.size}]")
             searchResults.take(5).forEachIndexed { i, r ->
                 val sim = candidateTitles.maxOf { calculateSimilarity(r.name, it) }
@@ -747,6 +790,7 @@ object ExternalExtensionRunner {
             }
             return emptyList()
         }
+        val bestMatch = matchSelection.response
         logD("Best match from ${api.name}: ${bestMatch.name} (${bestMatch.url})")
 
         val loadResponse = try {
@@ -775,7 +819,16 @@ object ExternalExtensionRunner {
                 computeAbsoluteAnimeEpisode(effectiveSeason, effectiveEpisode, meta.seasonEpisodeCounts)
             else -> null
         }
-        val data = extractData(loadResponse, mediaType, effectiveSeason, effectiveEpisode, absEp)
+        val data = if (matchSelection.isSeasonlessFallback) {
+            extractSeasonlessFallbackData(
+                response = loadResponse,
+                candidateTitles = candidateTitles,
+                episode = effectiveEpisode,
+                fallbackSeason = season,
+            )
+        } else {
+            extractData(loadResponse, mediaType, effectiveSeason, effectiveEpisode, absEp)
+        }
         if (data == null) {
             val epSample = when (loadResponse) {
                 is TvSeriesLoadResponse -> loadResponse.episodes.take(3).joinToString { "S${it.season}E${it.episode}" }
@@ -834,6 +887,103 @@ object ExternalExtensionRunner {
             else -> null
         }
         return explicit ?: extractYearFromTextOrUrl(result.name, result.url)
+    }
+
+    internal data class BestMatchSelection(
+        val response: SearchResponse,
+        val isSeasonlessFallback: Boolean = false,
+    )
+
+    internal fun baseTitleRetryQueries(
+        title: String,
+        candidateTitles: List<String>,
+        alreadyTried: Set<String>,
+    ): List<String> {
+        val out = mutableListOf<String>()
+        for (raw in listOf(title) + candidateTitles) {
+            val base = stripSeasonMarkersForAnime(raw).trim()
+            if (base.isEmpty()) continue
+            if (alreadyTried.any { equalsIgnoreCase(it, base) }) continue
+            if (out.any { equalsIgnoreCase(it, base) }) continue
+            out.add(base)
+            if (out.size >= 3) break
+        }
+        return out
+    }
+
+    internal fun findBestMatchWithFallback(
+        results: List<SearchResponse>,
+        candidateTitles: List<String>,
+        targetYear: Int?,
+        mediaType: String,
+        strictSeasonMarker: Boolean = false,
+        targetSeason: Int? = null,
+        allowSeasonlessFallback: Boolean = false,
+    ): BestMatchSelection? {
+        findBestMatch(
+            results = results,
+            candidateTitles = candidateTitles,
+            targetYear = targetYear,
+            mediaType = mediaType,
+            strictSeasonMarker = strictSeasonMarker,
+            targetSeason = targetSeason,
+        )?.let { return BestMatchSelection(it, isSeasonlessFallback = false) }
+
+        val isMovie = mediaType.lowercase() == "movie"
+        if (isMovie || !strictSeasonMarker || !allowSeasonlessFallback || candidateTitles.isEmpty()) return null
+
+        val movieTypes = setOf(TvType.Movie, TvType.AnimeMovie, TvType.Documentary)
+        val tvTypes = setOf(TvType.TvSeries, TvType.Anime, TvType.OVA, TvType.Cartoon, TvType.AsianDrama)
+        val targetHasEpisodeMarker = candidateTitles.any { hasEpisodeMarker(it) }
+
+        return results
+            .mapNotNull { result ->
+                if (hasSeasonMarker(result.name)) return@mapNotNull null
+                if (!targetHasEpisodeMarker && hasEpisodeMarker(result.name)) return@mapNotNull null
+                val resultType = result.type
+                if (resultType != null && (resultType in movieTypes || resultType !in tvTypes)) {
+                    return@mapNotNull null
+                }
+
+                val effectiveResultName = stripSeasonMarkersForAnime(stripAnimeResultWrapperWords(result.name))
+                val normalizedResultName = stripTrailingYearForMatching(effectiveResultName)
+                val titleSimilarity = candidateTitles.maxOf { candidate ->
+                    val effectiveCandidate = stripSeasonMarkersForAnime(candidate)
+                    val normalizedCandidate = stripTrailingYearForMatching(effectiveCandidate)
+                    maxOf(
+                        calculateSimilarity(effectiveResultName, effectiveCandidate),
+                        calculateSimilarity(normalizedResultName, normalizedCandidate),
+                    )
+                }
+                if (titleSimilarity < 0.9) return@mapNotNull null
+
+                val typeBonus = if (resultType != null && resultType in tvTypes) 0.05 else 0.0
+                result to (titleSimilarity + typeBonus)
+            }
+            .maxByOrNull { it.second }
+            ?.first
+            ?.let { BestMatchSelection(it, isSeasonlessFallback = true) }
+    }
+
+    internal fun resolveAnimeSeasonFromCandidates(
+        candidateTitles: List<String>,
+        fallbackSeason: Int? = null,
+    ): Int = candidateTitles.firstNotNullOfOrNull { extractSeasonNumber(it) } ?: fallbackSeason ?: 1
+
+    internal fun extractSeasonlessFallbackData(
+        response: LoadResponse,
+        candidateTitles: List<String>,
+        episode: Int?,
+        fallbackSeason: Int? = null,
+    ): String? {
+        if (episode == null) return null
+        val requiredSeason = resolveAnimeSeasonFromCandidates(candidateTitles, fallbackSeason)
+        val episodes = when (response) {
+            is TvSeriesLoadResponse -> response.episodes
+            is AnimeLoadResponse -> response.episodes.values.flatten()
+            else -> return null
+        }
+        return episodes.firstOrNull { it.season == requiredSeason && it.episode == episode }?.data
     }
 
     internal fun findBestMatch(

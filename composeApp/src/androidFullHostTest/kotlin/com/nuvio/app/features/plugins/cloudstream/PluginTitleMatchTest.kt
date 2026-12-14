@@ -1,11 +1,18 @@
 package com.nuvio.app.features.plugins.cloudstream
 
+import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.addEpisodes
+import com.lagradost.cloudstream3.newAnimeLoadResponse
+import com.lagradost.cloudstream3.newEpisode
 import com.lagradost.cloudstream3.newMovieSearchResponse
+import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -497,6 +504,200 @@ class PluginTitleMatchTest {
                 targetSeason = 2,
             ),
             "Expected movies to remain unchanged even with targetSeason set",
+        )
+    }
+
+    @Test
+    fun findBestMatchWithFallbackAcceptsSeasonlessOnlyWhenNoSeasonedMatchExists() {
+        val seasonless = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto",
+            url = "https://example.com/kusuriya",
+            type = TvType.Anime,
+        ) { year = 2023 }
+        val seasonedS2 = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto 2nd Season",
+            url = "https://example.com/kusuriya-s2",
+            type = TvType.Anime,
+        ) { year = 2025 }
+
+        // When a seasoned match exists, prefer it with isSeasonlessFallback=false.
+        val preferred = ExternalExtensionRunner.findBestMatchWithFallback(
+            results = listOf(seasonless, seasonedS2),
+            candidateTitles = listOf("The Apothecary Diaries Season 2", "Kusuriya no Hitorigoto 2nd Season"),
+            targetYear = 2025,
+            mediaType = "series",
+            strictSeasonMarker = true,
+            targetSeason = 2,
+            allowSeasonlessFallback = true,
+        )
+        assertEquals(seasonedS2, preferred?.response)
+        assertFalse(preferred?.isSeasonlessFallback ?: true)
+
+        // When no seasoned match exists, accept the seasonless series with isSeasonlessFallback=true.
+        val fallback = ExternalExtensionRunner.findBestMatchWithFallback(
+            results = listOf(seasonless),
+            candidateTitles = listOf("The Apothecary Diaries Season 2", "Kusuriya no Hitorigoto 2nd Season"),
+            targetYear = 2025,
+            mediaType = "series",
+            strictSeasonMarker = true,
+            targetSeason = 2,
+            allowSeasonlessFallback = true,
+        )
+        assertEquals(seasonless, fallback?.response)
+        assertTrue(fallback?.isSeasonlessFallback == true)
+
+        // Unmapped requests (allowSeasonlessFallback=false) must not use seasonless fallback.
+        assertNull(
+            ExternalExtensionRunner.findBestMatchWithFallback(
+                results = listOf(seasonless),
+                candidateTitles = listOf("The Apothecary Diaries Season 2", "Kusuriya no Hitorigoto 2nd Season"),
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 2,
+                allowSeasonlessFallback = false,
+            ),
+        )
+
+        // Wrong season marker (3rd Season for S2) must return null even with fallback enabled.
+        val wrongSeason = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto 3rd Season",
+            url = "https://example.com/kusuriya-s3",
+            type = TvType.Anime,
+        ) { year = 2026 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatchWithFallback(
+                results = listOf(wrongSeason),
+                candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season"),
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 2,
+                allowSeasonlessFallback = true,
+            ),
+        )
+
+        // Reject movie or episode page from seasonless fallback.
+        val movie = testApi.newMovieSearchResponse(
+            name = "Kusuriya no Hitorigoto",
+            url = "https://example.com/kusuriya-movie",
+            type = TvType.AnimeMovie,
+        ) { year = 2025 }
+        val epPage = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto الحلقة 6",
+            url = "https://example.com/kusuriya-ep6",
+            type = TvType.TvSeries,
+        ) { year = 2025 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatchWithFallback(
+                results = listOf(movie),
+                candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season"),
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 2,
+                allowSeasonlessFallback = true,
+            ),
+        )
+        assertNull(
+            ExternalExtensionRunner.findBestMatchWithFallback(
+                results = listOf(epPage),
+                candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season"),
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 2,
+                allowSeasonlessFallback = true,
+            ),
+        )
+    }
+
+    @Test
+    fun extractSeasonlessFallbackDataRequiresExactSeasonAndEpisodeMatch() = runTest {
+        val multiSeasonTv = testApi.newTvSeriesLoadResponse(
+            name = "Kusuriya no Hitorigoto",
+            url = "https://example.com/kusuriya",
+            type = TvType.Anime,
+            episodes = listOf(
+                testApi.newEpisode("https://example.com/s1-e6") { season = 1; episode = 6 },
+                testApi.newEpisode("https://example.com/s2-e6") { season = 2; episode = 6 },
+                testApi.newEpisode("https://example.com/s3-e6") { season = 3; episode = 6 },
+            ),
+        )
+        assertEquals(
+            "https://example.com/s2-e6",
+            ExternalExtensionRunner.extractSeasonlessFallbackData(
+                response = multiSeasonTv,
+                candidateTitles = listOf("The Apothecary Diaries Season 2", "Kusuriya no Hitorigoto 2nd Season"),
+                episode = 6,
+                fallbackSeason = 2,
+            ),
+            "Expected S2E6 (not S1E6) to be picked from multi-season page",
+        )
+
+        val s1OnlyAnime = testApi.newAnimeLoadResponse(
+            name = "Kusuriya no Hitorigoto",
+            url = "https://example.com/kusuriya-s1-only",
+            type = TvType.Anime,
+        ) {
+            addEpisodes(
+                DubStatus.Subbed,
+                listOf(
+                    testApi.newEpisode("https://example.com/s1-e6") { season = 1; episode = 6 },
+                ),
+            )
+        }
+        assertNull(
+            ExternalExtensionRunner.extractSeasonlessFallbackData(
+                response = s1OnlyAnime,
+                candidateTitles = listOf("The Apothecary Diaries Season 2", "Kusuriya no Hitorigoto 2nd Season"),
+                episode = 6,
+                fallbackSeason = 2,
+            ),
+            "Expected null (never S1E6) when S2E6 is absent",
+        )
+
+        val seasonNullOnly = testApi.newTvSeriesLoadResponse(
+            name = "Kusuriya no Hitorigoto",
+            url = "https://example.com/kusuriya-null",
+            type = TvType.TvSeries,
+            episodes = listOf(
+                testApi.newEpisode("https://example.com/null-e6") { season = null; episode = 6 },
+            ),
+        )
+        assertNull(
+            ExternalExtensionRunner.extractSeasonlessFallbackData(
+                response = seasonNullOnly,
+                candidateTitles = listOf("The Apothecary Diaries Season 2"),
+                episode = 6,
+                fallbackSeason = 2,
+            ),
+            "Expected null when episodes have season=null for S2 request",
+        )
+    }
+
+    @Test
+    fun baseTitleRetryQueriesStripsMarkersDedupsAndCapsAt3() {
+        val queries = ExternalExtensionRunner.baseTitleRetryQueries(
+            title = "The Apothecary Diaries Season 2",
+            candidateTitles = listOf(
+                "   ",
+                "The Apothecary Diaries 2nd Season",
+                "Kusuriya no Hitorigoto 2nd Season",
+                "kusuriya no hitorigoto season 2",
+                "Already Tried Show Season 2",
+                "Third Unique Title S2",
+                "Fourth Extra Title Season 2",
+            ),
+            alreadyTried = setOf("already tried show"),
+        )
+        assertEquals(
+            listOf(
+                "The Apothecary Diaries",
+                "Kusuriya no Hitorigoto",
+                "Third Unique Title",
+            ),
+            queries,
         )
     }
 }
