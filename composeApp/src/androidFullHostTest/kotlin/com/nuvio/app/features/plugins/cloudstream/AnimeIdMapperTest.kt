@@ -53,6 +53,54 @@ class AnimeIdMapperTest {
         AnimeEnrichmentService.clearCacheForTests()
     }
 
+    private fun readFixture(name: String): String {
+        val candidates = listOf(
+            File("src/androidFullHostTest/resources/fixtures/$name"),
+            File("composeApp/src/androidFullHostTest/resources/fixtures/$name"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("Missing test fixture: fixtures/$name")
+        return file.readText(Charsets.UTF_8)
+    }
+
+    @Test
+    fun realFribb220542FixtureMapsS1E10AndS1E30() = runBlocking {
+        val raw = readFixture("fribb_220542.json")
+        val tempDir = Files.createTempDirectory("anime_mapper_fribb_fixture").toFile()
+        try {
+            val fetcher: (String) -> java.io.InputStream = {
+                ByteArrayInputStream(raw.toByteArray(Charsets.UTF_8))
+            }
+            AnimeIdMapper.refreshIfNeeded(tempDir, { 1_000_000L }, fetcher)
+
+            val s1e10 = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 1,
+                episode = 10,
+                storageDir = tempDir,
+                clockMs = { 1_000_100L },
+                streamFetcher = fetcher,
+            )
+            assertNotNull(s1e10)
+            assertEquals("anilist:161645:10", s1e10.animeId)
+            assertEquals(10, s1e10.localEpisode)
+
+            val s1e30 = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 1,
+                episode = 30,
+                storageDir = tempDir,
+                clockMs = { 1_000_100L },
+                streamFetcher = fetcher,
+            )
+            assertNotNull(s1e30)
+            assertEquals("anilist:176301:6", s1e30.animeId)
+            assertEquals(6, s1e30.localEpisode)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     @Test
     fun apothecaryDiariesS1E10AndS1E30MapToCorrectSeasonAndLocalEpisode() = runBlocking {
         val tempDir = Files.createTempDirectory("anime_mapper_test").toFile()

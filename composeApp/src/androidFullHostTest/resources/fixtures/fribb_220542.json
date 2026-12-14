@@ -1,0 +1,104 @@
+[
+  {
+    "type": "TV",
+    "anidb_id": 17870,
+    "anilist_id": 161645,
+    "animecountdown_id": 2097814,
+    "animenewsnetwork_id": 27141,
+    "anime-planet_id": "the-apothecary-diaries",
+    "anisearch_id": 18232,
+    "imdb_id": [
+      "tt26743760"
+    ],
+    "kitsu_id": 47083,
+    "livechart_id": 10701,
+    "mal_id": 54492,
+    "simkl_id": 2097814,
+    "themoviedb_id": {
+      "tv": 220542
+    },
+    "tvdb_id": 431162,
+    "season": {
+      "tvdb": 1,
+      "tmdb": 1
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 18562,
+    "anilist_id": 176301,
+    "animecountdown_id": 2413572,
+    "animenewsnetwork_id": 32557,
+    "anime-planet_id": "the-apothecary-diaries-2nd-season",
+    "anisearch_id": 19138,
+    "imdb_id": [
+      "tt26743760"
+    ],
+    "kitsu_id": 48649,
+    "livechart_id": 12609,
+    "mal_id": 58514,
+    "simkl_id": 2413572,
+    "themoviedb_id": {
+      "tv": 220542
+    },
+    "tvdb_id": 431162,
+    "season": {
+      "tvdb": 2,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tmdb": 24
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 19444,
+    "anilist_id": 195516,
+    "animecountdown_id": 2909052,
+    "animenewsnetwork_id": 37932,
+    "anime-planet_id": "the-apothecary-diaries-3rd-season",
+    "anisearch_id": 20704,
+    "imdb_id": [
+      "tt26743760"
+    ],
+    "kitsu_id": 50021,
+    "livechart_id": 13226,
+    "mal_id": 61987,
+    "simkl_id": 2909052,
+    "themoviedb_id": {
+      "tv": 220542
+    },
+    "tvdb_id": 431162,
+    "season": {
+      "tvdb": 3,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tmdb": 48
+    }
+  },
+  {
+    "type": "TV",
+    "anidb_id": 19671,
+    "anilist_id": 200927,
+    "anime-planet_id": "the-apothecary-diaries-3rd-season-part-ii",
+    "anisearch_id": 20989,
+    "imdb_id": [
+      "tt26743760"
+    ],
+    "kitsu_id": 50896,
+    "livechart_id": 13370,
+    "mal_id": 62841,
+    "themoviedb_id": {
+      "tv": 220542
+    },
+    "tvdb_id": 431162,
+    "season": {
+      "tvdb": 4,
+      "tmdb": 1
+    },
+    "episode_offset": {
+      "tmdb": 72
+    }
+  }
+]
