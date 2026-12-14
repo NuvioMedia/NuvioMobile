@@ -26,6 +26,12 @@ object ExternalExtractorRegistry {
         }
     }
 
+    fun addToGlobal(extractor: ExtractorApi) {
+        synchronized(extractorLock) {
+            extractorApis.add(extractor)
+        }
+    }
+
     private fun registerExtractorLocked(extractor: ExtractorApi) {
         // Avoid duplicates by mainUrl
         if (extractorApis.any { it.mainUrl == extractor.mainUrl }) return

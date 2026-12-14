@@ -56,7 +56,7 @@ open class Plugin {
         Log.d("CS3Plugin", "registerExtractorAPI called: ${element.name} (${element.javaClass.name})")
         _registeredExtractorAPIs.add(element)
         element.sourcePlugin = this.filename
-        extractorApis.add(element)
+        com.nuvio.app.features.plugins.cloudstream.ExternalExtractorRegistry.addToGlobal(element)
     }
 
     // Some extensions call these overloads
