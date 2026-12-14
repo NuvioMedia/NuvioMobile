@@ -191,20 +191,27 @@ internal object AnimeIdMapper {
         requestedSeason: Int,
         episode: Int,
     ): Pair<CompactAnimeIndexEntry, Int>? {
-        val tmdbMatch = entries
-            .asSequence()
-            .filter { it.s >= 1 && it.s == requestedSeason && it.off <= episode - 1 }
-            .maxByOrNull { it.off }
-        if (tmdbMatch != null) {
-            return tmdbMatch to (episode - tmdbMatch.off)
+        val tmdbCandidates = entries.filter { it.s >= 1 && it.s == requestedSeason && it.off <= episode - 1 }
+        val maxTmdbOff = tmdbCandidates.maxOfOrNull { it.off }
+        if (maxTmdbOff != null) {
+            val top = tmdbCandidates.filter { it.off == maxTmdbOff }
+            if (top.size > 1) {
+                val ids = top.mapNotNull { it.al ?: it.kt ?: it.mal }
+                runCatching { Log.i("AnimeMap", "ambiguous tmdb=$requestedSeason ep=$episode off=$maxTmdbOff ids=$ids") }
+                return null
+            }
+            return top.single() to (episode - maxTmdbOff)
         }
         // Fallback for TVDB-numbered catalogs (e.g. Cinemeta S2E6 / S3E1 when TMDB only has S1).
-        val tvdbMatch = entries
-            .asSequence()
-            .filter { it.tv == requestedSeason && it.tvOff <= episode - 1 }
-            .maxByOrNull { it.tvOff }
-            ?: return null
-        return tvdbMatch to (episode - tvdbMatch.tvOff)
+        val tvdbCandidates = entries.filter { it.tv == requestedSeason && it.tvOff <= episode - 1 }
+        val maxTvdbOff = tvdbCandidates.maxOfOrNull { it.tvOff } ?: return null
+        val topTvdb = tvdbCandidates.filter { it.tvOff == maxTvdbOff }
+        if (topTvdb.size > 1) {
+            val ids = topTvdb.mapNotNull { it.al ?: it.kt ?: it.mal }
+            runCatching { Log.i("AnimeMap", "ambiguous tvdb=$requestedSeason ep=$episode tvOff=$maxTvdbOff ids=$ids") }
+            return null
+        }
+        return topTvdb.single() to (episode - maxTvdbOff)
     }
 
     @OptIn(ExperimentalSerializationApi::class)

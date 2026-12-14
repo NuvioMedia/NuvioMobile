@@ -562,12 +562,10 @@ class AnimeIdMapperTest {
             AnimeIdMapper.refreshIfNeeded(tempDir, { 1_000_000L }, fetcher)
 
             val gundamEp1 = AnimeIdMapper.resolveForTmdb("20111", 1, 1, tempDir, { 1_000_100L }, fetcher)
-            assertNotNull(gundamEp1)
-            assertEquals("anilist:93:1", gundamEp1.animeId)
+            assertNull(gundamEp1)
 
             val gundamEp2 = AnimeIdMapper.resolveForTmdb("20111", 1, 2, tempDir, { 1_000_100L }, fetcher)
-            assertNotNull(gundamEp2)
-            assertEquals("anilist:93:2", gundamEp2.animeId)
+            assertNull(gundamEp2)
 
             val miyuEp2 = AnimeIdMapper.resolveForTmdb("42460", 1, 2, tempDir, { 1_000_100L }, fetcher)
             assertNotNull(miyuEp2)
