@@ -187,7 +187,7 @@ object StreamsRepository {
         activeRequestKey = requestKey
         activeJob?.cancel()
         nrFallback.reset()
-        _uiState.value = StreamsUiState(requestToken = requestToken)
+        _uiState.value = StreamsUiState(requestToken = requestToken, isAnyLoading = true)
 
         PlayerSettingsRepository.ensureLoaded()
         val playerSettings = PlayerSettingsRepository.uiState.value
@@ -222,6 +222,7 @@ object StreamsRepository {
         if (isDirectAutoPlayFlow) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
+                isAnyLoading = true,
                 isDirectAutoPlayFlow = true,
                 autoPlayDecided = true,
                 showDirectAutoPlayOverlay = true,
