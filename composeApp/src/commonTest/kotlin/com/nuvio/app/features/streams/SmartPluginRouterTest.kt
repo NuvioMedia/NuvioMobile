@@ -451,73 +451,80 @@ class SmartPluginRouterTest {
 
     @Test
     fun fallbackCompletionWith20ConcurrentProvidersClearsAllLoadingFlags() = runBlocking {
-        val gate = CompletableDeferred<Unit>()
-        val startedCount = MutableStateFlow(0)
-        val startedLock = kotlinx.coroutines.sync.Mutex()
-        val coordinator = NrFallbackCoordinator(
-            summaryExpander = { _, _ -> },
-            outcomeRecorder = { _, _ -> },
-            scraperExecutor = { scraper, _, _, _, _ ->
-                withContext(Dispatchers.Default) {
-                    startedLock.lock()
-                    try {
-                        startedCount.value = startedCount.value + 1
-                    } finally {
-                        startedLock.unlock()
-                    }
-                    gate.await()
-                    Result.success(
-                        listOf(
-                            PluginRuntimeResult(
-                                title = "1080p MP4",
-                                name = "${scraper.name} 1080p",
-                                url = "https://cdn.example.com/${scraper.id}.mp4",
+        val scrapersCount = 20
+        val sharedAddonId = "plugin-repo:shared"
+        repeat(200) { iteration ->
+            val gate = CompletableDeferred<Unit>()
+            val startedLock = kotlinx.coroutines.sync.Mutex()
+            var startedCount = 0
+            val coordinator = NrFallbackCoordinator(
+                summaryExpander = { _, _ -> },
+                outcomeRecorder = { _, _ -> },
+                scraperExecutor = { scraper, _, _, _, _ ->
+                    withContext(Dispatchers.Default) {
+                        startedLock.lock()
+                        try {
+                            startedCount++
+                            if (startedCount == scrapersCount) {
+                                gate.complete(Unit)
+                            }
+                        } finally {
+                            startedLock.unlock()
+                        }
+                        gate.await()
+                        Result.success(
+                            listOf(
+                                PluginRuntimeResult(
+                                    title = "1080p MP4",
+                                    name = "${scraper.name} 1080p",
+                                    url = "https://cdn.example.com/${scraper.id}.mp4",
+                                ),
                             ),
-                        ),
-                    )
-                }
-            },
-        )
-        val fallbackGroups = (1..20).map { idx ->
-            PluginProviderGroup(
-                addonId = "plugin:fb$idx",
-                addonName = "Fallback $idx",
-                scrapers = listOf(scraper("fb$idx", "Fallback $idx")),
+                        )
+                    }
+                },
             )
-        }
-        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req-20"))
-        val fallbackScope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+            val fallbackGroup = PluginProviderGroup(
+                addonId = sharedAddonId,
+                addonName = "Shared Repo",
+                scrapers = (1..scrapersCount).map { idx -> scraper("s$idx", "Shared $idx") },
+            )
+            val token = "req-20-$iteration"
+            val uiState = MutableStateFlow(StreamsUiState(requestToken = token))
+            val scopeJob = kotlinx.coroutines.SupervisorJob()
+            val fallbackScope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + scopeJob)
 
-        coordinator.arm(
-            timerScope = this,
-            fallbackScope = fallbackScope,
-            requestToken = "req-20",
-            requestKey = "req-20",
-            type = "series",
-            videoId = "tt26743760",
-            season = 2,
-            episode = 6,
-            fallbackGroups = fallbackGroups,
-            installedAddonOrder = emptyList(),
-            preferredGroupIds = emptySet(),
-            uiState = uiState,
-            isPrimaryEmpty = { true },
-        )
+            try {
+                coordinator.arm(
+                    timerScope = this,
+                    fallbackScope = fallbackScope,
+                    requestToken = token,
+                    requestKey = token,
+                    type = "series",
+                    videoId = "tt26743760",
+                    season = 2,
+                    episode = 6,
+                    fallbackGroups = listOf(fallbackGroup),
+                    installedAddonOrder = emptyList(),
+                    preferredGroupIds = emptySet(),
+                    uiState = uiState,
+                    isPrimaryEmpty = { true },
+                )
 
-        coordinator.onPrimaryCompleted(fallbackScope, emptyList(), uiState)
-        while (startedCount.value < 20) {
-            delay(5L)
-        }
-        gate.complete(Unit)
-        while (uiState.value.isLoadingFallback || uiState.value.groups.any { it.isLoading }) {
-            delay(5L)
-        }
-        coordinator.reset()
+                coordinator.onPrimaryCompleted(fallbackScope, emptyList(), uiState)
+                coordinator.awaitFallback()
 
-        assertEquals(20, uiState.value.groups.size)
-        assertTrue(uiState.value.groups.all { !it.isLoading && it.streams.size == 1 })
-        assertFalse(uiState.value.isAnyLoading)
-        assertFalse(uiState.value.isLoadingFallback)
+                val group = uiState.value.groups.singleOrNull { it.addonId == sharedAddonId }
+                assertTrue(group != null, "Missing shared group on iteration $iteration")
+                assertEquals(scrapersCount, group.streams.size, "Lost streams on iteration $iteration")
+                assertFalse(group.isLoading, "Group stayed loading on iteration $iteration")
+                assertFalse(uiState.value.isAnyLoading, "isAnyLoading stayed true on iteration $iteration")
+                assertFalse(uiState.value.isLoadingFallback, "isLoadingFallback stayed true on iteration $iteration")
+            } finally {
+                coordinator.reset()
+                scopeJob.cancel()
+            }
+        }
     }
 
     @Test
