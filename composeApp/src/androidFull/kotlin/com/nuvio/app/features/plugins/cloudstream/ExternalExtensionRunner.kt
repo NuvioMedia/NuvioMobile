@@ -866,7 +866,11 @@ object ExternalExtensionRunner {
                 val resultType = result.type
                 val resultYear = getSearchResponseYear(result)
                 val useAnimeSeasonNorm = !isMovie && strictSeasonMarker
-                val effectiveResultName = if (useAnimeSeasonNorm) stripSeasonMarkersForAnime(result.name) else result.name
+                val effectiveResultName = if (useAnimeSeasonNorm) {
+                    stripSeasonMarkersForAnime(stripAnimeResultWrapperWords(result.name))
+                } else {
+                    result.name
+                }
                 val normalizedResultName = stripTrailingYearForMatching(effectiveResultName)
                 val titleSimilarity = candidateTitles.maxOf { candidate ->
                     val effectiveCandidate = if (useAnimeSeasonNorm) stripSeasonMarkersForAnime(candidate) else candidate

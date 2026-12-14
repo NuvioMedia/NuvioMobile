@@ -105,6 +105,13 @@ internal fun extractSeasonNumber(title: String): Int? {
     return null
 }
 
+private val ANIME_RESULT_WRAPPER_WORDS = Regex("(?<!\\p{L})(?:جميع|حلقات)(?!\\p{L})")
+
+internal fun stripAnimeResultWrapperWords(title: String): String = title
+    .replace(ANIME_RESULT_WRAPPER_WORDS, " ")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+
 internal fun stripSeasonMarkersForAnime(title: String): String = title
     .replace(SEASON_NUMBER_EN, " ")
     .replace(SEASON_NUMBER_AR, " ")

@@ -335,6 +335,78 @@ class PluginTitleMatchTest {
             ),
             "Expected 'Season 2' to be rejected for S1",
         )
+
+        val unseasonedS1Result = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto",
+            url = "https://example.com/kusuriya-s1-unseasoned",
+            type = TvType.Anime,
+        ) { year = 2023 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(unseasonedS1Result),
+                candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season", "薬屋のひとりごと"),
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 2,
+            ),
+            "Expected unseasoned 'Kusuriya no Hitorigoto' to be rejected when mixed candidates include '2nd Season' for S2",
+        )
+    }
+
+    @Test
+    fun findBestMatchAnimeWrapperWordsAndSafetyRejections() {
+        val wrappedSeries = testApi.newTvSeriesSearchResponse(
+            name = "جميع حلقات انمي Kusuriya no Hitorigoto مترجمة اون لاين",
+            url = "https://example.com/kusuriya-wrapped",
+            type = TvType.Anime,
+        ) { year = 2023 }
+        assertEquals(
+            wrappedSeries,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(wrappedSeries),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 1,
+            ),
+            "Expected safe Arabic wrapper words on anime result to match S1",
+        )
+
+        val episodePage = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto الحلقة 5 مترجمة",
+            url = "https://example.com/kusuriya-ep5",
+            type = TvType.Anime,
+        ) { year = 2023 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(episodePage),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 1,
+            ),
+            "Expected episode page to be rejected",
+        )
+
+        val movieResult = testApi.newMovieSearchResponse(
+            name = "Kusuriya no Hitorigoto Movie",
+            url = "https://example.com/kusuriya-movie",
+            type = TvType.AnimeMovie,
+        ) { year = 2023 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(movieResult),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 1,
+            ),
+            "Expected movie result to be rejected for anime series",
+        )
     }
 
     @Test
