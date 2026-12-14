@@ -391,6 +391,23 @@ class PluginTitleMatchTest {
             "Expected episode page to be rejected",
         )
 
+        val episodePageTvSeries = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto الحلقة 5 مترجمة",
+            url = "https://example.com/kusuriya-ep5-tv",
+            type = TvType.TvSeries,
+        ) { year = 2023 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(episodePageTvSeries),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 1,
+            ),
+            "Expected TvSeries episode page to be rejected by hasEpisodeMarker",
+        )
+
         val movieResult = testApi.newMovieSearchResponse(
             name = "Kusuriya no Hitorigoto Movie",
             url = "https://example.com/kusuriya-movie",
