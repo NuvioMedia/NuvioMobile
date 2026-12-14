@@ -11,6 +11,7 @@ import com.nuvio.app.features.plugins.PluginScraper
 import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.plugins.pluginContentId
 import com.nuvio.app.features.plugins.pluginSearchKey
+import com.nuvio.app.features.tmdb.TmdbEnrichment
 import com.nuvio.app.features.tmdb.TmdbMetadataService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,10 @@ internal class NrFallbackCoordinator(
                 episode = episode,
             )
         },
+    private val enrichmentFetcher: suspend (String, String) -> TmdbEnrichment? =
+        TmdbMetadataService::fetchPluginEnrichment,
+    private val metaProvider: () -> com.nuvio.app.features.details.MetaDetails? =
+        { MetaDetailsRepository.uiState.value.meta },
 ) {
     private val animeMapLog = Logger.withTag("AnimeMap")
     private var fallbackJob: Job? = null
@@ -76,33 +81,53 @@ internal class NrFallbackCoordinator(
         allEnabledScrapers: List<PluginScraper>,
         pluginUiState: PluginsUiState,
     ): NrRoutingOutcome {
-        val currentMeta = MetaDetailsRepository.uiState.value.meta
-            ?.takeIf { meta ->
-                val targetParent = parentMetaId ?: videoId.substringBefore(':')
-                meta.id == targetParent || meta.imdbId == targetParent
-            }
-        val enrichment = if (currentMeta == null && allEnabledScrapers.isNotEmpty()) {
-            withTimeoutOrNull(2_500L) {
-                runCatching {
-                    TmdbMetadataService.fetchPluginEnrichment(
-                        tmdbId = pluginContentId(videoId = videoId, season = null, episode = null),
-                        mediaType = type,
+        val startMs = kotlin.time.TimeSource.Monotonic.markNow()
+        val failOpenPlan = PluginRoutingPlan(primary = allEnabledScrapers, fallback = emptyList())
+        val routingPlan = try {
+            val currentMeta = metaProvider()
+                ?.takeIf { meta ->
+                    val targetParent = parentMetaId ?: videoId.substringBefore(':')
+                    meta.id == targetParent || meta.imdbId == targetParent
+                }
+            var timedOut = false
+            val enrichment = if (currentMeta == null && allEnabledScrapers.isNotEmpty()) {
+                val fetched = withTimeoutOrNull(300L) {
+                    enrichmentFetcher(
+                        pluginContentId(videoId = videoId, season = null, episode = null),
+                        type,
                     )
-                }.getOrNull()
+                }
+                if (fetched == null) timedOut = true
+                fetched
+            } else {
+                null
             }
-        } else {
-            null
-        }
-        val isAnime = SmartPluginRouter.isAnimeContent(
-            type = type,
-            videoId = videoId,
-            parentMetaId = parentMetaId,
-            meta = currentMeta,
-            enrichment = enrichment,
-        )
-        val routingPlan = SmartPluginRouter.splitScrapersForContent(allEnabledScrapers, isAnime)
-        animeMapLog.i {
-            "SmartPluginRouter: isAnime=$isAnime primary=${routingPlan.primary.size} fallback=${routingPlan.fallback.size} type=$type id=$videoId"
+            if (currentMeta == null && timedOut && allEnabledScrapers.isNotEmpty()) {
+                animeMapLog.i {
+                    "SmartPluginRouter: fail-open (300ms timeout) elapsed=${startMs.elapsedNow().inWholeMilliseconds}ms primary=${allEnabledScrapers.size}"
+                }
+                failOpenPlan
+            } else {
+                val isAnime = SmartPluginRouter.isAnimeContent(
+                    type = type,
+                    videoId = videoId,
+                    parentMetaId = parentMetaId,
+                    meta = currentMeta,
+                    enrichment = enrichment,
+                )
+                SmartPluginRouter.splitScrapersForContent(allEnabledScrapers, isAnime).also { plan ->
+                    animeMapLog.i {
+                        "SmartPluginRouter: isAnime=$isAnime primary=${plan.primary.size} fallback=${plan.fallback.size} routingMs=${startMs.elapsedNow().inWholeMilliseconds} type=$type id=$videoId"
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            animeMapLog.i {
+                "SmartPluginRouter: fail-open (${e.message ?: e::class.simpleName}) elapsed=${startMs.elapsedNow().inWholeMilliseconds}ms primary=${allEnabledScrapers.size}"
+            }
+            failOpenPlan
         }
         return NrRoutingOutcome(
             primaryGroups = routingPlan.primary.toPluginProviderGroups(

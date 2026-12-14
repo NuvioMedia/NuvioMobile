@@ -3,6 +3,7 @@ package com.nuvio.app.features.streams
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
+import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.tmdb.TmdbEnrichment
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -399,5 +400,45 @@ class SmartPluginRouterTest {
         coordinator.onPrimaryCompleted(this, emptyList(), uiState)
         advanceUntilIdle()
         assertEquals(1, executions)
+    }
+
+    @Test
+    fun routingFailsOpenWithAllScrapersAsPrimaryOnTimeoutOrException() = runTest {
+        val allScrapers = listOf(
+            scraper("1", "AnimeBlkom"),
+            scraper("2", "Top Cinema"),
+        )
+        val pluginUiState = PluginsUiState()
+
+        val timeoutCoordinator = NrFallbackCoordinator(
+            enrichmentFetcher = { _, _ ->
+                delay(1_000L)
+                null
+            },
+            metaProvider = { null },
+        )
+        val timeoutOutcome = timeoutCoordinator.resolveRoutingPlan(
+            type = "series",
+            videoId = "tt26743760",
+            parentMetaId = null,
+            allEnabledScrapers = allScrapers,
+            pluginUiState = pluginUiState,
+        )
+        assertEquals(listOf("AnimeBlkom", "Top Cinema"), timeoutOutcome.primaryGroups.flatMap { it.scrapers }.map { it.name })
+        assertTrue(timeoutOutcome.fallbackGroups.isEmpty())
+
+        val errorCoordinator = NrFallbackCoordinator(
+            enrichmentFetcher = { _, _ -> error("network down") },
+            metaProvider = { null },
+        )
+        val errorOutcome = errorCoordinator.resolveRoutingPlan(
+            type = "series",
+            videoId = "tt26743760",
+            parentMetaId = null,
+            allEnabledScrapers = allScrapers,
+            pluginUiState = pluginUiState,
+        )
+        assertEquals(listOf("AnimeBlkom", "Top Cinema"), errorOutcome.primaryGroups.flatMap { it.scrapers }.map { it.name })
+        assertTrue(errorOutcome.fallbackGroups.isEmpty())
     }
 }
