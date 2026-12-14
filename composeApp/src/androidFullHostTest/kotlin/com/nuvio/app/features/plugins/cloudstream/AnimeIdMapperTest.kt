@@ -188,6 +188,38 @@ class AnimeIdMapperTest {
     }
 
     @Test
+    fun downloadFailureEnforcesOneHourBackoffAcross20Calls() = runBlocking {
+        val tempDir = Files.createTempDirectory("anime_mapper_backoff").toFile()
+        try {
+            val attempts = AtomicInteger(0)
+            val failingFetcher: (String) -> java.io.InputStream? = { url ->
+                if (url.contains("raw.githubusercontent")) attempts.incrementAndGet()
+                null
+            }
+
+            // First failed refresh
+            AnimeIdMapper.refreshIfNeeded(tempDir, { 10_000L }, failingFetcher)
+            assertEquals(1, attempts.get())
+
+            // 20 subsequent resolveForTmdb calls within 1 hour -> 0 new download attempts
+            for (i in 1..20) {
+                val res = AnimeIdMapper.resolveForTmdb(
+                    tmdbId = "220542",
+                    tmdbSeason = 1,
+                    episode = 30,
+                    storageDir = tempDir,
+                    clockMs = { 10_000L + i * 1_000L },
+                    streamFetcher = failingFetcher,
+                )
+                assertNull(res)
+            }
+            assertEquals(1, attempts.get())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun mappedEpisodeExceedingEpisodeCountFallsBackToTmdb() = runBlocking {
         val tempDir = Files.createTempDirectory("anime_mapper_bounds").toFile()
         try {

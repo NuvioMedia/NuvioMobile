@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 private const val TAG = "AnimeIdMapper"
 private const val INDEX_FILE_NAME = "anime_tmdb_index.json"
 private const val WEEKLY_REFRESH_MS = 7L * 24L * 60L * 60L * 1000L
+private const val FAILURE_RETRY_BACKOFF_MS = 60L * 60L * 1000L
 private const val DOWNLOAD_TIMEOUT_MS = 15_000L
 
 private val ANIME_LIST_URLS = listOf(
@@ -97,6 +98,9 @@ internal object AnimeIdMapper {
     @Volatile
     private var activeRefreshJob: Job? = null
 
+    @Volatile
+    private var lastFailureAtMs: Long = Long.MIN_VALUE
+
     private val httpClient: OkHttpClient by lazy {
         app.baseClient.newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -109,6 +113,7 @@ internal object AnimeIdMapper {
         activeRefreshJob?.cancel()
         activeRefreshJob = null
         cachedIndex = null
+        lastFailureAtMs = Long.MIN_VALUE
     }
 
     suspend fun resolveForTmdb(
@@ -125,7 +130,8 @@ internal object AnimeIdMapper {
         val diskFile = storageDir?.let { File(it, INDEX_FILE_NAME) }
         val current = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
         val now = clockMs()
-        if (current == null || (now - current.updatedAtMs) >= WEEKLY_REFRESH_MS) {
+        val inFailureBackoff = lastFailureAtMs != Long.MIN_VALUE && (now - lastFailureAtMs) < FAILURE_RETRY_BACKOFF_MS
+        if (!inFailureBackoff && (current == null || (now - current.updatedAtMs) >= WEEKLY_REFRESH_MS)) {
             scheduleBackgroundRefresh(
                 storageDir = storageDir,
                 clockMs = clockMs,
@@ -210,8 +216,12 @@ internal object AnimeIdMapper {
     ): CompactAnimeIndexFile? {
         val diskFile = storageDir?.let { File(it, INDEX_FILE_NAME) }
         return refreshMutex.withLock {
+            val now = clockMs()
+            if (lastFailureAtMs != Long.MIN_VALUE && (now - lastFailureAtMs) < FAILURE_RETRY_BACKOFF_MS) {
+                return@withLock cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
+            }
             val latest = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
-            if (latest != null && (clockMs() - latest.updatedAtMs) < WEEKLY_REFRESH_MS) {
+            if (latest != null && (now - latest.updatedAtMs) < WEEKLY_REFRESH_MS) {
                 return@withLock latest
             }
 
@@ -233,10 +243,12 @@ internal object AnimeIdMapper {
             }
 
             if (downloaded != null && downloaded.entries.isNotEmpty()) {
+                lastFailureAtMs = Long.MIN_VALUE
                 cachedIndex = downloaded
                 writeIndexAtomic(diskFile, downloaded)
                 downloaded
             } else {
+                lastFailureAtMs = clockMs()
                 latest
             }
         }
