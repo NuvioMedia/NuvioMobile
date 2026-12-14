@@ -39,7 +39,7 @@ class TraktHistoryServiceTest {
             respond(request)
         }
         TraktHistoryService.headers = { mapOf("Authorization" to "Bearer token") }
-        TraktHistoryService.traktEpisode = { item -> item.season?.let { season -> season to item.episode!! } }
+        TraktHistoryService.traktEpisode = { TraktEpisodeResolution.Unchanged }
         TraktHistoryService.imdbForTmdb = { _, _ -> null }
         TraktHistoryService.now = { now }
     }
@@ -49,7 +49,7 @@ class TraktHistoryServiceTest {
     fun tearDown() {
         TraktHistoryService.http = defaults[0] as TraktWriteHttp
         TraktHistoryService.headers = defaults[1] as suspend () -> Map<String, String>?
-        TraktHistoryService.traktEpisode = defaults[2] as suspend (WatchedItem) -> Pair<Int, Int>?
+        TraktHistoryService.traktEpisode = defaults[2] as suspend (WatchedItem) -> TraktEpisodeResolution
         TraktHistoryService.imdbForTmdb = defaults[3] as suspend (Int, String) -> String?
         TraktHistoryService.now = defaults[4] as () -> Long
         resetTraktSyncRepository(authenticated = false)
@@ -91,7 +91,7 @@ class TraktHistoryServiceTest {
     @Test
     fun `an episode is written in Trakt numbering with its watched time`() = runBlocking {
         seed(syncedSnapshot(shows = listOf(sugar)))
-        TraktHistoryService.traktEpisode = { 1 to 25 }
+        TraktHistoryService.traktEpisode = { TraktEpisodeResolution.Mapped(EpisodeMappingEntry(1, 25)) }
         respond = { response("""{"added":{"movies":0,"episodes":1},"not_found":{"movies":[],"shows":[],"seasons":[],"episodes":[]}}""") }
 
         TraktHistoryService.addToHistory(
@@ -116,6 +116,28 @@ class TraktHistoryServiceTest {
         assertEquals(25, episode.getValue("number").jsonPrimitive.int)
         assertEquals("2026-12-08T20:00:00Z", episode.getValue("watched_at").jsonPrimitive.content)
         assertEquals(setOf(1 to 7, 1 to 8, 1 to 25), TraktSyncRepository.projection.value.watchedShowEpisodes["tt16418808"])
+    }
+
+    @Test
+    fun `an episode whose Trakt numbering is unknown is not written`() = runBlocking {
+        seed(syncedSnapshot(shows = listOf(sugar)))
+        TraktHistoryService.traktEpisode = { TraktEpisodeResolution.Unavailable }
+
+        TraktHistoryService.addToHistory(
+            listOf(
+                WatchedItem(
+                    id = "tt16418808",
+                    type = "series",
+                    name = "Sugar",
+                    season = 2,
+                    episode = 1,
+                    markedAtEpochMs = ms("2026-12-08T20:00:00Z"),
+                ),
+            ),
+        )
+
+        assertTrue(requests.none { it.url.endsWith("/sync/history") })
+        assertEquals(setOf(1 to 7, 1 to 8), TraktSyncRepository.projection.value.watchedShowEpisodes["tt16418808"])
     }
 
     @Test

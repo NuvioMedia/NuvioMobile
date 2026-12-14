@@ -26,6 +26,12 @@ private val COLLAPSED_SPACES = Regex("\\s+")
 private val titleMutex = Mutex()
 private val normalizedTitleCache = mutableMapOf<String, String>()
 
+internal sealed interface TraktEpisodeResolution {
+    data object Unchanged : TraktEpisodeResolution
+    data class Mapped(val entry: EpisodeMappingEntry) : TraktEpisodeResolution
+    data object Unavailable : TraktEpisodeResolution
+}
+
 internal sealed interface AddonEpisodeResolution {
     data object Unchanged : AddonEpisodeResolution
     data class Mapped(val entry: EpisodeMappingEntry) : AddonEpisodeResolution
@@ -144,29 +150,40 @@ object TraktEpisodeMappingService {
         season: Int?,
         episode: Int?,
         episodeTitle: String? = null,
-    ): EpisodeMappingEntry? {
+    ): EpisodeMappingEntry? =
+        (resolveTraktEpisode(contentId, contentType, videoId, season, episode, episodeTitle) as? TraktEpisodeResolution.Mapped)?.entry
+
+    internal suspend fun resolveTraktEpisode(
+        contentId: String?,
+        contentType: String?,
+        videoId: String?,
+        season: Int?,
+        episode: Int?,
+        episodeTitle: String? = null,
+    ): TraktEpisodeResolution {
         val startTime = TimeSource.Monotonic.markNow()
         resolveForwardCalls++
         try {
-            val key = cacheKey(contentId, contentType, videoId, season, episode) ?: return null
+            val key = cacheKey(contentId, contentType, videoId, season, episode) ?: return TraktEpisodeResolution.Unchanged
             cacheMutex.withLock {
-                mappingCache[key]?.let { return it }
+                mappingCache[key]?.let { return TraktEpisodeResolution.Mapped(it) }
             }
 
-            val requestedSeason = season ?: return null
-            val requestedEpisode = episode ?: return null
-            val resolvedContentId = contentId?.takeIf { it.isNotBlank() } ?: return null
-            val resolvedContentType = contentType?.takeIf { it.isNotBlank() } ?: return null
+            val requestedSeason = season ?: return TraktEpisodeResolution.Unchanged
+            val requestedEpisode = episode ?: return TraktEpisodeResolution.Unchanged
+            val resolvedContentId = contentId?.takeIf { it.isNotBlank() } ?: return TraktEpisodeResolution.Unchanged
+            val resolvedContentType = contentType?.takeIf { it.isNotBlank() } ?: return TraktEpisodeResolution.Unchanged
 
             val addonEpisodes = getAddonEpisodes(resolvedContentId, resolvedContentType)
-            if (addonEpisodes.isEmpty()) return null
+            if (addonEpisodes.isEmpty()) return TraktEpisodeResolution.Unavailable
 
-            val showLookupId = resolveShowLookupId(contentId = resolvedContentId, videoId = videoId) ?: return null
+            val showLookupId = resolveShowLookupId(contentId = resolvedContentId, videoId = videoId)
+                ?: return TraktEpisodeResolution.Unchanged
             val traktEpisodes = getTraktEpisodes(showLookupId)
-            if (traktEpisodes.isEmpty()) return null
+            if (traktEpisodes.isEmpty()) return TraktEpisodeResolution.Unavailable
 
             if (hasSameSeasonStructure(addonEpisodes, traktEpisodes)) {
-                return null
+                return TraktEpisodeResolution.Unchanged
             }
 
             val mapped = remapEpisodeByTitleOrIndex(
@@ -177,12 +194,12 @@ object TraktEpisodeMappingService {
                 addonEpisodes = addonEpisodes,
                 traktEpisodes = traktEpisodes,
                 preferSameNumberOverIndex = hasSameSeasonNumbers(addonEpisodes, traktEpisodes),
-            ) ?: return null
+            ) ?: return TraktEpisodeResolution.Unavailable
 
             cacheMutex.withLock {
                 mappingCache[key] = mapped
             }
-            return mapped
+            return TraktEpisodeResolution.Mapped(mapped)
         } finally {
             resolveForwardTimeMs += startTime.elapsedNow().inWholeMilliseconds
         }

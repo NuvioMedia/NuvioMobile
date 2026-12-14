@@ -49,7 +49,12 @@ class TraktRatingsTest {
         }
         TraktHistoryService.headers = { mapOf("Authorization" to "Bearer token") }
         TraktRatings.traktEpisode = { media ->
-            if (media.catalog?.videoId == "kitsu:45857:1" && media.episode?.season == 2 && media.episode?.number == 1) 1 to 25 else null
+            when {
+                media.catalog?.videoId == "kitsu:45857:1" && media.episode?.season == 2 && media.episode?.number == 1 ->
+                    TraktEpisodeResolution.Mapped(EpisodeMappingEntry(1, 25))
+                media.catalog?.videoId == "kitsu:45857:9" -> TraktEpisodeResolution.Unavailable
+                else -> TraktEpisodeResolution.Unchanged
+            }
         }
     }
 
@@ -118,6 +123,17 @@ class TraktRatingsTest {
         assertEquals(25, episode.getValue("number").jsonPrimitive.int)
         assertEquals(7, episode.getValue("rating").jsonPrimitive.int)
         assertEquals(7.0, TraktRatings.rating(jjkEpisode()))
+    }
+
+    @Test
+    fun `an episode whose Trakt numbering is unknown is not rated`() = runBlocking {
+        seed()
+        val episode = jjkEpisode().copy(catalog = jjkEpisode().catalog?.copy(videoId = "kitsu:45857:9"))
+
+        val result = TraktRatings.rate(1, episode, 7)
+
+        assertFalse(result.isComplete)
+        assertTrue(requests.isEmpty())
     }
 
     @Test

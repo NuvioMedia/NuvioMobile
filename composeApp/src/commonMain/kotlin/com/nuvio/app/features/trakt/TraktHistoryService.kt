@@ -32,14 +32,14 @@ internal object TraktHistoryService {
         httpRequestRaw(method = method, url = url, headers = headers, body = body)
     }
     internal var headers: suspend () -> Map<String, String>? = { TraktAuthRepository.authorizedHeaders() }
-    internal var traktEpisode: suspend (WatchedItem) -> Pair<Int, Int>? = { item ->
-        TraktEpisodeMappingService.resolveEpisodeMapping(
+    internal var traktEpisode: suspend (WatchedItem) -> TraktEpisodeResolution = { item ->
+        TraktEpisodeMappingService.resolveTraktEpisode(
             contentId = item.id,
             contentType = item.type,
             videoId = item.videoId,
             season = item.season,
             episode = item.episode,
-        )?.let { it.season to it.episode }
+        )
     }
     internal var imdbForTmdb: suspend (Int, String) -> String? = { tmdb, type ->
         runCatching { TmdbService.tmdbToImdb(tmdbId = tmdb, mediaType = type) }.getOrNull()
@@ -48,6 +48,7 @@ internal object TraktHistoryService {
 
     suspend fun addToHistory(items: Collection<WatchedItem>) {
         val targets = resolveTargets(items)
+        if (targets.size < items.size) TraktSyncRepository.refreshAsync(TrackingRefreshIntent.INVALIDATED)
         if (targets.isEmpty()) return
         val body = json.encodeToString(TraktHistoryRequestDto.from(targets, withWatchedAt = true))
         val response = post("/sync/history", body) ?: return
@@ -71,6 +72,7 @@ internal object TraktHistoryService {
 
     suspend fun removeFromHistory(items: Collection<WatchedItem>) {
         val targets = resolveTargets(items)
+        if (targets.size < items.size) TraktSyncRepository.refreshAsync(TrackingRefreshIntent.INVALIDATED)
         if (targets.isEmpty()) return
         val body = json.encodeToString(TraktHistoryRequestDto.from(targets, withWatchedAt = false))
         val response = post("/sync/history/remove", body) ?: return
@@ -104,9 +106,11 @@ internal object TraktHistoryService {
         }
         val isMovie = contentType?.equals("movie", ignoreCase = true)
         val mappedEpisode = if (season != null && episode != null) {
-            traktEpisode(
-                WatchedItem(id = contentId, type = "series", name = contentId, season = season, episode = episode, markedAtEpochMs = 0L),
-            )
+            (
+                traktEpisode(
+                    WatchedItem(id = contentId, type = "series", name = contentId, season = season, episode = episode, markedAtEpochMs = 0L),
+                ) as? TraktEpisodeResolution.Mapped
+            )?.entry?.let { it.season to it.episode }
         } else {
             null
         }
@@ -161,7 +165,14 @@ internal object TraktHistoryService {
             val media = TraktSyncMedia(ids, item.name.takeIf(String::isNotBlank), extractTraktYear(item.releaseInfo))
             val watchedAtMs = normalizeWatchedMarkedAtEpochMs(item.markedAtEpochMs).takeIf { it >= 10_000_000_000L } ?: now()
             if (isMovie) return@mapNotNull TraktHistoryTarget(media, null, watchedAtMs)
-            val episode = traktEpisode(item) ?: (item.season!! to item.episode!!)
+            val episode = when (val resolution = traktEpisode(item)) {
+                TraktEpisodeResolution.Unchanged -> item.season!! to item.episode!!
+                is TraktEpisodeResolution.Mapped -> resolution.entry.season to resolution.entry.episode
+                TraktEpisodeResolution.Unavailable -> {
+                    log.w { "Skipping ${item.id} S${item.season}E${item.episode}: its Trakt episode is unknown" }
+                    return@mapNotNull null
+                }
+            }
             TraktHistoryTarget(media, episode, watchedAtMs)
         }
 

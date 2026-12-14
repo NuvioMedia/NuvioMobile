@@ -38,21 +38,21 @@ internal object TraktRatings : TrackingRatingProvider {
     private val resolving = mutableSetOf<String>()
     private val traktEpisodes = MutableStateFlow<Map<String, Pair<Int, Int>>>(emptyMap())
 
-    internal var traktEpisode: suspend (TrackingMediaReference) -> Pair<Int, Int>? = { media ->
+    internal var traktEpisode: suspend (TrackingMediaReference) -> TraktEpisodeResolution = { media ->
         val episode = media.episode
         val season = episode?.season
         val contentId = media.catalog?.contentId ?: media.ids.imdb
         if (episode == null || season == null || contentId == null) {
-            null
+            TraktEpisodeResolution.Unchanged
         } else {
-            TraktEpisodeMappingService.resolveEpisodeMapping(
+            TraktEpisodeMappingService.resolveTraktEpisode(
                 contentId = contentId,
                 contentType = media.catalog?.contentType ?: "series",
                 videoId = media.catalog?.videoId,
                 season = season,
                 episode = episode.number,
                 episodeTitle = episode.title,
-            )?.let { it.season to it.episode }
+            )
         }
     }
 
@@ -146,7 +146,11 @@ internal object TraktRatings : TrackingRatingProvider {
         val season = episode.season ?: return null
         val key = episodeKey(media) ?: return null
         traktEpisodes.value[key]?.let { return it }
-        val resolved = traktEpisode(media) ?: (season to episode.number)
+        val resolved = when (val resolution = traktEpisode(media)) {
+            TraktEpisodeResolution.Unchanged -> season to episode.number
+            is TraktEpisodeResolution.Mapped -> resolution.entry.season to resolution.entry.episode
+            TraktEpisodeResolution.Unavailable -> return null
+        }
         traktEpisodes.update { it + (key to resolved) }
         return resolved
     }
