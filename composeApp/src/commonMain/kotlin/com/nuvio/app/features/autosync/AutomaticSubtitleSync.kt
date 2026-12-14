@@ -47,9 +47,6 @@ internal object AutomaticSubtitleSync {
     private const val STRONG_CHECKPOINT_QUALITY = 0.92
     private const val STRONG_CHECKPOINT_TARGET_COVERAGE = 0.98
     private const val STRONG_CHECKPOINT_REFERENCE_COVERAGE = 0.90
-    private const val PASSIVE_CHECKPOINT_QUALITY = 0.88
-    private const val PASSIVE_CHECKPOINT_TARGET_COVERAGE = 0.96
-    private const val PASSIVE_CHECKPOINT_REFERENCE_COVERAGE = 0.85
     private const val ASYMMETRIC_CHECKPOINT_QUALITY = 0.94
     private const val ASYMMETRIC_CHECKPOINT_TARGET_COVERAGE = 0.995
     private const val ASYMMETRIC_CHECKPOINT_REFERENCE_COVERAGE = 0.84
@@ -145,7 +142,6 @@ internal object AutomaticSubtitleSync {
         sharedCandidateDeadlineMs: Long? = null,
         onDiagnostics: ((AutoSyncSearchDiagnostics) -> Unit)? = null,
     ): AutoSyncResolvedTimeline? {
-        val aggressiveMode = AutoSyncPreferencesRepository.aggressiveMode.value
         val selectedKey = AutoSyncSubtitleKey.of(selectedSubtitleUrl, selectedSubtitleHeaders)
         val singleSelectedMode = alternativeSubtitles.isEmpty() && alternativeSubtitlesProvider == null
         var nextProposalRevision = 0L
@@ -1055,7 +1051,7 @@ internal object AutomaticSubtitleSync {
                 if (family.completedUsableAttempts < requiredAttempts) {
                     return false
                 }
-                return isStrongCheckpointMatch(match, aggressiveMode) ||
+                return isStrongCheckpointMatch(match) ||
                     isAsymmetricReferenceCheckpointMatch(
                         match,
                         targetCueCount = family.representative.cueCount,
@@ -2083,28 +2079,12 @@ internal object AutomaticSubtitleSync {
 
     private fun isStrongCheckpointMatch(
         match: TimelineRetimeMatch,
-        aggressiveMode: Boolean,
     ): Boolean {
         val result = match.timeline
-        val qualityThreshold =
-            if (aggressiveMode) STRONG_CHECKPOINT_QUALITY else PASSIVE_CHECKPOINT_QUALITY
-        val targetCoverageThreshold =
-            if (aggressiveMode) {
-                STRONG_CHECKPOINT_TARGET_COVERAGE
-            } else {
-                PASSIVE_CHECKPOINT_TARGET_COVERAGE
-            }
-        val referenceCoverageThreshold =
-            if (aggressiveMode) {
-                STRONG_CHECKPOINT_REFERENCE_COVERAGE
-            } else {
-                PASSIVE_CHECKPOINT_REFERENCE_COVERAGE
-            }
-
         return result.confident &&
-            directTimelineQualityScore(match) >= qualityThreshold &&
-            result.targetCoverage >= targetCoverageThreshold &&
-            result.referenceCoverage >= referenceCoverageThreshold
+            directTimelineQualityScore(match) >= STRONG_CHECKPOINT_QUALITY &&
+            result.targetCoverage >= STRONG_CHECKPOINT_TARGET_COVERAGE &&
+            result.referenceCoverage >= STRONG_CHECKPOINT_REFERENCE_COVERAGE
     }
 
     private fun isAsymmetricReferenceCheckpointMatch(
