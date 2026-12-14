@@ -99,8 +99,8 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
     private val minSendIntervalMs = 8_000L
     private val progressWindow = 1.5f
     /*
-     * A playback that pauses above the bar and ends later reports two completions. The player's run
-     * id lets the repeat be dropped without touching a later, separate viewing.
+     * A playback that stops above the bar, resumes and ends again reports two completions. The
+     * player's run id lets the repeat be dropped without touching a later, separate viewing.
      */
     private var lastCompletedPlaybackId = 0L
     private val maxStopRetries = 2
@@ -130,8 +130,8 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
         ) {
             return
         }
-        val completesPlayback = event.progressPercent >= TRACKING_COMPLETION_BAR_PERCENT &&
-            (action == TrackingScrobbleAction.PAUSE || action == TrackingScrobbleAction.STOP)
+        val completesPlayback = action == TrackingScrobbleAction.STOP &&
+            event.progressPercent >= TRACKING_COMPLETION_BAR_PERCENT
         if (
             completesPlayback &&
             event.playbackId != 0L &&
@@ -140,13 +140,13 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
             return
         }
         val item = buildItem(event.media) ?: return
-        sendScrobble(
+        val written = sendScrobble(
             profileId = profileId,
             action = action.wireValue,
             item = item,
             progressPercent = event.progressPercent.toFloat(),
         )
-        if (completesPlayback && event.playbackId != 0L) {
+        if (completesPlayback && written && event.playbackId != 0L) {
             lastCompletedPlaybackId = event.playbackId
         }
     }
@@ -254,12 +254,12 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
         action: String,
         item: TraktScrobbleItem,
         progressPercent: Float,
-    ) {
-        if (ProfileRepository.activeProfileId != profileId) return
-        val headers = TraktAuthRepository.authorizedHeaders() ?: return
-        if (ProfileRepository.activeProfileId != profileId) return
+    ): Boolean {
+        if (ProfileRepository.activeProfileId != profileId) return false
+        val headers = TraktAuthRepository.authorizedHeaders() ?: return false
+        if (ProfileRepository.activeProfileId != profileId) return false
         val clampedProgress = progressPercent.coerceIn(0f, 100f)
-        if (shouldSkip(profileId, action, item.itemKey, clampedProgress)) return
+        if (shouldSkip(profileId, action, item.itemKey, clampedProgress)) return false
 
         val url = "$BASE_URL/scrobble/$action"
         val requestBody = json.encodeToString(buildRequestBody(item, clampedProgress))
@@ -307,7 +307,7 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
                     delay(retryDelayMs * attempt)
                     continue
                 }
-                return
+                return false
             }
 
             log.d {
@@ -346,10 +346,10 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
             log.w {
                 "Failed Trakt scrobble $action: HTTP ${response.status} ${response.statusText.ifBlank { "<no-status-text>" }}"
             }
-            return
+            return false
         }
 
-        if (!wasSent) return
+        if (!wasSent) return false
 
         lastScrobbleStamp = ScrobbleStamp(
             profileId = profileId,
@@ -366,6 +366,7 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
                     log.w { "Failed to refresh Trakt progress after stop: ${error.message}" }
                 }
         }
+        return true
     }
 
     private fun buildRequestBody(
