@@ -27,6 +27,24 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Applies [transform] only while [MutableStateFlow.value]'s `requestToken` still matches [requestToken]. */
+internal fun MutableStateFlow<StreamsUiState>.updateIfCurrent(
+    requestToken: String,
+    transform: (StreamsUiState) -> StreamsUiState,
+): Boolean {
+    var applied = false
+    update { current ->
+        if (current.requestToken != requestToken) {
+            applied = false
+            current
+        } else {
+            applied = true
+            transform(current)
+        }
+    }
+    return applied
+}
+
 internal data class NrRoutingOutcome(
     val primaryGroups: List<PluginProviderGroup>,
     val fallbackGroups: List<PluginProviderGroup>,
@@ -226,7 +244,7 @@ internal class NrFallbackCoordinator(
         if (fallbackJob?.isActive == true) return
         fallbackContext = null
         val scrapersTotal = ctx.fallbackGroups.sumOf { it.scrapers.size }
-        if (scrapersTotal == 0) return
+        if (scrapersTotal == 0 || uiState.value.requestToken != ctx.requestToken) return
 
         val remainingByAddonId = ctx.fallbackGroups
             .associate { it.addonId to it.scrapers.size }
@@ -236,7 +254,7 @@ internal class NrFallbackCoordinator(
         val summaryKey = pluginSearchKey(ctx.type, ctx.videoId, ctx.season, ctx.episode)
         summaryExpander(summaryKey, scrapersTotal)
 
-        uiState.update { current ->
+        val appliedInitial = uiState.updateIfCurrent(ctx.requestToken) { current ->
             val existingIds = current.groups.map { it.addonId }.toSet()
             val addedLoadingGroups = ctx.fallbackGroups
                 .filter { it.addonId !in existingIds }
@@ -263,6 +281,7 @@ internal class NrFallbackCoordinator(
                 fallbackScraperCount = 0,
             )
         }
+        if (!appliedInitial) return
 
         fallbackJob = fallbackScope.launch {
             try {
@@ -321,7 +340,7 @@ internal class NrFallbackCoordinator(
                                     }
                                     val anyFallbackRemaining = remainingByAddonId.values.any { it > 0 }
                                     val firstError = firstErrorByAddonId[completion.addonId]
-                                    uiState.update { current ->
+                                    uiState.updateIfCurrent(ctx.requestToken) { current ->
                                         val updated = StreamAutoPlaySelector.orderAddonStreams(
                                             groups = current.groups.map { group ->
                                                 if (group.addonId != completion.addonId) {
@@ -364,7 +383,7 @@ internal class NrFallbackCoordinator(
             } finally {
                 withContext(NonCancellable) {
                     stateMutex.withLock {
-                        uiState.update { current ->
+                        uiState.updateIfCurrent(ctx.requestToken) { current ->
                             current.copy(isLoadingFallback = false)
                         }
                     }

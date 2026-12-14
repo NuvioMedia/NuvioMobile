@@ -633,6 +633,73 @@ class SmartPluginRouterTest {
     }
 
     @Test
+    fun updateIfCurrentSkipsStaleRequestTokenAndProtectsNewRequestState() = runTest {
+        val initialNewState = StreamsUiState(
+            requestToken = "req-new",
+            groups = listOf(
+                AddonStreamGroup(
+                    addonName = "New Group",
+                    addonId = "addon:new",
+                    streams = emptyList(),
+                    isLoading = true,
+                ),
+            ),
+            activeAddonIds = setOf("addon:new"),
+            isAnyLoading = true,
+            isLoadingFallback = false,
+            fallbackScraperCount = 0,
+        )
+        val uiState = MutableStateFlow(initialNewState)
+
+        // Direct guard test: stale token write is rejected without altering new request state.
+        val applied = uiState.updateIfCurrent("req-old") { current ->
+            current.copy(isLoadingFallback = true, groups = emptyList(), isAnyLoading = false)
+        }
+        assertFalse(applied)
+        assertEquals(initialNewState, uiState.value)
+
+        // Coordinator test: stale context triggered after uiState moved to req-new does not touch req-new.
+        var executed = 0
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executed++
+                Result.success(emptyList())
+            },
+        )
+        val oldUiState = MutableStateFlow(StreamsUiState(requestToken = "req-old"))
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-old",
+            requestKey = "req-old",
+            type = "series",
+            videoId = "tt111",
+            season = 1,
+            episode = 1,
+            fallbackGroups = listOf(
+                PluginProviderGroup(
+                    addonId = "plugin:old-fb",
+                    addonName = "Old Fallback",
+                    scrapers = listOf(scraper("old-1", "Old Fallback")),
+                ),
+            ),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = oldUiState,
+            isPrimaryEmpty = { true },
+        )
+        oldUiState.value = initialNewState
+        coordinator.onPrimaryCompleted(this, emptyList(), oldUiState)
+        runCurrent()
+
+        assertEquals(0, executed)
+        assertEquals(initialNewState, oldUiState.value)
+        coordinator.reset()
+    }
+
+    @Test
     fun synchronizedStreamListHandlesConcurrentWritesAndReadsSafely() = runBlocking {
         val list = SynchronizedStreamList()
         val gate = CompletableDeferred<Unit>()
