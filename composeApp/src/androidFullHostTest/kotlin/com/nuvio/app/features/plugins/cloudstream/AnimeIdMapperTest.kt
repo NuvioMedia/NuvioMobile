@@ -234,24 +234,60 @@ class AnimeIdMapperTest {
     }
 
     @Test
-    fun mappedEpisodeExceedingEpisodeCountFallsBackToTmdb() = runBlocking {
+    fun resolveSearchMetadataFallsBackToLegacyTmdbWhenLocalEpisodeExceedsEpisodeCount() = runBlocking {
         val tempDir = Files.createTempDirectory("anime_mapper_bounds").toFile()
         try {
             val fetcher: (String) -> java.io.InputStream = {
                 ByteArrayInputStream(sampleAnimeListJson.toByteArray(Charsets.UTF_8))
             }
             AnimeIdMapper.refreshIfNeeded(tempDir, { 1_000_000L }, fetcher)
-            val mappedOutOfRange = AnimeIdMapper.resolveForTmdb(
-                tmdbId = "220542",
-                tmdbSeason = 1,
-                episode = 60, // 60 - 24 = 36 > 24
-                storageDir = tempDir,
-                clockMs = { 1_000_100L },
-                streamFetcher = fetcher,
+
+            val legacyTmdb = com.nuvio.app.features.tmdb.TmdbEnrichment(
+                originalTitle = "Kusuriya no Hitorigoto",
+                localizedTitle = "The Apothecary Diaries",
+                description = null,
+                genres = listOf("Animation"),
+                backdrop = null,
+                logo = null,
+                poster = null,
+                people = emptyList(),
+                director = emptyList(),
+                writer = emptyList(),
+                releaseInfo = "2023-10-22",
+                rating = null,
+                runtimeMinutes = null,
+                ageRating = null,
+                status = null,
+                countries = emptyList(),
+                language = null,
+                productionCompanies = emptyList(),
+                networks = emptyList(),
+                seasonEpisodeCounts = mapOf(1 to 72),
             )
-            assertNotNull(mappedOutOfRange)
-            assertEquals(36, mappedOutOfRange.localEpisode)
-            assertTrue(ExternalExtensionRunner.isMappedEpisodeOutOfBounds(mappedOutOfRange.localEpisode, 24))
+            val resolved = ExternalExtensionRunner.resolveSearchMetadata(
+                contentId = "220542",
+                mediaType = "series",
+                season = 1,
+                episode = 60, // 60 - 24 = 36 > episodeCount (24)
+                allowAnimeMapping = true,
+                animeFetcher = {
+                    AnimeEnrichment(
+                        primaryTitle = "Kusuriya no Hitorigoto 2nd Season",
+                        candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season"),
+                        year = 2025,
+                        episodeCount = 24,
+                    )
+                },
+                tmdbFetcher = { _, _ -> legacyTmdb },
+                tmdbMapper = { id, s, ep ->
+                    AnimeIdMapper.resolveForTmdb(id, s, ep, tempDir, { 1_000_100L }, fetcher)
+                },
+            )
+            assertNotNull(resolved)
+            assertEquals("The Apothecary Diaries", resolved.title)
+            assertEquals(false, resolved.isAnimeId)
+            assertNull(resolved.mappedLocalEpisode)
+            assertEquals(mapOf(1 to 72), resolved.seasonEpisodeCounts)
         } finally {
             tempDir.deleteRecursively()
         }

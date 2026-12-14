@@ -269,9 +269,17 @@ object ExternalExtensionRunner {
         season: Int? = null,
         episode: Int? = null,
         allowAnimeMapping: Boolean = true,
+        animeFetcher: suspend (String) -> AnimeEnrichment? = { AnimeEnrichmentService.fetchAnimeEnrichment(it) },
+        tmdbFetcher: suspend (String, String) -> com.nuvio.app.features.tmdb.TmdbEnrichment? = { id, type ->
+            TmdbMetadataService.fetchPluginEnrichment(id, type)
+        },
+        tmdbMapper: suspend (String, Int, Int) -> MappedAnimeEpisode? = { id, s, ep ->
+            val storageDir = runCatching { com.nuvio.app.features.plugins.PluginStorage.appContext?.filesDir }.getOrNull()
+            AnimeIdMapper.resolveForTmdb(tmdbId = id, tmdbSeason = s, episode = ep, storageDir = storageDir)
+        },
     ): ResolvedSearchMetadata? {
         if (AnimeEnrichmentService.isAnimeExternalId(contentId)) {
-            val anime = AnimeEnrichmentService.fetchAnimeEnrichment(contentId) ?: return null
+            val anime = animeFetcher(contentId) ?: return null
             return ResolvedSearchMetadata(
                 title = anime.primaryTitle,
                 year = anime.year,
@@ -281,17 +289,11 @@ object ExternalExtensionRunner {
             )
         }
         if (allowAnimeMapping && !mediaType.equals("movie", ignoreCase = true) && season != null && episode != null) {
-            val storageDir = runCatching { com.nuvio.app.features.plugins.PluginStorage.appContext?.filesDir }.getOrNull()
-            val mapped = AnimeIdMapper.resolveForTmdb(
-                tmdbId = contentId,
-                tmdbSeason = season,
-                episode = episode,
-                storageDir = storageDir,
-            )
+            val mapped = tmdbMapper(contentId, season, episode)
             if (mapped != null) {
-                val anime = AnimeEnrichmentService.fetchAnimeEnrichment(mapped.animeId)
+                val anime = animeFetcher(mapped.animeId)
                 if (anime != null && !isMappedEpisodeOutOfBounds(mapped.localEpisode, anime.episodeCount)) {
-                    val tmdb = TmdbMetadataService.fetchPluginEnrichment(contentId, mediaType)
+                    val tmdb = tmdbFetcher(contentId, mediaType)
                     val tmdbTitles = listOfNotNull(tmdb?.localizedTitle, tmdb?.originalTitle)
                     return ResolvedSearchMetadata(
                         title = anime.primaryTitle,
@@ -304,7 +306,7 @@ object ExternalExtensionRunner {
                 }
             }
         }
-        val enrichment = TmdbMetadataService.fetchPluginEnrichment(contentId, mediaType) ?: return null
+        val enrichment = tmdbFetcher(contentId, mediaType) ?: return null
         val title = enrichment.localizedTitle ?: return null
         val year = enrichment.releaseInfo?.take(4)?.toIntOrNull()
         val candidateTitles = buildList {
