@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -62,12 +63,28 @@ class AnimeIdMapperTest {
                 ByteArrayInputStream(sampleAnimeListJson.toByteArray(Charsets.UTF_8))
             }
 
-            val s1e10 = AnimeIdMapper.resolveForTmdb(
+            // First call with no index on disk: returns null immediately (non-blocking) and triggers background refresh.
+            val firstImmediate = AnimeIdMapper.resolveForTmdb(
                 tmdbId = "220542",
                 tmdbSeason = 1,
                 episode = 10,
                 storageDir = tempDir,
                 clockMs = { 1_000_000L },
+                streamFetcher = fetcher,
+            )
+            assertNull(firstImmediate)
+
+            // Wait for background refresh to finish writing atomic index.
+            AnimeIdMapper.scheduleBackgroundRefresh(tempDir, { 1_000_000L }, fetcher).join()
+            assertTrue(File(tempDir, "anime_tmdb_index.json").isFile)
+            assertFalse(File(tempDir, "anime_tmdb_index.json.tmp").exists())
+
+            val s1e10 = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 1,
+                episode = 10,
+                storageDir = tempDir,
+                clockMs = { 1_000_100L },
                 streamFetcher = fetcher,
             )
             assertNotNull(s1e10)
@@ -86,9 +103,8 @@ class AnimeIdMapperTest {
             assertEquals("anilist:176301:6", s1e30.animeId)
             assertEquals(6, s1e30.localEpisode)
 
-            // Weekly cache: only 1 download within 7 days, and compact index saved to disk.
+            // Weekly cache: only 1 download within 7 days.
             assertEquals(1, downloads.get())
-            assertTrue(File(tempDir, "anime_tmdb_index.json").isFile)
 
             // Non-existent TMDB ID returns null (falls back to old TMDB path).
             val missing = AnimeIdMapper.resolveForTmdb(
@@ -106,9 +122,10 @@ class AnimeIdMapperTest {
     }
 
     @Test
-    fun missingFileAndDownloadFailureReturnsNullSafelyForTmdbFallback() = runBlocking {
-        val tempDir = Files.createTempDirectory("anime_mapper_fail").toFile()
+    fun corruptedOrMissingIndexReturnsNullWithoutException() = runBlocking {
+        val tempDir = Files.createTempDirectory("anime_mapper_corrupt").toFile()
         try {
+            File(tempDir, "anime_tmdb_index.json").writeText("{broken json", Charsets.UTF_8)
             val res = AnimeIdMapper.resolveForTmdb(
                 tmdbId = "220542",
                 tmdbSeason = 1,
@@ -123,31 +140,43 @@ class AnimeIdMapperTest {
     }
 
     @Test
-    fun mappedEpisodeExceedingEpisodeCountFallsBackToNullInRunner() = runBlocking {
+    fun mappedEpisodeExceedingEpisodeCountFallsBackToTmdb() = runBlocking {
         val tempDir = Files.createTempDirectory("anime_mapper_bounds").toFile()
         try {
             val fetcher: (String) -> java.io.InputStream = {
                 ByteArrayInputStream(sampleAnimeListJson.toByteArray(Charsets.UTF_8))
             }
+            AnimeIdMapper.refreshIfNeeded(tempDir, { 1_000_000L }, fetcher)
             val mappedOutOfRange = AnimeIdMapper.resolveForTmdb(
                 tmdbId = "220542",
                 tmdbSeason = 1,
-                episode = 60, // 60 - 24 = 36 > 24 (episodeCount of 176301)
+                episode = 60, // 60 - 24 = 36 > 24
                 storageDir = tempDir,
+                clockMs = { 1_000_100L },
                 streamFetcher = fetcher,
             )
             assertNotNull(mappedOutOfRange)
             assertEquals(36, mappedOutOfRange.localEpisode)
-            // When checked against episodeCount = 24, localEpisode > episodeCount -> rejected.
-            val enrichment = AnimeEnrichment(
-                primaryTitle = "Kusuriya no Hitorigoto 2nd Season",
-                candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season"),
-                year = 2025,
-                episodeCount = 24,
-            )
-            assertTrue(ExternalExtensionRunner.isMappedEpisodeOutOfBounds(mappedOutOfRange.localEpisode, enrichment.episodeCount))
+            assertTrue(ExternalExtensionRunner.isMappedEpisodeOutOfBounds(mappedOutOfRange.localEpisode, 24))
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun mergeCandidateTitlesUnionsAnimeAndTmdbWithoutDuplicates() {
+        val merged = ExternalExtensionRunner.mergeCandidateTitles(
+            primary = listOf("Kusuriya no Hitorigoto 2nd Season", "The Apothecary Diaries Season 2"),
+            secondary = listOf("The Apothecary Diaries Season 2", "The Apothecary Diaries", "Kusuriya no Hitorigoto"),
+        )
+        assertEquals(
+            listOf(
+                "Kusuriya no Hitorigoto 2nd Season",
+                "The Apothecary Diaries Season 2",
+                "The Apothecary Diaries",
+                "Kusuriya no Hitorigoto",
+            ),
+            merged,
+        )
     }
 }

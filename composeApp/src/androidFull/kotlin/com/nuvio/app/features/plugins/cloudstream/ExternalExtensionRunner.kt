@@ -243,6 +243,22 @@ object ExternalExtensionRunner {
         return episodeCount != null && localEpisode > episodeCount
     }
 
+    internal fun mergeCandidateTitles(
+        primary: List<String>,
+        secondary: List<String>,
+        maxCount: Int = MAX_ALT_TITLES + 2,
+    ): List<String> {
+        val out = mutableListOf<String>()
+        for (raw in primary + secondary) {
+            val clean = raw.trim().takeIf { it.isNotBlank() } ?: continue
+            if (out.none { equalsIgnoreCase(it, clean) }) {
+                out.add(clean)
+                if (out.size >= maxCount) break
+            }
+        }
+        return out
+    }
+
     private suspend fun resolveSearchMetadata(
         contentId: String,
         mediaType: String,
@@ -270,10 +286,12 @@ object ExternalExtensionRunner {
             if (mapped != null) {
                 val anime = AnimeEnrichmentService.fetchAnimeEnrichment(mapped.animeId)
                 if (anime != null && !isMappedEpisodeOutOfBounds(mapped.localEpisode, anime.episodeCount)) {
+                    val tmdb = TmdbMetadataService.fetchPluginEnrichment(contentId, mediaType)
+                    val tmdbTitles = listOfNotNull(tmdb?.localizedTitle, tmdb?.originalTitle)
                     return ResolvedSearchMetadata(
                         title = anime.primaryTitle,
                         year = anime.year,
-                        candidateTitles = anime.candidateTitles,
+                        candidateTitles = mergeCandidateTitles(anime.candidateTitles, tmdbTitles),
                         genres = listOf("Anime"),
                         isAnimeId = true,
                         mappedLocalEpisode = mapped.localEpisode,

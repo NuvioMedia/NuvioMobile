@@ -3,7 +3,11 @@ package com.nuvio.app.features.plugins.cloudstream
 import android.util.Log
 import com.lagradost.cloudstream3.app
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,6 +23,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "AnimeIdMapper"
@@ -83,9 +89,13 @@ internal object AnimeIdMapper {
         coerceInputValues = true
     }
     private val refreshMutex = Mutex()
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var cachedIndex: CompactAnimeIndexFile? = null
+
+    @Volatile
+    private var activeRefreshJob: Job? = null
 
     private val httpClient: OkHttpClient by lazy {
         app.baseClient.newBuilder()
@@ -96,6 +106,8 @@ internal object AnimeIdMapper {
     }
 
     internal fun clearCacheForTests() {
+        activeRefreshJob?.cancel()
+        activeRefreshJob = null
         cachedIndex = null
     }
 
@@ -110,11 +122,18 @@ internal object AnimeIdMapper {
         val numericTmdb = tmdbId.trim().toIntOrNull() ?: return@withContext null
         if (tmdbSeason == null || tmdbSeason < 1 || episode == null || episode < 1) return@withContext null
 
-        val index = loadOrRefreshIndex(
-            storageDir = storageDir,
-            clockMs = clockMs,
-            streamFetcher = streamFetcher ?: ::defaultOpenStream,
-        ) ?: return@withContext null
+        val diskFile = storageDir?.let { File(it, INDEX_FILE_NAME) }
+        val current = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
+        val now = clockMs()
+        if (current == null || (now - current.updatedAtMs) >= WEEKLY_REFRESH_MS) {
+            scheduleBackgroundRefresh(
+                storageDir = storageDir,
+                clockMs = clockMs,
+                streamFetcher = streamFetcher ?: ::defaultOpenStream,
+            )
+        }
+        // Non-blocking: if no index on disk yet, fall back immediately to the TMDB path.
+        val index = current ?: return@withContext null
 
         val candidates = index.entries[numericTmdb.toString()].orEmpty()
         val match = selectMappingEntry(candidates, tmdbSeason, episode) ?: return@withContext null
@@ -126,6 +145,23 @@ internal object AnimeIdMapper {
             else -> return@withContext null
         }
         MappedAnimeEpisode(animeId = targetId, localEpisode = localEpisode)
+    }
+
+    internal fun scheduleBackgroundRefresh(
+        storageDir: File?,
+        clockMs: () -> Long = System::currentTimeMillis,
+        streamFetcher: (String) -> InputStream? = ::defaultOpenStream,
+    ): Job {
+        activeRefreshJob?.let { existing ->
+            if (existing.isActive) return existing
+        }
+        return backgroundScope.launch {
+            refreshIfNeeded(
+                storageDir = storageDir,
+                clockMs = clockMs,
+                streamFetcher = streamFetcher,
+            )
+        }.also { activeRefreshJob = it }
     }
 
     internal fun selectMappingEntry(
@@ -167,19 +203,12 @@ internal object AnimeIdMapper {
         return CompactAnimeIndexFile(updatedAtMs = nowMs, entries = grouped)
     }
 
-    internal suspend fun loadOrRefreshIndex(
+    internal suspend fun refreshIfNeeded(
         storageDir: File?,
         clockMs: () -> Long,
         streamFetcher: (String) -> InputStream?,
     ): CompactAnimeIndexFile? {
-        val now = clockMs()
         val diskFile = storageDir?.let { File(it, INDEX_FILE_NAME) }
-
-        val current = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
-        if (current != null && (now - current.updatedAtMs) < WEEKLY_REFRESH_MS) {
-            return current
-        }
-
         return refreshMutex.withLock {
             val latest = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
             if (latest != null && (clockMs() - latest.updatedAtMs) < WEEKLY_REFRESH_MS) {
@@ -205,7 +234,7 @@ internal object AnimeIdMapper {
 
             if (downloaded != null && downloaded.entries.isNotEmpty()) {
                 cachedIndex = downloaded
-                writeIndexToDisk(diskFile, downloaded)
+                writeIndexAtomic(diskFile, downloaded)
                 downloaded
             } else {
                 latest
@@ -220,11 +249,27 @@ internal object AnimeIdMapper {
         }.getOrNull()
     }
 
-    private fun writeIndexToDisk(file: File?, index: CompactAnimeIndexFile) {
+    private fun writeIndexAtomic(file: File?, index: CompactAnimeIndexFile) {
         if (file == null) return
+        val parent = file.parentFile ?: return
         runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json.encodeToString(index), Charsets.UTF_8)
+            parent.mkdirs()
+            val tempFile = File(parent, "$INDEX_FILE_NAME.tmp")
+            tempFile.writeText(json.encodeToString(index), Charsets.UTF_8)
+            try {
+                Files.move(
+                    tempFile.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: Exception) {
+                Files.move(
+                    tempFile.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
         }
     }
 
