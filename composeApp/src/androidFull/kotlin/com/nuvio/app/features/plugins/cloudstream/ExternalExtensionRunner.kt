@@ -439,7 +439,7 @@ object ExternalExtensionRunner {
         if (searchResults.isNullOrEmpty()) return emptyList()
 
         val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
-        val bestMatch = findBestMatch(searchResults, meta.candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker)
+        val bestMatch = findBestMatch(searchResults, meta.candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker, targetSeason = effectiveSeason ?: season)
         if (bestMatch == null) {
             diagnostics.addStep("No match above similarity threshold ($MIN_TITLE_SIMILARITY)")
             searchResults.take(3).forEachIndexed { i, r ->
@@ -738,7 +738,7 @@ object ExternalExtensionRunner {
         logD("SearchBased ${api.name}: ${searchResults.size} results")
 
         val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
-        val bestMatch = findBestMatch(searchResults, candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker)
+        val bestMatch = findBestMatch(searchResults, candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker, targetSeason = effectiveSeason ?: season)
         if (bestMatch == null) {
             logD("No suitable match in ${api.name} results for: $title ($year) [candidates=${candidateTitles.size}]")
             searchResults.take(5).forEachIndexed { i, r ->
@@ -842,6 +842,7 @@ object ExternalExtensionRunner {
         targetYear: Int?,
         mediaType: String,
         strictSeasonMarker: Boolean = false,
+        targetSeason: Int? = null,
     ): SearchResponse? {
         val isMovie = mediaType.lowercase() == "movie"
         val movieTypes = setOf(TvType.Movie, TvType.AnimeMovie, TvType.Documentary)
@@ -853,6 +854,9 @@ object ExternalExtensionRunner {
         val catchAllTvTypes = setOf(TvType.Anime, TvType.OVA, TvType.AsianDrama)
         val targetHasEpisodeMarker = candidateTitles.any { hasEpisodeMarker(it) }
         val candidateHasSeasonMarker = candidateTitles.any { hasSeasonMarker(it) }
+        val candidateSeasonNumber = candidateTitles.firstNotNullOfOrNull { extractSeasonNumber(it) }
+            ?: targetSeason
+            ?: 1
 
         return results
             .mapNotNull { result ->
@@ -861,11 +865,14 @@ object ExternalExtensionRunner {
                 }
                 val resultType = result.type
                 val resultYear = getSearchResponseYear(result)
-                val normalizedResultName = stripTrailingYearForMatching(result.name)
+                val useAnimeSeasonNorm = !isMovie && strictSeasonMarker
+                val effectiveResultName = if (useAnimeSeasonNorm) stripSeasonMarkersForAnime(result.name) else result.name
+                val normalizedResultName = stripTrailingYearForMatching(effectiveResultName)
                 val titleSimilarity = candidateTitles.maxOf { candidate ->
-                    val normalizedCandidate = stripTrailingYearForMatching(candidate)
+                    val effectiveCandidate = if (useAnimeSeasonNorm) stripSeasonMarkersForAnime(candidate) else candidate
+                    val normalizedCandidate = stripTrailingYearForMatching(effectiveCandidate)
                     maxOf(
-                        calculateSimilarity(result.name, candidate),
+                        calculateSimilarity(effectiveResultName, effectiveCandidate),
                         calculateSimilarity(normalizedResultName, normalizedCandidate)
                     )
                 }
@@ -883,12 +890,14 @@ object ExternalExtensionRunner {
                 if (!isMovie && resultType in catchAllTvTypes && titleSimilarity < 0.9) {
                     return@mapNotNull null
                 }
-                // In anime context, enforce strict season-marker matching (no marker mismatch and >= 0.9).
+                // In anime context, normalize season markers on both sides (0.9 base title threshold)
+                // and compare extracted season numbers (missing marker defaults to 1).
                 val resultHasSeasonMarker = hasSeasonMarker(result.name)
-                if (!isMovie && strictSeasonMarker && (candidateHasSeasonMarker || resultHasSeasonMarker) &&
-                    (candidateHasSeasonMarker != resultHasSeasonMarker || titleSimilarity < 0.9)
-                ) {
-                    return@mapNotNull null
+                if (!isMovie && strictSeasonMarker && (candidateHasSeasonMarker || resultHasSeasonMarker)) {
+                    val resultSeasonNumber = extractSeasonNumber(result.name) ?: 1
+                    if (titleSimilarity < 0.9 || resultSeasonNumber != candidateSeasonNumber) {
+                        return@mapNotNull null
+                    }
                 }
                 // Year check: hard reject when both years known and differ by >1.
                 if (targetYear != null && resultYear != null &&

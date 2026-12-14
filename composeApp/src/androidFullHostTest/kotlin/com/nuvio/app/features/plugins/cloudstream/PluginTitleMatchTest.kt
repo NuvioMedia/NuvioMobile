@@ -263,4 +263,77 @@ class PluginTitleMatchTest {
         )
         assertEquals(seriesResult, matched)
     }
+
+    @Test
+    fun findBestMatchAnimeSeasonNormalization() {
+        val season1Result = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto Season 1",
+            url = "https://example.com/kusuriya-s1",
+            type = TvType.Anime,
+        ) { year = 2023 }
+        assertEquals(
+            season1Result,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season1Result),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 1,
+            ),
+            "Expected unseasoned candidate S1 to match 'Season 1'",
+        )
+
+        val secondSeasonResult = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto 2nd Season",
+            url = "https://example.com/kusuriya-s2",
+            type = TvType.Anime,
+        ) { year = 2025 }
+        assertEquals(
+            secondSeasonResult,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(secondSeasonResult),
+                candidateTitles = listOf("Kusuriya no Hitorigoto Season 2"),
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 2,
+            ),
+            "Expected 'Season 2' candidate to match '2nd Season'",
+        )
+
+        val season3Result = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto Season 3",
+            url = "https://example.com/kusuriya-s3",
+            type = TvType.Anime,
+        ) { year = 2025 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season3Result),
+                candidateTitles = listOf("Kusuriya no Hitorigoto Season 2"),
+                targetYear = 2025,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 2,
+            ),
+            "Expected 'Season 3' to be rejected for S2",
+        )
+
+        val season2Result = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto Season 2",
+            url = "https://example.com/kusuriya-s2-for-s1",
+            type = TvType.Anime,
+        ) { year = 2023 }
+        assertNull(
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season2Result),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 1,
+            ),
+            "Expected 'Season 2' to be rejected for S1",
+        )
+    }
 }

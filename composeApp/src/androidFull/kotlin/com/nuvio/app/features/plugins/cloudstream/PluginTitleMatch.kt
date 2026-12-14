@@ -75,6 +75,44 @@ private val SEASON_MARKER = Regex(
 
 internal fun hasSeasonMarker(title: String): Boolean = SEASON_MARKER.containsMatchIn(title)
 
+private val SEASON_NUMBER_EN = Regex(
+    "\\bseason\\s*(\\d+)\\b|\\b(\\d+)(?:st|nd|rd|th)\\s+season\\b",
+    RegexOption.IGNORE_CASE,
+)
+private val SEASON_NUMBER_AR = Regex(
+    "(?<!\\p{L})(?:الموسم|الجزء)\\s*(?:ال)?(\\d+|اول|أول|اولى|أولى|ثاني|ثانية|ثالث|ثالثة|رابع|رابعة|خامس|خامسة|سادس|سادسة|سابع|سابعة|ثامن|ثامنة|تاسع|تاسعة|عاشر|عاشرة)(?!\\p{L})"
+)
+
+internal fun extractSeasonNumber(title: String): Int? {
+    SEASON_NUMBER_EN.find(title)?.let { m ->
+        return (m.groupValues[1].ifEmpty { m.groupValues[2] }).toIntOrNull()
+    }
+    SEASON_NUMBER_AR.find(title)?.let { m ->
+        return when (val v = m.groupValues[1]) {
+            "أول", "اول", "أولى", "اولى" -> 1
+            "ثاني", "ثانية" -> 2
+            "ثالث", "ثالثة" -> 3
+            "رابع", "رابعة" -> 4
+            "خامس", "خامسة" -> 5
+            "سادس", "سادسة" -> 6
+            "سابع", "سابعة" -> 7
+            "ثامن", "ثامنة" -> 8
+            "تاسع", "تاسعة" -> 9
+            "عاشر", "عاشرة" -> 10
+            else -> v.toIntOrNull()
+        }
+    }
+    return null
+}
+
+internal fun stripSeasonMarkersForAnime(title: String): String = title
+    .replace(SEASON_NUMBER_EN, " ")
+    .replace(SEASON_NUMBER_AR, " ")
+    .replace(Regex("\\b(?:temporada|season)\\s*\\d+\\b", RegexOption.IGNORE_CASE), " ")
+    .replace(Regex("\\b[st]\\d{1,2}\\b", RegexOption.IGNORE_CASE), " ")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+
 private fun normalizeTitleForMatch(lowered: String): String {
     return lowered
         .replace(Regex("\\(\\d{4}\\)"), " ")
