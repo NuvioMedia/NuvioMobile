@@ -1,5 +1,19 @@
 package com.nuvio.app.features.plugins.cloudstream
 
+import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.SearchResponseList
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.newEpisode
+import com.lagradost.cloudstream3.newSearchResponseList
+import com.lagradost.cloudstream3.newTvSeriesLoadResponse
+import com.lagradost.cloudstream3.newTvSeriesSearchResponse
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -258,5 +272,91 @@ class AnimeIdMapperTest {
             ),
             merged,
         )
+    }
+
+    @OptIn(com.lagradost.cloudstream3.Prerelease::class)
+    @Test
+    fun mergedProviderRejectedOnMappedPathFallsBackToLegacyTmdbPath() = runBlocking {
+        val mergedSiteApi = object : MainAPI() {
+            override var name: String = "MergedSite"
+            override var mainUrl: String = "https://merged.example.com"
+            override var lang: String = "en"
+
+            override suspend fun search(query: String, page: Int): SearchResponseList? {
+                val item: SearchResponse = newTvSeriesSearchResponse(
+                    name = "The Apothecary Diaries",
+                    url = "$mainUrl/series/apothecary",
+                    type = TvType.TvSeries,
+                ) {
+                    year = 2023
+                }
+                return newSearchResponseList(listOf(item), hasNext = false)
+            }
+
+            override suspend fun load(url: String): LoadResponse {
+                val eps = (1..48).map { ep ->
+                    newEpisode("$mainUrl/ep/$ep") {
+                        this.season = 1
+                        this.episode = ep
+                    }
+                }
+                return newTvSeriesLoadResponse("The Apothecary Diaries", url, TvType.TvSeries, eps)
+            }
+
+            override suspend fun loadLinks(
+                data: String,
+                isCasting: Boolean,
+                subtitleCallback: (SubtitleFile) -> Unit,
+                callback: (ExtractorLink) -> Unit,
+            ): Boolean {
+                if (data == "$mainUrl/ep/30") {
+                    @Suppress("DEPRECATION", "OPT_IN_USAGE")
+                    callback(
+                        ExtractorLink(
+                            source = name,
+                            name = "Ep 30 Stream",
+                            url = "https://cdn.example.com/ep30.m3u8",
+                            referer = "",
+                            quality = Qualities.P1080.value,
+                            type = ExtractorLinkType.M3U8,
+                        ),
+                    )
+                    return true
+                }
+                return false
+            }
+        }
+
+        val results = ExternalExtensionRunner.executeSearchBasedWithFallback(
+            api = mergedSiteApi,
+            tmdbId = "220542",
+            mediaType = "series",
+            season = 1,
+            episode = 30,
+        ) { allowAnimeMapping ->
+            if (allowAnimeMapping) {
+                ExternalExtensionRunner.ResolvedSearchMetadata(
+                    title = "Kusuriya no Hitorigoto 2nd Season",
+                    year = 2025,
+                    candidateTitles = listOf("Kusuriya no Hitorigoto 2nd Season"),
+                    genres = listOf("Anime"),
+                    isAnimeId = true,
+                    mappedLocalEpisode = 6,
+                )
+            } else {
+                ExternalExtensionRunner.ResolvedSearchMetadata(
+                    title = "The Apothecary Diaries",
+                    year = 2023,
+                    candidateTitles = listOf("The Apothecary Diaries", "Kusuriya no Hitorigoto"),
+                    genres = listOf("Animation"),
+                    seasonEpisodeCounts = mapOf(1 to 48),
+                    isAnimeId = false,
+                    mappedLocalEpisode = null,
+                )
+            }
+        }
+
+        assertEquals(1, results.size)
+        assertEquals("https://cdn.example.com/ep30.m3u8", results.single().url)
     }
 }

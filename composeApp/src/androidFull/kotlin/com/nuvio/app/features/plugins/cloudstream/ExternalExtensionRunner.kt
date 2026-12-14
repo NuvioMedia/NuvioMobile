@@ -44,6 +44,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "ExtExtensionRunner"
+private fun logD(msg: String) { runCatching { Log.d(TAG, msg) } }
+private fun logW(msg: String) { runCatching { Log.w(TAG, msg) } }
+private fun logE(msg: String, tr: Throwable? = null) { runCatching { if (tr != null) Log.e(TAG, msg, tr) else Log.e(TAG, msg) } }
 private const val EXECUTION_TIMEOUT_MS = 120_000L
 // Below PluginManager's 120 s scraper timeout, which would throw away finished providers.
 private const val EXTENSION_BUDGET_MS = 110_000L
@@ -229,7 +232,7 @@ object ExternalExtensionRunner {
         return links.filterValid().map { it.toLocalScraperResult(api.name, domainSubtitles) }
     }
 
-    private data class ResolvedSearchMetadata(
+    internal data class ResolvedSearchMetadata(
         val title: String,
         val year: Int?,
         val candidateTitles: List<String>,
@@ -259,11 +262,12 @@ object ExternalExtensionRunner {
         return out
     }
 
-    private suspend fun resolveSearchMetadata(
+    internal suspend fun resolveSearchMetadata(
         contentId: String,
         mediaType: String,
         season: Int? = null,
         episode: Int? = null,
+        allowAnimeMapping: Boolean = true,
     ): ResolvedSearchMetadata? {
         if (AnimeEnrichmentService.isAnimeExternalId(contentId)) {
             val anime = AnimeEnrichmentService.fetchAnimeEnrichment(contentId) ?: return null
@@ -275,7 +279,7 @@ object ExternalExtensionRunner {
                 isAnimeId = true,
             )
         }
-        if (!mediaType.equals("movie", ignoreCase = true) && season != null && episode != null) {
+        if (allowAnimeMapping && !mediaType.equals("movie", ignoreCase = true) && season != null && episode != null) {
             val storageDir = runCatching { com.nuvio.app.features.plugins.PluginStorage.appContext?.filesDir }.getOrNull()
             val mapped = AnimeIdMapper.resolveForTmdb(
                 tmdbId = contentId,
@@ -328,11 +332,31 @@ object ExternalExtensionRunner {
     ): List<PluginRuntimeResult> {
         val isAnime = AnimeEnrichmentService.isAnimeExternalId(tmdbId)
         diagnostics.addStep(if (isAnime) "Fetching anime metadata..." else "Fetching TMDB metadata...")
-        val meta = resolveSearchMetadata(tmdbId, mediaType, season, episode)
+        val meta = resolveSearchMetadata(tmdbId, mediaType, season, episode, allowAnimeMapping = true)
         if (meta == null) {
             diagnostics.addStep(if (isAnime) "Anime enrichment FAILED" else "TMDB enrichment FAILED")
             return emptyList()
         }
+        val primary = executeSearchBasedWithDiagnosticsMeta(api, tmdbId, mediaType, season, episode, meta, diagnostics)
+        if (primary.isNotEmpty() || meta.mappedLocalEpisode == null) {
+            return primary
+        }
+        diagnostics.addStep("Mapped anime path yielded 0 links, retrying with TMDB metadata...")
+        val fallbackMeta = resolveSearchMetadata(tmdbId, mediaType, season, episode, allowAnimeMapping = false)
+            ?: return emptyList()
+        return executeSearchBasedWithDiagnosticsMeta(api, tmdbId, mediaType, season, episode, fallbackMeta, diagnostics)
+    }
+
+    private suspend fun executeSearchBasedWithDiagnosticsMeta(
+        api: MainAPI,
+        tmdbId: String,
+        mediaType: String,
+        season: Int?,
+        episode: Int?,
+        meta: ResolvedSearchMetadata,
+        diagnostics: TestDiagnostics,
+    ): List<PluginRuntimeResult> {
+        val isAnime = meta.isAnimeId
 
         val title = meta.title
         val year = meta.year
@@ -612,11 +636,46 @@ object ExternalExtensionRunner {
         season: Int?,
         episode: Int?
     ): List<PluginRuntimeResult> {
-        val meta = resolveSearchMetadata(tmdbId, mediaType, season, episode)
+        val meta = resolveSearchMetadata(tmdbId, mediaType, season, episode, allowAnimeMapping = true)
         if (meta == null) {
-            Log.e(TAG, "Failed to fetch metadata for $tmdbId")
+            runCatching { Log.e(TAG, "Failed to fetch metadata for $tmdbId") }
             return emptyList()
         }
+        val primary = executeSearchBasedWithMetadata(api, tmdbId, mediaType, season, episode, meta)
+        if (primary.isNotEmpty() || meta.mappedLocalEpisode == null) {
+            return primary
+        }
+        runCatching { Log.d(TAG, "SearchBased ${api.name}: mapped anime path yielded 0 links, falling back to TMDB for $tmdbId") }
+        val fallbackMeta = resolveSearchMetadata(tmdbId, mediaType, season, episode, allowAnimeMapping = false)
+            ?: return emptyList()
+        return executeSearchBasedWithMetadata(api, tmdbId, mediaType, season, episode, fallbackMeta)
+    }
+
+    internal suspend fun executeSearchBasedWithFallback(
+        api: MainAPI,
+        tmdbId: String,
+        mediaType: String,
+        season: Int?,
+        episode: Int?,
+        metadataResolver: suspend (allowAnimeMapping: Boolean) -> ResolvedSearchMetadata?,
+    ): List<PluginRuntimeResult> {
+        val meta = metadataResolver(true) ?: return emptyList()
+        val primary = executeSearchBasedWithMetadata(api, tmdbId, mediaType, season, episode, meta)
+        if (primary.isNotEmpty() || meta.mappedLocalEpisode == null) {
+            return primary
+        }
+        val fallbackMeta = metadataResolver(false) ?: return emptyList()
+        return executeSearchBasedWithMetadata(api, tmdbId, mediaType, season, episode, fallbackMeta)
+    }
+
+    private suspend fun executeSearchBasedWithMetadata(
+        api: MainAPI,
+        tmdbId: String,
+        mediaType: String,
+        season: Int?,
+        episode: Int?,
+        meta: ResolvedSearchMetadata,
+    ): List<PluginRuntimeResult> {
 
         val title = meta.title
         val year = meta.year
@@ -627,7 +686,7 @@ object ExternalExtensionRunner {
         }
         val candidateTitles = meta.candidateTitles
 
-        Log.d(TAG, "SearchBased ${api.name}: searching for \"$title\" (${candidateTitles.size} candidates)")
+        logD("SearchBased ${api.name}: searching for \"$title\" (${candidateTitles.size} candidates)")
 
         var outcome = trySearch(api, title)
         var searchResults = outcome.items
@@ -636,7 +695,7 @@ object ExternalExtensionRunner {
 
         if (searchResults.isNullOrEmpty() && !hostDead && !unsupported && title.contains(Regex("[:\\-â€“â€”]"))) {
             val simplified = title.replace(Regex("[:\\-â€“â€”]"), " ").replace(Regex("\\s+"), " ").trim()
-            Log.d(TAG, "SearchBased ${api.name}: retrying with simplified \"$simplified\"")
+            logD("SearchBased ${api.name}: retrying with simplified \"$simplified\"")
             outcome = trySearch(api, simplified)
             searchResults = outcome.items
             if (outcome.hostUnreachable) hostDead = true
@@ -650,7 +709,7 @@ object ExternalExtensionRunner {
         if (searchResults.isNullOrEmpty() && !hostDead && !unsupported) {
             val alts = candidateTitles.drop(1)
             if (alts.isNotEmpty()) {
-                Log.d(TAG, "SearchBased ${api.name}: trying ${alts.size} alt titles in parallel")
+                logD("SearchBased ${api.name}: trying ${alts.size} alt titles in parallel")
                 val altOutcomes = coroutineScope {
                     alts.map { alt -> async { alt to trySearch(api, alt) } }.awaitAll()
                 }
@@ -658,7 +717,7 @@ object ExternalExtensionRunner {
                 altOutcomes.firstOrNull { it.second.unsupported }?.let { unsupported = true }
                 if (!hostDead && !unsupported) {
                     altOutcomes.firstOrNull { !it.second.items.isNullOrEmpty() }?.let { (alt, o) ->
-                        Log.d(TAG, "SearchBased ${api.name}: alt title \"$alt\" returned ${o.items?.size ?: 0} results")
+                        logD("SearchBased ${api.name}: alt title \"$alt\" returned ${o.items?.size ?: 0} results")
                         searchResults = o.items
                     }
                 }
@@ -667,25 +726,25 @@ object ExternalExtensionRunner {
 
         if (searchResults.isNullOrEmpty()) {
             when {
-                hostDead -> Log.w(TAG, "SearchBased ${api.name}: host unreachable, skipping (primary=\"$title\")")
-                unsupported -> Log.w(TAG, "SearchBased ${api.name}: search() unsupported, skipping (primary=\"$title\")")
-                else -> Log.w(TAG, "SearchBased ${api.name}: 0 search results for any of ${candidateTitles.size} titles (primary=\"$title\")")
+                hostDead -> logW("SearchBased ${api.name}: host unreachable, skipping (primary=\"$title\")")
+                unsupported -> logW("SearchBased ${api.name}: search() unsupported, skipping (primary=\"$title\")")
+                else -> logW("SearchBased ${api.name}: 0 search results for any of ${candidateTitles.size} titles (primary=\"$title\")")
             }
             return emptyList()
         }
-        Log.d(TAG, "SearchBased ${api.name}: ${searchResults.size} results")
+        logD("SearchBased ${api.name}: ${searchResults.size} results")
 
         val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
         val bestMatch = findBestMatch(searchResults, candidateTitles, year, mediaType, strictSeasonMarker = strictSeasonMarker)
         if (bestMatch == null) {
-            Log.d(TAG, "No suitable match in ${api.name} results for: $title ($year) [candidates=${candidateTitles.size}]")
+            logD("No suitable match in ${api.name} results for: $title ($year) [candidates=${candidateTitles.size}]")
             searchResults.take(5).forEachIndexed { i, r ->
                 val sim = candidateTitles.maxOf { calculateSimilarity(r.name, it) }
-                Log.d(TAG, "  [$i] \"${r.name}\" (sim=${String.format("%.2f", sim)}, type=${r.type})")
+                logD("  [$i] \"${r.name}\" (sim=${String.format("%.2f", sim)}, type=${r.type})")
             }
             return emptyList()
         }
-        Log.d(TAG, "Best match from ${api.name}: ${bestMatch.name} (${bestMatch.url})")
+        logD("Best match from ${api.name}: ${bestMatch.name} (${bestMatch.url})")
 
         val loadResponse = try {
             api.load(bestMatch.url)
@@ -705,7 +764,7 @@ object ExternalExtensionRunner {
             Log.w(TAG, "SearchBased ${api.name}: load(${bestMatch.url}) returned null")
             return emptyList()
         }
-        Log.d(TAG, "SearchBased ${api.name}: loaded ${loadResponse.javaClass.simpleName}")
+        logD("SearchBased ${api.name}: loaded ${loadResponse.javaClass.simpleName}")
 
         val absEp = when {
             meta.isAnimeId -> effectiveEpisode
@@ -739,26 +798,26 @@ object ExternalExtensionRunner {
                 throw e
             } catch (e: Exception) {
                 noteProblem(e)
-                Log.e(TAG, "SearchBased ${api.name} loadLinks threw: ${e.javaClass.simpleName}: ${e.message}", e)
+                logE("SearchBased ${api.name} loadLinks threw: ${e.javaClass.simpleName}: ${e.message}", e)
                 false
             } catch (e: Error) {
                 noteProblem(e)
                 val missing = extractMissingClass(e)
-                Log.e(TAG, "SearchBased ${api.name} loadLinks error: ${missing ?: e.message}", e)
+                logE("SearchBased ${api.name} loadLinks error: ${missing ?: e.message}", e)
                 false
             }
         }
         if (success == null) {
-            Log.w(TAG, "SearchBased ${api.name} loadLinks timed out (${links.size} links collected so far)")
+            logW("SearchBased ${api.name} loadLinks timed out (${links.size} links collected so far)")
             currentCoroutineContext()[PluginRunProblems]?.note(PluginRunReason.TIMEOUT)
         }
 
         if (success != true && links.isEmpty()) {
-            Log.w(TAG, "SearchBased ${api.name}: loadLinks returned false/null, 0 links")
+            logW("SearchBased ${api.name}: loadLinks returned false/null, 0 links")
             return emptyList()
         }
 
-        Log.d(TAG, "SearchBased ${api.name}: ${links.size} links, ${subtitles.size} subs")
+        logD("SearchBased ${api.name}: ${links.size} links, ${subtitles.size} subs")
         val domainSubtitles = subtitles.toDomainSubtitles(api.name)
         return links.filterValid().map { link -> link.toLocalScraperResult(api.name, domainSubtitles) }
     }
