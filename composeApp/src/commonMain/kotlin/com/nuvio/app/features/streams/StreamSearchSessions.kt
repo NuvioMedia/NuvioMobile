@@ -365,12 +365,32 @@ private suspend fun AddonStreamGroup.withDebridAvailability(): AddonStreamGroup 
 }
 
 /** Ends the loading state of sources a dropped search never reported. */
-internal fun StreamsUiState.withoutPendingGroups(): StreamsUiState {
-    if (groups.none { it.isLoading } && !isAnyLoading) return this
-    val settled = groups.map { group -> if (group.isLoading) group.copy(isLoading = false) else group }
+internal fun StreamsUiState.withoutPendingGroups(
+    onlyAddonIds: Set<String>? = null,
+    preserveLoadingForFallback: Boolean = false,
+): StreamsUiState {
+    val hasMatchingPending = groups.any { group ->
+        group.isLoading && (onlyAddonIds == null || group.addonId in onlyAddonIds)
+    }
+    if (!hasMatchingPending && (!isAnyLoading || preserveLoadingForFallback)) return this
+    val settled = groups.map { group ->
+        if (group.isLoading && (onlyAddonIds == null || group.addonId in onlyAddonIds)) {
+            group.copy(isLoading = false)
+        } else {
+            group
+        }
+    }
+    if (preserveLoadingForFallback) {
+        return copy(
+            groups = settled,
+            isAnyLoading = true,
+            emptyStateReason = null,
+        )
+    }
+    val anyLoading = settled.any { it.isLoading }
     return copy(
         groups = settled,
-        isAnyLoading = false,
-        emptyStateReason = settled.toEmptyStateReason(anyLoading = false),
+        isAnyLoading = anyLoading,
+        emptyStateReason = settled.toEmptyStateReason(anyLoading = anyLoading),
     )
 }

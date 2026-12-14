@@ -12,6 +12,7 @@ import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.plugins.PluginRunProblems
+import com.nuvio.app.features.plugins.PluginScraper
 import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.plugins.pluginContentId
 import com.nuvio.app.features.plugins.pluginSearchKey
@@ -26,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,7 +46,42 @@ object StreamsRepository {
 
     private var activeJob: Job? = null
     private val nrFallback = NrFallbackCoordinator()
+    private var fallbackCoordinatorOverride: NrFallbackCoordinator? = null
+    private var pluginUiStateOverride: PluginsUiState? = null
+    private var enabledScrapersProvider: ((String) -> List<PluginScraper>)? = null
+    private var streamSearchOverride: ((Int, StreamSearchTargets, Boolean) -> Flow<StreamLoadCompletion>)? = null
     private var activeRequestKey: String? = null
+
+    private val activeFallback: NrFallbackCoordinator
+        get() = fallbackCoordinatorOverride ?: nrFallback
+
+    internal fun setRoutingDependenciesForTest(
+        fallbackCoordinator: NrFallbackCoordinator? = null,
+        pluginUiState: PluginsUiState? = null,
+        enabledScrapers: ((String) -> List<PluginScraper>)? = null,
+        streamSearch: ((Int, StreamSearchTargets, Boolean) -> Flow<StreamLoadCompletion>)? = null,
+    ) {
+        fallbackCoordinatorOverride = fallbackCoordinator
+        pluginUiStateOverride = pluginUiState
+        enabledScrapersProvider = enabledScrapers
+        streamSearchOverride = streamSearch
+    }
+
+    internal fun resetRoutingDependencies() {
+        fallbackCoordinatorOverride?.reset()
+        fallbackCoordinatorOverride = null
+        pluginUiStateOverride = null
+        enabledScrapersProvider = null
+        streamSearchOverride = null
+    }
+
+    internal suspend fun awaitActiveJobForTest() {
+        activeJob?.join()
+    }
+
+    internal suspend fun awaitFallbackForTest() {
+        activeFallback.awaitFallback()
+    }
 
     init {
         // A release that just failed for good, or played, is relabelled and moved in the list on screen.
@@ -160,7 +197,7 @@ object StreamsRepository {
     }
 
     private fun load(type: String, videoId: String, parentMetaId: String?, season: Int?, episode: Int?, manualSelection: Boolean, forceRefresh: Boolean) {
-        val pluginUiState = if (AppFeaturePolicy.pluginsEnabled) {
+        val pluginUiState = pluginUiStateOverride ?: if (AppFeaturePolicy.pluginsEnabled) {
             PluginRepository.initialize()
             PluginRepository.uiState.value
         } else {
@@ -186,7 +223,7 @@ object StreamsRepository {
 
         activeRequestKey = requestKey
         activeJob?.cancel()
-        nrFallback.reset()
+        activeFallback.reset()
         _uiState.value = StreamsUiState(requestToken = requestToken, isAnyLoading = true)
 
         PlayerSettingsRepository.ensureLoaded()
@@ -268,25 +305,27 @@ object StreamsRepository {
         val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh) + smartTorrentSource
         val preferredGroupIds = serverSources.filter { it.preferred }.mapTo(mutableSetOf()) { it.addonId }
         val installedAddons = if (isNativeServerRequest) emptyList() else AddonRepository.uiState.value.addons.enabledAddons()
-        val allEnabledScrapers = if (AppFeaturePolicy.pluginsEnabled && !isNativeServerRequest) {
-            PluginRepository.getEnabledScrapersForType(type)
-        } else {
-            emptyList()
+        val allEnabledScrapers = when {
+            isNativeServerRequest -> emptyList()
+            enabledScrapersProvider != null -> enabledScrapersProvider!!.invoke(type)
+            AppFeaturePolicy.pluginsEnabled -> PluginRepository.getEnabledScrapersForType(type)
+            else -> emptyList()
         }
-        activeJob = scope.launch {
-        val routing = nrFallback.resolveRoutingPlan(type, videoId, parentMetaId, allEnabledScrapers, pluginUiState)
-        val pluginProviderGroups = routing.primaryGroups
+        val allPluginGroups = allEnabledScrapers.toPluginProviderGroups(
+            repositories = pluginUiState.repositories,
+            groupByRepository = pluginUiState.groupStreamsByRepository,
+        )
         // Built-in sources are searched on play, so a title can play even with no addon installed.
         val usenetSource = if (isNativeServerRequest) null else UsenetStreamSource.create(type, videoId, season, episode, parentMetaId)
 
-        if (installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && routing.fallbackGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
+        if (installedAddons.isEmpty() && allPluginGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
                 emptyStateReason = StreamsEmptyStateReason.NoAddonsInstalled,
                 autoPlayDecided = true,
             )
-            return@launch
+            return
         }
 
         val streamAddons = installedAddons
@@ -304,14 +343,80 @@ object StreamsRepository {
 
         log.d { "Found ${streamAddons.size} addons for stream type=$type id=$videoId" }
 
-        if (streamAddons.isEmpty() && pluginProviderGroups.isEmpty() && routing.fallbackGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
+        if (streamAddons.isEmpty() && allPluginGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
                 emptyStateReason = StreamsEmptyStateReason.NoCompatibleAddons,
                 autoPlayDecided = true,
             )
-            return@launch
+            return
+        }
+
+        // Built-in Usenet is listed where it was placed among the addons, and counts as one for auto-play.
+        val installedAddonOrder = BuiltInUsenetOrder.sourceOrder(
+            addonNames = streamAddons.map { it.addonName },
+            addonUrls = streamAddons.map { it.manifestUrl },
+            usenetName = usenetSource?.addonName,
+            addonsAbove = UsenetRepository.sources().addonsAbove,
+        )
+        fun buildLoadingGroups(pluginGroups: List<PluginProviderGroup>): List<AddonStreamGroup> =
+            StreamAutoPlaySelector.orderAddonStreams(
+                streamAddons.map { addon ->
+                    AddonStreamGroup(
+                        addonName = addon.addonName,
+                        addonId = addon.addonId,
+                        streams = emptyList(),
+                        isLoading = true,
+                    )
+                } + pluginGroups.map { providerGroup ->
+                    AddonStreamGroup(
+                        addonName = providerGroup.addonName,
+                        addonId = providerGroup.addonId,
+                        streams = emptyList(),
+                        isLoading = true,
+                    )
+                } + serverSources.map { it.loadingGroup() } + listOfNotNull(usenetSource?.loadingGroup()),
+                installedAddonOrder,
+                preferredGroupIds,
+            )
+
+        val initialGroups = buildLoadingGroups(allPluginGroups)
+        val isInitiallyLoading = initialGroups.any { it.isLoading }
+        _uiState.value = StreamsUiState(
+            requestToken = requestToken,
+            groups = initialGroups,
+            activeAddonIds = initialGroups.map { it.addonId }.toSet(),
+            isAnyLoading = isInitiallyLoading,
+            emptyStateReason = null,
+            isDirectAutoPlayFlow = isDirectAutoPlayFlow,
+            autoPlayDecided = true,
+            showDirectAutoPlayOverlay = isDirectAutoPlayFlow,
+        )
+
+        activeJob = scope.launch {
+        val routing = activeFallback.resolveRoutingPlan(type, videoId, parentMetaId, allEnabledScrapers, pluginUiState)
+        val pluginProviderGroups = routing.primaryGroups
+        val routedGroups = if (routing.fallbackGroups.isNotEmpty()) {
+            buildLoadingGroups(pluginProviderGroups)
+        } else {
+            initialGroups
+        }
+        val routedGroupIds = routedGroups.map { it.addonId }.toSet()
+        if (routing.fallbackGroups.isNotEmpty()) {
+            _uiState.update { current ->
+                if (current.requestToken != requestToken) {
+                    current
+                } else {
+                    current.copy(
+                        groups = routedGroups,
+                        activeAddonIds = routedGroupIds,
+                        isAnyLoading = routedGroups.any { it.isLoading } || routing.fallbackGroups.isNotEmpty(),
+                        emptyStateReason = null,
+                        fallbackScraperCount = routing.fallbackScraperCount,
+                    )
+                }
+            }
         }
 
         // Initialise loading placeholders
@@ -324,41 +429,6 @@ object StreamsRepository {
             serverSources = serverSources,
             pluginProviderGroups = pluginProviderGroups,
             usenetSource = usenetSource,
-        )
-        // Built-in Usenet is listed where it was placed among the addons, and counts as one for auto-play.
-        val installedAddonOrder = BuiltInUsenetOrder.sourceOrder(
-            addonNames = streamAddons.map { it.addonName },
-            addonUrls = streamAddons.map { it.manifestUrl },
-            usenetName = usenetSource?.addonName,
-            addonsAbove = UsenetRepository.sources().addonsAbove,
-        )
-        val initialGroups = StreamAutoPlaySelector.orderAddonStreams(streamAddons.map { addon ->
-            AddonStreamGroup(
-                addonName = addon.addonName,
-                addonId = addon.addonId,
-                streams = emptyList(),
-                isLoading = true,
-            )
-        } + pluginProviderGroups.map { providerGroup ->
-            AddonStreamGroup(
-                addonName = providerGroup.addonName,
-                addonId = providerGroup.addonId,
-                streams = emptyList(),
-                isLoading = true,
-            )
-        } + serverSources.map { it.loadingGroup() } + listOfNotNull(usenetSource?.loadingGroup()),
-            installedAddonOrder, preferredGroupIds)
-        val isInitiallyLoading = initialGroups.any { it.isLoading }
-        _uiState.value = StreamsUiState(
-            requestToken = requestToken,
-            groups = initialGroups,
-            activeAddonIds = initialGroups.map { it.addonId }.toSet(),
-            isAnyLoading = isInitiallyLoading,
-            emptyStateReason = null,
-            isDirectAutoPlayFlow = isDirectAutoPlayFlow,
-            autoPlayDecided = true,
-            showDirectAutoPlayOverlay = isDirectAutoPlayFlow,
-            fallbackScraperCount = routing.fallbackScraperCount,
         )
 
             val pluginRemainingByAddonId = pluginProviderGroups
@@ -480,7 +550,23 @@ object StreamsRepository {
                 ).firstOrNull() ?: badgeGroup
             }
 
-            fun publishAddonGroup(group: AddonStreamGroup) {
+            val primaryPluginStreams = SynchronizedStreamList()
+            fun resolveEmptyStateReason(
+                updated: List<AddonStreamGroup>,
+                anyLoading: Boolean,
+                primarySnapshot: List<StreamItem>,
+            ): Pair<Boolean, StreamsEmptyStateReason?> {
+                val keepLoadingForFallback = !anyLoading &&
+                    pluginRemainingByAddonId.values.all { it <= 0 } &&
+                    activeFallback.willTriggerOnCompletion(primarySnapshot)
+                return if (keepLoadingForFallback) {
+                    true to null
+                } else {
+                    anyLoading to updated.toEmptyStateReason(anyLoading)
+                }
+            }
+
+            fun publishAddonGroup(group: AddonStreamGroup, primarySnapshot: List<StreamItem>) {
                 _uiState.update { current ->
                     val updated = StreamAutoPlaySelector.orderAddonStreams(
                         groups = current.groups.map { currentGroup ->
@@ -490,10 +576,11 @@ object StreamsRepository {
                         preferredGroupIds = preferredGroupIds,
                     )
                     val anyLoading = updated.any { it.isLoading }
+                    val (effectiveLoading, emptyReason) = resolveEmptyStateReason(updated, anyLoading, primarySnapshot)
                     current.copy(
                         groups = updated,
-                        isAnyLoading = anyLoading,
-                        emptyStateReason = updated.toEmptyStateReason(anyLoading),
+                        isAnyLoading = effectiveLoading,
+                        emptyStateReason = emptyReason,
                     )
                 }
                 updateAutoPlayAfterStreamsChanged()
@@ -542,22 +629,27 @@ object StreamsRepository {
                 null
             }
 
-            val primaryPluginStreams = SynchronizedStreamList()
-            nrFallback.arm(this, scope, requestToken, requestKey, type, videoId, season, episode, routing.fallbackGroups, installedAddonOrder, preferredGroupIds, _uiState) { primaryPluginStreams.isEmpty() }
+            activeFallback.arm(this, scope, requestToken, requestKey, type, videoId, season, episode, routing.fallbackGroups, installedAddonOrder, preferredGroupIds, _uiState) { primaryPluginStreams.isEmpty() }
 
-            StreamSearchSessions.search(
+            val searchFlow = streamSearchOverride?.invoke(
+                ProfileRepository.activeProfileId,
+                searchTargets,
+                forceRefresh,
+            ) ?: StreamSearchSessions.search(
                 profileId = ProfileRepository.activeProfileId,
                 targets = searchTargets,
                 forceRefresh = forceRefresh,
-            ).collect { completion ->
+            )
+            searchFlow.collect { completion ->
                 when (completion) {
                     is StreamLoadCompletion.Addon -> {
                         val result = completion.group
-                        publishAddonGroup(presentStreamGroup(result))
+                        publishAddonGroup(presentStreamGroup(result), primaryPluginStreams.snapshot())
                     }
 
                     is StreamLoadCompletion.PluginScraper -> {
                         primaryPluginStreams.addAll(completion.streams)
+                        val primarySnapshot = primaryPluginStreams.snapshot()
                         val remaining = (pluginRemainingByAddonId[completion.addonId] ?: 1) - 1
                         pluginRemainingByAddonId[completion.addonId] = remaining.coerceAtLeast(0)
                         if (!completion.error.isNullOrBlank() && pluginFirstErrorByAddonId[completion.addonId].isNullOrBlank()) {
@@ -592,10 +684,11 @@ object StreamsRepository {
                                 preferredGroupIds = preferredGroupIds,
                             )
                             val anyLoading = updated.any { it.isLoading }
+                            val (effectiveLoading, emptyReason) = resolveEmptyStateReason(updated, anyLoading, primarySnapshot)
                             current.copy(
                                 groups = updated,
-                                isAnyLoading = anyLoading,
-                                emptyStateReason = updated.toEmptyStateReason(anyLoading),
+                                isAnyLoading = effectiveLoading,
+                                emptyStateReason = emptyReason,
                             )
                         }
                         updateAutoPlayAfterStreamsChanged()
@@ -604,8 +697,15 @@ object StreamsRepository {
                 }
             }
 
+            val primarySnapshot = primaryPluginStreams.snapshot()
+            val fallbackWillTrigger = activeFallback.willTriggerOnCompletion(primarySnapshot)
             // A search dropped before it finished leaves its remaining sources without a result.
-            _uiState.update { it.withoutPendingGroups() }
+            _uiState.update {
+                it.withoutPendingGroups(
+                    onlyAddonIds = routedGroupIds,
+                    preserveLoadingForFallback = fallbackWillTrigger,
+                )
+            }
 
             val preparableGroupIds = installedAddonIds + BuiltInTorrentEngine.ADDON_ID
             launch {
@@ -636,7 +736,7 @@ object StreamsRepository {
                 settleAutoPlay(evaluateAutoPlay())
             }
             timeoutJob?.cancel()
-            nrFallback.onPrimaryCompleted(scope, primaryPluginStreams.snapshot(), _uiState)
+            activeFallback.onPrimaryCompleted(scope, primarySnapshot, _uiState)
         }
     }
 
@@ -705,6 +805,7 @@ object StreamsRepository {
         PluginRepository.setLocalPluginSearchPaused(true)
         activeJob?.cancel()
         activeJob = null
+        activeFallback.reset()
         activeRequestKey = null
         _uiState.value = StreamsUiState()
     }
