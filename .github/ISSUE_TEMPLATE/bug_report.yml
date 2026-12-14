@@ -14,7 +14,7 @@ body:
 
         Vague reports such as "not working", "broken", or "same issue" may be labeled `needs-info` and closed after 1 day if the missing details are not added.
         Bug reports with no activity for more than 30 days may be closed as stale.
-        If the app crashes or force closes, logs are required. Crash reports without logs will be closed.
+        For crashes, please include logs. If they are missing, the bot will ask for them and wait at least 1 day for a reply.
 
   - type: markdown
     attributes:
@@ -168,6 +168,18 @@ body:
       required: true
 
   - type: dropdown
+    id: crash
+    attributes:
+      label: Did the app crash or close unexpectedly?
+      description: Choose No if playback stopped or the screen froze but the app stayed open.
+      options:
+        - "No"
+        - "Yes"
+        - "Not sure"
+    validations:
+      required: true
+
+  - type: dropdown
     id: frequency
     attributes:
       label: Frequency
@@ -214,7 +226,7 @@ body:
     attributes:
       label: Logs (required for crash reports)
       description: |
-        Required if the app crashes or force closes. Crash reports without logs will be closed.
+        If the app crashed, share a log snippet from around the crash. Remove private details before posting.
         For other bug reports, logs are optional but still helpful.
 
         **Android:** `adb logcat -d | tail -n 300`

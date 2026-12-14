@@ -608,6 +608,11 @@ internal fun settingsSearchEntries(
                 stringResource(Res.string.settings_playback_touch_gestures),
                 stringResource(Res.string.settings_playback_touch_gestures_description),
             ),
+            PlaybackSearchRow(
+                "remember-brightness",
+                stringResource(Res.string.settings_playback_remember_brightness),
+                stringResource(Res.string.settings_playback_remember_brightness_description),
+            ),
             PlaybackSearchRow("hold-speed", stringResource(Res.string.settings_playback_hold_speed)),
             PlaybackSearchRow("exo-chapters", stringResource(Res.string.settings_playback_exo_chapters), stringResource(Res.string.settings_playback_exo_chapters_description)),
             PlaybackSearchRow("chapter-title", stringResource(Res.string.settings_playback_chapter_title), stringResource(Res.string.settings_playback_chapter_title_description)),
