@@ -110,6 +110,40 @@ class AnimeIdMapperTest {
             assertNotNull(s1e30)
             assertEquals("anilist:176301:6", s1e30.animeId)
             assertEquals(6, s1e30.localEpisode)
+
+            val s2e6 = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 2,
+                episode = 6,
+                storageDir = tempDir,
+                clockMs = { 1_000_100L },
+                streamFetcher = fetcher,
+            )
+            assertNotNull(s2e6)
+            assertEquals("anilist:176301:6", s2e6.animeId)
+            assertEquals(6, s2e6.localEpisode)
+
+            val s3e1 = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 3,
+                episode = 1,
+                storageDir = tempDir,
+                clockMs = { 1_000_100L },
+                streamFetcher = fetcher,
+            )
+            assertNotNull(s3e1)
+            assertEquals("anilist:195516:1", s3e1.animeId)
+            assertEquals(1, s3e1.localEpisode)
+
+            val missingSeason = AnimeIdMapper.resolveForTmdb(
+                tmdbId = "220542",
+                tmdbSeason = 99,
+                episode = 1,
+                storageDir = tempDir,
+                clockMs = { 1_000_100L },
+                streamFetcher = fetcher,
+            )
+            assertNull(missingSeason)
         } finally {
             tempDir.deleteRecursively()
         }

@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 private const val TAG = "AnimeIdMapper"
 private const val INDEX_FILE_NAME = "anime_tmdb_index.json"
 private const val WEEKLY_REFRESH_MS = 7L * 24L * 60L * 60L * 1000L
+private const val CURRENT_INDEX_VERSION = 2
 private const val FAILURE_RETRY_BACKOFF_MS = 60L * 60L * 1000L
 private const val DOWNLOAD_TIMEOUT_MS = 15_000L
 
@@ -41,6 +42,7 @@ private val ANIME_LIST_URLS = listOf(
 @Serializable
 internal data class CompactAnimeIndexEntry(
     val s: Int,
+    val tv: Int? = null,
     val off: Int = 0,
     val al: Int? = null,
     val kt: Int? = null,
@@ -49,6 +51,7 @@ internal data class CompactAnimeIndexEntry(
 
 @Serializable
 internal data class CompactAnimeIndexFile(
+    val v: Int = 1,
     val updatedAtMs: Long = 0L,
     val entries: Map<String, List<CompactAnimeIndexEntry>> = emptyMap(),
 )
@@ -72,6 +75,7 @@ private data class RawTmdbId(
 @Serializable
 private data class RawSeasonInfo(
     val tmdb: Int? = null,
+    val tvdb: Int? = null,
 )
 
 @Serializable
@@ -131,7 +135,10 @@ internal object AnimeIdMapper {
         val current = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
         val now = clockMs()
         val inFailureBackoff = lastFailureAtMs != Long.MIN_VALUE && (now - lastFailureAtMs) < FAILURE_RETRY_BACKOFF_MS
-        if (!inFailureBackoff && (current == null || (now - current.updatedAtMs) >= WEEKLY_REFRESH_MS)) {
+        val needsRefresh = current == null ||
+            current.v < CURRENT_INDEX_VERSION ||
+            (now - current.updatedAtMs) >= WEEKLY_REFRESH_MS
+        if (!inFailureBackoff && needsRefresh) {
             scheduleBackgroundRefresh(
                 storageDir = storageDir,
                 clockMs = clockMs,
@@ -142,8 +149,8 @@ internal object AnimeIdMapper {
         val index = current ?: return@withContext null
 
         val candidates = index.entries[numericTmdb.toString()].orEmpty()
-        val match = selectMappingEntry(candidates, tmdbSeason, episode) ?: return@withContext null
-        val localEpisode = episode - match.off
+        val (match, localEpisode) = selectMappingEntryAndEpisode(candidates, tmdbSeason, episode)
+            ?: return@withContext null
         val targetId = when {
             match.al != null -> "anilist:${match.al}:$localEpisode"
             match.kt != null -> "kitsu:${match.kt}:$localEpisode"
@@ -174,11 +181,24 @@ internal object AnimeIdMapper {
         entries: List<CompactAnimeIndexEntry>,
         tmdbSeason: Int,
         episode: Int,
-    ): CompactAnimeIndexEntry? {
-        return entries
+    ): CompactAnimeIndexEntry? =
+        selectMappingEntryAndEpisode(entries, tmdbSeason, episode)?.first
+
+    internal fun selectMappingEntryAndEpisode(
+        entries: List<CompactAnimeIndexEntry>,
+        requestedSeason: Int,
+        episode: Int,
+    ): Pair<CompactAnimeIndexEntry, Int>? {
+        val tmdbMatch = entries
             .asSequence()
-            .filter { it.s == tmdbSeason && it.off <= episode - 1 }
+            .filter { it.s >= 1 && it.s == requestedSeason && it.off <= episode - 1 }
             .maxByOrNull { it.off }
+        if (tmdbMatch != null) {
+            return tmdbMatch to (episode - tmdbMatch.off)
+        }
+        // Fallback for TVDB-numbered catalogs (e.g. Cinemeta S2E6 / S3E1 when TMDB only has S1).
+        val tvdbMatch = entries.firstOrNull { it.tv == requestedSeason } ?: return null
+        return tvdbMatch to episode
     }
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -192,12 +212,15 @@ internal object AnimeIdMapper {
             for (raw in seq) {
                 if (!raw.type.equals("TV", ignoreCase = true)) continue
                 val tmdbTv = raw.themoviedbId?.tv ?: continue
-                val tmdbSeason = raw.season?.tmdb?.takeIf { it >= 1 } ?: continue
+                val tmdbSeason = raw.season?.tmdb?.takeIf { it >= 1 }
+                val tvdbSeason = raw.season?.tvdb?.takeIf { it >= 1 }
+                if (tmdbSeason == null && tvdbSeason == null) continue
                 if (raw.anilistId == null && raw.kitsuId == null && raw.malId == null) continue
 
                 val offset = raw.episodeOffset?.tmdb?.takeIf { it >= 0 } ?: 0
                 val entry = CompactAnimeIndexEntry(
-                    s = tmdbSeason,
+                    s = tmdbSeason ?: 0,
+                    tv = tvdbSeason,
                     off = offset,
                     al = raw.anilistId,
                     kt = raw.kitsuId,
@@ -206,7 +229,7 @@ internal object AnimeIdMapper {
                 grouped.getOrPut(tmdbTv.toString()) { mutableListOf() }.add(entry)
             }
         }
-        return CompactAnimeIndexFile(updatedAtMs = nowMs, entries = grouped)
+        return CompactAnimeIndexFile(v = CURRENT_INDEX_VERSION, updatedAtMs = nowMs, entries = grouped)
     }
 
     internal suspend fun refreshIfNeeded(
@@ -221,7 +244,7 @@ internal object AnimeIdMapper {
                 return@withLock cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
             }
             val latest = cachedIndex ?: readIndexFromDisk(diskFile)?.also { cachedIndex = it }
-            if (latest != null && (now - latest.updatedAtMs) < WEEKLY_REFRESH_MS) {
+            if (latest != null && latest.v >= CURRENT_INDEX_VERSION && (now - latest.updatedAtMs) < WEEKLY_REFRESH_MS) {
                 return@withLock latest
             }
 
