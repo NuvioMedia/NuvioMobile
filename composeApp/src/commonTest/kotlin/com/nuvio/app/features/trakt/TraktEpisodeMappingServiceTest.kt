@@ -31,6 +31,30 @@ class TraktEpisodeMappingServiceTest {
     }
 
     @Test
+    fun `forward mapping is unavailable when the addon cannot list the episodes`() = kotlinx.coroutines.runBlocking {
+        val defaultSource = TraktEpisodeMappingService.addonEpisodesSource
+        TraktEpisodeMappingService.clearCache()
+        TraktEpisodeMappingService.addonEpisodesSource = { _, _ -> emptyList() }
+        try {
+            val resolution = TraktEpisodeMappingService.resolveTraktEpisode(
+                contentId = "tt0388629",
+                contentType = "series",
+                videoId = "kitsu:12:1",
+                season = 2,
+                episode = 1,
+            )
+
+            assertEquals(TraktEpisodeResolution.Unavailable, resolution)
+            assertNull(
+                TraktEpisodeMappingService.resolveEpisodeMapping("tt0388629", "series", "kitsu:12:1", 2, 1),
+            )
+        } finally {
+            TraktEpisodeMappingService.addonEpisodesSource = defaultSource
+            TraktEpisodeMappingService.clearCache()
+        }
+    }
+
+    @Test
     fun `forward mapping uses global sorted index for anime numbering`() = kotlinx.coroutines.runBlocking {
         val addon = listOf(
             episode(1, 1, videoId = "show:1:1"),

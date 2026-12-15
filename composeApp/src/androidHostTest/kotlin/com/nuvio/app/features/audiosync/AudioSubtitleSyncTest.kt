@@ -15,6 +15,117 @@ import kotlin.test.assertTrue
 
 class AudioSubtitleSyncTest {
     @Test
+    fun weakDistantOverlapNeedsActualSpeechStartsEvenWhenTheHalvesAgree() {
+        val cues = syntheticCues(Random(188), 8 * 60_000L)
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val full = speechFor(cues, SubtitleSyncSegment(0L, 1.0, 40_000.0), Random(189))
+        val heard = full.segments()
+        val estimate = assertNotNull(estimateAll(full, cues)).copy(peak = 0.50)
+        val frames = heard.sumOf { it.knownFrames }
+        assertTrue(AudioSyncTracker.isLockable(estimate, heard, frames, track))
+
+        // Affine rescaling preserves normalized overlap and both offsets, but
+        // removes the distinct speech attacks needed to justify a large delay.
+        val flat = heard.map { part ->
+            SpeechSegment(part.fromFrame, FloatArray(part.probabilities.size) { i ->
+                0.4f + 0.05f * part.probabilities[i]
+            })
+        }
+        assertFalse(AudioSyncTracker.isLockable(estimate, flat, frames, track))
+    }
+
+    @Test
+    fun sparseDialogueCanConfirmTheChosenFileOrAnAlternativeAfterMoreScenesArrive() {
+        // Each sampled scene contains five lines, below the ordinary twenty-line
+        // minimum even after all three scenes. The fourth scene stays unheard.
+        val starts = listOf(0, 40_000, 95_000, 130_000)
+        val random = Random(185)
+        val cues = starts.flatMap { frame ->
+            List(5) { line ->
+                val t = frame * 32L + 3_000L + line * 10_000L + random.nextLong(4_000L)
+                Triple(t, t + 2_500L, "line $line")
+            }
+        }
+        val full = speechFor(cues, SubtitleSyncSegment(0L, 1.0, 2_000.0), Random(186))
+        val heard = SpeechTimeline()
+        val tracker = AudioSyncTracker(SubtitleSpeechTrack.fromCues(cues))
+        val pool = SubtitleCandidatePool(SubtitleSpeechTrack.fromCues(syntheticCues(Random(187), 90 * 60_000L)))
+        assertTrue(pool.addCandidate("matching", cues))
+        for (frame in starts.take(3)) {
+            full.snapshot(frame, frame + 1_875).forEachIndexed { index, p -> heard.record(frame + index, p) }
+        }
+        val result = tracker.update(heard, 0L)
+        assertTrue(result is AudioSyncTracker.Outcome.Locked, "sparse match: $result")
+        assertEquals(result.estimate, tracker.lastEstimate)
+        assertEquals(1.0, result.estimate.scale)
+        assertTrue(abs(result.estimate.shiftMs - 2_000.0) < 150)
+        val winner = assertNotNull(pool.update(heard, null, nowMs = 0L))
+        assertEquals("matching", winner.key)
+        assertEquals(result.model.segments, winner.model.segments)
+    }
+
+    @Test
+    fun speechAndLineStartsRecoverRateAndDelayAcrossDistantScenes() {
+        val cues = syntheticCues(Random(180), 90 * 60_000L)
+        val truth = SubtitleSyncSegment(0L, 25.0 / 23.976, -14_200.0)
+        val audio = speechFor(cues, truth, Random(181))
+        val segments = listOf(2_000, 63_000, 140_000).map { first ->
+            SpeechSegment(first, audio.snapshot(first, first + 1_875))
+        }
+        val speech = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val fit = assertNotNull(AudioSyncTracker.jointLock(speech, segments, track))
+        assertEquals(truth.scale, fit.scale)
+        assertTrue(abs(fit.shiftMs - truth.shiftMs) < 120, "unexpected shift ${fit.shiftMs}")
+
+        val other = SubtitleSpeechTrack.fromCues(syntheticCues(Random(182), 90 * 60_000L))
+        val shared = assertNotNull(AudioSyncTracker.prepareJointStarts(segments))
+        assertEquals(fit, AudioSyncTracker.jointLock(speech, shared, track))
+        assertNull(AudioSyncTracker.jointLock(speech, shared, other))
+        assertEquals(fit, AudioSyncTracker.jointLock(speech, shared, track))
+        val early = segments.take(2)
+        val partial = assertNotNull(SubtitleAudioAligner.prepare(early, -60_000.0, 60_000.0))
+        assertNull(AudioSyncTracker.jointLock(partial, early, track))
+    }
+
+    @Test
+    fun jointSearchLeavesSmallRateDriftWithLargeOffsetsToTheOrdinaryTracker() {
+        val cues = syntheticCues(Random(180), 90 * 60_000L)
+        val truth = SubtitleSyncSegment(0L, 23.976 / 24.0, 20_000.0)
+        val audio = speechFor(cues, truth, Random(181))
+        val segments = listOf(2_000, 63_000, 140_000).map { first ->
+            SpeechSegment(first, audio.snapshot(first, first + 1_875))
+        }
+        val speech = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val starts = assertNotNull(AudioSyncTracker.prepareJointStarts(segments))
+        assertEquals(truth.scale, assertNotNull(speech.jointMatch(track, starts)).scale)
+        assertNull(AudioSyncTracker.jointLock(speech, starts, track))
+    }
+
+    @Test
+    fun aStrongMatchConfinedToOneSceneCannotConfirmTheWholeFile() {
+        val cues = syntheticCues(Random(183), 30 * 60_000L)
+        val audio = speechFor(cues, SubtitleSyncSegment(0L, 1.0, 4_000.0), Random(184))
+        val segments = listOf(
+            SpeechSegment(0, audio.snapshot(0, 4_000)),
+            SpeechSegment(40_000, FloatArray(1_000)),
+        )
+        val speech = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+        assertNull(AudioSyncTracker.jointLock(speech, segments, SubtitleSpeechTrack.fromCues(cues)))
+    }
+
+    @Test
+    fun repeatedDialogueWithSeveralEquallyGoodOffsetsDoesNotConfirm() {
+        val cues = List(1_000) { i -> Triple(i * 4_000L, i * 4_000L + 1_600L, "repeat") }
+        val segments = listOf(5_000, 41_000, 85_000).map { first ->
+            SpeechSegment(first, FloatArray(1_875) { if (it % 125 in 6..55) 1f else 0f })
+        }
+        val speech = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+        assertNull(AudioSyncTracker.jointLock(speech, segments, SubtitleSpeechTrack.fromCues(cues)))
+    }
+
+    @Test
     fun retimedLinesPlayWhereTheDelayWouldShowThem() {
         // Frame-rate stretch plus a scene the release adds (+2.4 s from 5:00) and one it cuts (-3 s from 20:00).
         val model = SubtitleSyncModel(
@@ -134,6 +245,57 @@ class AudioSubtitleSyncTest {
                 assertEquals(transformed.peak, direct.peak, 1e-9)
                 assertEquals(transformed.prominence, direct.prominence, 1e-9)
                 assertEquals(transformed.atSearchEdge, direct.atSearchEdge)
+            }
+        }
+    }
+
+    @Test
+    fun batchedScalesMatchDirectScoringAcrossSparseAndFragmentedGaps() {
+        val cues = syntheticCues(Random(91), 5 * 60_000L)
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val audio = speechFor(cues, SubtitleSyncSegment(0L, 1.0, 700.0), Random(92))
+        for (gapCount in listOf(0, 1, 7, 8, 15)) {
+            val p = audio.snapshot(0, 6_000)
+            repeat(gapCount) { p.fill(Float.NaN, 100 + it * 350, 130 + it * 350) }
+            val segments = listOf(SpeechSegment(0, p))
+            val wide = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+            val narrow = assertNotNull(SubtitleAudioAligner.prepare(segments, -2_000.0, 2_000.0))
+            val expected = assertNotNull(narrow.estimate(track))
+            val actual = assertNotNull(wide.estimate(track, minShiftMs = -2_000.0, maxShiftMs = 2_000.0))
+            assertEquals(expected.scale, actual.scale)
+            assertEquals(expected.shiftMs, actual.shiftMs, 1e-6)
+            assertEquals(expected.peak, actual.peak, 1e-9)
+            assertEquals(expected.separation, actual.separation, 1e-9)
+        }
+    }
+
+    @Test
+    fun shortSpotEdgesMatchDirectScoringAcrossAllRatesAndBothEndsOfTheSearch() {
+        val cues = syntheticCues(Random(55), 12 * 60_000L)
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val random = Random(56)
+        val segments = listOf(938, 2048, 2049).mapIndexed { index, length ->
+            val audio = FloatArray(length) { random.nextFloat() }
+            if (index == 1) {
+                audio.fill(Float.NaN, 0, 7)
+                audio.fill(Float.NaN, 35, 40)
+                audio.fill(Float.NaN, length - 13, length)
+            }
+            SpeechSegment(3_000 + 5_000 * index, audio)
+        }
+        // Mix direct edge sums and FFTs, then compare against the independent interval path.
+        val wide = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+        for (start in listOf(-60_000.0, -2_000.0, 56_000.0)) {
+            val end = start + 4_000.0
+            val narrow = assertNotNull(SubtitleAudioAligner.prepare(segments, start, end))
+            for (scale in SubtitleAudioAligner.CANDIDATE_SCALES) {
+                val rates = doubleArrayOf(scale)
+                val expected = assertNotNull(narrow.estimate(track, rates))
+                val actual = assertNotNull(wide.estimate(track, rates, start, end))
+                assertEquals(expected.shiftMs, actual.shiftMs, 1e-6)
+                assertEquals(expected.peak, actual.peak, 1e-9)
+                assertEquals(expected.separation, actual.separation, 1e-9)
+                assertEquals(expected.atSearchEdge, actual.atSearchEdge)
             }
         }
     }

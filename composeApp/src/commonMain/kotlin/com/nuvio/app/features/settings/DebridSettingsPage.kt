@@ -110,6 +110,11 @@ import nuvio.composeapp.generated.resources.settings_debrid_enable_description
 import nuvio.composeapp.generated.resources.settings_debrid_experimental_notice
 import nuvio.composeapp.generated.resources.settings_debrid_description_template
 import nuvio.composeapp.generated.resources.settings_debrid_description_template_description
+import nuvio.composeapp.generated.resources.settings_debrid_format_server_results
+import nuvio.composeapp.generated.resources.settings_debrid_format_server_results_description
+import nuvio.composeapp.generated.resources.settings_debrid_formatter_detailed_action
+import nuvio.composeapp.generated.resources.settings_debrid_formatter_detailed_subtitle
+import nuvio.composeapp.generated.resources.settings_debrid_formatter_detailed_title
 import nuvio.composeapp.generated.resources.settings_debrid_formatter_reset_subtitle
 import nuvio.composeapp.generated.resources.settings_debrid_formatter_reset_title
 import nuvio.composeapp.generated.resources.settings_debrid_prepare_count_many
@@ -353,6 +358,7 @@ internal fun LazyListScope.debridSettingsContent(
     }
 
     if (!settings.canResolvePlayableLinks) {
+        debridFormattingItem(isTablet, settings)
         debridLearnMoreFooterItem(isTablet)
         return
     }
@@ -481,6 +487,13 @@ internal fun LazyListScope.debridSettingsContent(
         }
     }
 
+    debridFormattingItem(isTablet, settings)
+
+    debridLearnMoreFooterItem(isTablet)
+}
+
+/** The stream templates, which built-in Usenet results can use too, so they show without a debrid service. */
+private fun LazyListScope.debridFormattingItem(isTablet: Boolean, settings: DebridSettings) {
     item {
         var activeTemplateField by rememberSaveable { mutableStateOf<DebridTemplateField?>(null) }
 
@@ -497,7 +510,7 @@ internal fun LazyListScope.debridSettingsContent(
                         value = settings.streamNameTemplate,
                         defaultValue = DebridStreamFormatterDefaults.NAME_TEMPLATE,
                     ),
-                    enabled = settings.canResolvePlayableLinks,
+                    enabled = true,
                     onClick = { activeTemplateField = DebridTemplateField.NAME },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
@@ -509,8 +522,30 @@ internal fun LazyListScope.debridSettingsContent(
                         value = settings.streamDescriptionTemplate,
                         defaultValue = DebridStreamFormatterDefaults.DESCRIPTION_TEMPLATE,
                     ),
-                    enabled = settings.canResolvePlayableLinks,
+                    enabled = true,
                     onClick = { activeTemplateField = DebridTemplateField.DESCRIPTION },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                DebridPreferenceRow(
+                    isTablet = isTablet,
+                    title = stringResource(Res.string.settings_debrid_formatter_detailed_title),
+                    description = stringResource(Res.string.settings_debrid_formatter_detailed_subtitle),
+                    value = stringResource(Res.string.settings_debrid_formatter_detailed_action),
+                    enabled = true,
+                    onClick = {
+                        DebridSettingsRepository.setStreamTemplates(
+                            nameTemplate = DebridStreamFormatterDefaults.DETAILED_NAME_TEMPLATE,
+                            descriptionTemplate = DebridStreamFormatterDefaults.DETAILED_DESCRIPTION_TEMPLATE,
+                        )
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_debrid_format_server_results),
+                    description = stringResource(Res.string.settings_debrid_format_server_results_description),
+                    checked = settings.formatServerResults,
+                    isTablet = isTablet,
+                    onCheckedChange = DebridSettingsRepository::setFormatServerResults,
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 DebridPreferenceRow(
@@ -518,7 +553,7 @@ internal fun LazyListScope.debridSettingsContent(
                     title = stringResource(Res.string.settings_debrid_formatter_reset_title),
                     description = stringResource(Res.string.settings_debrid_formatter_reset_subtitle),
                     value = stringResource(Res.string.action_reset),
-                    enabled = settings.canResolvePlayableLinks,
+                    enabled = true,
                     onClick = DebridSettingsRepository::resetStreamTemplates,
                 )
             }
@@ -543,10 +578,7 @@ internal fun LazyListScope.debridSettingsContent(
             )
             null -> Unit
         }
-
     }
-
-    debridLearnMoreFooterItem(isTablet)
 }
 
 private fun LazyListScope.debridLearnMoreFooterItem(isTablet: Boolean) {

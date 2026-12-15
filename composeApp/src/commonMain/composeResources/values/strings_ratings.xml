@@ -14,4 +14,5 @@
     <string name="settings_tracking_ratings_off_description">Hide the rate button.</string>
     <string name="settings_tracking_ratings_simkl_description">Rate movies and shows. Rating a title that isn't in your Simkl lists adds it to them.</string>
     <string name="settings_tracking_ratings_mdblist_description">Rate movies, shows and episodes.</string>
+    <string name="settings_tracking_ratings_trakt_description">Rate movies, shows and episodes.</string>
 </resources>
