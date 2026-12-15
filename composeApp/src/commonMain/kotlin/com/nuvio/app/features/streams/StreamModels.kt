@@ -349,12 +349,40 @@ enum class StreamsEmptyStateReason {
     StreamFetchFailed,
 }
 
+enum class StreamQualityFilter {
+    ALL,
+    UHD_4K,
+    FHD_PLUS,
+    HD_720,
+    HLS,
+}
+
+private val QUALITY_4K_RE = Regex("(?i)\\b(?:2160p?|4k|uhd)\\b")
+private val QUALITY_FHD_PLUS_RE = Regex("(?i)\\b(?:2160p?|4k|uhd|1440p?|2k|1080p?|fhd)\\b|multi\\s*\\(hls\\)")
+private val QUALITY_720_RE = Regex("(?i)\\b720p?\\b")
+
+internal fun StreamItem.matchesQualityFilter(filter: StreamQualityFilter): Boolean {
+    if (filter == StreamQualityFilter.ALL) return true
+    val badgeText = badges.joinToString(" ") { it.name }
+    val label = "${name.orEmpty()} ${title.orEmpty()} ${description.orEmpty()} $badgeText"
+    return when (filter) {
+        StreamQualityFilter.ALL -> true
+        StreamQualityFilter.UHD_4K -> QUALITY_4K_RE.containsMatchIn(label)
+        StreamQualityFilter.FHD_PLUS -> QUALITY_FHD_PLUS_RE.containsMatchIn(label)
+        StreamQualityFilter.HD_720 -> QUALITY_720_RE.containsMatchIn(label)
+        StreamQualityFilter.HLS -> streamType.equals("hls", ignoreCase = true) ||
+            url?.contains(".m3u8", ignoreCase = true) == true ||
+            badges.any { it.name.contains("hls", ignoreCase = true) }
+    }
+}
+
 data class StreamsUiState(
     val requestToken: String? = null,
     val autoPlayDecided: Boolean = false,
     val groups: List<AddonStreamGroup> = emptyList(),
     val activeAddonIds: Set<String> = emptySet(),
     val selectedFilter: String? = null,
+    val selectedQualityFilter: StreamQualityFilter = StreamQualityFilter.ALL,
     val isAnyLoading: Boolean = false,
     val emptyStateReason: StreamsEmptyStateReason? = null,
     val autoPlayStream: StreamItem? = null,
@@ -367,8 +395,19 @@ data class StreamsUiState(
     val isCheckingHealth: Boolean = false,
 ) {
     val filteredGroups: List<AddonStreamGroup>
-        get() = if (selectedFilter == null) groups
-                else groups.filter { it.addonId == selectedFilter }
+        get() {
+            val byAddon = if (selectedFilter == null) groups
+            else groups.filter { it.addonId == selectedFilter }
+            if (selectedQualityFilter == StreamQualityFilter.ALL) return byAddon
+            return byAddon.mapNotNull { group ->
+                val matchedStreams = group.streams.filter { it.matchesQualityFilter(selectedQualityFilter) }
+                if (matchedStreams.isNotEmpty() || group.isLoading) {
+                    group.copy(streams = matchedStreams)
+                } else {
+                    null
+                }
+            }
+        }
 
     val allStreams: List<StreamItem>
         get() = filteredGroups.flatMap { it.streams }

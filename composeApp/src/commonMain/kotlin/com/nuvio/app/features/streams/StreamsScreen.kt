@@ -707,6 +707,13 @@ private fun MobileStreamsLayout(
                     onRefresh = onRefresh,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 )
+                QualityFilterRow(
+                    groups = uiState.groups,
+                    selectedAddonFilter = uiState.selectedFilter,
+                    selectedQualityFilter = uiState.selectedQualityFilter,
+                    onQualityFilterSelected = { filter -> StreamsRepository.selectQualityFilter(filter) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 3.dp),
+                )
                 if (pluginSearchSummary != null && pluginSearchSummary.total > 0) {
                     PluginSearchSummaryRow(
                         summary = pluginSearchSummary,

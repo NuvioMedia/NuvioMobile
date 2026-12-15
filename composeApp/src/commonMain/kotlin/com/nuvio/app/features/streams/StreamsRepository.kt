@@ -744,6 +744,10 @@ object StreamsRepository {
         _uiState.update { it.copy(selectedFilter = addonId) }
     }
 
+    fun selectQualityFilter(filter: StreamQualityFilter) {
+        _uiState.update { it.copy(selectedQualityFilter = filter) }
+    }
+
     fun consumeAutoPlay() {
         activeRequestKey = null
         _uiState.update {

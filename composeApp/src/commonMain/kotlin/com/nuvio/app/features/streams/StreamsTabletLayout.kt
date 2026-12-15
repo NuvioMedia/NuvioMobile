@@ -214,6 +214,13 @@ internal fun TabletStreamsLayout(
                                 onRefresh = onRefresh,
                             )
 
+                            QualityFilterRow(
+                                groups = uiState.groups,
+                                selectedAddonFilter = uiState.selectedFilter,
+                                selectedQualityFilter = uiState.selectedQualityFilter,
+                                onQualityFilterSelected = { filter -> StreamsRepository.selectQualityFilter(filter) },
+                            )
+
                             ActiveScrapersStatusBlock(
                                 groups = uiState.groups,
                                 modifier = Modifier.padding(bottom = 4.dp),

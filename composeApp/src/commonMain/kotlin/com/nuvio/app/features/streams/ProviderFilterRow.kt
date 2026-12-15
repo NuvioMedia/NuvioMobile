@@ -96,6 +96,104 @@ internal fun ProviderFilterRow(
 }
 
 @Composable
+internal fun QualityFilterRow(
+    groups: List<AddonStreamGroup>,
+    selectedAddonFilter: String?,
+    selectedQualityFilter: StreamQualityFilter,
+    onQualityFilterSelected: (StreamQualityFilter) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    spacing: Dp = 8.dp,
+) {
+    val scopedStreams = remember(groups, selectedAddonFilter) {
+        val targetGroups = if (selectedAddonFilter == null) groups else groups.filter { it.addonId == selectedAddonFilter }
+        targetGroups.flatMap { it.streams }
+    }
+    if (scopedStreams.isEmpty()) return
+
+    val uhdCount = remember(scopedStreams) { scopedStreams.count { it.matchesQualityFilter(StreamQualityFilter.UHD_4K) } }
+    val fhdCount = remember(scopedStreams) { scopedStreams.count { it.matchesQualityFilter(StreamQualityFilter.FHD_PLUS) } }
+    val hdCount = remember(scopedStreams) { scopedStreams.count { it.matchesQualityFilter(StreamQualityFilter.HD_720) } }
+    val hlsCount = remember(scopedStreams) { scopedStreams.count { it.matchesQualityFilter(StreamQualityFilter.HLS) } }
+
+    if (uhdCount == 0 && fhdCount == 0 && hdCount == 0 && hlsCount == 0) return
+
+    LaunchedEffect(uhdCount, fhdCount, hdCount, hlsCount, selectedQualityFilter) {
+        val valid = when (selectedQualityFilter) {
+            StreamQualityFilter.ALL -> true
+            StreamQualityFilter.UHD_4K -> uhdCount > 0
+            StreamQualityFilter.FHD_PLUS -> fhdCount > 0
+            StreamQualityFilter.HD_720 -> hdCount > 0
+            StreamQualityFilter.HLS -> hlsCount > 0
+        }
+        if (!valid) onQualityFilterSelected(StreamQualityFilter.ALL)
+    }
+
+    val allLabel = stringResource(Res.string.collections_tab_all)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(contentPadding),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        FilterChip(
+            label = "$allLabel (${scopedStreams.size})",
+            isSelected = selectedQualityFilter == StreamQualityFilter.ALL,
+            onClick = { onQualityFilterSelected(StreamQualityFilter.ALL) },
+        )
+        if (uhdCount > 0) {
+            FilterChip(
+                label = "4K ($uhdCount)",
+                isSelected = selectedQualityFilter == StreamQualityFilter.UHD_4K,
+                onClick = {
+                    onQualityFilterSelected(
+                        if (selectedQualityFilter == StreamQualityFilter.UHD_4K) StreamQualityFilter.ALL
+                        else StreamQualityFilter.UHD_4K,
+                    )
+                },
+            )
+        }
+        if (fhdCount > 0) {
+            FilterChip(
+                label = "1080p+ ($fhdCount)",
+                isSelected = selectedQualityFilter == StreamQualityFilter.FHD_PLUS,
+                onClick = {
+                    onQualityFilterSelected(
+                        if (selectedQualityFilter == StreamQualityFilter.FHD_PLUS) StreamQualityFilter.ALL
+                        else StreamQualityFilter.FHD_PLUS,
+                    )
+                },
+            )
+        }
+        if (hdCount > 0) {
+            FilterChip(
+                label = "720p ($hdCount)",
+                isSelected = selectedQualityFilter == StreamQualityFilter.HD_720,
+                onClick = {
+                    onQualityFilterSelected(
+                        if (selectedQualityFilter == StreamQualityFilter.HD_720) StreamQualityFilter.ALL
+                        else StreamQualityFilter.HD_720,
+                    )
+                },
+            )
+        }
+        if (hlsCount > 0) {
+            FilterChip(
+                label = "HLS ($hlsCount)",
+                isSelected = selectedQualityFilter == StreamQualityFilter.HLS,
+                onClick = {
+                    onQualityFilterSelected(
+                        if (selectedQualityFilter == StreamQualityFilter.HLS) StreamQualityFilter.ALL
+                        else StreamQualityFilter.HLS,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
 internal fun rememberRefreshRotation(isLoading: Boolean): Animatable<Float, AnimationVector1D> {
     val rotation = remember { Animatable(0f) }
     var hasCompletedFullRotation by remember { mutableStateOf(false) }
