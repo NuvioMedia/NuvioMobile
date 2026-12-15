@@ -2584,6 +2584,4 @@
     <string name="plugins_hash_mismatch_warning">تم إيقاف التحديث: تغيّر الملف بدون رفع الإصدار</string>
     <string name="plugins_hash_mismatch_accept">تأكيد وتحديث</string>
     <string name="plugins_hash_mismatch_failed">فشل تحميل تحديث الإضافة بعد التأكيد</string>
-    <string name="hero_type_movie">فيلم</string>
-    <string name="hero_type_series">مسلسل</string>
 </resources>

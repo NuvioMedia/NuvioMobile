@@ -2704,6 +2704,4 @@
     <string name="plugins_hash_mismatch_warning">Blocked update: binary changed without version bump</string>
     <string name="plugins_hash_mismatch_accept">Trust &amp; update</string>
     <string name="plugins_hash_mismatch_failed">Failed to download plugin update after confirmation</string>
-    <string name="hero_type_movie">Movie</string>
-    <string name="hero_type_series">Series</string>
 </resources>

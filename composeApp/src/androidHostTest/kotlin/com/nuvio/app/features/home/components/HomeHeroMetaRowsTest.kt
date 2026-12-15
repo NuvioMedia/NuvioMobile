@@ -43,13 +43,11 @@ class HomeHeroMetaRowsTest {
 
         compose.onNodeWithText("1h 49m").assertIsDisplayed()
         compose.onNodeWithText("2026").assertIsDisplayed()
-        compose.onNodeWithText("Action").assertIsDisplayed()
-        compose.onNodeWithText("7.8").assertIsDisplayed()
-        assertSameRow(compose.onNodeWithText("2026"), compose.onNodeWithText("7.8"))
+        assertSameRow(compose.onNodeWithText("Movie"), compose.onNodeWithText("7.8"))
     }
 
     @Test
-    fun ageRatingStaysOnTheSameRowAsImdb() {
+    fun badgesMoveImdbToTheSecondRowWithLanguage() {
         show(
             movie.copy(
                 type = "series",
@@ -60,36 +58,17 @@ class HomeHeroMetaRowsTest {
         )
 
         compose.onNodeWithText("TV-MA").assertIsDisplayed()
+        compose.onNodeWithText("ENDED").assertIsDisplayed()
+        compose.onNodeWithText("EN").assertIsDisplayed()
         assertSameRow(compose.onNodeWithText("TV-MA"), compose.onNodeWithText("7.8"))
-    }
-
-    @Test
-    fun heroMediaTypePillMapsMovieSeriesTvAndCustomTypes() {
-        val mediaType = mutableStateOf("movie")
-        compose.setContent {
-            MaterialTheme {
-                HeroMediaTypePill(item = movie.copy(type = mediaType.value))
-            }
-        }
-
-        compose.onNodeWithText("Movie").assertIsDisplayed()
-
-        compose.runOnIdle { mediaType.value = "series" }
-        compose.onNodeWithText("Series").assertIsDisplayed()
-
-        compose.runOnIdle { mediaType.value = "tv" }
-        compose.onNodeWithText("Series").assertIsDisplayed()
-
-        compose.runOnIdle { mediaType.value = "anime" }
-        compose.onNodeWithText("Anime").assertIsDisplayed()
+        assertBelow(compose.onNodeWithText("7.8"), compose.onNodeWithText("Series"))
     }
 
     @Test
     fun overallRatingsSettingHidesImdb() {
         show(movie, showImdbRating = false)
 
-        compose.onNodeWithText("2026").assertIsDisplayed()
-        compose.onNodeWithText("1h 49m").assertIsDisplayed()
+        compose.onNodeWithText("Movie").assertIsDisplayed()
         compose.onNodeWithText("7.8").assertDoesNotExist()
     }
 
