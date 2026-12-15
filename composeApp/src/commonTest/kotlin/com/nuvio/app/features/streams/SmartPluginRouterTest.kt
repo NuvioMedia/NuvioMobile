@@ -279,19 +279,19 @@ class SmartPluginRouterTest {
         val timerJob = launch {
             delay(SmartPluginRouter.FALLBACK_TIMEOUT_MS)
             if (primaryStreams.isEmpty() && guard.tryAcquire()) {
-                triggeredReasons += FallbackTriggerReason.TIMEOUT_12S
+                triggeredReasons += FallbackTriggerReason.TIMEOUT_45S
             }
         }
 
-        // Before 12s: fallback has not started yet.
-        advanceTimeBy(11_999L)
+        // Before 45s: fallback has not started yet.
+        advanceTimeBy(44_999L)
         runCurrent()
         assertTrue(triggeredReasons.isEmpty())
 
-        // At 12s with no primary streams: fallback starts with TIMEOUT_12S.
+        // At 45s with no primary streams: fallback starts with TIMEOUT_45S.
         advanceTimeBy(1L)
         runCurrent()
-        assertEquals(listOf(FallbackTriggerReason.TIMEOUT_12S), triggeredReasons)
+        assertEquals(listOf(FallbackTriggerReason.TIMEOUT_45S), triggeredReasons)
 
         // Later when primary finishes empty: guard prevents duplicate fallback launch.
         SmartPluginRouter.completionFallbackReason(primaryStreams)?.let { reason ->
@@ -301,7 +301,7 @@ class SmartPluginRouterTest {
         }
         timerJob.cancel()
         advanceUntilIdle()
-        assertEquals(listOf(FallbackTriggerReason.TIMEOUT_12S), triggeredReasons)
+        assertEquals(listOf(FallbackTriggerReason.TIMEOUT_45S), triggeredReasons)
     }
 
     @Test
@@ -396,7 +396,7 @@ class SmartPluginRouterTest {
             isPrimaryEmpty = { true },
         )
 
-        advanceTimeBy(12_000L)
+        advanceTimeBy(45_000L)
         runCurrent()
         advanceUntilIdle()
 
@@ -406,6 +406,58 @@ class SmartPluginRouterTest {
 
         // Primary finishing empty later must not launch fallback a second time.
         coordinator.onPrimaryCompleted(this, emptyList(), uiState)
+        advanceUntilIdle()
+        assertEquals(1, executions)
+    }
+
+    @Test
+    fun fallbackDoesNotStartAt12sWithEmptyPrimaryAndStartsAt45s() = runTest {
+        var executions = 0
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executions++
+                Result.success(
+                    listOf(
+                        PluginRuntimeResult(
+                            title = "720p Stream",
+                            name = "EgyBest 720p",
+                            url = "https://cdn.example.com/egy.mp4",
+                        ),
+                    ),
+                )
+            },
+        )
+        val fallbackGroup = PluginProviderGroup(
+            addonId = "plugin:egybest",
+            addonName = "EgyBest",
+            scrapers = listOf(scraper("eb1", "EgyBest")),
+        )
+        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req-45s"))
+
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-45s",
+            requestKey = "req-45s",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = listOf(fallbackGroup),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { true },
+        )
+
+        advanceTimeBy(12_000L)
+        runCurrent()
+        assertEquals(0, executions)
+
+        advanceTimeBy(33_000L)
+        runCurrent()
         advanceUntilIdle()
         assertEquals(1, executions)
     }

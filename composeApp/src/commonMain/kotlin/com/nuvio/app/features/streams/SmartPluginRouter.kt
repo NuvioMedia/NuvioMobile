@@ -12,7 +12,7 @@ internal data class PluginRoutingPlan(
 )
 
 internal enum class FallbackTriggerReason(val logLabel: String) {
-    TIMEOUT_12S("12s-timeout"),
+    TIMEOUT_45S("45s-timeout"),
     PRIMARY_EMPTY("primary-empty"),
     PRIMARY_LOW_QUALITY("primary-low-quality"),
     MANUAL("manual"),
@@ -30,7 +30,7 @@ internal class FallbackTriggerGuard {
 }
 
 internal object SmartPluginRouter {
-    internal const val FALLBACK_TIMEOUT_MS = 12_000L
+    internal const val FALLBACK_TIMEOUT_MS = 45_000L
 
     private val PRIMARY_ANIME_KEYS = setOf(
         "witanime",

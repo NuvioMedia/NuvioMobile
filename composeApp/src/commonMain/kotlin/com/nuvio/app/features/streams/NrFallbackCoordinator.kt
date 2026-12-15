@@ -207,7 +207,7 @@ internal class NrFallbackCoordinator(
         fallbackTimerJob = timerScope.launch {
             delay(SmartPluginRouter.FALLBACK_TIMEOUT_MS)
             if (isPrimaryEmpty()) {
-                trigger(fallbackScope, ctx, guard, FallbackTriggerReason.TIMEOUT_12S, uiState)
+                trigger(fallbackScope, ctx, guard, FallbackTriggerReason.TIMEOUT_45S, uiState)
             }
         }
     }
