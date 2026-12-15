@@ -1,6 +1,7 @@
 package com.nuvio.app.features.home.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.MutatePriority
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +29,11 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,6 +115,8 @@ fun HomeHeroSection(
     stretchPx: () -> Float = { 0f },
     showImdbRating: Boolean = true,
     showMdbListRatings: Boolean = false,
+    isInLibrary: (MetaPreview) -> Boolean = { false },
+    onToggleLibrary: ((MetaPreview) -> Unit)? = null,
     onItemClick: ((MetaPreview) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
@@ -254,14 +263,29 @@ fun HomeHeroSection(
 
                 Box(
                     modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.62f),
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                                ),
+                            ),
+                        ),
+                )
+
+                Box(
+                    modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     MaterialTheme.colorScheme.background.copy(alpha = 0.02f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.12f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.34f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.14f),
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.42f),
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.84f),
                                 ),
                             ),
                         ),
@@ -325,28 +349,82 @@ fun HomeHeroSection(
 
                     if (!layout.isTablet) {
                         Spacer(modifier = Modifier.height(14.dp))
-                        Surface(
-                            modifier = Modifier
-                                .clickable(enabled = onItemClick != null) {
-                                    onItemClick?.invoke(currentItem)
-                                },
-                            color = MaterialTheme.colorScheme.onBackground,
-                            contentColor = MaterialTheme.colorScheme.background,
-                            shape = RoundedCornerShape(40.dp),
+                        val inLibrary = isInLibrary(currentItem)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(Res.string.home_view_details),
-                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Surface(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .clickable(enabled = onItemClick != null) {
+                                        onItemClick?.invoke(currentItem)
+                                    },
+                                color = MaterialTheme.colorScheme.onBackground,
+                                contentColor = MaterialTheme.colorScheme.background,
+                                shape = RoundedCornerShape(40.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 20.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(Res.string.home_view_details),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            if (onToggleLibrary != null) {
+                                Surface(
+                                    modifier = Modifier
+                                        .height(42.dp)
+                                        .clickable { onToggleLibrary(currentItem) },
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
+                                    contentColor = MaterialTheme.colorScheme.onBackground,
+                                    shape = RoundedCornerShape(40.dp),
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f),
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (inLibrary) Icons.Rounded.Check else Icons.Rounded.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                if (inLibrary) {
+                                                    Res.string.hero_remove_from_library
+                                                } else {
+                                                    Res.string.hero_add_to_library
+                                                },
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
                     if (items.size > 1) {
-                        Spacer(modifier = Modifier.height(if (layout.isTablet) 14.dp else 12.dp))
+                        Spacer(modifier = Modifier.height(if (layout.isTablet) 12.dp else 10.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             items.forEachIndexed { index, _ ->
@@ -365,10 +443,10 @@ fun HomeHeroSection(
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.onBackground)
                                         .graphicsLayer {
-                                            alpha = 0.35f + (0.57f * activeFraction)
+                                            alpha = 0.30f + (0.65f * activeFraction)
                                         }
-                                        .width(8.dp + (24.dp * activeFraction))
-                                        .height(8.dp),
+                                        .width(6.dp + (18.dp * activeFraction))
+                                        .height(5.dp),
                                 )
                             }
                         }
@@ -442,6 +520,8 @@ private fun HeroContentBlock(
             .animateContentSize(),
         horizontalAlignment = if (layout.isTablet) Alignment.Start else Alignment.CenterHorizontally,
     ) {
+        HeroMediaTypePill(item = item)
+        Spacer(modifier = Modifier.height(10.dp))
         if (logoUrl != null && !logoLoadError) {
             AsyncImage(
                 model = logoUrl,

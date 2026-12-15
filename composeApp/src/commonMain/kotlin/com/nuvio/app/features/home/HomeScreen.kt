@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -62,6 +63,8 @@ import com.nuvio.app.features.home.components.HomeSkeletonHero
 import com.nuvio.app.features.home.components.HomeSkeletonRow
 import com.nuvio.app.features.home.components.HomeContinueWatchingSectionBottomPadding
 import com.nuvio.app.features.home.components.ContinueWatchingLayout
+import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watched.WatchedItem
@@ -173,7 +176,15 @@ fun HomeScreen(
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val watchProgressUiState by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
     val effectiveWatchProgressSource = watchProgressUiState.source
+    val heroLibraryScope = rememberCoroutineScope()
     val cloudLibraryUiState by CloudLibraryRepository.uiState.collectAsStateWithLifecycle()
+    val libraryUiState by remember {
+        LibraryRepository.ensureLoaded()
+        LibraryRepository.uiState
+    }.collectAsStateWithLifecycle()
+    val libraryKeys = remember(libraryUiState.items) {
+        libraryUiState.items.mapTo(HashSet()) { "${it.type.trim().lowercase()}:${it.id}" }
+    }
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     val trackingSettingsUiState by remember {
         TrackingSettingsRepository.ensureLoaded()
@@ -1060,6 +1071,31 @@ fun HomeScreen(
                                 stretchPx = { heroStretchState.stretchPx },
                                 showImdbRating = homeHeroState.showImdbRating,
                                 showMdbListRatings = homeHeroState.showMdbListRatings,
+                                isInLibrary = { item ->
+                                    "${item.type.trim().lowercase()}:${item.id}" in libraryKeys
+                                },
+                                onToggleLibrary = { item ->
+                                    heroLibraryScope.launch {
+                                        runCatching {
+                                            LibraryRepository.toggleSaved(
+                                                LibraryItem(
+                                                    id = item.id,
+                                                    type = item.type,
+                                                    name = item.name,
+                                                    poster = item.poster,
+                                                    banner = item.banner,
+                                                    logo = item.logo,
+                                                    description = item.description,
+                                                    releaseInfo = item.releaseInfo,
+                                                    imdbRating = item.imdbRating,
+                                                    genres = item.genres,
+                                                    posterShape = item.posterShape,
+                                                    savedAtEpochMs = WatchProgressClock.nowEpochMs(),
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
                                 onItemClick = onPosterClick,
                             )
 
