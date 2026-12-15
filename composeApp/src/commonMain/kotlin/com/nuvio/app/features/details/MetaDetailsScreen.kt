@@ -97,7 +97,6 @@ import com.nuvio.app.core.ui.LocalVerticalBarPadding
 import com.nuvio.app.core.ui.verticalBarWidth
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioPosterZoomActionOverlay
-import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.PosterZoomAnchor
 import com.nuvio.app.core.ui.PosterZoomAnchorHolder
 import com.nuvio.app.core.ui.PosterZoomOverlayAction
@@ -141,6 +140,7 @@ import com.nuvio.app.features.library.TrackingMembershipRemovalConfirmationHost
 import com.nuvio.app.features.library.executeTrackingMembershipOperation
 import com.nuvio.app.features.library.showTrackingMembershipRewriteFeedback
 import com.nuvio.app.features.library.toLibraryItem
+import com.nuvio.app.features.library.toggleLibraryWithFeedback
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.shuffle.EpisodeShuffleRepository
 import com.nuvio.app.features.shuffle.EpisodeShuffleSheet
@@ -165,6 +165,7 @@ import com.nuvio.app.features.tracking.toggleTrackingLibraryMembership
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingRatings
+import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.trailer.TrailerPlaybackResolver
 import com.nuvio.app.features.trailer.TrailerPlaybackSource
 import com.nuvio.app.features.watched.WatchedRepository
@@ -572,39 +573,11 @@ fun MetaDetailsScreen(
                 }
                 val toggleSaved = remember(meta, trackingListsUpdateFailedMessage) {
                     {
-                        val item = meta.toLibraryItem(savedAtEpochMs = 0L)
                         detailsScope.launch {
-                            val toggleMembership: suspend (Set<TrackingProviderId>) ->
-                                TrackingMembershipApplyResult = { confirmedProviders ->
-                                LibraryRepository.toggleSaved(
-                                    item = item,
-                                    confirmedRemovalProviders = confirmedProviders,
-                                )
-                            }
-                            executeTrackingMembershipOperation(
-                                operation = { toggleMembership(emptySet()) },
-                                onSuccess = { result ->
-                                    if (result.requiresRemovalConfirmation) {
-                                        pendingTrackingRemoval = PendingTrackingMembershipRemoval(
-                                            itemTitle = item.name,
-                                            confirmations = result.requiredRemovalConfirmations,
-                                            retry = toggleMembership,
-                                            onApplied = ::showTrackingMembershipRewriteFeedback,
-                                            onFailure = { error ->
-                                                NuvioToastController.show(
-                                                    error.message ?: trackingListsUpdateFailedMessage,
-                                                )
-                                            },
-                                        )
-                                    } else {
-                                        showTrackingMembershipRewriteFeedback(result)
-                                    }
-                                },
-                                onFailure = { error ->
-                                    NuvioToastController.show(
-                                        error.message ?: trackingListsUpdateFailedMessage,
-                                    )
-                                },
+                            toggleLibraryWithFeedback(
+                                item = meta.toLibraryItem(savedAtEpochMs = 0L),
+                                failureMessage = trackingListsUpdateFailedMessage,
+                                onRemovalConfirmation = { pending -> pendingTrackingRemoval = pending },
                             )
                         }
                         Unit
@@ -1661,6 +1634,7 @@ fun MetaDetailsScreen(
 
                         TrackingListPickerDialog(
                             visible = showLibraryListPicker,
+                            preferredProviderId = libraryUiState.sourceMode.providerId,
                             title = meta.name,
                             tabs = pickerTabs,
                             membership = pickerMembership,

@@ -669,6 +669,9 @@
     <string name="hero_mark_unwatched">Mark as unwatched</string>
     <string name="hero_mark_watched">Mark as watched</string>
     <string name="hero_remove_from_library">Remove from library</string>
+    <string name="library_added_toast">Added to library</string>
+    <string name="library_added_to_status">Added to %1$s</string>
+    <string name="library_removed_toast">Removed from library</string>
     <string name="rewatch_prompt_title">You already finished this title.</string>
     <string name="rewatch_prompt_confirm">Yes</string>
     <string name="rewatch_prompt_dismiss">No</string>

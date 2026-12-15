@@ -22,6 +22,7 @@ data class TrackingMembershipRemovalConfirmation(
 data class TrackingMembershipApplyResult(
     val resolutions: List<TrackingMembershipResolution> = emptyList(),
     val requiredRemovalConfirmations: List<TrackingMembershipRemovalConfirmation> = emptyList(),
+    val addedStatus: TrackingListStatus? = null,
 ) {
     val rewrites: List<TrackingMembershipResolution>
         get() = resolutions.filter(TrackingMembershipResolution::wasRewritten)
