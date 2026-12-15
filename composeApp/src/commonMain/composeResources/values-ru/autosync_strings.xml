@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_subtitle_auto_sync">Автосинхронизация субтитров</string>
+    <string name="settings_playback_subtitle_auto_sync_description">Подгонять выбранные субтитры из аддона под тайминг встроенных в видео субтитров.</string>
+    <string name="settings_playback_auto_sync_mode_aggressive">Поиск автосинхронизации: агрессивный</string>
+    <string name="settings_playback_auto_sync_mode_aggressive_description">Продолжает сравнивать другие субтитры и встроенные дорожки для более точного совпадения перед синхронизацией. Применяются только надёжные совпадения.</string>
+    <string name="settings_playback_auto_sync_mode_passive">Поиск автосинхронизации: быстрый</string>
+    <string name="settings_playback_auto_sync_mode_passive_description">Быстрее выбирает первое устойчивое совпадение. Как и в агрессивном режиме, применяются только надёжные совпадения.</string>
+    <string name="settings_playback_auto_sync_tolerance">Порог автосинхронизации: %1$s</string>
+    <string name="settings_playback_auto_sync_tolerance_description">Сохранять исходный тайминг субтитров, если сдвиг при синхронизации не превышает это значение. Нажмите, чтобы изменить.</string>
+    <string name="settings_playback_auto_sync_tolerance_off">Выкл.</string>
+    <string name="settings_playback_auto_sync_tolerance_value">%1$d мс</string>
+</resources>
