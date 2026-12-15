@@ -12,7 +12,7 @@ actual object AppFeaturePolicy {
     actual val trailerPlaybackMode: TrailerPlaybackMode = TrailerPlaybackMode.IN_APP
     actual val youTubeTrailerPlaybackEnabled: Boolean = true
     actual val heroTrailerPlaybackSupported: Boolean = true
-    actual val inAppUpdaterEnabled: Boolean = true
+    actual val inAppUpdaterEnabled: Boolean = AppVersionConfig.IN_APP_UPDATER_ENABLED
     actual val imdbRatingLogoEnabled: Boolean = true
     actual val mediaPlaybackForegroundServiceEnabled: Boolean = true
     actual val downloadForegroundServiceEnabled: Boolean = true
