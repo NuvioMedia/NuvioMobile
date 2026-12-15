@@ -719,7 +719,12 @@ object TmdbMetadataService {
             }
             val episodeDeferred = if (needsEpisodes) {
                 async {
-                    val seasons = meta.videos.mapNotNull { it.season }.distinct()
+                    val rawSeasons = meta.videos.mapNotNull { it.season }.distinct()
+                    val seasons = if (rawSeasons.any { it > 1 } && 1 !in rawSeasons) {
+                        rawSeasons + 1
+                    } else {
+                        rawSeasons
+                    }
                     fetchEpisodeEnrichment(
                         tmdbId = tmdbId,
                         seasonNumbers = seasons,
@@ -857,6 +862,7 @@ object TmdbMetadataService {
         }
 
         if (episodeMap.isNotEmpty()) {
+            val cumulativeOffsets = buildCumulativeSeasonOffsets(meta.videos)
             updated = updated.copy(
                 videos = meta.videos.map { video ->
                     val key = video.season?.let { season ->
@@ -864,7 +870,20 @@ object TmdbMetadataService {
                     }
                     val enrichmentForEpisode = key?.let(episodeMap::get)
                     if (enrichmentForEpisode == null) {
-                        video
+                        val fallbackThumbnail = if (settings.useEpisodes) {
+                            resolveCumulativeTmdbEpisodeThumbnail(
+                                video = video,
+                                seasonOffsets = cumulativeOffsets,
+                                episodeMap = episodeMap,
+                            )
+                        } else {
+                            null
+                        }
+                        if (fallbackThumbnail != null) {
+                            video.copy(thumbnail = fallbackThumbnail)
+                        } else {
+                            video
+                        }
                     } else {
                         video.copy(
                             title = if (settings.useEpisodes) {

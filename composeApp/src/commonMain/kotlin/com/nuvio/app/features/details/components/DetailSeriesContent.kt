@@ -227,8 +227,6 @@ fun DetailSeriesContent(
                             parentMetaId = meta.id,
                             metaType = meta.type,
                             watchedKeys = watchedKeys,
-                            fallbackBackground = meta.background,
-                            fallbackPoster = meta.poster,
                             progressByVideoId = progressByVideoId,
                             episodeRatings = episodeRatings,
                             episodeRatingsVisibility = episodeRatingsVisibility,
@@ -254,8 +252,6 @@ fun DetailSeriesContent(
                                 )
                                 EpisodeListCard(
                                     video = episode,
-                                    fallbackBackground = meta.background,
-                                    fallbackPoster = meta.poster,
                                     progressEntry = progressByVideoId[episodeVideoId],
                                     imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
                                     isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
@@ -340,8 +336,6 @@ internal fun DetailSeriesListEpisode(
         )
         EpisodeListCard(
             video = episode,
-            fallbackBackground = meta.background,
-            fallbackPoster = meta.poster,
             progressEntry = progressByVideoId[episodeVideoId],
             imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
             isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
@@ -711,8 +705,6 @@ private fun EpisodeHorizontalRow(
     parentMetaId: String,
     metaType: String,
     watchedKeys: Set<String>,
-    fallbackBackground: String?,
-    fallbackPoster: String?,
     progressByVideoId: Map<String, WatchProgressEntry>,
     episodeRatings: Map<Pair<Int, Int>, Double>,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
@@ -764,8 +756,6 @@ private fun EpisodeHorizontalRow(
             )
             EpisodeHorizontalCard(
                 video = episode,
-                fallbackBackground = fallbackBackground,
-                fallbackPoster = fallbackPoster,
                 progressEntry = progressByVideoId[episodeVideoId],
                 imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
                 isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
@@ -789,8 +779,6 @@ private fun EpisodeHorizontalRow(
 @Composable
 private fun EpisodeHorizontalCard(
     video: MetaVideo,
-    fallbackBackground: String?,
-    fallbackPoster: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
     isWatched: Boolean,
@@ -807,11 +795,7 @@ private fun EpisodeHorizontalCard(
     }
     val formattedDate = remember(video.released) { video.released?.let { formatCompactReleaseDate(it) } }
     val runtimeLabel = remember(video.runtime) { video.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime) }
-    val imageCandidates = orderedArtworkCandidates(
-        video.thumbnail,
-        fallbackBackground,
-        fallbackPoster,
-    )
+    val imageCandidates = orderedArtworkCandidates(video.thumbnail)
     var candidateIndex by remember(imageCandidates) { mutableIntStateOf(0) }
     val imageUrl = imageCandidates.getOrNull(candidateIndex)
     val visibleProgressEntry = progressEntry?.takeIf { it.durationMs > 0L && !it.isCompleted }
@@ -847,7 +831,7 @@ private fun EpisodeHorizontalCard(
                 model = imageUrl,
                 contentDescription = video.title,
                 onError = {
-                    if (candidateIndex + 1 < imageCandidates.size) {
+                    if (candidateIndex < imageCandidates.size) {
                         candidateIndex++
                     }
                 },
@@ -855,6 +839,16 @@ private fun EpisodeHorizontalCard(
                     .fillMaxSize()
                     .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier),
                 contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xFF1F242D), Color(0xFF11141A)),
+                        ),
+                    ),
             )
         }
 
@@ -1194,8 +1188,6 @@ private fun ImdbEpisodeRatingBadge(
 @Composable
 private fun EpisodeListCard(
     video: MetaVideo,
-    fallbackBackground: String?,
-    fallbackPoster: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
     isWatched: Boolean,
@@ -1240,11 +1232,7 @@ private fun EpisodeListCard(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(topStart = cornerRadius, bottomStart = cornerRadius)),
             ) {
-                val imageCandidates = orderedArtworkCandidates(
-                    video.thumbnail,
-                    fallbackBackground,
-                    fallbackPoster,
-                )
+                val imageCandidates = orderedArtworkCandidates(video.thumbnail)
                 var candidateIndex by remember(imageCandidates) { mutableIntStateOf(0) }
                 val imageUrl = imageCandidates.getOrNull(candidateIndex)
                 val shouldBlurArtwork = blurUnwatchedEpisodes && !isWatched
@@ -1253,7 +1241,7 @@ private fun EpisodeListCard(
                         model = imageUrl,
                         contentDescription = video.title,
                         onError = {
-                            if (candidateIndex + 1 < imageCandidates.size) {
+                            if (candidateIndex < imageCandidates.size) {
                                 candidateIndex++
                             }
                         },
@@ -1266,7 +1254,11 @@ private fun EpisodeListCard(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surface),
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color(0xFF1F242D), Color(0xFF11141A)),
+                                ),
+                            ),
                     )
                 }
 
