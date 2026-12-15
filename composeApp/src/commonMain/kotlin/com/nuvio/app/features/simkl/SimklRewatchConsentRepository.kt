@@ -1,6 +1,8 @@
 package com.nuvio.app.features.simkl
 
 import com.nuvio.app.features.tracking.TrackingMediaReference
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +35,7 @@ object SimklRewatchConsentRepository {
      * every access goes through this lock and the series keys are kept as sets: a decision about
      * one series must not forget the previous one.
      */
-    private val lock = Any()
+    private val lock = SynchronizedObject()
 
     /**
      * The series the user said yes to, until the account holds a session for it.
