@@ -329,6 +329,8 @@ actual fun PlatformPlayerSurface(
             getSubtitleHeaders = subtitleHeaders,
             getPreferredLanguage = { latestPlayerSettings.value.preferredSubtitleLanguage },
             platform = IosAutoSyncMpvPlatform,
+            getPlaybackPositionMs = { bridge.getPositionMs().coerceAtLeast(0L) },
+            isPlaybackPaused = { !bridge.getIsPlaying() },
             audioFallbackFactory = {
                 createIosAudioSyncFallback(
                     scope = coroutineScope,

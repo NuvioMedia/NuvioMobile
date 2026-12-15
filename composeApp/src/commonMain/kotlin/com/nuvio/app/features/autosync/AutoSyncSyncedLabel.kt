@@ -47,11 +47,22 @@ import nuvio.composeapp.generated.resources.autosync_status_in_progress
 import nuvio.composeapp.generated.resources.autosync_status_no_fit
 import nuvio.composeapp.generated.resources.autosync_status_no_reference
 import nuvio.composeapp.generated.resources.autosync_status_not_needed
+import nuvio.composeapp.generated.resources.autosync_status_partial
 import nuvio.composeapp.generated.resources.autosync_status_synced
 import nuvio.composeapp.generated.resources.autosync_status_title
 import org.jetbrains.compose.resources.stringResource
 
-internal enum class AutoSyncState { IN_PROGRESS, SYNCED, NOT_NEEDED, NO_FIT, NO_REFERENCE, FAILED }
+internal enum class AutoSyncState { IN_PROGRESS, SYNCED, PARTIAL, NOT_NEEDED, NO_FIT, NO_REFERENCE, FAILED }
+
+internal fun AutoSyncFinalStatus.toAutoSyncState(): AutoSyncState =
+    when (this) {
+        AutoSyncFinalStatus.SYNCED -> AutoSyncState.SYNCED
+        AutoSyncFinalStatus.PARTIAL -> AutoSyncState.PARTIAL
+        AutoSyncFinalStatus.NOT_NEEDED -> AutoSyncState.NOT_NEEDED
+        AutoSyncFinalStatus.NO_FIT -> AutoSyncState.NO_FIT
+        AutoSyncFinalStatus.NO_REFERENCE -> AutoSyncState.NO_REFERENCE
+        AutoSyncFinalStatus.FAILED -> AutoSyncState.FAILED
+    }
 
 internal fun AutoSyncAnalysisOutcome?.toFailureState(): AutoSyncState =
     when (this) {
@@ -78,9 +89,8 @@ internal object AutoSyncSyncedSubtitle {
     fun start(subtitleUrl: String): Status =
         Status(subtitleUrl, AutoSyncState.IN_PROGRESS).also { _status.value = it }
 
-    fun mark(subtitleUrl: String, state: AutoSyncState = AutoSyncState.SYNCED) {
-        _status.value = Status(subtitleUrl, state)
-    }
+    fun mark(subtitleUrl: String, state: AutoSyncState = AutoSyncState.SYNCED): Status =
+        Status(subtitleUrl, state).also { _status.value = it }
 
     fun fail(run: Status?) {
         if (run != null) _status.compareAndSet(run, Status(run.url, AutoSyncState.FAILED))
@@ -139,6 +149,11 @@ internal fun AutoSyncStatusIndicator(subtitleUrl: String?, modifier: Modifier = 
     val colors = MaterialTheme.nuvio.colors
     val (icon, color, label) = when (state) {
         AutoSyncState.SYNCED -> Triple(Icons.Rounded.Check, colors.success, Res.string.autosync_status_synced)
+        AutoSyncState.PARTIAL -> Triple(
+            Icons.Rounded.PriorityHigh,
+            colors.warning,
+            Res.string.autosync_status_partial,
+        )
         AutoSyncState.NOT_NEEDED -> Triple(
             Icons.AutoMirrored.Rounded.ArrowForward,
             colors.textSecondary,
