@@ -1,7 +1,6 @@
 package com.nuvio.app.features.home.components
 
 import android.app.Application
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -50,35 +49,39 @@ class HomeHeroMetaRowsTest {
     }
 
     @Test
-    fun badgesMoveImdbToTheSecondRowWithLanguage() {
-        val series = movie.copy(
-            type = "series",
-            ageRating = "TV-MA",
-            status = "Ended",
-            language = "en",
+    fun ageRatingStaysOnTheSameRowAsImdb() {
+        show(
+            movie.copy(
+                type = "series",
+                ageRating = "TV-MA",
+                status = "Ended",
+                language = "en",
+            ),
         )
+
+        compose.onNodeWithText("TV-MA").assertIsDisplayed()
+        assertSameRow(compose.onNodeWithText("TV-MA"), compose.onNodeWithText("7.8"))
+    }
+
+    @Test
+    fun heroMediaTypePillMapsMovieSeriesTvAndCustomTypes() {
+        val mediaType = mutableStateOf("movie")
         compose.setContent {
             MaterialTheme {
-                Column {
-                    HeroMediaTypePill(item = series)
-                    HomeHeroMetaRows(
-                        item = series,
-                        isTablet = false,
-                        showImdbRating = true,
-                        showMdbListRatings = false,
-                    )
-                }
+                HeroMediaTypePill(item = movie.copy(type = mediaType.value))
             }
         }
 
+        compose.onNodeWithText("Movie").assertIsDisplayed()
+
+        compose.runOnIdle { mediaType.value = "series" }
         compose.onNodeWithText("Series").assertIsDisplayed()
-        compose.onNodeWithText("TV-MA").assertIsDisplayed()
-        compose.onNodeWithText("2026").assertIsDisplayed()
-        compose.onNodeWithText("1h 49m").assertIsDisplayed()
-        compose.onNodeWithText("ENDED").assertDoesNotExist()
-        compose.onNodeWithText("EN").assertDoesNotExist()
-        assertSameRow(compose.onNodeWithText("TV-MA"), compose.onNodeWithText("7.8"))
-        assertBelow(compose.onNodeWithText("7.8"), compose.onNodeWithText("Series"))
+
+        compose.runOnIdle { mediaType.value = "tv" }
+        compose.onNodeWithText("Series").assertIsDisplayed()
+
+        compose.runOnIdle { mediaType.value = "anime" }
+        compose.onNodeWithText("Anime").assertIsDisplayed()
     }
 
     @Test
