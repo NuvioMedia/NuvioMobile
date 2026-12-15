@@ -649,6 +649,7 @@
     <string name="downloads_status_downloading">Téléchargement • %1$s</string>
     <string name="downloads_status_failed">Échoué</string>
     <string name="downloads_status_paused">En pause • %1$s</string>
+    <string name="downloads_torrent_waiting">En attente d’un autre téléchargement de ce torrent</string>
     <string name="downloads_watched_count">%1$d vu(s)</string>
     <plurals name="downloads_episodes">
         <item quantity="one">%1$d épisode</item>
@@ -1142,6 +1143,8 @@
     <string name="settings_playback_hold_to_speed_description">Appuyez longuement n’importe où sur la surface du lecteur pour accélérer temporairement la lecture.</string>
     <string name="settings_playback_touch_gestures">Gestes tactiles</string>
     <string name="settings_playback_touch_gestures_description">Autorise les balayages et les doubles appuis sur la surface du lecteur pour avancer ou reculer, ajuster la luminosité ou le volume.</string>
+    <string name="settings_playback_remember_brightness">Mémoriser la luminosité</string>
+    <string name="settings_playback_remember_brightness_description">Lorsque cette option est désactivée, la lecture démarre à la luminosité actuelle de votre appareil.</string>
     <string name="settings_playback_invalid_regex_pattern">Motif regex invalide.</string>
     <string name="settings_playback_last_link_cache_duration">Durée du cache du dernier lien</string>
     <string name="settings_playback_map_dv7_to_hevc">DV7 – Repli HEVC</string>
@@ -1729,6 +1732,9 @@
     <string name="profile_remove_pin_for">Supprimer le code PIN pour %1$s</string>
     <string name="profile_remove_pin_lock">Supprimer le verrouillage PIN</string>
     <string name="profile_saving">Enregistrement…</string>
+    <string name="profile_create_failed">Impossible de créer le profil. Veuillez réessayer.</string>
+    <string name="profile_create_limit_reached">Tous les emplacements de profil sont utilisés. Supprimez un profil avant d’en créer un autre.</string>
+    <string name="profile_create_sign_in_required">Connectez-vous pour créer un profil.</string>
     <string name="profile_security">Sécurité</string>
     <string name="profile_security_pin_disabled">Ajoutez un code PIN si vous souhaitez que ce profil soit verrouillé avant d’y accéder.</string>
     <string name="profile_security_pin_enabled">Ce profil est protégé par un code PIN.</string>
@@ -1992,6 +1998,7 @@
     <string name="details_videos">Vidéos</string>
     <string name="details_episode_badge_file">FICHIER</string>
     <string name="downloads_enqueue_missing_url">Aucun lien direct du flux disponible.</string>
+    <string name="downloads_enqueue_p2p_disabled">Activez le streaming P2P dans les paramètres pour télécharger des torrents.</string>
     <string name="downloads_enqueue_replaced">Le téléchargement précédent a été remplacé.</string>
     <string name="downloads_enqueue_started">Téléchargement démarré.</string>
     <string name="downloads_enqueue_unsupported_format">Format de flux non pris en charge pour les téléchargements.</string>
