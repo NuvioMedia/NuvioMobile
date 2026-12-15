@@ -1105,10 +1105,14 @@ private fun ExoPlayerSurface(
                 override fun getAudioTracks(): List<AudioTrack> =
                     audioTrackCache.tracks(exoPlayer, context)
 
-                override suspend fun getMediaInfo(): PlayerMediaInfo {
+                private var lastExtractedVideoQualities: List<VideoQualityTrack> = emptyList()
+
+                override suspend fun getMediaInfo(): PlayerMediaInfo = withContext(Dispatchers.Main.immediate) {
                     val video = exoPlayer.videoFormat
                     val audio = exoPlayer.audioFormat
-                    return PlayerMediaInfo(
+                    val counters = exoPlayer.videoDecoderCounters?.also { it.ensureUpdated() }
+                    val container = exoContainerLabel(video?.containerMimeType ?: audio?.containerMimeType)
+                    PlayerMediaInfo(
                         videoCodec = exoVideoCodec(video),
                         videoWidth = video?.width?.takeIf { it > 0 },
                         videoHeight = video?.height?.takeIf { it > 0 },
@@ -1120,6 +1124,10 @@ private fun ExoPlayerSurface(
                         audioProfiles = exoAudioProfiles(audio),
                         hdr = video?.hdrFormats().orEmpty(),
                         bitDepth = video?.exoBitDepth(),
+                        audioBitrate = audio?.bitrate?.takeIf { it > 0 },
+                        bufferedAheadMs = exoPlayer.totalBufferedDuration.coerceAtLeast(0L),
+                        droppedFrames = counters?.droppedBufferCount,
+                        containerFormat = container,
                     )
                 }
 
@@ -1132,8 +1140,19 @@ private fun ExoPlayerSurface(
                     return tracks
                 }
 
+                override fun getVideoQualityTracks(): List<VideoQualityTrack> {
+                    return exoPlayer.extractVideoQualityTracks().also {
+                        lastExtractedVideoQualities = it
+                    }
+                }
+
                 override fun selectAudioTrack(index: Int) {
                     exoPlayer.selectTrackByIndex(C.TRACK_TYPE_AUDIO, index)
+                }
+
+                override fun selectVideoQualityTrack(index: Int): Boolean {
+                    val target = lastExtractedVideoQualities.firstOrNull { it.index == index }
+                    return exoPlayer.selectVideoQualityTrack(index, target)
                 }
 
                 override fun applyAudioLanguagePreferences(languages: List<String>) {
@@ -3210,6 +3229,79 @@ private fun ExoPlayer.extractAudioTracks(context: Context): List<AudioTrack> {
     return tracks
 }
 
+private fun ExoPlayer.extractVideoQualityTracks(): List<VideoQualityTrack> {
+    val currentMediaTrackGroups = currentTracks.groups.mapTo(HashSet()) { it.mediaTrackGroup }
+    val hasVideoOverride = trackSelectionParameters.overrides.any { (group, override) ->
+        override.type == C.TRACK_TYPE_VIDEO && group in currentMediaTrackGroups
+    }
+    val qualities = mutableListOf<VideoQualityTrack>()
+    var idx = 0
+    for (group in currentTracks.groups) {
+        if (group.type != C.TRACK_TYPE_VIDEO) continue
+        for (trackIndex in 0 until group.mediaTrackGroup.length) {
+            if (!group.isTrackSupported(trackIndex)) continue
+            val format = group.mediaTrackGroup.getFormat(trackIndex)
+            val width = format.width.coerceAtLeast(0)
+            val height = format.height.coerceAtLeast(0)
+            val bitrate = format.bitrate.coerceAtLeast(0)
+            val label = formatStandardQualityLabel(width, height, format.label, bitrate, idx)
+            qualities.add(
+                VideoQualityTrack(
+                    index = idx,
+                    id = format.id ?: idx.toString(),
+                    label = label,
+                    width = width,
+                    height = height,
+                    bitrate = bitrate,
+                    isSelected = hasVideoOverride && group.isTrackSelected(trackIndex),
+                    isAuto = false,
+                )
+            )
+            idx++
+        }
+    }
+    return buildVideoQualityTrackList(qualities, hasVideoOverride)
+}
+
+private fun ExoPlayer.selectVideoQualityTrack(targetIndex: Int, target: VideoQualityTrack?): Boolean {
+    if (targetIndex < 0) {
+        trackSelectionParameters = trackSelectionParameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .build()
+        return true
+    }
+    val candidates = buildList {
+        var idx = 0
+        for (group in currentTracks.groups) {
+            if (group.type != C.TRACK_TYPE_VIDEO) continue
+            for (trackIndex in 0 until group.mediaTrackGroup.length) {
+                if (!group.isTrackSupported(trackIndex)) continue
+                val format = group.mediaTrackGroup.getFormat(trackIndex)
+                val track = VideoQualityTrack(
+                    index = idx,
+                    id = format.id ?: idx.toString(),
+                    label = "",
+                    width = format.width.coerceAtLeast(0),
+                    height = format.height.coerceAtLeast(0),
+                    bitrate = format.bitrate.coerceAtLeast(0),
+                )
+                add(track to (group.mediaTrackGroup to trackIndex))
+                idx++
+            }
+        }
+    }
+    val lookup = target ?: VideoQualityTrack(index = targetIndex, id = "", label = "")
+    val matched = findMatchingVideoQualityTarget(lookup, candidates) ?: return false
+    trackSelectionParameters = trackSelectionParameters
+        .buildUpon()
+        .setOverrideForType(
+            TrackSelectionOverride(matched.first, listOf(matched.second))
+        )
+        .build()
+    return true
+}
+
 private fun ExoPlayer.applySubtitleTrackPreferences(
     preferredLanguage: String,
     useForcedSubtitles: Boolean,
@@ -3763,6 +3855,18 @@ internal class SubtitleRequestHeaderDataSource(
 
     override fun close() {
         upstream.close()
+    }
+}
+
+private fun exoContainerLabel(containerMimeType: String?): String? {
+    val mime = containerMimeType?.lowercase() ?: return null
+    return when {
+        mime.contains("x-mpegurl") || mime.contains("vnd.apple.mpegurl") -> "HLS"
+        mime.contains("dash+xml") -> "DASH"
+        mime.contains("matroska") || mime.contains("webm") -> "MKV"
+        mime.contains("mp4") -> "MP4"
+        mime.contains("mp2t") || mime.contains("mpegts") -> "TS"
+        else -> mime.substringAfter('/').uppercase().takeIf { it.isNotBlank() }
     }
 }
 

@@ -66,6 +66,7 @@ internal fun PlayerScreenRuntime.lockPlayerControls() {
     liveGestureFeedback = null
     renderedGestureFeedback = null
     showAudioModal = false
+    showVideoQualityModal = false
     showSubtitleModal = false
     showVideoSettingsModal = false
     showStreamInfo = false

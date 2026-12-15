@@ -24,6 +24,11 @@ internal fun PlayerScreenModalHosts(
     selectedAudioIndex: Int,
     onAudioTrackSelected: (Int) -> Unit,
     onAudioModalDismissed: () -> Unit,
+    showVideoQualityModal: Boolean,
+    videoQualityTracks: List<VideoQualityTrack>,
+    selectedVideoQualityIndex: Int,
+    onVideoQualitySelected: (Int) -> Unit,
+    onVideoQualityModalDismissed: () -> Unit,
     showAudioDelay: Boolean,
     audioDelayMs: Int,
     onAudioDelayChanged: (Int) -> Unit,
@@ -147,6 +152,14 @@ internal fun PlayerScreenModalHosts(
         showNightMode = showNightMode,
         nightMode = nightMode,
         onNightModeChanged = onNightModeChanged,
+    )
+
+    VideoQualityModal(
+        visible = showVideoQualityModal,
+        qualityTracks = videoQualityTracks,
+        selectedIndex = selectedVideoQualityIndex,
+        onQualitySelected = onVideoQualitySelected,
+        onDismiss = onVideoQualityModalDismissed,
     )
 
     SubtitleModal(

@@ -173,9 +173,12 @@ internal fun PlayerScreenRuntime.refreshTracks() {
     val ctrl = playerController ?: return
     val previousAudioIndex = selectedAudioIndex
     audioTracks = ctrl.getAudioTracks()
+    videoQualityTracks = ctrl.getVideoQualityTracks()
     subtitleTracks = ctrl.getSubtitleTracks()
     val selectedAudio = audioTracks.firstOrNull { it.isSelected }
     if (selectedAudio != null) selectedAudioIndex = selectedAudio.index
+    val selectedQuality = videoQualityTracks.firstOrNull { it.isSelected }
+    selectedVideoQualityIndex = selectedQuality?.index ?: -1
     val selectedSub = subtitleTracks.firstOrNull { it.isSelected }
     if (selectedSub != null && !useCustomSubtitles) selectedSubtitleIndex = selectedSub.index
     if (!playbackSnapshot.isLoading) {

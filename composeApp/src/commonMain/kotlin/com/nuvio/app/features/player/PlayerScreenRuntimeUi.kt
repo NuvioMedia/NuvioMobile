@@ -437,6 +437,14 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 refreshTracks()
                 showAudioModal = true
             },
+            onVideoQualityClick = if (videoQualityTracks.size > 1) {
+                {
+                    refreshTracks()
+                    showVideoQualityModal = true
+                }
+            } else {
+                null
+            },
             onVideoSettingsClick = if (isIos) {
                 {
                     showVideoSettingsModal = true
@@ -673,6 +681,22 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             }
         },
         onAudioModalDismissed = { showAudioModal = false },
+        showVideoQualityModal = showVideoQualityModal,
+        videoQualityTracks = videoQualityTracks,
+        selectedVideoQualityIndex = selectedVideoQualityIndex,
+        onVideoQualitySelected = { index ->
+            val applied = playerController?.selectVideoQualityTrack(index) == true
+            val update = resolveVideoQualitySelectionUpdate(
+                currentSelectedIndex = selectedVideoQualityIndex,
+                currentIsUserExplicit = isUserExplicitVideoQualitySelection,
+                requestedIndex = index,
+                applied = applied,
+            )
+            isUserExplicitVideoQualitySelection = update.isUserExplicitSelection
+            selectedVideoQualityIndex = update.selectedIndex
+            showVideoQualityModal = false
+        },
+        onVideoQualityModalDismissed = { showVideoQualityModal = false },
         showAudioDelay = playerController?.supportsAudioDelay == true,
         supportsAssStyleCustomization = playerController?.supportsAssStyleCustomization == true,
         audioDelayMs = audioDelayMs,
@@ -855,6 +879,12 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             showSubmitIntroModal = false
         },
     )
+    LaunchedEffect(showStreamInfo, playerController) {
+        while (showStreamInfo) {
+            streamMediaInfo = playerController?.getMediaInfo() ?: streamMediaInfo
+            kotlinx.coroutines.delay(1000)
+        }
+    }
     StreamInfoOverlay(
         visible = showStreamInfo,
         addonName = activeProviderName,

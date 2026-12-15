@@ -419,6 +419,11 @@
     <string name="compose_nav_search">بحث</string>
     <string name="compose_player_audio_tracks">المسارات الصوتية</string>
     <string name="compose_player_audio">الصوت</string>
+    <string name="compose_player_quality">الجودة</string>
+    <string name="compose_player_video_quality">جودة الفيديو</string>
+    <string name="compose_player_quality_auto">تلقائي</string>
+    <string name="compose_player_quality_auto_desc">جودة تلقائية حسب السرعة</string>
+    <string name="compose_player_quality_best">الأعلى</string>
     <string name="compose_player_auto_sync">مزامنة تلقائية</string>
     <string name="compose_player_bold">عريض</string>
     <string name="compose_player_built_in">مدمج</string>
@@ -2464,6 +2469,10 @@
     <string name="stream_info_resolution">الدقة</string>
     <string name="stream_info_frame_rate">معدل الإطارات</string>
     <string name="stream_info_bitrate">معدل البت</string>
+    <string name="stream_info_buffered">التخزين المؤقت</string>
+    <string name="stream_info_dropped_frames">الإطارات الساقطة</string>
+    <string name="stream_info_dynamic_range">النطاق والعمق</string>
+    <string name="stream_info_container">الحاوية</string>
     <string name="stream_info_channels">القنوات</string>
     <string name="stream_info_sample_rate">معدل العينة</string>
     <string name="stream_info_language">اللغة</string>

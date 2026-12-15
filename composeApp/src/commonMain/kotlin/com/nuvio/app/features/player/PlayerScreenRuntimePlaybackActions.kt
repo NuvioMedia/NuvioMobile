@@ -166,6 +166,9 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         preferredSubtitleSelectionApplied = false
         isUserExplicitAudioSelection = false
         isUserExplicitSubtitleSelection = false
+        isUserExplicitVideoQualitySelection = false
+        videoQualityTracks = emptyList()
+        selectedVideoQualityIndex = -1
         hasScannedTextTracksOnce = false
     }
 

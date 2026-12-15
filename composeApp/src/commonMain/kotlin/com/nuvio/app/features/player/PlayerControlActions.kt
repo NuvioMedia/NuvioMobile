@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -111,6 +112,7 @@ internal fun PlayerControlActions(
     resizeMode: PlayerResizeMode,
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
+    onVideoQualityClick: (() -> Unit)? = null,
     onSourcesClick: (() -> Unit)?,
     onEpisodesClick: (() -> Unit)?,
     onChaptersClick: (() -> Unit)?,
@@ -128,6 +130,7 @@ internal fun PlayerControlActions(
         resizeMode = resizeMode,
         onSubtitleClick = onSubtitleClick,
         onAudioClick = onAudioClick,
+        onVideoQualityClick = onVideoQualityClick,
         onSourcesClick = onSourcesClick,
         onEpisodesClick = onEpisodesClick,
         onChaptersClick = onChaptersClick,
@@ -229,6 +232,7 @@ internal fun playerControlActions(
     resizeMode: PlayerResizeMode,
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
+    onVideoQualityClick: (() -> Unit)? = null,
     onSourcesClick: (() -> Unit)?,
     onEpisodesClick: (() -> Unit)?,
     onChaptersClick: (() -> Unit)?,
@@ -255,6 +259,12 @@ internal fun playerControlActions(
             stringResource(Res.string.compose_player_audio), onAudioClick,
             painter = appIconPainter(AppIconResource.PlayerAudioFilled),
         ),
+        onVideoQualityClick?.let {
+            PlayerControlAction(
+                stringResource(Res.string.compose_player_quality), it,
+                icon = Icons.Rounded.HighQuality,
+            )
+        },
         onChaptersClick?.let {
             PlayerControlAction(
                 stringResource(Res.string.compose_player_chapters), it,

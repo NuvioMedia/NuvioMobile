@@ -145,6 +145,9 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         preferredSubtitleSelectionApplied = false
         isUserExplicitAudioSelection = false
         isUserExplicitSubtitleSelection = false
+        isUserExplicitVideoQualitySelection = false
+        videoQualityTracks = emptyList()
+        selectedVideoQualityIndex = -1
         hasScannedTextTracksOnce = false
         selectedSubtitleIndex = -1
         selectedAddonSubtitleId = null

@@ -17,6 +17,17 @@ data class AudioTrack(
     val isSelected: Boolean = false,
 )
 
+data class VideoQualityTrack(
+    val index: Int,
+    val id: String,
+    val label: String,
+    val width: Int = 0,
+    val height: Int = 0,
+    val bitrate: Int = 0,
+    val isSelected: Boolean = false,
+    val isAuto: Boolean = false,
+)
+
 data class SubtitleTrack(
     val index: Int,
     val id: String,
