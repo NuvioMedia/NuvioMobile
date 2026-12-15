@@ -794,7 +794,7 @@ internal class AudioSubtitleSyncController(
             estimated = false
             lockedAtElapsedMs = SystemClock.elapsedRealtime()
             remember(current.key, winner.model)
-            SyncLog.i("LOCK of the chosen subtitle through the recognised reference: ${winner.model}")
+            SyncLog.i("LOCK of the chosen subtitle via ${winner.method}: ${winner.model}")
             notify(
                 AudioSyncStatus.Synced(
                     offsetMs = winner.model.delayUsAt(playbackPositionMs * 1_000L) / 1_000L,
