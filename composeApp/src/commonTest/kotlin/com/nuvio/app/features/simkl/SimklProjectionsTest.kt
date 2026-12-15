@@ -22,6 +22,19 @@ class SimklProjectionsTest {
     }
 
     @Test
+    fun `dropped titles do not count as saved for the library badge`() {
+        val lookup = SimklSyncSnapshot(
+            entries = listOf(
+                entry(type = SimklMediaType.SHOWS, status = SimklListStatus.WATCHING, id = 2090, imdb = "tt1520211"),
+                entry(type = SimklMediaType.SHOWS, status = SimklListStatus.DROPPED, id = 2091, imdb = "tt1520212"),
+            ),
+        ).libraryMembershipLookup()
+
+        assertTrue(lookup.contains("tt1520211", "series"))
+        assertFalse(lookup.contains("tt1520212", "series"))
+    }
+
+    @Test
     fun `library projection exposes every populated status with attribution`() {
         val plan = entry(
             type = SimklMediaType.MOVIES,
@@ -218,6 +231,56 @@ class SimklProjectionsTest {
         assertTrue(entry.poster.orEmpty().contains("simkl.in/posters/12/poster_m.webp"))
         assertFalse(entry.isCompleted)
         assertEquals(1_714_515_180_250L, entry.lastUpdatedEpochMs)
+    }
+
+    @Test
+    fun `a paused playback above the account threshold is still a position to resume`() {
+        val session = SimklPlaybackSession(
+            id = 12345,
+            progress = 81.0,
+            pausedAt = "2024-04-30T22:13:00.250Z",
+            type = "episode",
+            episode = SimklPlaybackEpisode(
+                season = 1,
+                number = 3,
+                title = "Chapter Three",
+            ),
+            show = media(id = 39687, imdb = "tt4574334", runtime = 50),
+        )
+
+        val entry = SimklSyncSnapshot(playback = listOf(session)).toSimklProgressEntries().single()
+
+        // The app reports a playback the credits marker has not been reached in as a pause, and Simkl
+        // keeps it here with the percentage it was given. The row stays a resume point, so Continue
+        // Watching keeps showing where the user stopped instead of offering the next episode.
+        assertFalse(entry.isCompleted)
+        assertFalse(entry.isEffectivelyCompleted)
+        assertEquals(81.0f, entry.progressPercent)
+        assertEquals(0.81f, entry.progressFraction, 0.0005f)
+    }
+
+    @Test
+    fun `a paused playback inside the credits is still a position to resume`() {
+        val session = SimklPlaybackSession(
+            id = 12345,
+            progress = 96.0,
+            pausedAt = "2024-04-30T22:13:00.250Z",
+            type = "episode",
+            episode = SimklPlaybackEpisode(
+                season = 1,
+                number = 3,
+                title = "Chapter Three",
+            ),
+            show = media(id = 39687, imdb = "tt4574334", runtime = 50),
+        )
+
+        val entry = SimklSyncSnapshot(playback = listOf(session)).toSimklProgressEntries().single()
+
+        // A high percentage alone is not a finished watch either: what ends a playback is the credits
+        // marker, and a watch the account recorded reaches Continue Watching through the watched
+        // history, which supersedes this row.
+        assertFalse(entry.isCompleted)
+        assertEquals(96.0f, entry.progressPercent)
     }
 
     @Test

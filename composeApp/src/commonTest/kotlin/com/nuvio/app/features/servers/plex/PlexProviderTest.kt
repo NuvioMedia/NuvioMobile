@@ -187,7 +187,7 @@ class PlexProviderTest {
     }
 
     private val movieItem = """{"MediaContainer":{"Metadata":[{"ratingKey":"10","key":"/library/metadata/10","type":"movie","title":"Heat","duration":600000,
-        "Media":[{"id":1,"videoResolution":"4k","videoCodec":"hevc","audioCodec":"truehd","audioChannels":8,"container":"mkv",
+        "Media":[{"id":1,"videoResolution":"4k","videoCodec":"hevc","audioCodec":"truehd","audioChannels":8,"bitrate":24000,"container":"mkv",
           "Part":[{"id":5,"key":"/library/parts/5/123/file.mkv","file":"/media/Heat.mkv","size":1000,
             "Stream":[
               {"id":100,"streamType":2,"codec":"truehd","languageCode":"eng","displayTitle":"English (TRUEHD 7.1)","selected":true},
@@ -209,6 +209,24 @@ class PlexProviderTest {
         assertEquals("4K", candidate.title)
         assertEquals("HEVC • TrueHD 7.1 • MKV", candidate.description)
         assertEquals("Heat.mkv", candidate.filename)
+        assertEquals(2160, candidate.media.resolution)
+        assertEquals("HEVC", candidate.media.videoCodec)
+        assertEquals(24_000L, candidate.media.bitrateKbps)
+        assertEquals(listOf("English (TRUEHD 7.1)", "eng", "TrueHD", "TrueHD", "7.1"), candidate.media.labels)
+    }
+
+    @Test
+    fun leavesTrackTitlesOutOfTheFormatterLabels() = runTest {
+        // A track's title is its owner's free text, which Plex also puts in front of extendedDisplayTitle.
+        val commentary = "{\"id\":103,\"streamType\":2,\"codec\":\"ac3\",\"languageCode\":\"eng\"," +
+            "\"title\":\"Commentary with Stan Lee\",\"displayTitle\":\"English (AC3 Stereo)\"," +
+            "\"extendedDisplayTitle\":\"Commentary with Stan Lee (English AC3 Stereo)\"},"
+        val (plex, _) = provider { ok(movieItem.replace("\"Stream\":[", "\"Stream\":[$commentary")) }
+
+        val labels = plex.candidates(session, "10").single().media.labels
+
+        assertTrue(labels.none { "Stan" in it || "Commentary" in it }, labels.toString())
+        assertTrue("English AC3 Stereo" in labels, labels.toString())
     }
 
     @Test

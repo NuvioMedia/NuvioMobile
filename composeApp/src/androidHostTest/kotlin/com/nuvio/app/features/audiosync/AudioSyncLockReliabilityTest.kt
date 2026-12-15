@@ -97,6 +97,134 @@ class AudioSyncLockReliabilityTest {
         assertTrue(!AudioSyncTracker.isLockable(unit, segments, known, track, tiedAlike))
     }
 
+    @Test
+    fun sparseDialogueNeedsConsistentStartsBeforeConfirmingAPalConversion() {
+        val scale = 25.0 / 23.976
+        val shift = 1_600.0
+        val scenes = listOf(60_000L, 590_000L, 1_410_000L)
+        val random = Random(5231)
+        val cues = scenes.flatMap { scene ->
+            List(4) { i ->
+                val start = scene + i * 10_000L + random.nextLong(5_000)
+                Triple(start, start + random.nextLong(1_500, 3_000), "line")
+            }
+        }
+        val speech = speechFor(cues, SubtitleSyncSegment(0L, scale, shift), Random(5232))
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val tracker = AudioSyncTracker(track)
+        val heard = SpeechTimeline()
+        val frameMs = SpeechTimeline.FRAME_DURATION_MS
+        for (scene in scenes) {
+            val first = ((scene * scale - 5_000) / frameMs).toInt()
+            val end = first + (60_000 / frameMs).toInt()
+            speech.snapshot(first, end).forEachIndexed { index, p -> heard.record(first + index, p) }
+            tracker.update(heard, 0L)
+            if (scene != scenes.last()) assertTrue(tracker.model == null)
+        }
+        val segment = assertNotNull(tracker.model).segments.single()
+        assertEquals(scale, segment.scale)
+        assertTrue(abs(segment.shiftMs - shift) < 150.0)
+    }
+
+    @Test
+    fun silentOpeningWithSpottedDialogueRestoresSeparationAndLocks() {
+        // 90 s silent opening plus three dense dialogue spots: global centering turns the
+        // silent/speech contrast into a wide plateau across lags, while per-window centering
+        // removes the between-segment mean difference and restores peak separation.
+        val shift = 8_500.0
+        val spotStarts = listOf(15 * 60_000L, 40 * 60_000L, 65 * 60_000L)
+        val cues = denseCues(Random(801), durationMs = 75 * 60_000L)
+            .filter { (start, _, _) -> start >= 5 * 60_000L }
+        val speech = speechFor(cues, SubtitleSyncSegment(0L, 1.0, shift), Random(802))
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val heard = SpeechTimeline()
+        val frameMs = SpeechTimeline.FRAME_DURATION_MS
+        val silentFrames = (90_000 / frameMs).toInt()
+        for (f in 0 until silentFrames) heard.record(f, 0.02f)
+        val spotFrames = (30_000 / frameMs).toInt()
+        for (start in spotStarts) {
+            val first = (start / frameMs).toInt()
+            speech.snapshot(first, first + spotFrames).forEachIndexed { idx, p ->
+                if (!p.isNaN()) heard.record(first + idx, p)
+            }
+        }
+        val segments = heard.segments(maxFrames = AudioSyncTracker.MAX_ANALYSIS_FRAMES)
+        val globalEst = assertNotNull(
+            SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0)?.estimate(track),
+        )
+        val withinEst = assertNotNull(
+            SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0, perWindowCenter = true)?.estimate(track),
+        )
+        assertTrue(
+            withinEst.separation > globalEst.separation,
+            "within separation ${withinEst.separation} should exceed global ${globalEst.separation}",
+        )
+        val tracker = AudioSyncTracker(track)
+        tracker.update(heard, 90_000L)
+        val locked = assertNotNull(tracker.model, "within-window + speech-balanced halves should lock")
+        assertEquals(1.0, locked.segments.single().scale)
+        assertTrue(abs(locked.segments.single().shiftMs - shift) < 150.0, "shift ${locked.segments.single().shiftMs}")
+    }
+
+    @Test
+    fun singleSpeechRichSegmentCannotSelfConfirmViaSpeechBalancedHalves() {
+        // Only one 30 s spot contains speech while the other three stretches are silent.
+        // Splitting inside that single scene would let one coincidence confirm itself.
+        val shift = 3_200.0
+        val cues = syntheticCues(Random(901), durationMs = 30 * 60_000L)
+            .filter { (start, _, _) -> start in 10 * 60_000L..25 * 60_000L }
+        val speech = speechFor(cues, SubtitleSyncSegment(0L, 1.0, shift), Random(902))
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val heard = SpeechTimeline()
+        val frameMs = SpeechTimeline.FRAME_DURATION_MS
+        for (f in 0 until (90_000 / frameMs).toInt()) heard.record(f, 0.01f)
+        val spotFrames = (30_000 / frameMs).toInt()
+        for (silentStart in listOf(5 * 60_000L, 25 * 60_000L)) {
+            val first = (silentStart / frameMs).toInt()
+            for (i in 0 until spotFrames) heard.record(first + i, 0.01f)
+        }
+        val activeFirst = (15 * 60_000L / frameMs).toInt()
+        speech.snapshot(activeFirst, activeFirst + spotFrames).forEachIndexed { idx, p ->
+            if (!p.isNaN()) heard.record(activeFirst + idx, p)
+        }
+        val segments = heard.segments(maxFrames = AudioSyncTracker.MAX_ANALYSIS_FRAMES)
+        val known = segments.sumOf { it.knownFrames }
+        val prepared = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+        val est = assertNotNull(prepared.estimate(track, doubleArrayOf(1.0)))
+        assertTrue(!AudioSyncTracker.isLockable(est, segments, known, track), "single active segment must not lock")
+    }
+
+    @Test
+    fun refineDoesNotJumpMoreThanOneSecondOntoAdjacentLine() {
+        val cues = syntheticCues(Random(951), durationMs = 10 * 60_000L)
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val initialShift = 0.0
+        val movedShift = 1_250.0
+        val initialSpeech = speechFor(cues, SubtitleSyncSegment(0L, 1.0, initialShift), Random(952))
+        val movedSpeech = speechFor(cues, SubtitleSyncSegment(0L, 1.0, movedShift), Random(953))
+        val frameMs = SpeechTimeline.FRAME_DURATION_MS
+        val live = SpeechTimeline()
+        val lockFrames = (3 * 60_000L / frameMs).toInt()
+        initialSpeech.snapshot(0, lockFrames).forEachIndexed { idx, p ->
+            if (!p.isNaN()) live.record(idx, p)
+        }
+        val tracker = AudioSyncTracker(track)
+        tracker.update(live, 3 * 60_000L)
+        val locked = assertNotNull(tracker.model, "initial audio should lock")
+        assertTrue(abs(locked.segments.single().shiftMs - initialShift) < 120.0)
+
+        // Replace with audio shifted by 1.25 s (inside REFINE_RANGE_MS=1.5 s but beyond 1 s).
+        val shiftedTimeline = SpeechTimeline()
+        movedSpeech.snapshot(0, lockFrames).forEachIndexed { idx, p ->
+            if (!p.isNaN()) shiftedTimeline.record(idx, p)
+        }
+        val outcome = tracker.update(shiftedTimeline, 3 * 60_000L)
+        assertTrue(
+            outcome !is AudioSyncTracker.Outcome.Refined,
+            "refine must not jump > 1 s (outcome=$outcome)",
+        )
+    }
+
     private fun syntheticCues(random: Random, durationMs: Long): List<Triple<Long, Long, String>> {
         val cues = mutableListOf<Triple<Long, Long, String>>()
         var t = 5_000L + random.nextLong(20_000L)

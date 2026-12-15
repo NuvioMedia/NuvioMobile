@@ -1,7 +1,5 @@
 package com.nuvio.app
 
-import com.nuvio.app.features.settings.PreloadAppBrandWordmark
-import com.nuvio.app.features.settings.ThemeSettingsRepository
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.MutableTransitionState
@@ -25,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.auth.AuthRepository
@@ -42,11 +41,16 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.auth.AuthScreen
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.profiles.AvatarRepository
+import com.nuvio.app.features.profiles.RememberedStartup
+import com.nuvio.app.features.profiles.rememberedStartup
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileEditScreen
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.ProfileSelectionScreen
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
+import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.settings.rememberPreloadedWordmark
+import com.nuvio.app.features.settings.wordmarkResource
 import com.nuvio.app.navigation.AppRoute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -80,7 +84,8 @@ internal fun AppGate(
     nativeProfileSwitcherController: NativeProfileSwitcherController?,
     appGateController: AppGateController?,
 ) {
-    PreloadAppBrandWordmark()
+    val wordmark = rememberPreloadedWordmark(launchWordmarkIcon)
+    val launchIcon = LocalLaunchIcon.current
     if (bypassAppGate) {
         MainAppContent(
             initialTab = initialTab,
@@ -152,6 +157,7 @@ internal fun AppGate(
 
     var gateScreen by rememberSaveable { mutableStateOf(AppGateScreen.Loading.name) }
     var editingProfile by remember { mutableStateOf<NuvioProfile?>(null) }
+    var startupUnlockProfileIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var autoSkipProfileSelection by rememberSaveable { mutableStateOf(false) }
     var profileSelectionLoading by rememberSaveable { mutableStateOf(false) }
     var pendingProfileIndex by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -160,6 +166,12 @@ internal fun AppGate(
     var mainContentStarted by rememberSaveable { mutableStateOf(false) }
     var renderedContentReady by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var introPending by rememberSaveable {
+        mutableStateOf(
+            ownsAppRuntime && wordmark == launchIcon.wordmarkResource &&
+                scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f,
+        )
+    }
     val externalMainContentReady = if (!renderMainContent && appGateController != null) {
         val ready by appGateController.mainContentReady.collectAsStateWithLifecycle()
         ready
@@ -243,27 +255,14 @@ internal fun AppGate(
         renderMainContent,
         gateScreen,
         externalMainContentReady,
+        introPending,
         onMainContentVisibleChanged,
     ) {
         if (!renderMainContent) {
             onMainContentVisibleChanged?.invoke(
-                gateScreen == AppGateScreen.Main.name && externalMainContentReady,
+                gateScreen == AppGateScreen.Main.name && externalMainContentReady && !introPending,
             )
         }
-    }
-
-    fun rememberedStartupProfile(profiles: List<NuvioProfile>): NuvioProfile? {
-        val currentProfileState = ProfileRepository.state.value
-        if (
-            !currentProfileState.rememberLastProfileEnabled ||
-            !currentProfileState.hasEverSelectedProfile
-        ) {
-            return null
-        }
-
-        return profiles
-            .find { it.profileIndex == ProfileRepository.activeProfileId }
-            ?.takeUnless { it.pinEnabled }
     }
 
     fun selectProfile(profile: NuvioProfile, sync: Boolean) {
@@ -298,6 +297,30 @@ internal fun AppGate(
         }
     }
 
+    fun handleRememberedStartup(profiles: List<NuvioProfile>, sync: Boolean): Boolean {
+        val state = ProfileRepository.state.value
+        when (val startup = rememberedStartup(
+            profiles, state.rememberLastProfileEnabled, state.hasEverSelectedProfile, ProfileRepository.activeProfileId,
+        )) {
+            RememberedStartup.None -> {
+                startupUnlockProfileIndex = null
+                return false
+            }
+            is RememberedStartup.Enter -> {
+                startupUnlockProfileIndex = null
+                selectProfile(startup.profile, sync)
+                gateScreen = AppGateScreen.Main.name
+                autoSkipProfileSelection = false
+            }
+            is RememberedStartup.Unlock -> {
+                startupUnlockProfileIndex = startup.profile.profileIndex
+                autoSkipProfileSelection = true
+                gateScreen = AppGateScreen.ProfileSelection.name
+            }
+        }
+        return true
+    }
+
     fun enterProfileGate(profiles: List<NuvioProfile>, syncOnEnter: Boolean) {
         profileSelectionLoading = false
         if (profiles.isEmpty()) {
@@ -306,12 +329,7 @@ internal fun AppGate(
             return
         }
 
-        rememberedStartupProfile(profiles)?.let { profile ->
-            selectProfile(profile, sync = syncOnEnter)
-            gateScreen = AppGateScreen.Main.name
-            autoSkipProfileSelection = false
-            return
-        }
+        if (handleRememberedStartup(profiles, syncOnEnter)) return
 
         autoSkipProfileSelection = true
         if (profiles.size == 1) {
@@ -386,12 +404,7 @@ internal fun AppGate(
             autoSkipProfileSelection &&
             gateScreen == AppGateScreen.ProfileSelection.name
         ) {
-            rememberedStartupProfile(profileState.profiles)?.let { profile ->
-                selectProfile(profile, sync = true)
-                gateScreen = AppGateScreen.Main.name
-                autoSkipProfileSelection = false
-                return@LaunchedEffect
-            }
+            if (handleRememberedStartup(profileState.profiles, sync = true)) return@LaunchedEffect
 
             if (profileState.profiles.size != 1) return@LaunchedEffect
 
@@ -405,7 +418,7 @@ internal fun AppGate(
     }
 
     val mainContentReady = if (renderMainContent) renderedContentReady else externalMainContentReady
-    val launchScreenVisible = when (gateScreen) {
+    val launchScreenVisible = introPending || when (gateScreen) {
         AppGateScreen.Loading.name, AppGateScreen.ProfileSelection.name -> true
         AppGateScreen.Main.name -> profileSelectionLoading || !mainContentReady
         else -> false
@@ -417,7 +430,7 @@ internal fun AppGate(
     var launchScreenShowsProfiles by remember { mutableStateOf(false) }
     if (launchScreenVisible) {
         launchScreenShowsProfiles =
-            gateScreen == AppGateScreen.ProfileSelection.name && !profileSelectionLoading
+            !introPending && gateScreen == AppGateScreen.ProfileSelection.name && !profileSelectionLoading
     }
 
     LaunchedEffect(
@@ -439,9 +452,10 @@ internal fun AppGate(
         )
     }
 
+    val showAuth = gateScreen == AppGateScreen.Auth.name
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = gateScreen,
+            targetState = if (introPending && showAuth) AppGateScreen.Loading.name else gateScreen,
             label = "app_gate",
             transitionSpec = {
                 val enter = if (targetState == AppGateScreen.Main.name) {
@@ -527,7 +541,9 @@ internal fun AppGate(
             } else {
                 fadeIn(tween(400))
             },
-            exit = fadeOut(tween(400)),
+            exit = fadeOut(
+                tween(if (showAuth) NuvioTokens.Motion.fastMillis else NuvioTokens.Motion.slowMillis),
+            ),
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(NuvioTokens.Z.dialog),
@@ -537,8 +553,10 @@ internal fun AppGate(
                     ?.let { index -> profileState.profiles.firstOrNull { it.profileIndex == index } }
                     ?: profileState.activeProfile
                     ?: profileState.profiles.firstOrNull(),
-                backdropVisible = gateScreen != AppGateScreen.Loading.name,
+                backdropVisible = !introPending && !showAuth && gateScreen != AppGateScreen.Loading.name,
                 showProfiles = launchScreenShowsProfiles,
+                playIntro = introPending,
+                onIntroFinished = { introPending = false },
                 onLoadingShown = ::completeProfileSelection,
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -563,6 +581,7 @@ internal fun AppGate(
                         ) {
                             profileSelectionLoading = true
                             skipProfileSelectionEnterAnimation = false
+                            startupUnlockProfileIndex = null
                             startProfileSelection(profile.profileIndex)
                         }
                     },
@@ -576,6 +595,7 @@ internal fun AppGate(
                         skipProfileSelectionEnterAnimation = false
                         gateScreen = AppGateScreen.ProfileEdit.name
                     },
+                    startupUnlockProfileIndex = startupUnlockProfileIndex,
                     interactionEnabled = !profileSelectionLoading,
                     onBack = onBack,
                     activeProfileIndex = if (autoSkipProfileSelection) null else profileState.activeProfile?.profileIndex,

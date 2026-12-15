@@ -3,6 +3,7 @@
     <string name="compose_settings_page_usenet">Usenet</string>
     <string name="settings_licenses_attributions_usenet_title">Mecanismo Usenet do Nuvio</string>
     <string name="settings_licenses_attributions_usenet_body">Transmite lançamentos NZB dos seus provedores NNTP. Roda como programa separado neste dispositivo; os avisos de terceiros acompanham o app.</string>
+    <string name="settings_licenses_attributions_usenet_body_ios">Transmite lançamentos NZB dos seus provedores NNTP. Integrado ao app; seus avisos de terceiros estão no repositório.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Provedores, indexadores, reprodução e diagnósticos</string>
     <string name="usenet_builtin_addon_title">Usenet embutido</string>
@@ -388,6 +389,10 @@
     <string name="usenet_stats_first_byte">Primeiro byte</string>
     <string name="usenet_stats_sessions">Sessões</string>
     <string name="usenet_stats_sessions_failed">%1$d (%2$d não abriram)</string>
+    <plurals name="usenet_stats_releases_average">
+        <item quantity="one">%1$s · %2$d lançamento em média</item>
+        <item quantity="other">%1$s · %2$d lançamentos em média</item>
+    </plurals>
     <string name="usenet_provider_tune">Ajustar conexões</string>
     <string name="usenet_provider_tune_description">Encontra o limite de conexões, a porta e a cota de conexões que funcionam melhor nesta rede.</string>
     <string name="usenet_provider_tune_data_warning">Usa muitos dados: muitas vezes mais de 1 GB, e até cerca de 4 GB em uma linha rápida. Isso consome de uma conta por bloco e, em dados móveis, do seu plano.</string>

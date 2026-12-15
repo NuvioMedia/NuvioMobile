@@ -7,6 +7,13 @@ import kotlinx.serialization.Transient
 
 const val MAX_PROFILES = 6
 
+enum class ProfileCreationResult {
+    Created,
+    Failed,
+    LimitReached,
+    SignInRequired,
+}
+
 @Serializable
 data class NuvioProfile(
     val id: String = "",

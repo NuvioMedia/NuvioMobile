@@ -34,6 +34,7 @@ object DebridSettingsRepository {
     private var streamPreferences = DebridStreamPreferences()
     private var streamNameTemplate = DebridStreamFormatterDefaults.NAME_TEMPLATE
     private var streamDescriptionTemplate = DebridStreamFormatterDefaults.DESCRIPTION_TEMPLATE
+    private var formatServerResults = false
 
     fun ensureLoaded() {
         if (hasLoaded) return
@@ -225,6 +226,14 @@ object DebridSettingsRepository {
         DebridSettingsStorage.saveStreamDescriptionTemplate(streamDescriptionTemplate)
     }
 
+    fun setFormatServerResults(value: Boolean) {
+        ensureLoaded()
+        if (formatServerResults == value) return
+        formatServerResults = value
+        publish()
+        DebridSettingsStorage.saveFormatServerResults(value)
+    }
+
     fun resetStreamTemplates() {
         setStreamTemplates(
             nameTemplate = DebridStreamFormatterDefaults.NAME_TEMPLATE,
@@ -340,6 +349,7 @@ object DebridSettingsRepository {
                 ?: DebridStreamFormatterDefaults.DESCRIPTION_TEMPLATE,
             DebridTemplateKind.DESCRIPTION,
         )
+        formatServerResults = DebridSettingsStorage.loadFormatServerResults() ?: false
         publish()
     }
 
@@ -359,6 +369,7 @@ object DebridSettingsRepository {
             streamPreferences = streamPreferences,
             streamNameTemplate = streamNameTemplate,
             streamDescriptionTemplate = streamDescriptionTemplate,
+            formatServerResults = formatServerResults,
         )
     }
 
@@ -390,6 +401,8 @@ object DebridSettingsRepository {
         return when {
             trimmed.isBlank() -> ""
             kind == DebridTemplateKind.NAME && trimmed == DebridStreamFormatterDefaults.LEGACY_NAME_TEMPLATE -> ""
+            kind == DebridTemplateKind.NAME && trimmed == DebridStreamFormatterDefaults.PREVIOUS_NAME_TEMPLATE ->
+                DebridStreamFormatterDefaults.NAME_TEMPLATE
             kind == DebridTemplateKind.DESCRIPTION && trimmed == DebridStreamFormatterDefaults.LEGACY_DESCRIPTION_TEMPLATE -> ""
             else -> value
         }

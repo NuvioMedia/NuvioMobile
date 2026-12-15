@@ -415,7 +415,7 @@
     <string name="compose_catalog_subtitle_simkl_library">قائمة مشاهدة Simkl</string>
     <string name="compose_nav_home">الرئيسية</string>
     <string name="compose_nav_library">المكتبة</string>
-    <string name="compose_nav_profile">الملف الشخصي</string>
+    <string name="compose_nav_profile">ملفي</string>
     <string name="compose_nav_search">بحث</string>
     <string name="compose_player_audio_tracks">المسارات الصوتية</string>
     <string name="compose_player_audio">الصوت</string>

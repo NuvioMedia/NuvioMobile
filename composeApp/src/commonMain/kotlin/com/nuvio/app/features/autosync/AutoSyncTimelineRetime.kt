@@ -74,6 +74,8 @@ internal object AutoSyncTimelineRetimer {
     private const val ACTIVITY_TIE_SCORE_EPSILON = 0.002
     private const val ACTIVITY_TIE_MAX_SPREAD_MS = 3_000L
     private const val START_AGREEMENT_TOLERANCE_MS = 200L
+    private const val ESTIMATED_END_UNIT_SCALE_MIN_START_AGREEMENT = 0.28
+    private const val ESTIMATED_END_UNIT_SCALE_START_AGREEMENT_MARGIN = 0.10
     private const val ACTIVITY_MAX_CUE_DURATION_MS = 20_000L
     private const val ACTIVITY_MAX_TIMELINE_MS = 8L * 60L * 60L * 1_000L
     private const val ACTIVITY_MIN_SCORE = 0.55
@@ -448,6 +450,60 @@ internal object AutoSyncTimelineRetimer {
         var activityMarginAccepted =
             candidateActivityMargin >= requiredActivityMargin ||
                 (delayOnly != null && effectiveAllowAmbiguousMargin)
+
+        // When MKV cue ends are estimated (no CueDuration), a dense reference activity curve can
+        // saturate and let a near-1.0 stretch (e.g. 0.999 / 1.001) edge out scale 1.0 on overlap
+        // without achieving a confident margin. If that stretched alignment is already rejected on
+        // margin while scale 1.0 ties on fine overlap and clearly wins on cue start agreement,
+        // evaluate the delay-only candidate so structural DP can decide.
+        if (
+            !activityMarginAccepted &&
+            delayOnly == null &&
+            referenceEstimatedEndStartsMs.isNotEmpty() &&
+            alignment.scale != 1.0 &&
+            abs(alignment.scale - 1.0) <= DELAY_ONLY_SCALE_TOLERANCE &&
+            alignment.delayOnlySeed != null &&
+            referenceActivity.starts.isNotEmpty() &&
+            targetActivity.starts.isNotEmpty()
+        ) {
+            val unitDelayOnly = precomputedDelayOnly ?: findDelayOnlyAlignmentPrepared(
+                referenceActivity = referenceActivity,
+                targetActivity = targetActivity,
+                targetSize = target.size,
+                allowAmbiguousMargin = allowAmbiguousDelayOnlyMargin,
+                seed = alignment.delayOnlySeed,
+                allowStableSegmentMarginOverride = !allowAmbiguousDelayOnlyMargin,
+                cancellationCheck = cancellationCheck,
+            )
+            if (unitDelayOnly != null && alignment.score - unitDelayOnly.score <= ACTIVITY_TIE_SCORE_EPSILON) {
+                val unitStartAgree = startAgreement(
+                    referenceActivity.starts,
+                    targetActivity.starts,
+                    1.0,
+                    unitDelayOnly.offsetMs.roundToLong(),
+                )
+                val stretchedStartAgree = startAgreement(
+                    referenceActivity.starts,
+                    targetActivity.starts,
+                    alignment.scale,
+                    alignment.interceptMs.roundToLong(),
+                )
+                if (
+                    unitStartAgree >= ESTIMATED_END_UNIT_SCALE_MIN_START_AGREEMENT &&
+                    unitStartAgree >= stretchedStartAgree + ESTIMATED_END_UNIT_SCALE_START_AGREEMENT_MARGIN
+                ) {
+                    delayOnly = unitDelayOnly
+                    candidateScale = 1.0
+                    candidateInterceptMs = unitDelayOnly.offsetMs
+                    candidateActivityScore = unitDelayOnly.score
+                    candidateActivityMargin = unitDelayOnly.margin
+                    effectiveAllowAmbiguousMargin =
+                        allowAmbiguousDelayOnlyMargin || unitDelayOnly.stableSegmentMarginOverride
+                    activityMarginAccepted =
+                        candidateActivityMargin >= requiredActivityMargin || effectiveAllowAmbiguousMargin
+                }
+            }
+        }
 
         // Two-tier wide-offset fallback (±180s -> ±600s) for long recaps or extended intros,
         // paid only when the normal ±180s corridor fails AND a cheap stride-2 outer-wing probe

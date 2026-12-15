@@ -38,7 +38,15 @@ data class DetailRoute(
     val type: String,
     val id: String,
     override val title: String? = null,
+    val episodeFocus: DetailEpisodeFocus? = null,
 ) : AppRoute
+
+@Serializable
+data class DetailEpisodeFocus(
+    val videoId: String,
+    val seasonNumber: Int?,
+    val episodeNumber: Int?,
+)
 
 @Serializable
 data class PersonDetailRoute(
@@ -72,6 +80,9 @@ data class SettingsPageRoute(
 
 @Serializable
 data class HomescreenSettingsRoute(override val title: String = "") : SettingsDestinationRoute
+
+@Serializable
+data class CatalogsSettingsRoute(override val title: String = "") : SettingsDestinationRoute
 
 @Serializable
 data class MetaScreenSettingsRoute(override val title: String = "") : SettingsDestinationRoute

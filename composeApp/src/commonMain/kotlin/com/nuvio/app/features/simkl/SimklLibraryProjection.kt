@@ -112,6 +112,7 @@ internal fun SimklSyncSnapshot.libraryMembershipLookup(): LibraryMembershipLooku
     val keys = HashSet<String>()
     entries.forEach { entry ->
         if (simklLibraryStatusDefinitions.none { definition -> definition.status == entry.status }) return@forEach
+        if (entry.status == SimklListStatus.DROPPED) return@forEach
         val media = entry.media ?: return@forEach
         val type = if (entry.mediaType == SimklMediaType.MOVIES || entry.animeType == "movie") "movie" else "series"
         media.canonicalContentId()?.let { contentId -> keys += "$type|${contentId.lowercase()}" }

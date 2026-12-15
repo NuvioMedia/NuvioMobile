@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tracking.TRACKING_COMPLETION_BAR_PERCENT
 import com.nuvio.app.features.tracking.TrackingMediaKind
 import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -102,6 +103,11 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
     private var lastScrobbleStamp: ScrobbleStamp? = null
     private val minSendIntervalMs = 8_000L
     private val progressWindow = 1.5f
+    /*
+     * A playback that stops above the bar, resumes and ends again reports two completions. The
+     * player's run id lets the repeat be dropped without touching a later, separate viewing.
+     */
+    private var lastCompletedPlaybackId = 0L
     private val maxStopRetries = 2
     private val retryDelayMs = 1_500L
     private val serverOverloadedRetryDelayMs = 5_000L
@@ -117,13 +123,37 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
         action: TrackingScrobbleAction,
         event: TrackingScrobbleEvent,
     ) {
+        /*
+         * A playback that resumes above the completion bar is not a new viewing here. The player
+         * sends the start for the trackers that report a "watching now" state, and this one skips
+         * it: Trakt would otherwise record the same watch twice, once through the start and once
+         * through the stop that ends the playback.
+         */
+        if (
+            action == TrackingScrobbleAction.START &&
+            event.progressPercent >= TRACKING_COMPLETION_BAR_PERCENT
+        ) {
+            return
+        }
+        val completesPlayback = action == TrackingScrobbleAction.STOP &&
+            event.progressPercent >= TRACKING_COMPLETION_BAR_PERCENT
+        if (
+            completesPlayback &&
+            event.playbackId != 0L &&
+            event.playbackId == lastCompletedPlaybackId
+        ) {
+            return
+        }
         val item = buildItem(event.media) ?: return
-        sendScrobble(
+        val written = sendScrobble(
             profileId = profileId,
             action = action.wireValue,
             item = item,
             progressPercent = event.progressPercent.toFloat(),
         )
+        if (completesPlayback && written && event.playbackId != 0L) {
+            lastCompletedPlaybackId = event.playbackId
+        }
     }
 
     suspend fun scrobbleStart(profileId: Int, item: TraktScrobbleItem, progressPercent: Float) {
@@ -229,12 +259,12 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
         action: String,
         item: TraktScrobbleItem,
         progressPercent: Float,
-    ) {
-        if (ProfileRepository.activeProfileId != profileId) return
-        val headers = authorizedHeaders() ?: return
-        if (ProfileRepository.activeProfileId != profileId) return
+    ): Boolean {
+        if (ProfileRepository.activeProfileId != profileId) return false
+        val headers = authorizedHeaders() ?: return false
+        if (ProfileRepository.activeProfileId != profileId) return false
         val clampedProgress = progressPercent.coerceIn(0f, 100f)
-        if (shouldSkip(profileId, action, item.itemKey, clampedProgress)) return
+        if (shouldSkip(profileId, action, item.itemKey, clampedProgress)) return false
 
         val url = "$BASE_URL/scrobble/$action"
         val requestBody = json.encodeToString(buildRequestBody(item, clampedProgress))
@@ -278,7 +308,7 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
                     delay(retryDelayMs * attempt)
                     continue
                 }
-                return
+                return false
             }
 
             log.d {
@@ -320,10 +350,10 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
             log.w {
                 "Failed Trakt scrobble $action: HTTP ${response.status} ${response.statusText.ifBlank { "<no-status-text>" }}"
             }
-            return
+            return false
         }
 
-        if (!wasSent) return
+        if (!wasSent) return false
 
         lastScrobbleStamp = ScrobbleStamp(
             profileId = profileId,
@@ -340,6 +370,7 @@ internal object TraktScrobbleRepository : TrackingScrobbler {
                     log.w { "Failed to commit Trakt scrobble stop: ${error.message}" }
                 }
         }
+        return true
     }
 
     private suspend fun commitStop(item: TraktScrobbleItem, resultAction: String?, progress: Float) {
