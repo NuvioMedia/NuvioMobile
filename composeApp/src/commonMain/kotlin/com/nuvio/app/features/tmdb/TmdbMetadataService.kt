@@ -927,13 +927,21 @@ object TmdbMetadataService {
         return updated
     }
 
-    internal suspend fun fetchPluginEnrichment(tmdbId: String, mediaType: String): TmdbEnrichment? =
-        fetchEnrichment(
-            tmdbId = tmdbId,
+    internal suspend fun fetchPluginEnrichment(tmdbId: String, mediaType: String): TmdbEnrichment? {
+        val trimmed = tmdbId.trim()
+        val resolvedId = if (trimmed.toIntOrNull() != null) {
+            trimmed
+        } else {
+            val imdbId = extractImdbId(trimmed) ?: return null
+            TmdbService.ensureTmdbId(imdbId, mediaType) ?: return null
+        }
+        return fetchEnrichment(
+            tmdbId = resolvedId,
             mediaType = normalizeMetaType(mediaType),
             language = "en",
             settings = TmdbSettings(),
         )
+    }
 
     private suspend fun fetchEnrichment(
         tmdbId: String,
@@ -2282,3 +2290,10 @@ internal data class TmdbDiscoverResult(
     @SerialName("vote_average") val voteAverage: Double? = null,
     @SerialName("vote_count") val voteCount: Int? = null,
 )
+
+private val STRICT_IMDB_ID_REGEX = Regex("^tt\\d+$")
+
+internal fun extractImdbId(rawId: String): String? {
+    val candidate = rawId.trim().substringBefore(':')
+    return candidate.takeIf { STRICT_IMDB_ID_REGEX.matches(it) }
+}

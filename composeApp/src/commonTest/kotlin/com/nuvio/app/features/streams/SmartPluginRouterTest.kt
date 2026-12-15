@@ -5,6 +5,7 @@ import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
 import com.nuvio.app.features.plugins.PluginsUiState
 import com.nuvio.app.features.tmdb.TmdbEnrichment
+import com.nuvio.app.features.tmdb.extractImdbId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -728,5 +729,91 @@ class SmartPluginRouterTest {
 
         assertFalse(list.isEmpty())
         assertEquals(500, list.snapshot().size)
+    }
+
+    @Test
+    fun extractImdbIdParsesOnlyStrictTtIds() {
+        assertEquals("tt26743760", extractImdbId("tt26743760:3:6"))
+        assertEquals("tt123", extractImdbId("tt123"))
+        assertNull(extractImdbId("tmdb:5"))
+        assertNull(extractImdbId("12345"))
+        assertNull(extractImdbId("kitsu:7"))
+    }
+
+    @Test
+    fun animeIdPrefixRoutesAsAnimeWithoutCallingEnrichmentFetcher() = runTest {
+        var fetcherCalls = 0
+        val coordinator = NrFallbackCoordinator(
+            enrichmentFetcher = { _, _ ->
+                fetcherCalls++
+                null
+            },
+            metaProvider = { null },
+        )
+        val allScrapers = listOf(
+            scraper("1", "AnimeBlkom"),
+            scraper("2", "Top Cinema"),
+        )
+        val outcome = coordinator.resolveRoutingPlan(
+            type = "series",
+            videoId = "kitsu:12345:1",
+            parentMetaId = null,
+            allEnabledScrapers = allScrapers,
+            pluginUiState = PluginsUiState(),
+        )
+        assertEquals(0, fetcherCalls)
+        assertEquals(listOf("AnimeBlkom"), outcome.primaryGroups.flatMap { it.scrapers }.map { it.name })
+        assertEquals(listOf("Top Cinema"), outcome.fallbackGroups.flatMap { it.scrapers }.map { it.name })
+    }
+
+    @Test
+    fun injectedTimeoutFailsOpenWhenEnrichmentExceedsWindow() = runTest {
+        val coordinator = NrFallbackCoordinator(
+            enrichmentFetcher = { _, _ ->
+                delay(500L)
+                enrichment(originalTitle = null, localizedTitle = null, genres = listOf("Animation"), countries = listOf("JP"), language = "ja")
+            },
+            metaProvider = { null },
+            enrichmentTimeoutMs = 50L,
+        )
+        val allScrapers = listOf(
+            scraper("1", "AnimeBlkom"),
+            scraper("2", "Top Cinema"),
+        )
+        val outcome = coordinator.resolveRoutingPlan(
+            type = "series",
+            videoId = "tt26743760:3:6",
+            parentMetaId = "tt26743760",
+            allEnabledScrapers = allScrapers,
+            pluginUiState = PluginsUiState(),
+        )
+        assertEquals(listOf("AnimeBlkom", "Top Cinema"), outcome.primaryGroups.flatMap { it.scrapers }.map { it.name })
+        assertTrue(outcome.fallbackGroups.isEmpty())
+    }
+
+    @Test
+    fun coldWindow2500msRoutesAnimeIntoPrimaryAndFallbackWhenEnrichmentSucceeds() = runTest {
+        val animeNames = listOf(
+            "WitAnime", "AnimeBlkom", "AnimeWitcher", "RistoAnime",
+            "AnimeRift", "Anime4Up", "TukTukVip", "anime-phoenix", "Animerco",
+        )
+        val allScrapers = animeNames.mapIndexed { idx, name -> scraper("a$idx", name) } +
+            (1..34).map { idx -> scraper("o$idx", "OtherProvider$idx") }
+        val coordinator = NrFallbackCoordinator(
+            enrichmentFetcher = { _, _ ->
+                enrichment(originalTitle = null, localizedTitle = null, genres = listOf("Animation"), countries = listOf("JP"), language = "ja")
+            },
+            metaProvider = { null },
+            enrichmentTimeoutMs = 2_500L,
+        )
+        val outcome = coordinator.resolveRoutingPlan(
+            type = "series",
+            videoId = "tt26743760:3:6",
+            parentMetaId = "tt26743760",
+            allEnabledScrapers = allScrapers,
+            pluginUiState = PluginsUiState(),
+        )
+        assertEquals(9, outcome.primaryGroups.sumOf { it.scrapers.size })
+        assertEquals(34, outcome.fallbackGroups.sumOf { it.scrapers.size })
     }
 }

@@ -80,6 +80,7 @@ internal class NrFallbackCoordinator(
         TmdbMetadataService::fetchPluginEnrichment,
     private val metaProvider: () -> com.nuvio.app.features.details.MetaDetails? =
         { MetaDetailsRepository.uiState.value.meta },
+    private val enrichmentTimeoutMs: Long = 300L,
 ) {
     private val animeMapLog = Logger.withTag("AnimeMap")
     private var fallbackJob: Job? = null
@@ -115,9 +116,14 @@ internal class NrFallbackCoordinator(
                     val targetParent = parentMetaId ?: videoId.substringBefore(':')
                     meta.id == targetParent || meta.imdbId == targetParent
                 }
+            val hasAnimeIdPrefix = listOfNotNull(videoId, parentMetaId).any { id ->
+                id.startsWith("kitsu:", ignoreCase = true) ||
+                    id.startsWith("mal:", ignoreCase = true) ||
+                    id.startsWith("anilist:", ignoreCase = true)
+            }
             var timedOut = false
-            val enrichment = if (currentMeta == null && allEnabledScrapers.isNotEmpty()) {
-                val fetched = withTimeoutOrNull(300L) {
+            val enrichment = if (currentMeta == null && !hasAnimeIdPrefix && allEnabledScrapers.isNotEmpty()) {
+                val fetched = withTimeoutOrNull(enrichmentTimeoutMs) {
                     enrichmentFetcher(
                         pluginContentId(videoId = videoId, season = null, episode = null),
                         type,
@@ -128,9 +134,9 @@ internal class NrFallbackCoordinator(
             } else {
                 null
             }
-            if (currentMeta == null && timedOut && allEnabledScrapers.isNotEmpty()) {
+            if (currentMeta == null && !hasAnimeIdPrefix && timedOut && allEnabledScrapers.isNotEmpty()) {
                 animeMapLog.i {
-                    "SmartPluginRouter: fail-open (300ms timeout) elapsed=${startMs.elapsedNow().inWholeMilliseconds}ms primary=${allEnabledScrapers.size}"
+                    "SmartPluginRouter: fail-open (${enrichmentTimeoutMs}ms timeout) elapsed=${startMs.elapsedNow().inWholeMilliseconds}ms primary=${allEnabledScrapers.size}"
                 }
                 failOpenPlan
             } else {

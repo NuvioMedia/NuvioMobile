@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private const val ENRICHMENT_ROUTING_TIMEOUT_MS = 2_500L
+
 object StreamsRepository {
     private val log = Logger.withTag("StreamsRepo")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -45,7 +47,8 @@ object StreamsRepository {
     val retryingPluginIds: StateFlow<Set<String>> = _retryingPluginIds.asStateFlow()
 
     private var activeJob: Job? = null
-    private val nrFallback = NrFallbackCoordinator()
+    // Allow cold IMDb->TMDB lookup + enrichment when opening from Continue Watching without MetaDetails.
+    private val nrFallback = NrFallbackCoordinator(enrichmentTimeoutMs = ENRICHMENT_ROUTING_TIMEOUT_MS)
     private var fallbackCoordinatorOverride: NrFallbackCoordinator? = null
     private var pluginUiStateOverride: PluginsUiState? = null
     private var enabledScrapersProvider: ((String) -> List<PluginScraper>)? = null
