@@ -1,5 +1,7 @@
 package com.nuvio.app.features.mdblist
 
+import com.nuvio.app.features.details.MetaExternalRating
+
 data class MdbListSettings(
     val enabled: Boolean = false,
     val apiKey: String = "",
@@ -12,6 +14,7 @@ data class MdbListSettings(
     val useAudience: Boolean = true,
     val useMal: Boolean = true,
     val showOnHero: Boolean = false,
+    val ratingOrder: List<String> = MdbListMetadataService.PROVIDER_PRIORITY_ORDER,
     val accountScope: MdbListAuthScope? = null,
 ) {
     val hasApiKey: Boolean
@@ -45,5 +48,56 @@ data class MdbListSettings(
         }
 
     fun enabledProvidersInPriorityOrder(): List<String> =
-        MdbListMetadataService.PROVIDER_PRIORITY_ORDER.filter(::isProviderEnabled)
+        normalizeMdbListRatingOrder(ratingOrder).filter(::isProviderEnabled)
+}
+
+fun normalizeMdbListRatingOrder(order: List<String>): List<String> {
+    val validProviders = MdbListMetadataService.PROVIDER_PRIORITY_ORDER
+    val validSet = validProviders.toSet()
+    val seen = LinkedHashSet<String>(validProviders.size)
+    val normalized = ArrayList<String>(validProviders.size)
+    for (raw in order) {
+        val provider = raw.trim().lowercase()
+        if (provider in validSet && seen.add(provider)) {
+            normalized.add(provider)
+        }
+    }
+    for (provider in validProviders) {
+        if (seen.add(provider)) {
+            normalized.add(provider)
+        }
+    }
+    return normalized
+}
+
+fun parseMdbListRatingOrder(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return MdbListMetadataService.PROVIDER_PRIORITY_ORDER
+    return normalizeMdbListRatingOrder(raw.split(","))
+}
+
+fun formatMdbListRatingOrder(order: List<String>): String =
+    normalizeMdbListRatingOrder(order).joinToString(",")
+
+fun orderRatingsForDisplay(
+    ratings: List<MetaExternalRating>,
+    order: List<String> = emptyList(),
+    maxItems: Int = Int.MAX_VALUE,
+): List<MetaExternalRating> {
+    if (ratings.isEmpty() || maxItems <= 0) return emptyList()
+    if (order.isEmpty()) return ratings.take(maxItems)
+    val bySource = ratings.associateBy { it.source }
+    val ordered = ArrayList<MetaExternalRating>(ratings.size)
+    val seen = HashSet<String>(ratings.size)
+    for (source in order) {
+        val rating = bySource[source]
+        if (rating != null && seen.add(source)) {
+            ordered.add(rating)
+        }
+    }
+    for (rating in ratings) {
+        if (seen.add(rating.source)) {
+            ordered.add(rating)
+        }
+    }
+    return ordered.take(maxItems)
 }

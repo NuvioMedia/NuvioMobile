@@ -30,6 +30,7 @@ object MdbListSettingsRepository {
     private var useAudience = true
     private var useMal = true
     private var showOnHero = false
+    private var ratingOrder: List<String> = MdbListMetadataService.PROVIDER_PRIORITY_ORDER
 
     fun ensureLoaded() {
         MdbListTracker.ensureLoaded()
@@ -70,6 +71,31 @@ object MdbListSettingsRepository {
         showOnHero = value
         publish()
         MdbListSettingsStorage.saveShowOnHero(value)
+    }
+
+    fun setRatingOrder(order: List<String>) {
+        ensureLoaded()
+        val normalized = normalizeMdbListRatingOrder(order)
+        if (ratingOrder == normalized) return
+        ratingOrder = normalized
+        publish()
+        MdbListSettingsStorage.saveRatingOrder(formatMdbListRatingOrder(normalized))
+    }
+
+    fun moveRatingProvider(fromProviderId: String, toProviderId: String): Boolean {
+        ensureLoaded()
+        if (fromProviderId == toProviderId) return false
+        val current = normalizeMdbListRatingOrder(ratingOrder)
+        val fromIndex = current.indexOf(fromProviderId)
+        val toIndex = current.indexOf(toProviderId)
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return false
+        val reordered = current.toMutableList().apply {
+            add(toIndex, removeAt(fromIndex))
+        }
+        ratingOrder = reordered
+        publish()
+        MdbListSettingsStorage.saveRatingOrder(formatMdbListRatingOrder(reordered))
+        return true
     }
 
     fun setProviderEnabled(providerId: String, value: Boolean) {
@@ -125,6 +151,7 @@ object MdbListSettingsRepository {
         useAudience = MdbListSettingsStorage.loadUseAudience() ?: true
         useMal = MdbListSettingsStorage.loadUseMal() ?: true
         showOnHero = MdbListSettingsStorage.loadShowOnHero() ?: false
+        ratingOrder = parseMdbListRatingOrder(MdbListSettingsStorage.loadRatingOrder())
         publish()
     }
 
@@ -141,6 +168,7 @@ object MdbListSettingsRepository {
             useAudience = useAudience,
             useMal = useMal,
             showOnHero = showOnHero,
+            ratingOrder = ratingOrder,
         )
     }
 }
