@@ -411,7 +411,11 @@ object PlayerSettingsRepository {
                 ?: SubtitleStyleState.DEFAULT.useForcedSubtitles,
             showOnlyPreferredLanguages = PlayerSettingsStorage.loadSubtitleShowOnlyPreferredLanguages()
                 ?: SubtitleStyleState.DEFAULT.showOnlyPreferredLanguages,
-            appearance = decodeSubtitleAppearance(PlayerSettingsStorage.loadSubtitleAppearance()),
+            appearance = decodeSubtitleAppearance(PlayerSettingsStorage.loadSubtitleAppearance()).let { saved ->
+                val fontId = SubtitleFonts.currentId(saved.fontId)
+                if (fontId == saved.fontId) saved
+                else saved.copy(fontId = fontId).also { PlayerSettingsStorage.saveSubtitleAppearance(it.encode()) }
+            },
         )
         assSubtitleStyle = decodeAssSubtitleStyle(PlayerSettingsStorage.loadAssSubtitleStyle())
         streamReuseLastLinkEnabled = PlayerSettingsStorage.loadStreamReuseLastLinkEnabled() ?: false
