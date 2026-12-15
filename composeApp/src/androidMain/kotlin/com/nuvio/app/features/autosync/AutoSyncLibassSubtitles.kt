@@ -56,7 +56,9 @@ internal object AutoSyncLibassSubtitles {
             .setId(libassTrackId)
             .setSampleMimeType(MimeTypes.TEXT_SSA)
             .build()
-        withContext(autoSyncCpuDispatcher) { assHandler.replaceTrack(format, bytes) }
+        withContext(autoSyncCpuDispatcher) {
+            if (assHandler.hasExternalTrack()) assHandler.setExternalTrack(bytes) else assHandler.replaceTrack(format, bytes)
+        }
     }
 
     /**
