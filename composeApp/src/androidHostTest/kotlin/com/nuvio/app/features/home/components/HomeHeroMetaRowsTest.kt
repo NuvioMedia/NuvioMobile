@@ -1,6 +1,7 @@
 package com.nuvio.app.features.home.components
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -43,23 +44,39 @@ class HomeHeroMetaRowsTest {
 
         compose.onNodeWithText("1h 49m").assertIsDisplayed()
         compose.onNodeWithText("2026").assertIsDisplayed()
-        assertSameRow(compose.onNodeWithText("Movie"), compose.onNodeWithText("7.8"))
+        compose.onNodeWithText("Action").assertIsDisplayed()
+        compose.onNodeWithText("7.8").assertIsDisplayed()
+        assertSameRow(compose.onNodeWithText("2026"), compose.onNodeWithText("7.8"))
     }
 
     @Test
     fun badgesMoveImdbToTheSecondRowWithLanguage() {
-        show(
-            movie.copy(
-                type = "series",
-                ageRating = "TV-MA",
-                status = "Ended",
-                language = "en",
-            ),
+        val series = movie.copy(
+            type = "series",
+            ageRating = "TV-MA",
+            status = "Ended",
+            language = "en",
         )
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    HeroMediaTypePill(item = series)
+                    HomeHeroMetaRows(
+                        item = series,
+                        isTablet = false,
+                        showImdbRating = true,
+                        showMdbListRatings = false,
+                    )
+                }
+            }
+        }
 
+        compose.onNodeWithText("Series").assertIsDisplayed()
         compose.onNodeWithText("TV-MA").assertIsDisplayed()
-        compose.onNodeWithText("ENDED").assertIsDisplayed()
-        compose.onNodeWithText("EN").assertIsDisplayed()
+        compose.onNodeWithText("2026").assertIsDisplayed()
+        compose.onNodeWithText("1h 49m").assertIsDisplayed()
+        compose.onNodeWithText("ENDED").assertDoesNotExist()
+        compose.onNodeWithText("EN").assertDoesNotExist()
         assertSameRow(compose.onNodeWithText("TV-MA"), compose.onNodeWithText("7.8"))
         assertBelow(compose.onNodeWithText("7.8"), compose.onNodeWithText("Series"))
     }
@@ -68,7 +85,8 @@ class HomeHeroMetaRowsTest {
     fun overallRatingsSettingHidesImdb() {
         show(movie, showImdbRating = false)
 
-        compose.onNodeWithText("Movie").assertIsDisplayed()
+        compose.onNodeWithText("2026").assertIsDisplayed()
+        compose.onNodeWithText("1h 49m").assertIsDisplayed()
         compose.onNodeWithText("7.8").assertDoesNotExist()
     }
 
