@@ -29,7 +29,9 @@ import com.nuvio.app.features.shuffle.ShuffleBadge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -52,6 +54,7 @@ import com.nuvio.app.core.ui.DisintegrationRequest
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.nuvioCardDepth
+import com.nuvio.app.core.ui.orderedArtworkCandidates
 import com.nuvio.app.core.ui.NuvioShelfSection
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.PosterLandscapeAspectRatio
@@ -138,28 +141,28 @@ private fun localizedContinueWatchingMetaLine(item: ContinueWatchingItem): Strin
 private fun ContinueWatchingItem.isCloudLibraryItem(): Boolean =
     parentMetaType.equals(CloudLibraryContentType, ignoreCase = true)
 
-private fun ContinueWatchingItem.continueWatchingArtworkUrl(
+private fun ContinueWatchingItem.continueWatchingArtworkCandidates(
     useEpisodeThumbnails: Boolean,
-): String? = when {
-    isNextUp && useEpisodeThumbnails -> firstNonBlank(
+): List<String> = when {
+    isNextUp && useEpisodeThumbnails -> orderedArtworkCandidates(
         episodeThumbnail,
         poster,
         background,
         imageUrl,
     )
-    isNextUp -> firstNonBlank(
+    isNextUp -> orderedArtworkCandidates(
         poster,
         background,
         episodeThumbnail,
         imageUrl,
     )
-    useEpisodeThumbnails -> firstNonBlank(
+    useEpisodeThumbnails -> orderedArtworkCandidates(
         episodeThumbnail,
         poster,
         background,
         imageUrl,
     )
-    else -> firstNonBlank(
+    else -> orderedArtworkCandidates(
         poster,
         background,
         episodeThumbnail,
@@ -167,11 +170,11 @@ private fun ContinueWatchingItem.continueWatchingArtworkUrl(
     )
 }
 
-private fun ContinueWatchingItem.continueWatchingPosterArtworkUrl(
+private fun ContinueWatchingItem.continueWatchingPosterArtworkCandidates(
     useEpisodeThumbnails: Boolean,
-): String? {
+): List<String> {
     if (seasonNumber == null || episodeNumber == null) {
-        return continueWatchingArtworkUrl(useEpisodeThumbnails)
+        return continueWatchingArtworkCandidates(useEpisodeThumbnails)
     }
 
     val normalizedEpisodeThumbnail = episodeThumbnail?.trim()?.takeIf { it.isNotBlank() }
@@ -179,7 +182,7 @@ private fun ContinueWatchingItem.continueWatchingPosterArtworkUrl(
         ?.trim()
         ?.takeIf { it.isNotBlank() && it != normalizedEpisodeThumbnail }
 
-    return firstNonBlank(
+    return orderedArtworkCandidates(
         poster,
         background,
         nonEpisodeImageUrl,
@@ -188,44 +191,41 @@ private fun ContinueWatchingItem.continueWatchingPosterArtworkUrl(
     )
 }
 
-private fun ContinueWatchingItem.continueWatchingCardArtworkUrl(
+private fun ContinueWatchingItem.continueWatchingCardArtworkCandidates(
     useEpisodeThumbnails: Boolean,
     preferBackdropForNextUp: Boolean,
-): String? = when {
-    isNextUp && preferBackdropForNextUp -> firstNonBlank(
+): List<String> = when {
+    isNextUp && preferBackdropForNextUp -> orderedArtworkCandidates(
         background,
         poster,
         episodeThumbnail,
         imageUrl,
     )
-    isNextUp && useEpisodeThumbnails -> firstNonBlank(
+    isNextUp && useEpisodeThumbnails -> orderedArtworkCandidates(
         episodeThumbnail,
         background,
         poster,
         imageUrl,
     )
-    isNextUp -> firstNonBlank(
+    isNextUp -> orderedArtworkCandidates(
         background,
         poster,
         episodeThumbnail,
         imageUrl,
     )
-    useEpisodeThumbnails -> firstNonBlank(
+    useEpisodeThumbnails -> orderedArtworkCandidates(
         episodeThumbnail,
         background,
         poster,
         imageUrl,
     )
-    else -> firstNonBlank(
+    else -> orderedArtworkCandidates(
         background,
         poster,
         episodeThumbnail,
         imageUrl,
     )
 }
-
-private fun firstNonBlank(vararg values: String?): String? =
-    values.firstOrNull { value -> !value.isNullOrBlank() }?.trim()
 
 private fun ContinueWatchingItem.fallbackUrlForArtwork(artworkUrl: String?): String? {
     if (artworkUrl.isNullOrBlank()) return null
@@ -695,10 +695,12 @@ private fun ContinueWatchingCard(
         null
     }
     val preferBackdropForNextUp = item.isNextUp && airDateText != null && !item.isReleaseAlert
-    val imageUrl = item.continueWatchingCardArtworkUrl(
+    val imageCandidates = item.continueWatchingCardArtworkCandidates(
         useEpisodeThumbnails = useEpisodeThumbnails,
         preferBackdropForNextUp = preferBackdropForNextUp,
     )
+    var candidateIndex by remember(imageCandidates) { mutableIntStateOf(0) }
+    val imageUrl = imageCandidates.getOrNull(candidateIndex)
     val shouldBlurArtwork = item.shouldBlurContinueWatchingArtwork(
         blurUnwatchedEpisodes = blurNextUp,
         useEpisodeThumbnails = useEpisodeThumbnails,
@@ -740,6 +742,11 @@ private fun ContinueWatchingCard(
             AsyncImage(
                 model = cwImageModel,
                 contentDescription = item.title,
+                onError = {
+                    if (candidateIndex + 1 < imageCandidates.size) {
+                        candidateIndex++
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier)
@@ -918,7 +925,9 @@ private fun ContinueWatchingWideCard(
                 onLongClick = onLongClick,
             ),
     ) {
-        val artworkUrl = item.continueWatchingArtworkUrl(useEpisodeThumbnails)
+        val artworkCandidates = item.continueWatchingArtworkCandidates(useEpisodeThumbnails)
+        var candidateIndex by remember(artworkCandidates) { mutableIntStateOf(0) }
+        val artworkUrl = artworkCandidates.getOrNull(candidateIndex)
         val shouldBlurArtwork = item.shouldBlurContinueWatchingArtwork(
             blurUnwatchedEpisodes = blurNextUp,
             useEpisodeThumbnails = useEpisodeThumbnails,
@@ -930,6 +939,11 @@ private fun ContinueWatchingWideCard(
             blurred = shouldBlurArtwork,
             fallbackUrl = item.fallbackUrlForArtwork(artworkUrl),
             contentScale = if (item.isCloudLibraryItem()) ContentScale.Fit else ContentScale.Crop,
+            onError = {
+                if (candidateIndex + 1 < artworkCandidates.size) {
+                    candidateIndex++
+                }
+            },
             modifier = Modifier.fillMaxHeight(),
         )
         Column(
@@ -1039,7 +1053,9 @@ private fun ContinueWatchingPosterCard(
     onLongClick: (() -> Unit)?,
 ) {
     val cornerRadius = rememberPosterCardStyleUiState().cornerRadiusDp.dp
-    val imageUrl = item.continueWatchingPosterArtworkUrl(useEpisodeThumbnails)
+    val imageCandidates = item.continueWatchingPosterArtworkCandidates(useEpisodeThumbnails)
+    var candidateIndex by remember(imageCandidates) { mutableIntStateOf(0) }
+    val imageUrl = imageCandidates.getOrNull(candidateIndex)
     Column(
         modifier = Modifier.width(layout.posterCardWidth),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1075,6 +1091,11 @@ private fun ContinueWatchingPosterCard(
                 AsyncImage(
                     model = cwImageModel,
                     contentDescription = item.title,
+                    onError = {
+                        if (candidateIndex + 1 < imageCandidates.size) {
+                            candidateIndex++
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier),
@@ -1176,6 +1197,7 @@ private fun ArtworkPanel(
     blurred: Boolean = false,
     fallbackUrl: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
+    onError: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -1191,6 +1213,7 @@ private fun ArtworkPanel(
             AsyncImage(
                 model = artworkModel,
                 contentDescription = null,
+                onError = { onError?.invoke() },
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (blurred) Modifier.blur(18.dp) else Modifier),

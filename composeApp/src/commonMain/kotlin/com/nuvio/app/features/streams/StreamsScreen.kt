@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +78,7 @@ import com.nuvio.app.core.ui.NuvioBottomSheetDivider
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.backdropControlColor
+import com.nuvio.app.core.ui.orderedArtworkCandidates
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
@@ -232,9 +234,12 @@ fun StreamsScreen(
         }
     }
 
-    val heroArtwork = episodeThumbnail?.takeIf { isEpisode && it.isNotBlank() }
-        ?: background?.takeIf { it.isNotBlank() }
-        ?: poster?.takeIf { it.isNotBlank() }
+    val heroArtworkCandidates = orderedArtworkCandidates(
+        episodeThumbnail?.takeIf { isEpisode },
+        background,
+        poster,
+    )
+    val heroArtwork = heroArtworkCandidates.firstOrNull()
     val isEpisodeWatched = episodeProgress?.isEffectivelyCompleted == true || watchedItemKeys(
         type = parentMetaType,
         id = parentMetaId,
@@ -306,6 +311,7 @@ fun StreamsScreen(
                 title = title,
                 logo = logo,
                 heroArtwork = heroArtwork,
+                heroArtworkCandidates = heroArtworkCandidates,
                 seasonNumber = seasonNumber,
                 episodeNumber = episodeNumber,
                 episodeTitle = episodeTitle,
@@ -561,6 +567,7 @@ private fun MobileStreamsLayout(
     title: String,
     logo: String?,
     heroArtwork: String?,
+    heroArtworkCandidates: List<String> = listOfNotNull(heroArtwork),
     seasonNumber: Int?,
     episodeNumber: Int?,
     episodeTitle: String?,
@@ -617,7 +624,7 @@ private fun MobileStreamsLayout(
                         if (isEpisode && seasonNumber != null && episodeNumber != null) {
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 EpisodeHeaderArtwork(
-                                    imageUrl = heroArtwork,
+                                    imageCandidates = heroArtworkCandidates,
                                     cinematic = cinematic,
                                     blurred = blurEpisodeThumbnail,
                                     modifier = Modifier.matchParentSize(),
@@ -856,17 +863,24 @@ private fun MovieHeroBlock(
 
 @Composable
 private fun EpisodeHeaderArtwork(
-    imageUrl: String?,
+    imageCandidates: List<String>,
     cinematic: Boolean,
     blurred: Boolean,
     modifier: Modifier,
 ) {
     if (cinematic && blurred) return
+    var candidateIndex by remember(imageCandidates) { mutableIntStateOf(0) }
+    val imageUrl = imageCandidates.getOrNull(candidateIndex)
     Box(modifier = if (cinematic) modifier.featherArtwork() else modifier) {
         if (imageUrl != null) {
             AsyncImage(
                 model = imageUrl,
                 contentDescription = null,
+                onError = {
+                    if (candidateIndex + 1 < imageCandidates.size) {
+                        candidateIndex++
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (blurred) Modifier.blur(18.dp) else Modifier),
