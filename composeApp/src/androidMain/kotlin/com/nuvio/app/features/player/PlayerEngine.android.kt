@@ -637,8 +637,10 @@ private fun ExoPlayerSurface(
         )
     }
 
+    var tracksRevision by remember(exoPlayer) { mutableStateOf(0) }
+
     fun dispatchExoPlayerSnapshot() {
-        val snapshot = exoPlayer.snapshot()
+        val snapshot = exoPlayer.snapshot().copy(tracksRevision = tracksRevision)
         latestOnSnapshot.value(snapshot)
         nowPlayingController.syncPlayback(snapshot)
     }
@@ -960,6 +962,7 @@ private fun ExoPlayerSurface(
                         videoEffectsNeeded = true
                     }
                 }
+                tracksRevision++
                 dispatchExoPlayerSnapshot()
             }
 

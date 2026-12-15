@@ -167,6 +167,8 @@ internal fun PlayerScreenRuntime.resetIdentityStateIfNeeded() {
         isUserExplicitAudioSelection = false
         isUserExplicitSubtitleSelection = false
         isUserExplicitVideoQualitySelection = false
+        defaultVideoQualitySelectionApplied = false
+        defaultVideoQualityAttempts = 0
         videoQualityTracks = emptyList()
         selectedVideoQualityIndex = -1
         hasScannedTextTracksOnce = false

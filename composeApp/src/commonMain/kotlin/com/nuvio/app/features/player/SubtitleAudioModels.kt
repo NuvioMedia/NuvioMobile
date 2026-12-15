@@ -26,6 +26,7 @@ data class VideoQualityTrack(
     val bitrate: Int = 0,
     val isSelected: Boolean = false,
     val isAuto: Boolean = false,
+    val isSupported: Boolean = true,
 )
 
 data class SubtitleTrack(

@@ -295,6 +295,8 @@ internal class PlayerScreenRuntime(
     var isUserExplicitAudioSelection by mutableStateOf(false)
     var isUserExplicitSubtitleSelection by mutableStateOf(false)
     var isUserExplicitVideoQualitySelection by mutableStateOf(false)
+    var defaultVideoQualitySelectionApplied by mutableStateOf(false)
+    var defaultVideoQualityAttempts by mutableStateOf(0)
     var hasScannedTextTracksOnce by mutableStateOf(false)
     var autoFetchedAddonSubtitlesForKey by mutableStateOf<String?>(null)
     var trackPreferenceRestoreApplied by mutableStateOf(false)

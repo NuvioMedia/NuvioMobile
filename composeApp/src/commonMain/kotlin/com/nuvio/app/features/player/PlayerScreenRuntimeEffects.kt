@@ -146,6 +146,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         isUserExplicitAudioSelection = false
         isUserExplicitSubtitleSelection = false
         isUserExplicitVideoQualitySelection = false
+        defaultVideoQualitySelectionApplied = false
+        defaultVideoQualityAttempts = 0
         videoQualityTracks = emptyList()
         selectedVideoQualityIndex = -1
         hasScannedTextTracksOnce = false
@@ -349,6 +351,12 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
 
     LaunchedEffect(playbackSnapshot.isLoading, playerController, preferredAudioLanguageTargets) {
         if (!playbackSnapshot.isLoading && playerController != null) {
+            refreshTracks()
+        }
+    }
+
+    LaunchedEffect(playerController, playbackSnapshot.tracksRevision) {
+        if (playerController != null && playbackSnapshot.tracksRevision > 0) {
             refreshTracks()
         }
     }

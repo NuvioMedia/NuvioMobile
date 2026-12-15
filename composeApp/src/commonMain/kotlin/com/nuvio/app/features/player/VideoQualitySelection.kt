@@ -5,6 +5,7 @@ internal fun buildVideoQualityTrackList(
     hasVideoOverride: Boolean,
 ): List<VideoQualityTrack> {
     val deduped = rawTracks
+        .filter { it.isSupported }
         .groupBy { track ->
             if (track.width > 0 && track.height > 0) "${track.width}x${track.height}"
             else "idx:${track.index}"
@@ -89,4 +90,56 @@ internal fun resolveVideoQualitySelectionUpdate(
         selectedIndex = currentSelectedIndex,
         isUserExplicitSelection = currentIsUserExplicit,
     )
+}
+
+internal fun resolveDefaultVideoQualityTarget(
+    tracks: List<VideoQualityTrack>,
+): VideoQualityTrack? = if (tracks.size <= 1) {
+    null
+} else {
+    tracks.firstOrNull { !it.isAuto }
+}
+
+internal data class DefaultVideoQualityStepResult(
+    val selectedIndex: Int,
+    val defaultApplied: Boolean,
+    val attempts: Int,
+)
+
+internal fun applyDefaultVideoQualityIfNeeded(
+    tracks: List<VideoQualityTrack>,
+    currentSelectedIndex: Int,
+    isUserExplicitSelection: Boolean,
+    defaultApplied: Boolean,
+    attempts: Int,
+    maxAttempts: Int = 2,
+    selectTrack: (Int) -> Boolean,
+): DefaultVideoQualityStepResult {
+    if (tracks.size <= 1 || isUserExplicitSelection || defaultApplied || attempts >= maxAttempts) {
+        return DefaultVideoQualityStepResult(
+            selectedIndex = currentSelectedIndex,
+            defaultApplied = defaultApplied,
+            attempts = attempts,
+        )
+    }
+    val target = resolveDefaultVideoQualityTarget(tracks)
+        ?: return DefaultVideoQualityStepResult(
+            selectedIndex = currentSelectedIndex,
+            defaultApplied = defaultApplied,
+            attempts = attempts,
+        )
+    val applied = selectTrack(target.index)
+    return if (applied) {
+        DefaultVideoQualityStepResult(
+            selectedIndex = target.index,
+            defaultApplied = true,
+            attempts = attempts + 1,
+        )
+    } else {
+        DefaultVideoQualityStepResult(
+            selectedIndex = currentSelectedIndex,
+            defaultApplied = false,
+            attempts = attempts + 1,
+        )
+    }
 }

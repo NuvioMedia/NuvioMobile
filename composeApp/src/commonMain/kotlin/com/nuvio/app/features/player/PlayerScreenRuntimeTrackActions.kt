@@ -177,8 +177,21 @@ internal fun PlayerScreenRuntime.refreshTracks() {
     subtitleTracks = ctrl.getSubtitleTracks()
     val selectedAudio = audioTracks.firstOrNull { it.isSelected }
     if (selectedAudio != null) selectedAudioIndex = selectedAudio.index
-    val selectedQuality = videoQualityTracks.firstOrNull { it.isSelected }
-    selectedVideoQualityIndex = selectedQuality?.index ?: -1
+    val initialQualityIndex = videoQualityTracks.firstOrNull { it.isSelected }?.index ?: -1
+    val defaultQualityStep = applyDefaultVideoQualityIfNeeded(
+        tracks = videoQualityTracks,
+        currentSelectedIndex = initialQualityIndex,
+        isUserExplicitSelection = isUserExplicitVideoQualitySelection,
+        defaultApplied = defaultVideoQualitySelectionApplied,
+        attempts = defaultVideoQualityAttempts,
+        selectTrack = ctrl::selectVideoQualityTrack,
+    )
+    selectedVideoQualityIndex = defaultQualityStep.selectedIndex
+    defaultVideoQualitySelectionApplied = defaultQualityStep.defaultApplied
+    defaultVideoQualityAttempts = defaultQualityStep.attempts
+    if (defaultQualityStep.defaultApplied && defaultQualityStep.selectedIndex != initialQualityIndex) {
+        videoQualityTracks = ctrl.getVideoQualityTracks()
+    }
     val selectedSub = subtitleTracks.firstOrNull { it.isSelected }
     if (selectedSub != null && !useCustomSubtitles) selectedSubtitleIndex = selectedSub.index
     if (!playbackSnapshot.isLoading) {
