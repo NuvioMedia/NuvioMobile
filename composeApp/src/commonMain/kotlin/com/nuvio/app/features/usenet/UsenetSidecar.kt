@@ -298,8 +298,8 @@ internal class UsenetSidecar(
     }
 
     /**
-     * The engine downloads the NZB with these. An addon's User-Agent takes precedence over the
-     * download setting; searches have their own independent setting.
+     * The engine downloads the NZB with these. An addon's User-Agent, or a built-in indexer's own,
+     * takes precedence over the download setting; searches have their own independent setting.
      */
     private fun nzbHeaders(stream: StreamItem, configuration: UsenetConfiguration): Map<String, String> {
         val headers = stream.behaviorHints.proxyHeaders?.request.orEmpty()

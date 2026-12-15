@@ -52,6 +52,13 @@ internal fun UsenetIndexer.validate() {
     require(url.user.isNullOrEmpty() && url.password.isNullOrEmpty() && !apiUrl.contains('#')) {
         "Use an API URL without user credentials or a fragment"
     }
+    require(isValidUserAgent(searchUserAgent.trim()) && isValidUserAgent(downloadUserAgent.trim())) {
+        "Invalid User-Agent"
+    }
+    require(UsenetIndexer.isValidCategories(movieCategories) && UsenetIndexer.isValidCategories(tvCategories)) {
+        "Enter category numbers separated by commas"
+    }
+    require(timeoutSeconds == null || timeoutSeconds in UsenetIndexer.TIMEOUT_RANGE) { "Invalid timeout" }
 }
 
 internal fun UsenetSourceConfiguration.validate() {

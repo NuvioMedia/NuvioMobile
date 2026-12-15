@@ -11,6 +11,7 @@ import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamBadge
 import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamProxyHeaders
 import com.nuvio.app.features.streams.epochMs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -596,10 +597,8 @@ internal class BuiltInUsenetService(
             addonId = groupId,
             usenetLabel = usenetLabel(config, indexerName, indexerMetadata),
             // The size badge, as other sources show it, and the upload's binge group.
-            behaviorHints = StreamBehaviorHints(
-                bingeGroup = bingeGroup(title, series),
-                videoSize = (episodeShare ?: size).takeIf { it > 0 },
-            ),
+            behaviorHints = usenetHints(bingeGroup(title, series), (episodeShare ?: size).takeIf { it > 0 },
+                config.indexers.find { it.id == indexerId }?.downloadUserAgent),
             badges = listOfNotNull(
                 UNAVAILABLE_BADGE.takeIf { failed },
                 AVAILABLE_BADGE.takeIf { played && !failed },
@@ -761,6 +760,7 @@ internal class BuiltInUsenetService(
             if (!config.ready) return null
             val servers = config.servers().ifEmpty { return null }
             val download = UsenetKeptLinks.withApiKeys(nzbUrl, config) ?: return null
+            val indexer = UsenetKeptLinks.indexerOf(nzbUrl, config)
             return StreamItem(
                 name = name,
                 title = title,
@@ -768,13 +768,22 @@ internal class BuiltInUsenetService(
                 sourceName = groupName,
                 addonName = groupName,
                 addonId = groupId,
-                usenetLabel = usenetLabel(config, UsenetKeptLinks.indexerOf(nzbUrl, config)?.name ?: BUILT_IN_USENET_GROUP_NAME,
-                    UsenetIndexerMetadata()),
-                behaviorHints = StreamBehaviorHints(bingeGroup = bingeGroup(title, series), videoSize = size?.takeIf { it > 0 }),
+                usenetLabel = usenetLabel(config, indexer?.name ?: BUILT_IN_USENET_GROUP_NAME, UsenetIndexerMetadata()),
+                behaviorHints = usenetHints(bingeGroup(title, series), size?.takeIf { it > 0 }, indexer?.downloadUserAgent),
                 nzbUrl = download,
                 nzbServers = servers,
                 publishedAt = publishedAt,
             )
+        }
+
+        /**
+         * [downloadAgent] is the listing indexer's own NZB download User-Agent. It travels like an
+         * addon's request header, so the engine downloads the NZB with it instead of the global one.
+         */
+        internal fun usenetHints(bingeGroup: String?, size: Long?, downloadAgent: String? = null): StreamBehaviorHints {
+            val headers = downloadAgent?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { StreamProxyHeaders(request = mapOf(USER_AGENT to it)) }
+            return StreamBehaviorHints(bingeGroup = bingeGroup, videoSize = size, proxyHeaders = headers)
         }
 
         /** A result's label: the name the settings give Usenet, or else the result label format filled in. */

@@ -107,6 +107,24 @@ class BuiltInUsenetServiceTest {
         coVerify { client.search(direct, any(), any(), 100) }
     }
 
+    @Test fun `an indexer's own download agent goes with its listed releases only`() = runTest {
+        val own = UsenetIndexer(id = "own", name = "Own", apiUrl = "https://own.test/api", downloadUserAgent = " DownloadClient/2.0 ")
+        val plain = UsenetIndexer(id = "plain", name = "Plain", apiUrl = "https://plain.test/api")
+        val config = UsenetSourceConfiguration(enabled = true, providers = listOf(provider), indexers = listOf(own, plain))
+        val client = mockk<NewznabClient>()
+        coEvery { client.capabilities(any()) } returns NewznabCapabilities()
+        coEvery { client.search(own, any(), any(), any()) } returns listOf(
+            UsenetRelease("Show.S01E03.1080p-A", "https://own.test/nzb/1", indexerId = own.id))
+        coEvery { client.search(plain, any(), any(), any()) } returns listOf(
+            UsenetRelease("Show.S01E03.720p-B", "https://plain.test/nzb/2", indexerId = plain.id))
+        val streams = BuiltInUsenetService(client, FakeMetadata()).search(config, "series", "tt123:1:3", null, null)
+            .toList().lastGroup().streams
+        assertEquals(mapOf("User-Agent" to "DownloadClient/2.0"),
+            streams.single { it.nzbUrl == "https://own.test/nzb/1" }.behaviorHints.proxyHeaders?.request)
+        // Without its own, the engine sends the global download User-Agent.
+        assertNull(streams.single { it.nzbUrl == "https://plain.test/nzb/2" }.behaviorHints.proxyHeaders)
+    }
+
     @Test fun `failed indexer does not cancel good results and episode suffixes are resolved`() = runTest {
         val good = UsenetIndexer(id = "good", name = "Good", apiUrl = "https://good.test/api")
         val bad = UsenetIndexer(id = "bad", name = "Bad", apiUrl = "https://bad.test/api")

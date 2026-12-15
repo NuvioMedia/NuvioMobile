@@ -1,6 +1,8 @@
 package com.nuvio.app.features.usenet
 
+import java.io.IOException
 import java.util.Collections
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
@@ -202,6 +204,31 @@ class NewznabClientTest {
             assertEquals(NUVIO_USER_AGENT, server.takeRequest().getHeader("User-Agent"))
             assertEquals(5, server.requestCount)
             repeat(3) { assertEquals("MyClient/1.0", server.takeRequest().getHeader("User-Agent")) }
+        }
+    }
+
+    @Test fun `an indexer's own search agent replaces the global one for that indexer only`() = runBlocking {
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(MockResponse().setBody(capsXml)) }
+            val client = NewznabClient(MemoryStorage()) { "Global/1.0" }
+            client.capabilities(server.indexer().copy(searchUserAgent = " SearchClient/1.0 "), live = true)
+            client.capabilities(server.indexer(), live = true)
+            assertEquals("SearchClient/1.0", server.takeRequest().getHeader("User-Agent"))
+            assertEquals("Global/1.0", server.takeRequest().getHeader("User-Agent"))
+        }
+    }
+
+    @Test fun `an indexer's own timeout bounds its requests`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(capsXml).setHeadersDelay(3, TimeUnit.SECONDS))
+            server.enqueue(MockResponse().setBody(capsXml))
+            val client = NewznabClient(MemoryStorage())
+            val started = System.nanoTime()
+            val failure = runCatching { client.capabilities(server.indexer().copy(timeoutSeconds = 1), live = true) }
+            assertTrue(failure.exceptionOrNull() is IOException)
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 2_500)
+            // Without its own timeout the indexer is asked with the default one, and answers.
+            assertEquals(setOf("imdbid"), client.capabilities(server.indexer(), live = true).movieParams)
         }
     }
 
