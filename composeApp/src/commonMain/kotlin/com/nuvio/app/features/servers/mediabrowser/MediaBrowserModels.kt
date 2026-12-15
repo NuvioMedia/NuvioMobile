@@ -105,6 +105,8 @@ internal data class MediaSource(
     @SerialName("Path") val path: String? = null,
     @SerialName("Container") val container: String? = null,
     @SerialName("Size") val size: Long? = null,
+    /** Bits per second. */
+    @SerialName("Bitrate") val bitrate: Long? = null,
     @SerialName("ETag") val eTag: String? = null,
     @SerialName("SupportsDirectPlay") val supportsDirectPlay: Boolean = false,
     @SerialName("SupportsDirectStream") val supportsDirectStream: Boolean = false,
@@ -123,6 +125,11 @@ internal data class MediaStream(
     @SerialName("Codec") val codec: String? = null,
     @SerialName("Language") val language: String? = null,
     @SerialName("DisplayTitle") val displayTitle: String? = null,
+    /** The track's own title, free text its owner sets; DisplayTitle starts with it when set. */
+    @SerialName("Title") val title: String? = null,
+    /** An audio track's format in full: "Dolby TrueHD + Dolby Atmos", "DTS-HD MA". */
+    @SerialName("Profile") val profile: String? = null,
+    @SerialName("ChannelLayout") val channelLayout: String? = null,
     @SerialName("Width") val width: Int? = null,
     @SerialName("Height") val height: Int? = null,
     @SerialName("IsExternal") val isExternal: Boolean = false,

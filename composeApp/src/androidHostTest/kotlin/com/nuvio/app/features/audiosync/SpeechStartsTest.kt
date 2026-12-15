@@ -67,4 +67,37 @@ class SpeechStartsTest {
         assertTrue(abs(starts.shiftMs - trueShiftMs) < 150.0, "starts $starts")
         assertTrue(starts.separation > 0.2, "starts stand out: $starts")
     }
+
+    @Test
+    fun fallbackKeepsRawScoresAndUsesTheCurrentFilesLineStarts() {
+        val random = Random(523)
+        val cues = List(80) { i ->
+            val start = i * 2_500L + random.nextLong(800)
+            Triple(start, start + random.nextLong(600, 1_500), "dialogue")
+        }
+        val track = SubtitleSpeechTrack.fromCues(cues)
+        val other = SubtitleSpeechTrack.fromCues(cues.map { (a, b, text) ->
+            Triple(a + 10_000L, b + 10_000L, text)
+        })
+        val frame = SpeechTimeline.FRAME_DURATION_MS
+        val shift = 1_500.0
+        val samples = FloatArray((205_000 / frame).toInt()) { 0.02f }
+        for ((start, end) in track.startsMs.zip(track.endsMs)) {
+            val from = ((start + shift + SubtitleAudioAligner.DETECTOR_BIAS_MS) / frame).toInt()
+            val endFrame = from + ((end - start) / frame).toInt()
+            for (i in from until endFrame) samples[i] = 0.9f
+        }
+        val segments = listOf(SpeechSegment(0, samples))
+        val speech = assertNotNull(SubtitleAudioAligner.prepare(segments, -60_000.0, 60_000.0))
+        val rises = SubtitleAudioAligner.smoothStarts(segments)
+        val starts = SubtitleAudioAligner.JointStarts(
+            rises, assertNotNull(SubtitleAudioAligner.prepare(rises, -60_000.0, 60_000.0)),
+        )
+        val raw = assertNotNull(speech.jointMatch(track, starts))
+        val first = assertNotNull(speech.jointMatch(track, starts, preferCommon = true))
+        val second = assertNotNull(speech.jointMatch(other, starts, preferCommon = true))
+        assertTrue(abs(first.shiftMs - shift) < 150.0)
+        assertTrue(abs(second.shiftMs - (shift - 10_000.0)) < 150.0)
+        assertEquals(raw, speech.jointMatch(track, starts))
+    }
 }
