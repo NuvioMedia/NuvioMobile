@@ -13,6 +13,13 @@ data class StreamSubtitle(
     val headers: Map<String, String>? = null
 )
 
+enum class StreamHealthStatus {
+    UNCHECKED,
+    CHECKING,
+    WORKING,
+    BROKEN,
+}
+
 data class StreamItem(
     val name: String? = null,
     val title: String? = null,
@@ -51,6 +58,7 @@ data class StreamItem(
     val usenetSeason: Int? = null,
     val usenetEpisode: Int? = null,
     val dualProviderOptions: List<StreamItem>? = null,
+    val healthStatus: StreamHealthStatus = StreamHealthStatus.UNCHECKED,
 ) {
     val streamLabel: String
         get() = name?.takeIf { it.isNotBlank() } ?: "Stream"
@@ -356,6 +364,7 @@ data class StreamsUiState(
     val overlayMessage: String? = null,
     val fallbackScraperCount: Int = 0,
     val isLoadingFallback: Boolean = false,
+    val isCheckingHealth: Boolean = false,
 ) {
     val filteredGroups: List<AddonStreamGroup>
         get() = if (selectedFilter == null) groups

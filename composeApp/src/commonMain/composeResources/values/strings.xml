@@ -2704,4 +2704,8 @@
     <string name="plugins_hash_mismatch_warning">Blocked update: binary changed without version bump</string>
     <string name="plugins_hash_mismatch_accept">Trust &amp; update</string>
     <string name="plugins_hash_mismatch_failed">Failed to download plugin update after confirmation</string>
+    <string name="streams_best_for_you">Best for you</string>
+    <string name="streams_best_match_reason">Top quality • Ready to play</string>
+    <string name="streams_working_count">%1$d working</string>
+    <string name="streams_links_count">%1$d links</string>
 </resources>

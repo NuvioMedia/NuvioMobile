@@ -2584,4 +2584,8 @@
     <string name="plugins_hash_mismatch_warning">تم إيقاف التحديث: تغيّر الملف بدون رفع الإصدار</string>
     <string name="plugins_hash_mismatch_accept">تأكيد وتحديث</string>
     <string name="plugins_hash_mismatch_failed">فشل تحميل تحديث الإضافة بعد التأكيد</string>
+    <string name="streams_best_for_you">الأفضل لك</string>
+    <string name="streams_best_match_reason">أعلى جودة • جاهز للتشغيل</string>
+    <string name="streams_working_count">%1$d شغال</string>
+    <string name="streams_links_count">%1$d رابط</string>
 </resources>

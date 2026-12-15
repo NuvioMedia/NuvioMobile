@@ -2,8 +2,10 @@ package com.nuvio.app.features.streams
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,8 +54,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -570,46 +579,133 @@ private fun MobileStreamsLayout(
     modifier: Modifier = Modifier,
 ) {
     val cinematic = backgroundMode == StreamBackgroundMode.Cinematic && heroArtwork != null
+    val listState = rememberLazyListState()
+    var heroCollapsed by remember { mutableStateOf(false) }
+    val nestedScrollConnection = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -10f && !heroCollapsed) {
+                    heroCollapsed = true
+                } else if (available.y > 10f && heroCollapsed &&
+                    listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset == 0
+                ) {
+                    heroCollapsed = false
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         if (cinematic) {
             ArtworkBackdrop(image = rememberArtworkBackdrop(heroArtwork))
         }
 
         CompositionLocalProvider(LocalOnBackdrop provides cinematic) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (isEpisode && seasonNumber != null && episodeNumber != null) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        EpisodeHeaderArtwork(
-                            imageUrl = heroArtwork,
-                            cinematic = cinematic,
-                            blurred = blurEpisodeThumbnail,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                        EpisodeHeroBlock(
-                            seasonNumber = seasonNumber,
-                            episodeNumber = episodeNumber,
-                            episodeTitle = episodeTitle ?: title,
-                            showTitle = title,
-                        )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(nestedScrollConnection),
+            ) {
+                AnimatedVisibility(
+                    visible = !heroCollapsed,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (isEpisode && seasonNumber != null && episodeNumber != null) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                EpisodeHeaderArtwork(
+                                    imageUrl = heroArtwork,
+                                    cinematic = cinematic,
+                                    blurred = blurEpisodeThumbnail,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                                EpisodeHeroBlock(
+                                    seasonNumber = seasonNumber,
+                                    episodeNumber = episodeNumber,
+                                    episodeTitle = episodeTitle ?: title,
+                                    showTitle = title,
+                                )
+                            }
+                        } else {
+                            MovieHeroBlock(
+                                title = title,
+                                logo = logo,
+                            )
+                        }
+                        if ((resumePositionMs != null && resumePositionMs > 0L) || (resumeProgressFraction != null && resumeProgressFraction > 0f)) {
+                            ResumeBanner(
+                                positionMs = resumePositionMs,
+                                progressFraction = resumeProgressFraction,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                            )
+                        }
+                        val bestMatch = remember(uiState.filteredGroups, debridEnabled, episodeProgress) {
+                            selectBestMatchStream(
+                                groups = uiState.filteredGroups,
+                                debridEnabled = debridEnabled,
+                                episodeProgress = episodeProgress,
+                            )
+                        }
+                        if (bestMatch != null) {
+                            BestMatchStreamCard(
+                                stream = bestMatch,
+                                onClick = {
+                                    onStreamSelected(bestMatch, resumePositionMs, resumeProgressFraction)
+                                },
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
                     }
-                } else {
-                    MovieHeroBlock(
-                        title = title,
-                        logo = logo,
-                    )
                 }
-                if ((resumePositionMs != null && resumePositionMs > 0L) || (resumeProgressFraction != null && resumeProgressFraction > 0f)) {
-                    ResumeBanner(
-                        positionMs = resumePositionMs,
-                        progressFraction = resumeProgressFraction,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
+                AnimatedVisibility(
+                    visible = heroCollapsed,
+                    enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                            .padding(start = 64.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+                            .clickable { heroCollapsed = false },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (isEpisode && seasonNumber != null && episodeNumber != null) {
+                            Text(
+                                text = stringResource(Res.string.streams_episode_badge, seasonNumber, episodeNumber),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = localizedEpisodeTitle(episodeTitle ?: title, episodeNumber) ?: (episodeTitle ?: title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
                 ProviderFilterRow(
                     groups = uiState.groups,
                     selectedFilter = uiState.selectedFilter,
                     onFilterSelected = { addonId -> StreamsRepository.selectFilter(addonId) },
                     onRefresh = onRefresh,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 )
                 if (pluginSearchSummary != null && pluginSearchSummary.total > 0) {
                     PluginSearchSummaryRow(
@@ -627,6 +723,7 @@ private fun MobileStreamsLayout(
                     onStreamLongPress = onStreamLongPress,
                     resumePositionMs = resumePositionMs,
                     resumeProgressFraction = resumeProgressFraction,
+                    listState = listState,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -673,16 +770,31 @@ internal fun ResumeBanner(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(backdropControlColor(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)))
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = resumeText,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = resumeText,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -791,7 +903,7 @@ private fun EpisodeHeroBlock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(220.dp)
+            .height(180.dp)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .padding(LocalVerticalBarPadding.current)
             .padding(horizontal = 16.dp)
@@ -846,6 +958,7 @@ internal fun StreamList(
     resumePositionMs: Long?,
     resumeProgressFraction: Float?,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val filteredGroups = uiState.filteredGroups
     val hasGroups = filteredGroups.isNotEmpty()
@@ -863,7 +976,6 @@ internal fun StreamList(
         StreamBadgeSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
 
-    val listState = rememberLazyListState()
     // As on TV, picking another addon filter starts at the top of its results. Only a change of
     // filter does it, so the position kept when coming back from the player stays.
     var shownFilter by remember { mutableStateOf(uiState.selectedFilter) }
@@ -872,6 +984,14 @@ internal fun StreamList(
         shownFilter = uiState.selectedFilter
         listState.scrollToItem(0)
     }
+
+    val accordionItems = remember(filteredGroups, episodeProgress) {
+        buildProviderAccordionItems(
+            groups = filteredGroups,
+            episodeProgress = episodeProgress,
+        )
+    }
+    val expandedState = remember { mutableStateMapOf<String, Boolean>() }
 
     CompositionLocalProvider(LocalStreamSizeLabelFormat provides formatStreamSize) {
     LazyColumn(
@@ -919,25 +1039,31 @@ internal fun StreamList(
             }
 
             else -> {
-                filteredGroups.forEachIndexed { groupIndex, group ->
-                    streamSection(
-                        sectionKey = streamSectionRenderKey(groupIndex = groupIndex, group = group),
-                        group = group,
-                        showHeader = uiState.selectedFilter == null,
+                itemsIndexed(
+                    items = accordionItems,
+                    key = { _, item -> "accordion_${item.key}" },
+                ) { index, accordionItem ->
+                    val isExpanded = expandedState[accordionItem.key] ?: (index == 0)
+                    AccordionProviderCard(
+                        item = accordionItem,
+                        expanded = isExpanded,
+                        onToggleExpand = {
+                            expandedState[accordionItem.key] = !isExpanded
+                        },
                         debridEnabled = debridEnabled,
                         appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                         showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
                         showAddonLogo = streamBadgeSettings.showAddonLogo,
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         torrentNotSupportedText = torrentNotSupportedText,
-                        fetchingText = fetchingText,
                         episodeProgress = episodeProgress,
                         lastPlayedLabel = lastPlayedLabel,
-                        onStreamSelected = onStreamSelected,
-                        onStreamLongPress = onStreamLongPress,
                         resumePositionMs = resumePositionMs,
                         resumeProgressFraction = resumeProgressFraction,
+                        onStreamSelected = onStreamSelected,
+                        onStreamLongPress = onStreamLongPress,
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
                 if (anyLoading) {
                     item {
@@ -1345,7 +1471,7 @@ private fun FooterLoadingBlock(
     }
 }
 
-private fun matchesWatchProgress(
+internal fun matchesWatchProgress(
     stream: StreamItem,
     progress: WatchProgressEntry?,
 ): Boolean {
