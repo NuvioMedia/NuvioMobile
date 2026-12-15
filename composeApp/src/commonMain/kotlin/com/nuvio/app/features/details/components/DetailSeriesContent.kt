@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,6 +72,7 @@ import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.backdropControlColor
 import com.nuvio.app.core.ui.nuvioCardDepth
 import com.nuvio.app.core.ui.nuvioHorizontalScrollBleed
+import com.nuvio.app.core.ui.orderedArtworkCandidates
 import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.EpisodeRatingsVisibility
@@ -225,7 +227,8 @@ fun DetailSeriesContent(
                             parentMetaId = meta.id,
                             metaType = meta.type,
                             watchedKeys = watchedKeys,
-                            fallbackImage = meta.background ?: meta.poster,
+                            fallbackBackground = meta.background,
+                            fallbackPoster = meta.poster,
                             progressByVideoId = progressByVideoId,
                             episodeRatings = episodeRatings,
                             episodeRatingsVisibility = episodeRatingsVisibility,
@@ -251,7 +254,8 @@ fun DetailSeriesContent(
                                 )
                                 EpisodeListCard(
                                     video = episode,
-                                    fallbackImage = meta.background ?: meta.poster,
+                                    fallbackBackground = meta.background,
+                                    fallbackPoster = meta.poster,
                                     progressEntry = progressByVideoId[episodeVideoId],
                                     imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
                                     isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
@@ -336,7 +340,8 @@ internal fun DetailSeriesListEpisode(
         )
         EpisodeListCard(
             video = episode,
-            fallbackImage = meta.background ?: meta.poster,
+            fallbackBackground = meta.background,
+            fallbackPoster = meta.poster,
             progressEntry = progressByVideoId[episodeVideoId],
             imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
             isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
@@ -706,7 +711,8 @@ private fun EpisodeHorizontalRow(
     parentMetaId: String,
     metaType: String,
     watchedKeys: Set<String>,
-    fallbackImage: String?,
+    fallbackBackground: String?,
+    fallbackPoster: String?,
     progressByVideoId: Map<String, WatchProgressEntry>,
     episodeRatings: Map<Pair<Int, Int>, Double>,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
@@ -758,7 +764,8 @@ private fun EpisodeHorizontalRow(
             )
             EpisodeHorizontalCard(
                 video = episode,
-                fallbackImage = fallbackImage,
+                fallbackBackground = fallbackBackground,
+                fallbackPoster = fallbackPoster,
                 progressEntry = progressByVideoId[episodeVideoId],
                 imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
                 isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
@@ -782,7 +789,8 @@ private fun EpisodeHorizontalRow(
 @Composable
 private fun EpisodeHorizontalCard(
     video: MetaVideo,
-    fallbackImage: String?,
+    fallbackBackground: String?,
+    fallbackPoster: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
     isWatched: Boolean,
@@ -799,7 +807,13 @@ private fun EpisodeHorizontalCard(
     }
     val formattedDate = remember(video.released) { video.released?.let { formatCompactReleaseDate(it) } }
     val runtimeLabel = remember(video.runtime) { video.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime) }
-    val imageUrl = video.thumbnail ?: fallbackImage
+    val imageCandidates = orderedArtworkCandidates(
+        video.thumbnail,
+        fallbackBackground,
+        fallbackPoster,
+    )
+    var candidateIndex by remember(imageCandidates) { mutableIntStateOf(0) }
+    val imageUrl = imageCandidates.getOrNull(candidateIndex)
     val visibleProgressEntry = progressEntry?.takeIf { it.durationMs > 0L && !it.isCompleted }
     val progressBarHeight = 4.dp
     val progressBarContentSpacing = 6.dp
@@ -832,6 +846,11 @@ private fun EpisodeHorizontalCard(
             AsyncImage(
                 model = imageUrl,
                 contentDescription = video.title,
+                onError = {
+                    if (candidateIndex + 1 < imageCandidates.size) {
+                        candidateIndex++
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier),
@@ -1175,7 +1194,8 @@ private fun ImdbEpisodeRatingBadge(
 @Composable
 private fun EpisodeListCard(
     video: MetaVideo,
-    fallbackImage: String?,
+    fallbackBackground: String?,
+    fallbackPoster: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
     isWatched: Boolean,
@@ -1220,12 +1240,23 @@ private fun EpisodeListCard(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(topStart = cornerRadius, bottomStart = cornerRadius)),
             ) {
-                val imageUrl = video.thumbnail ?: fallbackImage
+                val imageCandidates = orderedArtworkCandidates(
+                    video.thumbnail,
+                    fallbackBackground,
+                    fallbackPoster,
+                )
+                var candidateIndex by remember(imageCandidates) { mutableIntStateOf(0) }
+                val imageUrl = imageCandidates.getOrNull(candidateIndex)
                 val shouldBlurArtwork = blurUnwatchedEpisodes && !isWatched
                 if (imageUrl != null) {
                     AsyncImage(
                         model = imageUrl,
                         contentDescription = video.title,
+                        onError = {
+                            if (candidateIndex + 1 < imageCandidates.size) {
+                                candidateIndex++
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier),
