@@ -646,6 +646,7 @@
     <string name="downloads_status_downloading">Baixando • %1$s</string>
     <string name="downloads_status_failed">Falhou</string>
     <string name="downloads_status_paused">Pausado • %1$s</string>
+    <string name="downloads_torrent_waiting">Aguardando outro download deste torrent</string>
     <string name="downloads_watched_count">%1$d assistidos</string>
     <plurals name="downloads_episodes">
         <item quantity="one">%1$d episódio</item>
@@ -1139,6 +1140,8 @@
     <string name="settings_playback_hold_to_speed_description">Pressione e segure em qualquer lugar na superfície do player para aumentar temporariamente a velocidade de reprodução.</string>
     <string name="settings_playback_touch_gestures">Gestos táteis</string>
     <string name="settings_playback_touch_gestures_description">Permite deslizar e tocar duas vezes na área do player para avançar/retroceder, ajustar o brilho ou ajustar o volume.</string>
+    <string name="settings_playback_remember_brightness">Lembrar brilho</string>
+    <string name="settings_playback_remember_brightness_description">Quando desativado, a reprodução começa com o brilho atual do dispositivo.</string>
     <string name="settings_playback_invalid_regex_pattern">Padrão regex inválido</string>
     <string name="settings_playback_last_link_cache_duration">Duração do cache do último link</string>
     <string name="settings_playback_map_dv7_to_hevc">DV7 - alternativa em HEVC</string>
@@ -1724,6 +1727,9 @@
     <string name="profile_remove_pin_for">Remover PIN para %1$s</string>
     <string name="profile_remove_pin_lock">Remover bloqueio por PIN</string>
     <string name="profile_saving">Salvando…</string>
+    <string name="profile_create_failed">Não foi possível criar o perfil. Tente novamente.</string>
+    <string name="profile_create_limit_reached">Todos os espaços de perfil estão em uso. Remova um perfil antes de criar outro.</string>
+    <string name="profile_create_sign_in_required">Entre para criar um perfil.</string>
     <string name="profile_security">Segurança</string>
     <string name="profile_security_pin_disabled">Adicione um PIN se quiser que este perfil seja bloqueado antes de alternar para ele.</string>
     <string name="profile_security_pin_enabled">Este perfil está protegido com um PIN.</string>
@@ -1987,6 +1993,7 @@
     <string name="details_videos">Vídeos</string>
     <string name="details_episode_badge_file">ARQUIVO</string>
     <string name="downloads_enqueue_missing_url">Nenhum link direto de stream disponível</string>
+    <string name="downloads_enqueue_p2p_disabled">Ative o streaming P2P nas configurações para baixar torrents</string>
     <string name="downloads_enqueue_replaced">Download anterior substituído</string>
     <string name="downloads_enqueue_started">Download iniciado</string>
     <string name="downloads_enqueue_unsupported_format">Formato de stream incompatível com downloads.</string>
