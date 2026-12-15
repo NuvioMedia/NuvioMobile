@@ -98,7 +98,149 @@ internal object AutomaticSubtitleSync {
     private val resolvedCacheLock = SynchronizedObject()
     private val resolvedCache = AutoSyncLruCache<ResolvedCacheKey, AutoSyncResolvedTimeline>(MAX_RESOLVED_CACHE_ENTRIES)
 
-    internal suspend fun warmIndexedReferences(indexedTimeline: IndexedEmbeddedTimeline) {}
+    private val preparedIndexedRefLock = SynchronizedObject()
+    private val preparedIndexedRefCache = ArrayList<PreparedIndexedRefEntry>(2)
+    private val preparedIndexedRefInFlight =
+        ArrayList<Pair<IndexedEmbeddedTimeline, kotlinx.coroutines.CompletableDeferred<PreparedIndexedReferences>>>(2)
+
+    private class PreparedIndexedRefEntry(
+        val timeline: IndexedEmbeddedTimeline,
+        val prepared: PreparedIndexedReferences,
+    )
+
+    private data class PreparedIndexedReferences(
+        val referenceTracks: List<ReferenceTrack>,
+        val forcedFallbackTracks: List<ReferenceTrack>,
+        val activityCache: MutableMap<String, AutoSyncTimelineRetimer.PreparedActivity?>,
+    )
+
+    internal suspend fun warmIndexedReferences(indexedTimeline: IndexedEmbeddedTimeline) {
+        if (indexedTimeline.tracks.isEmpty()) return
+        prepareIndexedReferences(indexedTimeline)
+    }
+
+    private suspend fun prepareIndexedReferences(
+        indexedTimeline: IndexedEmbeddedTimeline,
+    ): PreparedIndexedReferences {
+        val owned = kotlinx.coroutines.CompletableDeferred<PreparedIndexedReferences>()
+        val existing: kotlinx.coroutines.CompletableDeferred<PreparedIndexedReferences>? =
+            synchronized(preparedIndexedRefLock) {
+                for (i in preparedIndexedRefCache.indices) {
+                    val entry = preparedIndexedRefCache[i]
+                    if (entry.timeline === indexedTimeline) {
+                        if (i != preparedIndexedRefCache.lastIndex) {
+                            preparedIndexedRefCache.removeAt(i)
+                            preparedIndexedRefCache.add(entry)
+                        }
+                        return entry.prepared
+                    }
+                }
+                for (i in preparedIndexedRefInFlight.indices) {
+                    val pair = preparedIndexedRefInFlight[i]
+                    if (pair.first === indexedTimeline) {
+                        return@synchronized pair.second
+                    }
+                }
+                preparedIndexedRefInFlight.add(indexedTimeline to owned)
+                null
+            }
+
+        if (existing != null) {
+            return try {
+                existing.await()
+            } catch (cancel: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                prepareIndexedReferences(indexedTimeline)
+            }
+        }
+
+        try {
+            val profiles = indexedTimeline.tracks.map(::buildReferenceProfile)
+            fun toTracks(list: List<ReferenceProfile>): List<ReferenceTrack> =
+                orderReferenceProfiles(list).map { it.track.copy(cues = it.track.cues.toList()) }
+
+            val preferred = profiles.filter {
+                it.fullDialogue && it.cueCount >= MIN_FULL_DIALOGUE_CUES && it.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
+            }
+            val lowDensity = profiles.filter {
+                it.lowDensityDialogueCandidate && it.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
+            }
+            val sparse = profiles.filter {
+                (it.forcedCandidate || it.unflaggedSparseCandidate) && it.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
+            }.distinctBy { it.track.key }
+
+            val (rawRefs, rawForced) = when {
+                preferred.isNotEmpty() -> toTracks(preferred) to toTracks(sparse)
+                lowDensity.isNotEmpty() -> {
+                    val keys = lowDensity.mapTo(hashSetOf()) { it.track.key }
+                    toTracks(lowDensity) to toTracks(sparse.filterNot { it.track.key in keys })
+                }
+                else -> toTracks(sparse) to emptyList()
+            }
+
+            val activityCache = mutableMapOf<String, AutoSyncTimelineRetimer.PreparedActivity?>()
+            val (referenceTracks, forcedFallbackTracks) = filterOutliersAndDeduplicate(
+                referenceTracks = rawRefs,
+                forcedFallbackTracks = rawForced,
+                activityCache = activityCache,
+            )
+
+            val prepared = PreparedIndexedReferences(
+                referenceTracks = referenceTracks,
+                forcedFallbackTracks = forcedFallbackTracks,
+                activityCache = activityCache,
+            )
+            synchronized(preparedIndexedRefLock) {
+                preparedIndexedRefCache.removeAll { it.timeline === indexedTimeline }
+                if (preparedIndexedRefCache.size >= 2) preparedIndexedRefCache.removeAt(0)
+                preparedIndexedRefCache.add(PreparedIndexedRefEntry(indexedTimeline, prepared))
+            }
+            owned.complete(prepared)
+            return prepared
+        } finally {
+            synchronized(preparedIndexedRefLock) {
+                preparedIndexedRefInFlight.removeAll { it.second === owned }
+            }
+            owned.cancel()
+        }
+    }
+
+    private suspend fun filterOutliersAndDeduplicate(
+        referenceTracks: List<ReferenceTrack>,
+        forcedFallbackTracks: List<ReferenceTrack>,
+        activityCache: MutableMap<String, AutoSyncTimelineRetimer.PreparedActivity?>,
+    ): Pair<List<ReferenceTrack>, List<ReferenceTrack>> {
+        var refs = referenceTracks
+        var forced = forcedFallbackTracks
+        if (refs.size > 1 || forced.size > 1) {
+            val unique = withContext(autoSyncCpuDispatcher) {
+                distinctReferenceTracks(refs) to distinctReferenceTracks(forced)
+            }
+            refs = unique.first
+            forced = unique.second
+        }
+        if (refs.size >= 3) {
+            val consistencyContext = currentCoroutineContext()
+            val outliers = withContext(autoSyncCpuDispatcher) {
+                AutoSyncReferenceConsistency.findOutliers(
+                    references = refs.mapNotNull { track ->
+                        preparedReferenceActivity(track, activityCache)?.let {
+                            AutoSyncReferenceConsistency.Reference(
+                                key = track.key,
+                                activity = it,
+                                cueCount = track.cues.size,
+                            )
+                        }
+                    },
+                    cancellationCheck = { consistencyContext.ensureActive() },
+                )
+            }
+            if (outliers.isNotEmpty()) {
+                refs = refs.filterNot { it.key in outliers }
+            }
+        }
+        return refs to forced
+    }
 
     /** Records a verified applied timeline in the content-validated reuse cache. */
     internal fun recordAppliedTimeline(
@@ -120,6 +262,10 @@ internal object AutomaticSubtitleSync {
     internal fun clearCachesForTests() {
         synchronized(resolvedCacheLock) { resolvedCache.clear() }
         synchronized(parsedSubtitleCacheLock) { parsedSubtitleCache.clear() }
+        synchronized(preparedIndexedRefLock) {
+            preparedIndexedRefCache.clear()
+            preparedIndexedRefInFlight.clear()
+        }
     }
 
     suspend fun findTimelineRetime(
@@ -470,35 +616,17 @@ internal object AutomaticSubtitleSync {
 
             var referenceTracks: List<ReferenceTrack> = emptyList()
             var forcedFallbackTracks: List<ReferenceTrack> = emptyList()
+            var referenceActivityCache =
+                mutableMapOf<String, AutoSyncTimelineRetimer.PreparedActivity?>()
+            var usedIndexedReferences = false
 
-            if (indexedTimeline != null) {
-                val profiles = indexedTimeline.tracks.map(::buildReferenceProfile)
-                fun toTracks(list: List<ReferenceProfile>): List<ReferenceTrack> =
-                    orderReferenceProfiles(list).map { it.track.copy(cues = it.track.cues.toList()) }
-
-                val preferred = profiles.filter {
-                    it.fullDialogue && it.cueCount >= MIN_FULL_DIALOGUE_CUES && it.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
-                }
-                val lowDensity = profiles.filter {
-                    it.lowDensityDialogueCandidate && it.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
-                }
-                val sparse = profiles.filter {
-                    (it.forcedCandidate || it.unflaggedSparseCandidate) && it.spanMs >= MIN_INDEXED_REFERENCE_SPAN_MS
-                }.distinctBy { it.track.key }
-
-                when {
-                    preferred.isNotEmpty() -> {
-                        referenceTracks = toTracks(preferred)
-                        forcedFallbackTracks = toTracks(sparse)
-                    }
-                    lowDensity.isNotEmpty() -> {
-                        val keys = lowDensity.mapTo(hashSetOf()) { it.track.key }
-                        referenceTracks = toTracks(lowDensity)
-                        forcedFallbackTracks = toTracks(sparse.filterNot { it.track.key in keys })
-                    }
-                    else -> {
-                        referenceTracks = toTracks(sparse)
-                    }
+            if (indexedTimeline != null && indexedTimeline.tracks.isNotEmpty()) {
+                val preparedIndexed = prepareIndexedReferences(indexedTimeline)
+                if (preparedIndexed.referenceTracks.isNotEmpty()) {
+                    referenceTracks = preparedIndexed.referenceTracks
+                    forcedFallbackTracks = preparedIndexed.forcedFallbackTracks
+                    referenceActivityCache = preparedIndexed.activityCache
+                    usedIndexedReferences = true
                 }
             }
 
@@ -534,38 +662,14 @@ internal object AutomaticSubtitleSync {
             }
 
             onReferenceReady()
-            // Collapse exact timing copies once, before preparing bitsets or
-            // scanning offsets for each external subtitle.
-            if (referenceTracks.size > 1 || forcedFallbackTracks.size > 1) {
-                val unique = withContext(autoSyncCpuDispatcher) {
-                    distinctReferenceTracks(referenceTracks) to distinctReferenceTracks(forcedFallbackTracks)
-                }
-                referenceTracks = unique.first
-                forcedFallbackTracks = unique.second
-            }
-
-            val referenceActivityCache =
-                mutableMapOf<String, AutoSyncTimelineRetimer.PreparedActivity?>()
-
-            if (referenceTracks.size >= 3) {
-                val consistencyContext = currentCoroutineContext()
-                val outliers = withContext(autoSyncCpuDispatcher) {
-                    AutoSyncReferenceConsistency.findOutliers(
-                        references = referenceTracks.mapNotNull { track ->
-                            preparedReferenceActivity(track, referenceActivityCache)?.let {
-                                AutoSyncReferenceConsistency.Reference(
-                                    key = track.key,
-                                    activity = it,
-                                    cueCount = track.cues.size,
-                                )
-                            }
-                        },
-                        cancellationCheck = { consistencyContext.ensureActive() },
-                    )
-                }
-                if (outliers.isNotEmpty()) {
-                    referenceTracks = referenceTracks.filterNot { it.key in outliers }
-                }
+            if (!usedIndexedReferences) {
+                val filtered = filterOutliersAndDeduplicate(
+                    referenceTracks = referenceTracks,
+                    forcedFallbackTracks = forcedFallbackTracks,
+                    activityCache = referenceActivityCache,
+                )
+                referenceTracks = filtered.first
+                forcedFallbackTracks = filtered.second
             }
 
             // The Nuvio-selected subtitle is usually automatic, so treat it as one timing
@@ -1548,67 +1652,81 @@ internal object AutomaticSubtitleSync {
     ): Double {
         if (reference.size < 4 || target.size < 4) return 0.0
 
-        val referenceSample = evenlySampleCues(reference, CHEAP_REFERENCE_SAMPLE_CUES)
-        val targetSample = evenlySampleCues(target, CHEAP_TARGET_SAMPLE_CUES)
+        val referenceSample = evenlySampleCueStarts(reference, CHEAP_REFERENCE_SAMPLE_CUES)
+        val targetSample = evenlySampleCueStarts(target, CHEAP_TARGET_SAMPLE_CUES)
         if (referenceSample.isEmpty() || targetSample.isEmpty()) return 0.0
 
-        val scales = mutableListOf(
-            1.0,
-            25.0 / 23.976,
-            23.976 / 25.0,
-            25.0 / 24.0,
-            24.0 / 25.0,
-            24.0 / 23.976,
-            23.976 / 24.0,
-        )
+        val scales = DoubleArray(8)
+        scales[0] = 1.0
+        scales[1] = 25.0 / 23.976
+        scales[2] = 23.976 / 25.0
+        scales[3] = 25.0 / 24.0
+        scales[4] = 24.0 / 25.0
+        scales[5] = 24.0 / 23.976
+        scales[6] = 23.976 / 24.0
+        var scaleCount = 7
 
         val referenceSpan = reference.last().startTimeMs - reference.first().startTimeMs
         val targetSpan = target.last().startTimeMs - target.first().startTimeMs
         if (referenceSpan > 0L && targetSpan > 0L) {
             val observedScale = referenceSpan.toDouble() / targetSpan.toDouble()
-            if (
-                observedScale.isFinite() &&
-                observedScale in 0.94..1.06 &&
-                scales.none { abs(it - observedScale) < 0.00035 }
-            ) {
-                scales += observedScale
+            if (observedScale.isFinite() && observedScale in 0.94..1.06) {
+                var distinct = true
+                for (i in 0 until scaleCount) {
+                    if (abs(scales[i] - observedScale) < 0.00035) {
+                        distinct = false
+                        break
+                    }
+                }
+                if (distinct) scales[scaleCount++] = observedScale
             }
         }
 
+        val offsets = LongArray(CHEAP_REFERENCE_OFFSET_CANDIDATES)
+        val refSampleLast = referenceSample.lastIndex
+        val tgtSampleLast = targetSample.lastIndex
+        val tgtSampleSizeD = targetSample.size.toDouble()
+        val refSize = reference.size
         var bestScore = 0.0
-        for (scale in scales) {
-            val offsets = LinkedHashSet<Long>()
+
+        for (sIdx in 0 until scaleCount) {
+            val scale = scales[sIdx]
+            var offsetCount = 0
 
             for (anchor in 0 until CHEAP_REFERENCE_OFFSET_CANDIDATES) {
                 val referenceIndex =
-                    (anchor.toLong() * referenceSample.lastIndex /
-                        (CHEAP_REFERENCE_OFFSET_CANDIDATES - 1)).toInt()
+                    (anchor.toLong() * refSampleLast / (CHEAP_REFERENCE_OFFSET_CANDIDATES - 1)).toInt()
                 val targetIndex =
-                    (anchor.toLong() * targetSample.lastIndex /
-                        (CHEAP_REFERENCE_OFFSET_CANDIDATES - 1)).toInt()
-
-                offsets += referenceSample[referenceIndex].startTimeMs -
-                    (targetSample[targetIndex].startTimeMs.toDouble() * scale).roundToLong()
+                    (anchor.toLong() * tgtSampleLast / (CHEAP_REFERENCE_OFFSET_CANDIDATES - 1)).toInt()
+                val offset = referenceSample[referenceIndex] -
+                    (targetSample[targetIndex].toDouble() * scale).roundToLong()
+                var dup = false
+                for (k in 0 until offsetCount) {
+                    if (offsets[k] == offset) {
+                        dup = true
+                        break
+                    }
+                }
+                if (!dup) offsets[offsetCount++] = offset
             }
 
-            for (offsetMs in offsets) {
+            for (oIdx in 0 until offsetCount) {
+                val offsetMs = offsets[oIdx]
                 var hits = 0
                 var residualTotal = 0L
 
-                for (cue in targetSample) {
+                for (tIdx in targetSample.indices) {
                     val shiftedStart =
-                        (cue.startTimeMs.toDouble() * scale).roundToLong() + offsetMs
+                        (targetSample[tIdx].toDouble() * scale).roundToLong() + offsetMs
                     val insertion = lowerBoundCueStart(reference, shiftedStart)
 
                     var nearest = Long.MAX_VALUE
-                    if (insertion < reference.size) {
+                    if (insertion < refSize) {
                         nearest = abs(reference[insertion].startTimeMs - shiftedStart)
                     }
                     if (insertion > 0) {
-                        nearest = minOf(
-                            nearest,
-                            abs(reference[insertion - 1].startTimeMs - shiftedStart),
-                        )
+                        val leftDist = abs(reference[insertion - 1].startTimeMs - shiftedStart)
+                        if (leftDist < nearest) nearest = leftDist
                     }
 
                     if (nearest <= CHEAP_REFERENCE_MATCH_TOLERANCE_MS) {
@@ -1618,7 +1736,7 @@ internal object AutomaticSubtitleSync {
                 }
 
                 if (hits == 0) continue
-                val participation = hits.toDouble() / targetSample.size.toDouble()
+                val participation = hits.toDouble() / tgtSampleSizeD
                 val meanResidual = residualTotal.toDouble() / hits.toDouble()
                 val residualScore = exp(-meanResidual / 900.0)
                 val score = participation * 0.80 + residualScore * 0.20
@@ -1629,19 +1747,37 @@ internal object AutomaticSubtitleSync {
         return bestScore.coerceIn(0.0, 1.0)
     }
 
-    private fun evenlySampleCues(
+    private fun evenlySampleCueStarts(
         cues: List<SubtitleSyncCue>,
         maxSamples: Int,
-    ): List<SubtitleSyncCue> {
-        if (cues.size <= maxSamples) return cues
-        if (maxSamples <= 1) return listOf(cues.first())
+    ): LongArray {
+        val count = cues.size
+        if (count == 0) return LongArray(0)
+        if (count <= maxSamples) {
+            val out = LongArray(count)
+            for (i in 0 until count) out[i] = cues[i].startTimeMs
+            return out
+        }
+        if (maxSamples <= 1) return longArrayOf(cues[0].startTimeMs)
 
-        val lastIndex = cues.lastIndex
-        return (0 until maxSamples)
-            .map { sampleIndex ->
-                cues[(sampleIndex.toLong() * lastIndex / (maxSamples - 1)).toInt()]
+        val temp = LongArray(maxSamples)
+        var outSize = 0
+        val lastIndex = count - 1
+        val denom = maxSamples - 1
+        for (sampleIndex in 0 until maxSamples) {
+            val start = cues[(sampleIndex.toLong() * lastIndex / denom).toInt()].startTimeMs
+            if (outSize == 0 || temp[outSize - 1] != start) {
+                var dup = false
+                for (k in 0 until outSize) {
+                    if (temp[k] == start) {
+                        dup = true
+                        break
+                    }
+                }
+                if (!dup) temp[outSize++] = start
             }
-            .distinctBy { it.startTimeMs }
+        }
+        return if (outSize == maxSamples) temp else temp.copyOf(outSize)
     }
 
     private fun lowerBoundCueStart(
