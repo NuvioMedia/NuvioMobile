@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -140,10 +139,6 @@ fun SkipIntroButton(
         targetValue = if (!emphasized) Color(0xFF1E1E1E).copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary,
         label = "skip_intro_container",
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (!emphasized) Color.Transparent else Color(0xFF938F99),
-        label = "skip_intro_border",
-    )
     val contentColor by animateColorAsState(
         targetValue = if (!emphasized) Color.White else MaterialTheme.colorScheme.onPrimary,
         label = "skip_intro_content",
@@ -175,8 +170,6 @@ fun SkipIntroButton(
                     alpha = contentAlpha
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
-                .border(3.dp, borderColor, RoundedCornerShape(19.dp))
-                .padding(3.dp)
                 .clip(shape)
                 .background(containerColor)
                 .pointerInput(swipeEnabled, dismissThreshold) {
