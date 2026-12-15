@@ -25,6 +25,7 @@ data class ExternalPlayerPlaybackRequest(
     val episodeTitle: String? = null,
     // JSON array of episode/movie skip segments, passed to players that support segment skipping.
     val skipSegmentsJson: String? = null,
+    val contentEndSeconds: Double? = null,
     val durationMs: Long? = null,
     val playbackSession: WatchProgressPlaybackSession? = null,
 ) {

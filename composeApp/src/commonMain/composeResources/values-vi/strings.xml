@@ -649,6 +649,7 @@
     <string name="downloads_status_downloading">Đang tải • %1$s</string>
     <string name="downloads_status_failed">Thất bại</string>
     <string name="downloads_status_paused">Đã tạm dừng • %1$s</string>
+    <string name="downloads_torrent_waiting">Đang chờ tải xuống khác từ torrent này</string>
     <string name="downloads_watched_count">%1$d đã xem</string>
     <plurals name="downloads_episodes">
         <item quantity="one">%1$d tập</item>
@@ -1142,6 +1143,8 @@
     <string name="settings_playback_hold_to_speed_description">Nhấn giữ bất kỳ đâu trên trình phát để tạm thời tăng tốc độ phát lại</string>
     <string name="settings_playback_touch_gestures">Cử chỉ chạm</string>
     <string name="settings_playback_touch_gestures_description">Cho phép vuốt và chạm hai lần để tua, chỉnh độ sáng hoặc chỉnh âm lượng</string>
+    <string name="settings_playback_remember_brightness">Ghi nhớ Độ sáng</string>
+    <string name="settings_playback_remember_brightness_description">Khi tắt, phát lại sẽ bắt đầu với độ sáng hiện tại của thiết bị.</string>
     <string name="settings_playback_invalid_regex_pattern">Mẫu biểu thức chính quy không hợp lệ</string>
     <string name="settings_playback_last_link_cache_duration">Thời gian lưu bộ nhớ đệm liên kết cuối</string>
     <string name="settings_playback_map_dv7_to_hevc">DV7 → HEVC</string>
@@ -1729,6 +1732,9 @@
     <string name="profile_remove_pin_for">Xóa mã PIN của %1$s</string>
     <string name="profile_remove_pin_lock">Xóa mã PIN</string>
     <string name="profile_saving">Đang lưu…</string>
+    <string name="profile_create_failed">Không thể tạo hồ sơ. Vui lòng thử lại.</string>
+    <string name="profile_create_limit_reached">Tất cả hồ sơ đều đang được sử dụng. Vui lòng xóa một hồ sơ trước khi tạo hồ sơ khác.</string>
+    <string name="profile_create_sign_in_required">Đăng nhập để tạo hồ sơ.</string>
     <string name="profile_security">Bảo mật</string>
     <string name="profile_security_pin_disabled">Thêm mã PIN nếu bạn muốn khóa hồ sơ này trước khi chuyển vào nó.</string>
     <string name="profile_security_pin_enabled">Hồ sơ này đang được bảo vệ bằng mã PIN</string>
@@ -1992,6 +1998,7 @@
     <string name="details_videos">Video</string>
     <string name="details_episode_badge_file">TỆP</string>
     <string name="downloads_enqueue_missing_url">Không có sẵn liên kết phát trực tiếp</string>
+    <string name="downloads_enqueue_p2p_disabled">Bật phát trực tuyến P2P trong cài đặt để tải xuống torrent</string>
     <string name="downloads_enqueue_replaced">Đã thay thế lượt tải trước</string>
     <string name="downloads_enqueue_started">Đã bắt đầu tải xuống</string>
     <string name="downloads_enqueue_unsupported_format">Định dạng luồng không hỗ trợ tải xuống</string>
