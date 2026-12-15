@@ -649,6 +649,7 @@
     <string name="downloads_status_downloading">Letöltés • %1$s</string>
     <string name="downloads_status_failed">Sikertelen</string>
     <string name="downloads_status_paused">Szüneteltetve • %1$s</string>
+    <string name="downloads_torrent_waiting">Várakozás egy másik letöltésre ugyanebből a torrentből</string>
     <string name="downloads_watched_count">%1$d megtekintett</string>
     <plurals name="downloads_episodes">
         <item quantity="one">%1$d epizód</item>
@@ -1142,6 +1143,8 @@
     <string name="settings_playback_hold_to_speed_description">Tartsd nyomva bárhol a lejátszó felületén a lejátszás átmeneti gyorsításához.</string>
     <string name="settings_playback_touch_gestures">Érintési gesztusok</string>
     <string name="settings_playback_touch_gestures_description">Csúsztatások és dupla koppintások engedélyezése a lejátszó felületén a tekeréshez, valamint a fényerő vagy a hangerő beállításához.</string>
+    <string name="settings_playback_remember_brightness">Fényerő megjegyzése</string>
+    <string name="settings_playback_remember_brightness_description">Kikapcsolva a lejátszás az eszköz aktuális fényerejével indul.</string>
     <string name="settings_playback_invalid_regex_pattern">Érvénytelen regex-minta</string>
     <string name="settings_playback_last_link_cache_duration">Utolsó link megőrzési ideje</string>
     <string name="settings_playback_map_dv7_to_hevc">DV7 → HEVC-tartalék</string>
@@ -1729,6 +1732,9 @@
     <string name="profile_remove_pin_for">PIN-kód eltávolítása – %1$s</string>
     <string name="profile_remove_pin_lock">PIN-kódos zárolás eltávolítása</string>
     <string name="profile_saving">Mentés...</string>
+    <string name="profile_create_failed">Nem sikerült létrehozni a profilt. Próbáld újra.</string>
+    <string name="profile_create_limit_reached">Minden profilhely foglalt. Új profil létrehozása előtt távolíts el egyet.</string>
+    <string name="profile_create_sign_in_required">Profil létrehozásához jelentkezz be.</string>
     <string name="profile_security">Biztonság</string>
     <string name="profile_security_pin_disabled">Adj meg egy PIN-kódot, ha azt szeretnéd, hogy erre a profilra csak PIN-kóddal lehessen váltani.</string>
     <string name="profile_security_pin_enabled">Ez a profil PIN-kóddal védett.</string>
@@ -1992,6 +1998,7 @@
     <string name="details_videos">Videók</string>
     <string name="details_episode_badge_file">FÁJL</string>
     <string name="downloads_enqueue_missing_url">Nem érhető el közvetlen streamlink</string>
+    <string name="downloads_enqueue_p2p_disabled">Torrentek letöltéséhez kapcsold be a P2P-streamelést a Beállításokban</string>
     <string name="downloads_enqueue_replaced">Az előző letöltés lecserélve</string>
     <string name="downloads_enqueue_started">Letöltés elindítva</string>
     <string name="downloads_enqueue_unsupported_format">A streamformátum nem támogatott a letöltéshez</string>
