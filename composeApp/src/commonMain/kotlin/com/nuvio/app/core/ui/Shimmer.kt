@@ -23,11 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.findRootCoordinates
@@ -93,8 +95,11 @@ internal fun Modifier.skeleton(
             offsetX = coordinates.positionInRoot().x
         }
         .drawWithCache {
+            if (size.width <= 0f || size.height <= 0f) {
+                return@drawWithCache onDrawBehind {}
+            }
             val width = rootWidth.takeIf { it > 0f } ?: size.width
-            val bandWidth = width * 0.7f
+            val bandWidth = (width * 0.7f).coerceAtLeast(1f)
             val shoulder = lerp(base, highlight, 0.35f)
             val stops = arrayOf(
                 0f to base,
@@ -103,15 +108,20 @@ internal fun Modifier.skeleton(
                 0.75f to shoulder,
                 1f to base,
             )
+            val cachedBrush = Brush.linearGradient(
+                colorStops = stops,
+                start = Offset.Zero,
+                end = Offset(bandWidth, 0f),
+            )
             onDrawBehind {
+                drawRect(color = base)
                 val start = (width + bandWidth) * progress.value - bandWidth - offsetX
-                drawRect(
-                    Brush.linearGradient(
-                        colorStops = stops,
-                        start = Offset(start, 0f),
-                        end = Offset(start + bandWidth, 0f),
-                    ),
-                )
+                translate(left = start) {
+                    drawRect(
+                        brush = cachedBrush,
+                        size = Size(bandWidth, size.height),
+                    )
+                }
             }
         }
 }
@@ -123,24 +133,49 @@ internal fun Modifier.shimmer(active: Boolean = true): Modifier {
 
     return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithCache {
-            val bandWidth = size.width * 0.8f
+            if (size.width <= 0f || size.height <= 0f) {
+                return@drawWithCache onDrawWithContent { drawContent() }
+            }
+            val bandWidth = (size.width * 0.8f).coerceAtLeast(1f)
             val dim = Color.Black.copy(alpha = 0.35f)
             val stops = arrayOf(
                 0f to dim,
                 0.5f to Color.Black,
                 1f to dim,
             )
+            val cachedBrush = Brush.linearGradient(
+                colorStops = stops,
+                start = Offset.Zero,
+                end = Offset(bandWidth, 0f),
+            )
             onDrawWithContent {
                 drawContent()
                 val start = (size.width + bandWidth) * progress.value - bandWidth
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colorStops = stops,
-                        start = Offset(start, 0f),
-                        end = Offset(start + bandWidth, 0f),
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
+                if (start > 0f) {
+                    drawRect(
+                        color = dim,
+                        topLeft = Offset.Zero,
+                        size = Size(start.coerceAtMost(size.width), size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                val rightStart = start + bandWidth
+                if (rightStart < size.width) {
+                    val left = rightStart.coerceAtLeast(0f)
+                    drawRect(
+                        color = dim,
+                        topLeft = Offset(left, 0f),
+                        size = Size(size.width - left, size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                translate(left = start) {
+                    drawRect(
+                        brush = cachedBrush,
+                        size = Size(bandWidth, size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
             }
         }
 }
