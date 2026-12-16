@@ -1051,6 +1051,8 @@ class SmartPluginRouterTest {
         coordinatorAfterAuto.triggerManualFallback(this, uiState2)
         advanceUntilIdle()
         assertEquals(1, executionsAfterAuto)
+        assertEquals(0, uiState2.value.fallbackScraperCount)
+        assertFalse(uiState2.value.isLoadingFallback)
     }
 
     @Test
