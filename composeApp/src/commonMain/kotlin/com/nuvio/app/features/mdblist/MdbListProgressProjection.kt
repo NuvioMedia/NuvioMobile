@@ -5,10 +5,7 @@ import com.nuvio.app.features.watched.watchedItemKeys
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressSourceMdbListPlayback
 
-internal class MdbListProgressProjection(
-    snapshot: MdbListSyncSnapshot,
-    val completionPercent: Float = COMPLETION_PERCENT,
-) {
+internal class MdbListProgressProjection(snapshot: MdbListSyncSnapshot) {
     private val mediaIndex = MdbListMediaIndex(snapshot)
     private val droppedById = snapshot.dropped.flatMap { record ->
         mediaIndex.resolve(MdbListItemType.SHOW, record.ids).ids.aliases().map { it to record.season }
@@ -23,7 +20,7 @@ internal class MdbListProgressProjection(
         .flatMap { aliases -> aliases.map { it to aliases } }.toMap()
     val progress = snapshot.playback.filter { session ->
         val watched = historyByKey["${session.type}:${session.media.ids.key}:${session.season ?: -1}:${session.episode ?: -1}"]
-        session.progress < completionPercent && !isHidden(session.media.ids.contentId, session.season) &&
+        !isHidden(session.media.ids.contentId, session.season) &&
             (watched == null || mdbListTimestamp(session.updatedAt) > mdbListTimestamp(watched.watchedAt))
     }.map { session ->
         entry(session.type, session.media, session.season, session.episode, session.episodeTitle,
@@ -120,7 +117,7 @@ internal class MdbListProgressProjection(
             durationMs = duration,
             lastUpdatedEpochMs = mdbListTimestamp(timestamp),
             progressPercent = percent,
-            isCompleted = percent >= completionPercent,
+            isCompleted = source != WatchProgressSourceMdbListPlayback && percent >= COMPLETION_PERCENT,
             source = source,
             trackingProviderId = "mdblist",
             trackingProviderItemId = media.ids.mdblist?.let { "mdblist:$it" },

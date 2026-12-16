@@ -8,14 +8,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,7 +32,6 @@ class MdbListSyncRepository(
     private val ratingsEnabled: () -> Boolean = {
         TrackingSettingsRepository.uiState.value.ratingSource == TrackingProviderId.MDBLIST
     },
-    private val completionPercent: Flow<Int> = TrackingSettingsRepository.uiState.map { it.mdbListWatchedThresholdPercent },
     private val remote: (MdbListAuthScope) -> MdbListSyncRemote = { MdbListHttpSyncRemote(api, it) }
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -44,21 +41,8 @@ class MdbListSyncRepository(
     private val mutableProjection = MutableStateFlow(MdbListProgressState())
     val state = mutableState.asStateFlow()
     internal val progressState = mutableProjection.asStateFlow()
-    private var currentCompletionPercent = MdbListProgressProjection.COMPLETION_PERCENT
 
     init {
-        coroutineScope.launch {
-            completionPercent.map(Int::toFloat).distinctUntilChanged().collect { percent ->
-                if (percent == currentCompletionPercent) return@collect
-                currentCompletionPercent = percent
-                val current = mutableState.value
-                val snapshot = current.snapshot ?: return@collect
-                val projection = runCatching { MdbListProgressProjection(snapshot, percent) }.getOrNull() ?: return@collect
-                if (mutableState.value === current) {
-                    mutableProjection.value = MdbListProgressState(current.scope, projection)
-                }
-            }
-        }
         coroutineScope.launch {
             combine(activeProfileId, auth.state) { profileId, authorization ->
                 Triple(profileId, authorization.scope, authorization.user?.id)
@@ -157,7 +141,7 @@ class MdbListSyncRepository(
         val snapshot = payload?.let { runCatching { json.decodeFromString<MdbListSyncSnapshot>(it) }.getOrNull() }
             ?.takeIf { it.accountId == accountId } ?: MdbListSyncSnapshot(accountId)
         checkScope(scope)
-        val projection = runCatching { MdbListProgressProjection(snapshot, currentCompletionPercent) }.getOrNull()
+        val projection = runCatching { MdbListProgressProjection(snapshot) }.getOrNull()
         val usable = if (projection != null) snapshot else MdbListSyncSnapshot(accountId)
         mutableProjection.value = MdbListProgressState(scope, projection ?: MdbListProgressProjection.Empty)
         mutableState.value = MdbListSyncState(scope, usable)
@@ -170,7 +154,7 @@ class MdbListSyncRepository(
         val projection = if (previous != null && previous.watched === snapshot.watched &&
             previous.playback === snapshot.playback && previous.dropped === snapshot.dropped) {
             mutableProjection.value.projection
-        } else MdbListProgressProjection(snapshot, currentCompletionPercent)
+        } else MdbListProgressProjection(snapshot)
         val payload = json.encodeToString(snapshot)
         storage.save(scope.profileId, payload) { checkScope(scope) }
         checkScope(scope)
