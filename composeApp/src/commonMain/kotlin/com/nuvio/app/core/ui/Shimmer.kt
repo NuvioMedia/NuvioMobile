@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -114,16 +116,48 @@ internal fun Modifier.skeleton(
                 end = Offset(bandWidth, 0f),
             )
             onDrawBehind {
-                drawRect(color = base)
                 val start = (width + bandWidth) * progress.value - bandWidth - offsetX
-                translate(left = start) {
-                    drawRect(
-                        brush = cachedBrush,
-                        size = Size(bandWidth, size.height),
-                    )
-                }
+                drawSkeletonBand(
+                    base = base,
+                    cachedBrush = cachedBrush,
+                    start = start,
+                    bandWidth = bandWidth,
+                )
             }
         }
+}
+
+internal fun DrawScope.drawSkeletonBand(
+    base: Color,
+    cachedBrush: Brush,
+    start: Float,
+    bandWidth: Float,
+) {
+    if (size.width <= 0f || size.height <= 0f) return
+    if (start > 0f) {
+        drawRect(
+            color = base,
+            topLeft = Offset.Zero,
+            size = Size(start.coerceAtMost(size.width), size.height),
+        )
+    }
+    val rightStart = start + bandWidth
+    if (rightStart < size.width) {
+        val left = rightStart.coerceAtLeast(0f)
+        drawRect(
+            color = base,
+            topLeft = Offset(left, 0f),
+            size = Size(size.width - left, size.height),
+        )
+    }
+    clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+        translate(left = start) {
+            drawRect(
+                brush = cachedBrush,
+                size = Size(bandWidth, size.height),
+            )
+        }
+    }
 }
 
 @Composable
