@@ -86,6 +86,12 @@ object StreamsRepository {
         activeFallback.awaitFallback()
     }
 
+    fun loadMoreFallbackStreams() {
+        scope.launch {
+            activeFallback.triggerManualFallback(scope, _uiState)
+        }
+    }
+
     init {
         // A release that just failed for good, or played, is relabelled and moved in the list on screen.
         scope.launch {

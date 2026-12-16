@@ -2607,4 +2607,6 @@
     <string name="search_results_count">%1$d نتيجة</string>
     <string name="search_view_grid">شبكة</string>
     <string name="search_view_sections">حسب المصدر</string>
+    <string name="streams_more_results_count">المزيد من المصادر (%1$d)</string>
+    <string name="streams_searching_fallback">جارٍ البحث في المصادر الاحتياطية…</string>
 </resources>

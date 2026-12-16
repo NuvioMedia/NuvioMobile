@@ -2727,4 +2727,6 @@
     <string name="search_results_count">%1$d results</string>
     <string name="search_view_grid">Grid</string>
     <string name="search_view_sections">By Source</string>
+    <string name="streams_more_results_count">More results (%1$d)</string>
+    <string name="streams_searching_fallback">Searching fallback sources…</string>
 </resources>

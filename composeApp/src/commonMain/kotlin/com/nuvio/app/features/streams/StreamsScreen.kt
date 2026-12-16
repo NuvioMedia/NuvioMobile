@@ -738,6 +738,30 @@ private fun MobileStreamsLayout(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
+                if (uiState.fallbackScraperCount > 0 || uiState.isLoadingFallback) {
+                    val fallbackLabel = if (uiState.isLoadingFallback) {
+                        stringResource(Res.string.streams_searching_fallback)
+                    } else {
+                        stringResource(Res.string.streams_more_results_count, uiState.fallbackScraperCount)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f))
+                            .clickable(enabled = !uiState.isLoadingFallback) {
+                                StreamsRepository.loadMoreFallbackStreams()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = fallbackLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 StreamList(
                     uiState = uiState,
                     debridEnabled = debridEnabled,

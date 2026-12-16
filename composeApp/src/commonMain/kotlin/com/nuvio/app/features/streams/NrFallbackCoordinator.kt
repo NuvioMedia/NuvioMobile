@@ -229,6 +229,17 @@ internal class NrFallbackCoordinator(
         trigger(fallbackScope, ctx, guard, reason, uiState)
     }
 
+    suspend fun triggerManualFallback(
+        fallbackScope: CoroutineScope,
+        uiState: MutableStateFlow<StreamsUiState>,
+    ) {
+        fallbackTimerJob?.cancel()
+        val ctx = fallbackContext ?: return
+        val guard = fallbackGuard ?: return
+        if (uiState.value.requestToken != ctx.requestToken) return
+        trigger(fallbackScope, ctx, guard, FallbackTriggerReason.MANUAL, uiState)
+    }
+
     private suspend fun trigger(
         fallbackScope: CoroutineScope,
         ctx: NrFallbackSearchContext,

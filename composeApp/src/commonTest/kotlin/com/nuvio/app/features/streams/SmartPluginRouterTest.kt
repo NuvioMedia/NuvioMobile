@@ -915,4 +915,177 @@ class SmartPluginRouterTest {
         assertFalse(animeWithDisabledDev.primary.any { it.id == "dev:KaaPrototype" })
         assertFalse(animeWithDisabledDev.fallback.any { it.id == "dev:KaaPrototype" })
     }
+
+    @Test
+    fun manualFallbackRunsOnceAndIgnoresSecondPress() = runTest {
+        var executions = 0
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executions += 1
+                Result.success(
+                    listOf(
+                        PluginRuntimeResult(
+                            title = "1080p MP4",
+                            name = "Top Cinema 1080p",
+                            url = "https://example.com/manual.mp4",
+                        ),
+                    ),
+                )
+            },
+        )
+        val fallbackGroup = PluginProviderGroup(
+            addonId = "plugin:topcinema",
+            addonName = "Top Cinema",
+            scrapers = listOf(scraper("tc1", "Top Cinema")),
+        )
+        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req-manual", fallbackScraperCount = 1))
+
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-manual",
+            requestKey = "req-manual",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = listOf(fallbackGroup),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { false },
+        )
+
+        coordinator.triggerManualFallback(this, uiState)
+        coordinator.triggerManualFallback(this, uiState)
+        advanceUntilIdle()
+
+        assertEquals(1, executions)
+        assertEquals(0, uiState.value.fallbackScraperCount)
+        assertFalse(uiState.value.isLoadingFallback)
+        val group = uiState.value.groups.firstOrNull { it.addonId == "plugin:topcinema" }
+        assertTrue(group != null && group.streams.size == 1 && !group.isLoading)
+    }
+
+    @Test
+    fun manualFallbackDoesNotDuplicateWithAutomaticCompletion() = runTest {
+        var executionsAfterManual = 0
+        val coordinatorAfterManual = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executionsAfterManual += 1
+                Result.success(
+                    listOf(
+                        PluginRuntimeResult(
+                            title = "1080p MP4",
+                            name = "Top Cinema 1080p",
+                            url = "https://example.com/1.mp4",
+                        ),
+                    ),
+                )
+            },
+        )
+        val fallbackGroup = PluginProviderGroup(
+            addonId = "plugin:topcinema",
+            addonName = "Top Cinema",
+            scrapers = listOf(scraper("tc1", "Top Cinema")),
+        )
+        val uiState1 = MutableStateFlow(StreamsUiState(requestToken = "req-m1", fallbackScraperCount = 1))
+        coordinatorAfterManual.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-m1",
+            requestKey = "req-m1",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = listOf(fallbackGroup),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState1,
+            isPrimaryEmpty = { true },
+        )
+        coordinatorAfterManual.triggerManualFallback(this, uiState1)
+        coordinatorAfterManual.onPrimaryCompleted(this, emptyList(), uiState1)
+        advanceUntilIdle()
+        assertEquals(1, executionsAfterManual)
+
+        var executionsAfterAuto = 0
+        val coordinatorAfterAuto = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executionsAfterAuto += 1
+                Result.success(
+                    listOf(
+                        PluginRuntimeResult(
+                            title = "1080p MP4",
+                            name = "Top Cinema 1080p",
+                            url = "https://example.com/2.mp4",
+                        ),
+                    ),
+                )
+            },
+        )
+        val uiState2 = MutableStateFlow(StreamsUiState(requestToken = "req-m2", fallbackScraperCount = 1))
+        coordinatorAfterAuto.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-m2",
+            requestKey = "req-m2",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = listOf(fallbackGroup),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState2,
+            isPrimaryEmpty = { true },
+        )
+        coordinatorAfterAuto.onPrimaryCompleted(this, emptyList(), uiState2)
+        coordinatorAfterAuto.triggerManualFallback(this, uiState2)
+        advanceUntilIdle()
+        assertEquals(1, executionsAfterAuto)
+    }
+
+    @Test
+    fun manualFallbackDoesNothingWhenFallbackGroupsEmpty() = runTest {
+        var executions = 0
+        val coordinator = NrFallbackCoordinator(
+            summaryExpander = { _, _ -> },
+            outcomeRecorder = { _, _ -> },
+            scraperExecutor = { _, _, _, _, _ ->
+                executions += 1
+                Result.success(emptyList())
+            },
+        )
+        val uiState = MutableStateFlow(StreamsUiState(requestToken = "req-empty"))
+        coordinator.arm(
+            timerScope = this,
+            fallbackScope = this,
+            requestToken = "req-empty",
+            requestKey = "req-empty",
+            type = "series",
+            videoId = "tt26743760",
+            season = 2,
+            episode = 6,
+            fallbackGroups = emptyList(),
+            installedAddonOrder = emptyList(),
+            preferredGroupIds = emptySet(),
+            uiState = uiState,
+            isPrimaryEmpty = { false },
+        )
+
+        coordinator.triggerManualFallback(this, uiState)
+        advanceUntilIdle()
+
+        assertEquals(0, executions)
+        assertEquals(0, uiState.value.fallbackScraperCount)
+        assertFalse(uiState.value.isLoadingFallback)
+    }
 }
