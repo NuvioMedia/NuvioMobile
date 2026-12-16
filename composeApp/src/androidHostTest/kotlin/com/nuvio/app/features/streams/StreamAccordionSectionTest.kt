@@ -67,25 +67,33 @@ class StreamAccordionSectionTest {
     }
 
     @Test
-    fun `displayNameWithVersion formats non-blank version without duplicating v prefix`() {
-        val withV = com.nuvio.app.features.plugins.PluginScraper(
-            id = "kaa",
-            repositoryUrl = "https://example.com",
+    fun `versionTag and buildScraperVersionLabelsByAddonId distinguish same-name repo and dev scrapers`() {
+        val repoScraper = com.nuvio.app.features.plugins.PluginScraper(
+            id = "repo:kaa",
+            repositoryUrl = "https://example.com/repo.json",
             name = "KickAssAnime",
             description = "",
-            version = "v2",
+            version = "3",
             filename = "kaa.cs3",
             supportedTypes = listOf("series"),
             enabled = true,
             manifestEnabled = true,
             code = "",
         )
-        val withoutV = withV.copy(version = "12")
-        val blank = withV.copy(version = "  ")
-        assertEquals("KickAssAnime (v2)", withV.displayNameWithVersion())
-        assertEquals("KickAssAnime (v12)", withoutV.displayNameWithVersion())
-        assertEquals("KickAssAnime", blank.displayNameWithVersion())
-        assertEquals("v2", withV.versionTag())
-        assertEquals(null, blank.versionTag())
+        val devScraper = repoScraper.copy(
+            id = "dev:KickAssAnime",
+            repositoryUrl = com.nuvio.app.features.plugins.DEV_SIDELOAD_REPOSITORY_URL,
+            version = "v4",
+        )
+        val blankRepoScraper = repoScraper.copy(id = "repo:blank", version = "  ")
+        val blankDevScraper = devScraper.copy(id = "dev:Blank", version = "  ")
+
+        val labels = buildScraperVersionLabelsByAddonId(
+            listOf(repoScraper, devScraper, blankRepoScraper, blankDevScraper),
+        )
+        assertEquals("v3", labels["plugin:repo:kaa"])
+        assertEquals("dev • v4", labels["plugin:dev:KickAssAnime"])
+        assertEquals(null, labels["plugin:repo:blank"])
+        assertEquals("dev", labels["plugin:dev:Blank"])
     }
 }

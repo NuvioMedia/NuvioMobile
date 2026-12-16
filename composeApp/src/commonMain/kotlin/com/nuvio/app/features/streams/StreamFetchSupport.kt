@@ -5,6 +5,7 @@ import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.plugins.PluginRepositoryItem
 import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
+import com.nuvio.app.features.plugins.isDevSideload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -51,15 +52,25 @@ internal class SynchronizedStreamList {
     }
 }
 
-internal fun PluginScraper.displayNameWithVersion(): String {
-    val ver = version.trim().removePrefix("v").removePrefix("V")
-    return if (ver.isNotBlank()) "$name (v$ver)" else name
-}
-
 internal fun PluginScraper.versionTag(): String? {
     val ver = version.trim().removePrefix("v").removePrefix("V")
-    return if (ver.isNotBlank()) "v$ver" else null
+    val devPrefix = if (isDevSideload()) "dev" else null
+    return when {
+        devPrefix != null && ver.isNotBlank() -> "$devPrefix • v$ver"
+        devPrefix != null -> devPrefix
+        ver.isNotBlank() -> "v$ver"
+        else -> null
+    }
 }
+
+internal fun buildScraperVersionLabelsByAddonId(scrapers: List<PluginScraper>): Map<String, String> =
+    buildMap {
+        scrapers.forEach { scraper ->
+            val tag = scraper.versionTag() ?: return@forEach
+            put("plugin:${scraper.id}", tag)
+            put(scraper.id, tag)
+        }
+    }
 
 internal sealed interface StreamLoadCompletion {
     data class Addon(val group: AddonStreamGroup) : StreamLoadCompletion

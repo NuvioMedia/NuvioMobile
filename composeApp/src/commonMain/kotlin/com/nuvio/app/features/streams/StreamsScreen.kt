@@ -157,13 +157,8 @@ fun StreamsScreen(
     val pluginNames = remember(pluginUiState.scrapers) {
         pluginUiState.scrapers.associate { it.id to it.name }
     }
-    val scraperVersionsBySource = remember(pluginUiState.scrapers) {
-        buildMap {
-            pluginUiState.scrapers.forEach { scraper ->
-                val tag = scraper.versionTag() ?: return@forEach
-                put(scraper.name, tag)
-            }
-        }
+    val scraperVersionsByAddonId = remember(pluginUiState.scrapers) {
+        buildScraperVersionLabelsByAddonId(pluginUiState.scrapers)
     }
     var showPluginBreakdown by remember { mutableStateOf(false) }
     val streamDisplaySettings by remember {
@@ -349,7 +344,7 @@ fun StreamsScreen(
                 episodeProgress = episodeProgress,
                 pluginSearchSummary = pluginSearchSummary,
                 onShowPluginBreakdown = { showPluginBreakdown = true },
-                scraperVersionsBySource = scraperVersionsBySource,
+                scraperVersionsByAddonId = scraperVersionsByAddonId,
             )
         }
 
@@ -592,7 +587,7 @@ private fun MobileStreamsLayout(
     episodeProgress: com.nuvio.app.features.watchprogress.WatchProgressEntry? = null,
     pluginSearchSummary: PluginSearchSummary? = null,
     onShowPluginBreakdown: () -> Unit = {},
-    scraperVersionsBySource: Map<String, String> = emptyMap(),
+    scraperVersionsByAddonId: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val cinematic = backgroundMode == StreamBackgroundMode.Cinematic && heroArtwork != null
@@ -772,7 +767,7 @@ private fun MobileStreamsLayout(
                     resumePositionMs = resumePositionMs,
                     resumeProgressFraction = resumeProgressFraction,
                     listState = listState,
-                    scraperVersionsBySource = scraperVersionsBySource,
+                    scraperVersionsByAddonId = scraperVersionsByAddonId,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1015,7 +1010,7 @@ internal fun StreamList(
     resumeProgressFraction: Float?,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
-    scraperVersionsBySource: Map<String, String> = emptyMap(),
+    scraperVersionsByAddonId: Map<String, String> = emptyMap(),
 ) {
     val filteredGroups = uiState.filteredGroups
     val hasGroups = filteredGroups.isNotEmpty()
@@ -1119,7 +1114,7 @@ internal fun StreamList(
                         resumeProgressFraction = resumeProgressFraction,
                         onStreamSelected = onStreamSelected,
                         onStreamLongPress = onStreamLongPress,
-                        versionLabel = scraperVersionsBySource[accordionItem.sourceName],
+                        versionLabel = scraperVersionsByAddonId[accordionItem.addonId],
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                 }
