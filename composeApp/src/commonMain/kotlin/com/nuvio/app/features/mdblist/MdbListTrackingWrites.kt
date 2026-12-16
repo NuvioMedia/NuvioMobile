@@ -1,6 +1,6 @@
 package com.nuvio.app.features.mdblist
 
-import com.nuvio.app.features.tracking.TRACKING_COMPLETION_BAR_PERCENT
+import com.nuvio.app.features.simkl.simklCompletionThresholdPercent
 import com.nuvio.app.features.tracking.TrackingHistoryItem
 import com.nuvio.app.features.tracking.TrackingHistoryWriter
 import com.nuvio.app.features.tracking.TrackingMediaReference
@@ -9,6 +9,7 @@ import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
 import com.nuvio.app.features.tracking.TrackingScrobbler
 import com.nuvio.app.features.tracking.TrackingSeekScrobblePolicy
+import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import kotlinx.coroutines.CancellationException
 
 class MdbListTrackingWrites(
@@ -16,6 +17,9 @@ class MdbListTrackingWrites(
     private val history: MdbListHistoryService,
     private val scrobble: MdbListScrobbleService,
     private val episodeMappings: MdbListEpisodeMappingService,
+    private val completionThreshold: () -> Int = {
+        TrackingSettingsRepository.uiState.value.mdbListWatchedThresholdPercent
+    },
 ) : TrackingHistoryWriter, TrackingScrobbler {
     override val providerId = TrackingProviderId.MDBLIST
     override val seekScrobblePolicy = TrackingSeekScrobblePolicy.STOP_AND_RESTART
@@ -35,8 +39,12 @@ class MdbListTrackingWrites(
     private var lastCompletedPlaybackId = 0L
 
     override suspend fun scrobble(profileId: Int, action: TrackingScrobbleAction, event: TrackingScrobbleEvent) {
+        val completionThresholdPercent = simklCompletionThresholdPercent(
+            userThresholdPercent = completionThreshold(),
+            contentEndPercent = event.contentEndPercent,
+        )
         val completesPlayback = action == TrackingScrobbleAction.STOP &&
-            event.progressPercent >= TRACKING_COMPLETION_BAR_PERCENT
+            event.progressPercent >= completionThresholdPercent
         if (
             completesPlayback &&
             event.playbackId != 0L &&
@@ -44,7 +52,10 @@ class MdbListTrackingWrites(
         ) {
             return
         }
-        scrobble.scrobble(scope(profileId), action, event.copy(media = event.media.inMdbListNumbering()))
+        scrobble.scrobble(
+            scope(profileId), action, event.copy(media = event.media.inMdbListNumbering()),
+            completionThresholdPercent.toInt(),
+        )
         if (completesPlayback && event.playbackId != 0L) {
             lastCompletedPlaybackId = event.playbackId
         }

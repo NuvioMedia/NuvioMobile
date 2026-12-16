@@ -661,7 +661,7 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
  * finished by either of them, and neither of them takes the tolerance off a second time.
  */
 internal fun PlayerScreenRuntime.currentContentEndPercent(): Double? =
-    contentEndIntervals.contentEndPercent(playbackSnapshot.durationMs)
+    contentEndMarkerIntervals().contentEndPercent(playbackSnapshot.durationMs)
         .contentEndWithTolerance(playbackSnapshot.durationMs)
 
 internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {

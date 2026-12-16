@@ -22,6 +22,15 @@ class MdbListProgressProjectionTest {
     }
 
     @Test
+    fun pausedProgressBelowAHigherThresholdStaysInProgress() {
+        val snapshot = MdbListSyncSnapshot(42, playback = listOf(mdbListTestPlayback(92f)))
+        assertTrue(MdbListProgressProjection(snapshot).progress.isEmpty())
+        val entry = MdbListProgressProjection(snapshot, completionPercent = 95f).progress.single()
+        assertFalse(entry.isEffectivelyCompleted)
+        assertTrue(entry.isResumable)
+    }
+
+    @Test
     fun completedEpisodesProvideExactAliasesAndNextUpSeeds() {
         val record = mdbListTestEpisode(2, 4)
         val projection = MdbListProgressProjection(MdbListSyncSnapshot(42, watched = listOf(record)))

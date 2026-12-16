@@ -49,6 +49,21 @@ class MdbListTrackingAdaptersTest {
     }
 
     @Test
+    fun scrobblerSendsTheUserThresholdOrAnEarlierCreditsMarker() = runTest {
+        val h = MdbListSyncTestHarness(backgroundScope)
+        val writer = MdbListTrackingWrites(h.repository, MdbListHistoryService(h.http.api, h.repository),
+            MdbListScrobbleService(h.http.api, h.repository), mdbListTestEpisodeMappings(backgroundScope),
+            completionThreshold = { 95 })
+        val event = TrackingScrobbleEvent(TrackingMediaReference(TrackingMediaKind.MOVIE, ids = TrackingExternalIds(tmdb = 1)), 92.0)
+        h.http.reply(body = """{"action":"pause","progress":92,"paused_at":"$MDBLIST_TEST_TIME"}""")
+        writer.scrobble(1, TrackingScrobbleAction.STOP, event)
+        assertEquals(mapOf("min_progress" to "95"), h.http.engine.requests.last().query)
+        h.http.reply(body = """{"action":"scrobble","progress":92,"watched_at":"$MDBLIST_TEST_TIME"}""")
+        writer.scrobble(1, TrackingScrobbleAction.STOP, event.copy(contentEndPercent = 91.6))
+        assertEquals(mapOf("min_progress" to "91"), h.http.engine.requests.last().query)
+    }
+
+    @Test
     fun libraryPortRetainsDistinctTabsAndHonorsMembershipProfile() = runTest {
         val h = MdbListSyncTestHarness(backgroundScope)
         h.seedLibrary()

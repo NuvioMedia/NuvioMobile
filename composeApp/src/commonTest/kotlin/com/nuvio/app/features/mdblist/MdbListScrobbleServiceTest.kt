@@ -187,6 +187,18 @@ class MdbListScrobbleServiceTest {
         assertFalse(harness.repository.state.value.hasLoaded)
     }
 
+    @Test
+    fun `the call carries the threshold and a stop below it stays paused progress`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        harness.http.reply(body = """{"id":7,"action":"pause","progress":85,"paused_at":"2026-09-06T01:00:00Z"}""")
+
+        service(harness).scrobble(harness.repository.currentScope(), TrackingScrobbleAction.STOP, event(85.0), 90)
+
+        assertEquals(mapOf("min_progress" to "90"), harness.http.engine.requests.single().query)
+        assertTrue(harness.repository.currentSnapshot()!!.watched.isEmpty())
+        assertEquals(85f, harness.repository.currentSnapshot()!!.playback.single().progress, 0f)
+    }
+
     private fun service(harness: MdbListSyncTestHarness) = MdbListScrobbleService(harness.http.api, harness.repository)
     private fun event(progress: Double) = TrackingScrobbleEvent(
         TrackingMediaReference(TrackingMediaKind.MOVIE, "Movie", ids = TrackingExternalIds(imdb = "tt1")), progress
