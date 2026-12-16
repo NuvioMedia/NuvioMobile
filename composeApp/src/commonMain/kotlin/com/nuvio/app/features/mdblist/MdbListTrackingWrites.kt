@@ -1,6 +1,7 @@
 package com.nuvio.app.features.mdblist
 
 import com.nuvio.app.features.simkl.simklCompletionThresholdPercent
+import com.nuvio.app.features.simkl.simklPlaybackHadSession
 import com.nuvio.app.features.tracking.TrackingHistoryItem
 import com.nuvio.app.features.tracking.TrackingHistoryWriter
 import com.nuvio.app.features.tracking.TrackingMediaReference
@@ -23,6 +24,7 @@ class MdbListTrackingWrites(
 ) : TrackingHistoryWriter, TrackingScrobbler {
     override val providerId = TrackingProviderId.MDBLIST
     override val seekScrobblePolicy = TrackingSeekScrobblePolicy.STOP_AND_RESTART
+    override val acceptsSessionlessScrobbles = true
 
     // MDBList reads episode numbers in TMDB's numbering, which can differ from the addon's.
     override suspend fun addToHistory(profileId: Int, items: Collection<TrackingHistoryItem>) =
@@ -43,6 +45,14 @@ class MdbListTrackingWrites(
             userThresholdPercent = completionThreshold(),
             contentEndPercent = event.contentEndPercent,
         )
+        if (event.sessionless && !simklPlaybackHadSession(
+                hasPlaybackSession = event.hasPlaybackSession,
+                startProgressPercent = event.startProgressPercent,
+                completionThresholdPercent = completionThresholdPercent,
+            )
+        ) {
+            return
+        }
         val completesPlayback = action == TrackingScrobbleAction.STOP &&
             event.progressPercent >= completionThresholdPercent
         if (
