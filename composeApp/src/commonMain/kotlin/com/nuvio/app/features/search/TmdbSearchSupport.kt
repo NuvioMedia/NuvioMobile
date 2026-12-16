@@ -11,12 +11,15 @@ import com.nuvio.app.features.home.filterReleasedItems
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.discover_catalog_context
-import nuvio.composeapp.generated.resources.search_error_no_results_for_catalog
 import org.jetbrains.compose.resources.getString
 
 private const val TMDB_SEARCH_MAX_PAGES = 3
@@ -53,25 +56,41 @@ internal suspend fun fetchTmdbSearchSection(
     isMovie: Boolean,
     typeLabel: String,
     forceRefresh: Boolean,
-): HomeCatalogSection {
+): HomeCatalogSection? {
+    val settings = TmdbSettingsRepository.snapshot()
+    if (!settings.enabled) return null
     val apiKey = TmdbSettingsRepository.effectiveApiKey().trim()
-    require(apiKey.isNotEmpty()) { "TMDB API key missing" }
+    if (apiKey.isEmpty()) return null
 
     val endpoint = if (isMovie) "movie" else "tv"
     val contentType = if (isMovie) "movie" else "series"
     val encodedQuery = encodeQueryComponent(query.trim())
+    val languageParam = settings.language.trim()
+        .takeIf { it.isNotEmpty() }
+        ?.let { "&language=${encodeQueryComponent(it)}" }
+        .orEmpty()
+
+    val pages = coroutineScope {
+        (1..TMDB_SEARCH_MAX_PAGES).map { page ->
+            async {
+                val url = "https://api.themoviedb.org/3/search/$endpoint" +
+                    "?api_key=$apiKey&query=$encodedQuery$languageParam&include_adult=false&page=$page"
+                try {
+                    val payload = fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
+                    tmdbSearchJson.decodeFromString<TmdbSearchPageDto>(payload)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+        }.awaitAll()
+    }
+
     val collected = LinkedHashMap<Int, MetaPreview>()
     var totalAvailable = 0
-
-    for (page in 1..TMDB_SEARCH_MAX_PAGES) {
-        val url = "https://api.themoviedb.org/3/search/$endpoint" +
-            "?api_key=$apiKey&query=$encodedQuery&include_adult=false&page=$page"
-        val payload = if (page == 1) {
-            fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
-        } else {
-            runCatching { fetchAddonResponseText(url = url, forceRefresh = forceRefresh) }.getOrNull() ?: break
-        }
-        val parsed = runCatching { tmdbSearchJson.decodeFromString<TmdbSearchPageDto>(payload) }.getOrNull() ?: break
+    for (parsed in pages) {
+        if (parsed == null) continue
         totalAvailable += parsed.results.size
         for (dto in parsed.results) {
             if (dto.id <= 0 || collected.containsKey(dto.id)) continue
@@ -101,7 +120,6 @@ internal suspend fun fetchTmdbSearchSection(
                 language = dto.originalLanguage,
             )
         }
-        if (page >= parsed.totalPages || parsed.results.isEmpty()) break
     }
 
     val posterPattern = CustomPosterUrlRepository.let {
@@ -112,9 +130,7 @@ internal suspend fun fetchTmdbSearchSection(
         .filterReleasedItems(CurrentDateProvider.todayIsoDate())
         .withCustomPosterUrls(posterPattern)
 
-    require(items.isNotEmpty()) {
-        getString(Res.string.search_error_no_results_for_catalog, "TMDB")
-    }
+    if (items.isEmpty()) return null
 
     return HomeCatalogSection(
         key = "tmdb:search:$contentType:${query.lowercase()}",

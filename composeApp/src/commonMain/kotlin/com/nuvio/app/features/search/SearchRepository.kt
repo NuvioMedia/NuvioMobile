@@ -43,6 +43,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 
@@ -114,12 +115,14 @@ object SearchRepository {
             return
         }
 
+        val tmdbEnabled = TmdbSettingsRepository.snapshot().enabled &&
+            TmdbSettingsRepository.effectiveApiKey().isNotBlank()
         val requests = buildSearchRequests(
             addons = activeAddons,
             query = normalizedQuery,
         )
         if (requests.isEmpty() && serverSearches.isEmpty() && localSearchDefinitions.isEmpty() &&
-            TmdbSettingsRepository.effectiveApiKey().isBlank()
+            !tmdbEnabled
         ) {
             activeJob?.cancel()
             lastRequestKey = null
@@ -150,7 +153,7 @@ object SearchRepository {
         }
         val tmdbMovieLabel = "movie".displayLabel()
         val tmdbSeriesLabel = "series".displayLabel()
-        val loaders: List<suspend () -> HomeCatalogSection> =
+        val loaders: List<suspend () -> HomeCatalogSection?> =
             requests.map { request -> suspend { request.toSection(forceRefresh = forceRefresh) } } +
                 serverSearches.map { ref ->
                     suspend {
@@ -164,7 +167,7 @@ object SearchRepository {
                 localSearchDefinitions.groupBy { it.type }.map { (_, definitions) ->
                     suspend { localCatalogSearch(definitions, normalizedQuery, forceRefresh) }
                 } +
-                listOf(
+                if (!tmdbEnabled) emptyList() else listOf(
                     suspend {
                         fetchTmdbSearchSection(
                             query = normalizedQuery,
@@ -717,6 +720,7 @@ private fun Array<IndexedSearchResult?>.orderedSections(): List<HomeCatalogSecti
 
 private const val LOCAL_SEARCH_ITEMS_PER_CATALOG = 100
 private const val LOCAL_SEARCH_PARALLEL = 6
+private const val LOCAL_CATALOG_TIMEOUT_MS = 8_000L
 
 /** Title search inside an addon's own catalogs (for addons without a search catalog). */
 private suspend fun localCatalogSearch(
@@ -728,16 +732,19 @@ private suspend fun localCatalogSearch(
     val items = definitions.chunked(LOCAL_SEARCH_PARALLEL).flatMap { batch ->
         batch.map { definition ->
             async {
-                runCatching {
-                    fetchCatalogPage(
-                        manifestUrl = definition.manifestUrl,
-                        type = definition.type,
-                        catalogId = definition.catalogId,
-                        maxItems = LOCAL_SEARCH_ITEMS_PER_CATALOG,
-                        forceRefresh = forceRefresh,
-                    ).withUnreleasedFilter().items
-                }.getOrElse { error ->
-                    if (error is CancellationException) throw error
+                try {
+                    withTimeoutOrNull(LOCAL_CATALOG_TIMEOUT_MS) {
+                        fetchCatalogPage(
+                            manifestUrl = definition.manifestUrl,
+                            type = definition.type,
+                            catalogId = definition.catalogId,
+                            maxItems = LOCAL_SEARCH_ITEMS_PER_CATALOG,
+                            forceRefresh = forceRefresh,
+                        ).withUnreleasedFilter().items
+                    }.orEmpty()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Throwable) {
                     emptyList()
                 }
             }
