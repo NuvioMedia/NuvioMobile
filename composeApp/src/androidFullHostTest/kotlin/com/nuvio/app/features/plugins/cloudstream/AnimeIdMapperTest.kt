@@ -580,4 +580,52 @@ class AnimeIdMapperTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun refreshIfNeededFallsBackToSecondUrlWhenFirstThrows() = runBlocking {
+        val raw = """
+            [
+              {
+                "type": "TV",
+                "anilist_id": 161645,
+                "themoviedb_id": { "tv": 220542 },
+                "season": { "tmdb": 1 }
+              }
+            ]
+        """.trimIndent()
+        val tempDir = Files.createTempDirectory("anime_mapper_fallback_url").toFile()
+        try {
+            val seenUrls = mutableListOf<String>()
+            val fetcher: (String) -> java.io.InputStream? = { url ->
+                seenUrls += url
+                if (seenUrls.size == 1) {
+                    throw RuntimeException("simulated primary failure")
+                }
+                ByteArrayInputStream(raw.toByteArray(Charsets.UTF_8))
+            }
+            val result = AnimeIdMapper.refreshIfNeeded(tempDir, { 1_000_000L }, fetcher)
+            assertNotNull(result)
+            assertEquals(2, seenUrls.size)
+            assertTrue(result.entries.containsKey("220542"))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refreshIfNeededReturnsNullWhenAllUrlsReturnEmpty() = runBlocking {
+        val tempDir = Files.createTempDirectory("anime_mapper_all_empty").toFile()
+        try {
+            val seenUrls = mutableListOf<String>()
+            val fetcher: (String) -> java.io.InputStream? = { url ->
+                seenUrls += url
+                ByteArrayInputStream("[]".toByteArray(Charsets.UTF_8))
+            }
+            val result = AnimeIdMapper.refreshIfNeeded(tempDir, { 1_000_000L }, fetcher)
+            assertNull(result)
+            assertTrue(seenUrls.size >= 2)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
