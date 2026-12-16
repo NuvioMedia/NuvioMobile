@@ -143,4 +143,27 @@ class SearchResultsLogicTest {
         assertTrue(withoutLang.contains("include_adult=false"))
         assertFalse(withoutLang.contains("language="))
     }
+
+    @Test
+    fun computeSearchFilterCountsCountsDuplicateItemsAcrossSectionsOnlyOnce() {
+        val sec1 = section(
+            key = "cinemeta:top",
+            title = "Cinemeta",
+            items = listOf(
+                item("tt1", "The Apothecary Diaries", type = "series", releaseInfo = "2023", genres = listOf("Anime")),
+                item("tt2", "Inception", type = "movie", releaseInfo = "2010", genres = listOf("Sci-Fi")),
+            ),
+        )
+        val sec2 = section(
+            key = "tmdb:top",
+            title = "TMDB",
+            items = listOf(
+                item("tt1", "The Apothecary Diaries", type = "series", releaseInfo = "2023", genres = listOf("Anime")),
+                item("tmdb:27205", "Inception", type = "movie", releaseInfo = "2010", genres = listOf("Sci-Fi")),
+                item("tt3", "Severance", type = "series", releaseInfo = "2022", genres = listOf("Drama")),
+            ),
+        )
+        val counts = computeSearchFilterCounts(listOf(sec1, sec2))
+        assertEquals(SearchFilterCounts(all = 3, movies = 1, series = 1, anime = 1), counts)
+    }
 }

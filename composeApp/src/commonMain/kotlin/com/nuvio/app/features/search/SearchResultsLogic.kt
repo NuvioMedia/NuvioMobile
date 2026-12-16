@@ -39,12 +39,22 @@ internal fun matchesTypeFilter(
 }
 
 internal fun computeSearchFilterCounts(sections: List<HomeCatalogSection>): SearchFilterCounts {
+    val seenIds = HashSet<String>()
+    val seenTitleYear = HashSet<String>()
     var all = 0
     var movies = 0
     var series = 0
     var anime = 0
     for (section in sections) {
         for (item in section.items) {
+            val idKey = item.id.takeIf { it.isNotBlank() }?.let { "${item.type.lowercase()}:$it" }
+            val year = item.releaseInfo?.trim()?.take(4).orEmpty()
+            val normalizedName = normalizeTitle(item.name)
+            val titleKey = "${item.type.lowercase()}:$normalizedName:$year"
+            val duplicateId = idKey != null && !seenIds.add(idKey)
+            val duplicateTitle = normalizedName.isNotEmpty() && !seenTitleYear.add(titleKey)
+            if (duplicateId || duplicateTitle) continue
+
             all++
             when {
                 isAnimeResult(section, item) -> anime++
