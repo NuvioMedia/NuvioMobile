@@ -51,6 +51,16 @@ internal class SynchronizedStreamList {
     }
 }
 
+internal fun PluginScraper.displayNameWithVersion(): String {
+    val ver = version.trim().removePrefix("v").removePrefix("V")
+    return if (ver.isNotBlank()) "$name (v$ver)" else name
+}
+
+internal fun PluginScraper.versionTag(): String? {
+    val ver = version.trim().removePrefix("v").removePrefix("V")
+    return if (ver.isNotBlank()) "v$ver" else null
+}
+
 internal sealed interface StreamLoadCompletion {
     data class Addon(val group: AddonStreamGroup) : StreamLoadCompletion
     data class PluginScraper(

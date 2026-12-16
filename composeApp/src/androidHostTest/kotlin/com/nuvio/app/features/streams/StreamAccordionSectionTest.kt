@@ -65,4 +65,27 @@ class StreamAccordionSectionTest {
         kotlin.test.assertTrue(withArabic.hasArabicTag())
         kotlin.test.assertFalse(withoutArabic.hasArabicTag())
     }
+
+    @Test
+    fun `displayNameWithVersion formats non-blank version without duplicating v prefix`() {
+        val withV = com.nuvio.app.features.plugins.PluginScraper(
+            id = "kaa",
+            repositoryUrl = "https://example.com",
+            name = "KickAssAnime",
+            description = "",
+            version = "v2",
+            filename = "kaa.cs3",
+            supportedTypes = listOf("series"),
+            enabled = true,
+            manifestEnabled = true,
+            code = "",
+        )
+        val withoutV = withV.copy(version = "12")
+        val blank = withV.copy(version = "  ")
+        assertEquals("KickAssAnime (v2)", withV.displayNameWithVersion())
+        assertEquals("KickAssAnime (v12)", withoutV.displayNameWithVersion())
+        assertEquals("KickAssAnime", blank.displayNameWithVersion())
+        assertEquals("v2", withV.versionTag())
+        assertEquals(null, blank.versionTag())
+    }
 }

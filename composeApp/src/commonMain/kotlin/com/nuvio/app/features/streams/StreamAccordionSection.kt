@@ -245,6 +245,7 @@ internal fun AccordionProviderCard(
     onStreamLongPress: (StreamItem) -> Unit,
     modifier: Modifier = Modifier,
     isCurrentStream: (StreamItem) -> Boolean = { matchesWatchProgress(it, episodeProgress) },
+    versionLabel: String? = null,
 ) {
     Surface(
         modifier = modifier
@@ -276,8 +277,10 @@ internal fun AccordionProviderCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    val displayName = cleanProviderDisplayName(item.sourceName)
+                    val headerTitle = if (!versionLabel.isNullOrBlank()) "$displayName ($versionLabel)" else displayName
                     Text(
-                        text = cleanProviderDisplayName(item.sourceName),
+                        text = headerTitle,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
