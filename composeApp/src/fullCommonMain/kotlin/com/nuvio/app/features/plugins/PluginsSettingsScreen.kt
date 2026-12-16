@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.core.ui.NuvioIconActionButton
 import com.nuvio.app.core.ui.NuvioInfoBadge
 import com.nuvio.app.core.ui.NuvioInputField
@@ -122,12 +123,19 @@ fun PluginsSettingsPageContent(
         sortedRepos.associate { it.manifestUrl to it.name }
     }
     val sortedScrapers = remember(uiState.scrapers, repositoryNameByUrl) {
-        uiState.scrapers.sortedWith(
-            compareBy<PluginScraper>(
-                { repositoryNameByUrl[it.repositoryUrl]?.lowercase() ?: it.repositoryUrl.lowercase() },
-                { it.name.lowercase() },
-            ),
-        )
+        uiState.scrapers
+            .filterNot { it.isDevSideload() }
+            .sortedWith(
+                compareBy<PluginScraper>(
+                    { repositoryNameByUrl[it.repositoryUrl]?.lowercase() ?: it.repositoryUrl.lowercase() },
+                    { it.name.lowercase() },
+                ),
+            )
+    }
+    val devScrapers = remember(uiState.scrapers) {
+        uiState.scrapers
+            .filter { it.isDevSideload() }
+            .sortedBy { it.name.lowercase() }
     }
 
     val repoFallbackLabel = stringResource(Res.string.plugins_repo_fallback_label)
@@ -396,6 +404,10 @@ fun PluginsSettingsPageContent(
                     }
                 }
             }
+        }
+
+        if (AppVersionConfig.DEV_SIDELOAD_ENABLED) {
+            DevSideloadUiRegistry.renderer?.invoke(devScrapers, PluginRepository::toggleScraper)
         }
 
         NuvioSectionLabel(stringResource(Res.string.plugins_section_providers))

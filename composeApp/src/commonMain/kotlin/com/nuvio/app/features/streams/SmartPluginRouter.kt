@@ -2,6 +2,7 @@ package com.nuvio.app.features.streams
 
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.plugins.PluginScraper
+import com.nuvio.app.features.plugins.isDevSideload
 import com.nuvio.app.features.tmdb.TmdbEnrichment
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -114,12 +115,13 @@ internal object SmartPluginRouter {
         isAnime: Boolean,
     ): PluginRoutingPlan {
         // Non-anime (including Donghua / Arcane / Invincible) keeps ALL enabled providers.
+        val activeScrapers = scrapers.filterNot { it.isDevSideload() && !it.enabled }
         if (!isAnime) {
-            return PluginRoutingPlan(primary = scrapers, fallback = emptyList())
+            return PluginRoutingPlan(primary = activeScrapers, fallback = emptyList())
         }
 
-        val primary = scrapers.filter { it.matchesKeySet(PRIMARY_ANIME_KEYS) }
-        val otherScrapers = scrapers.filterNot { it.matchesKeySet(PRIMARY_ANIME_KEYS) }
+        val primary = activeScrapers.filter { it.isDevSideload() || it.matchesKeySet(PRIMARY_ANIME_KEYS) }
+        val otherScrapers = activeScrapers.filterNot { it.isDevSideload() || it.matchesKeySet(PRIMARY_ANIME_KEYS) }
         return PluginRoutingPlan(
             primary = primary,
             fallback = otherScrapers,

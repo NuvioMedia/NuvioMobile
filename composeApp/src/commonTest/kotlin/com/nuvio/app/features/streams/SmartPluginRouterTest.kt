@@ -1,6 +1,7 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.plugins.DEV_SIDELOAD_REPOSITORY_URL
 import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginScraper
 import com.nuvio.app.features.plugins.PluginsUiState
@@ -867,5 +868,37 @@ class SmartPluginRouterTest {
         )
         assertEquals(9, outcome.primaryGroups.sumOf { it.scrapers.size })
         assertEquals(34, outcome.fallbackGroups.sumOf { it.scrapers.size })
+    }
+
+    @Test
+    fun devSideloadScraperRoutesToPrimaryOnlyWhenEnabledAndPreserves9Over34WhenDisabled() {
+        val animeNames = listOf(
+            "WitAnime", "AnimeBlkom", "AnimeWitcher", "RistoAnime",
+            "AnimeRift", "Anime4Up", "TukTukVip", "anime-phoenix", "Animerco",
+        )
+        val baseScrapers = animeNames.mapIndexed { idx, name -> scraper("a$idx", name) } +
+            (1..34).map { idx -> scraper("o$idx", "OtherProvider$idx") }
+
+        val enabledDev = scraper("dev:KaaPrototype", "KaaPrototype", "kaa.cs3").copy(
+            repositoryUrl = DEV_SIDELOAD_REPOSITORY_URL,
+            enabled = true,
+        )
+        val disabledDev = enabledDev.copy(enabled = false)
+
+        val animeWithEnabledDev = SmartPluginRouter.splitScrapersForContent(baseScrapers + enabledDev, isAnime = true)
+        assertEquals(10, animeWithEnabledDev.primary.size)
+        assertEquals(34, animeWithEnabledDev.fallback.size)
+        assertTrue(animeWithEnabledDev.primary.any { it.id == "dev:KaaPrototype" })
+        assertFalse(animeWithEnabledDev.fallback.any { it.id == "dev:KaaPrototype" })
+
+        val nonAnimeWithEnabledDev = SmartPluginRouter.splitScrapersForContent(baseScrapers + enabledDev, isAnime = false)
+        assertTrue(nonAnimeWithEnabledDev.primary.any { it.id == "dev:KaaPrototype" })
+        assertTrue(nonAnimeWithEnabledDev.fallback.isEmpty())
+
+        val animeWithDisabledDev = SmartPluginRouter.splitScrapersForContent(baseScrapers + disabledDev, isAnime = true)
+        assertEquals(9, animeWithDisabledDev.primary.size)
+        assertEquals(34, animeWithDisabledDev.fallback.size)
+        assertFalse(animeWithDisabledDev.primary.any { it.id == "dev:KaaPrototype" })
+        assertFalse(animeWithDisabledDev.fallback.any { it.id == "dev:KaaPrototype" })
     }
 }

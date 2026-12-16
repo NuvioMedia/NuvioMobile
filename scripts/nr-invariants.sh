@@ -109,6 +109,14 @@ if git ls-files | grep -Eq '(^|/)local\.properties$|\.(jks|keystore)$'; then
   fail "Sensitive file (*.jks, *.keystore, or local.properties) is tracked by git"
 fi
 
+# 10. nuvio.dev.sideload must stay false in gradle.properties and absent from .github/
+if ! grep -Eq '^nuvio\.dev\.sideload=false$' gradle.properties; then
+  fail "gradle.properties must set nuvio.dev.sideload=false"
+fi
+if grep -rn 'nuvio\.dev\.sideload' .github/ >/dev/null 2>&1; then
+  fail "nuvio.dev.sideload must not appear under .github/"
+fi
+
 if [[ "$failures" -gt 0 ]]; then
   echo "Total invariant failures: $failures" >&2
   exit 1

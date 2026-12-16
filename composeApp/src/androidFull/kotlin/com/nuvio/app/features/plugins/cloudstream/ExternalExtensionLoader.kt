@@ -227,7 +227,7 @@ object ExternalExtensionLoader {
     private val extractorPreloadedIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     private val context: Context get() = requireNotNull(com.nuvio.app.features.plugins.PluginStorage.appContext) { "PluginStorage not initialized" }
-    private val extensionsDir: File
+    internal val extensionsDir: File
         get() = File(context.filesDir, "cs_extensions").also { it.mkdirs() }
 
     private val codeCacheDir: File
@@ -242,7 +242,7 @@ object ExternalExtensionLoader {
     }
 
     /** Sanitize scraper ID for use as a filename (colons are not safe on all filesystems). */
-    private fun safeFileName(scraperId: String): String =
+    internal fun safeFileName(scraperId: String): String =
         scraperId.replace(':', '_').replace('/', '_')
 
     /**
@@ -336,6 +336,11 @@ object ExternalExtensionLoader {
      * Load a .cs3 DEX file and return the MainAPI instance(s) registered by the plugin.
      */
     fun loadExtension(scraperId: String): List<MainAPI> {
+        if (scraperId.startsWith(com.nuvio.app.features.plugins.DEV_SIDELOAD_ID_PREFIX) &&
+            !com.nuvio.app.core.build.AppVersionConfig.DEV_SIDELOAD_ENABLED
+        ) {
+            return emptyList()
+        }
         // Check cache first
         apiCache[scraperId]?.let { return it }
         val lock = extensionLoadLocks.computeIfAbsent(scraperId) { Any() }
@@ -498,6 +503,12 @@ object ExternalExtensionLoader {
      * Load extension with diagnostic output.
      */
     fun loadExtensionWithDiagnostics(scraperId: String, diagnostics: TestDiagnostics): List<MainAPI> {
+        if (scraperId.startsWith(com.nuvio.app.features.plugins.DEV_SIDELOAD_ID_PREFIX) &&
+            !com.nuvio.app.core.build.AppVersionConfig.DEV_SIDELOAD_ENABLED
+        ) {
+            diagnostics.addStep("Dev sideload is disabled")
+            return emptyList()
+        }
         apiCache[scraperId]?.let { cached ->
             diagnostics.addStep("MainAPIs cached: ${cached.joinToString { it.name }}")
             return cached
@@ -637,7 +648,12 @@ object ExternalExtensionLoader {
      */
     fun ensureExtractorsLoaded(scraperIds: List<String>, diagnostics: TestDiagnostics? = null) {
         CloudStreamBootstrap.ensureInitialized(com.nuvio.app.features.plugins.PluginStorage.appContext)
-        val idsToLoad = scraperIds.filter { it !in extractorPreloadedIds }
+        val allowedIds = if (com.nuvio.app.core.build.AppVersionConfig.DEV_SIDELOAD_ENABLED) {
+            scraperIds
+        } else {
+            scraperIds.filterNot { it.startsWith(com.nuvio.app.features.plugins.DEV_SIDELOAD_ID_PREFIX) }
+        }
+        val idsToLoad = allowedIds.filter { it !in extractorPreloadedIds }
         if (idsToLoad.isEmpty()) {
             diagnostics?.addStep("Extractors: all ${scraperIds.size} already preloaded")
             return

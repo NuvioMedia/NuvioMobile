@@ -37,6 +37,9 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
     abstract val inAppUpdaterEnabled: Property<Boolean>
 
     @get:Input
+    abstract val devSideloadEnabled: Property<Boolean>
+
+    @get:Input
     abstract val supabaseUrl: Property<String>
 
     @get:Input
@@ -195,6 +198,7 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |    const val VERSION_NAME = "${appVersionName.get()}"
                 |    const val VERSION_CODE = ${appVersionCode.get()}
                 |    const val IN_APP_UPDATER_ENABLED = ${inAppUpdaterEnabled.get()}
+                |    const val DEV_SIDELOAD_ENABLED = ${devSideloadEnabled.get()}
                 |}
                 """.trimMargin()
             )
@@ -330,6 +334,11 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
     appVersionName.set(releaseAppVersionName)
     appVersionCode.set(releaseAppVersionCode)
     inAppUpdaterEnabled.set(providers.gradleProperty("NUVIO_NR_BUILD").orNull == null)
+    devSideloadEnabled.set(
+        providers.gradleProperty("nuvio.dev.sideload")
+            .map { it.trim().equals("true", ignoreCase = true) }
+            .orElse(false)
+    )
     supabaseUrl.set(runtimeConfigValue("NUVIO_SUPABASE_URL"))
     supabaseAnonKey.set(runtimeConfigValue("NUVIO_SUPABASE_ANON_KEY"))
     supabaseFallbackUrl.set(runtimeConfigValue("NUVIO_SUPABASE_FALLBACK_URL"))

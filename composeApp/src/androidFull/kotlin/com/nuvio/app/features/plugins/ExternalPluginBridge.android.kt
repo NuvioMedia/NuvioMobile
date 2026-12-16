@@ -74,7 +74,12 @@ internal actual suspend fun testExternalDexScraper(
     ExternalExtensionRunner.executeWithDiagnostics(scraper.id, tmdbId, mediaType, season, episode, diagnostics)
 
 internal actual fun preloadExternalDexExtractors(scrapers: List<PluginScraper>) {
-    val dexIds = scrapers.filter { it.type == PluginRepositoryType.EXTERNAL_DEX }.map { it.id }
+    val dexIds = scrapers
+        .filter { scraper ->
+            scraper.type == PluginRepositoryType.EXTERNAL_DEX &&
+                (!scraper.isDevSideload() || (com.nuvio.app.core.build.AppVersionConfig.DEV_SIDELOAD_ENABLED && scraper.enabled))
+        }
+        .map { it.id }
     if (dexIds.isNotEmpty()) {
         ExternalExtensionLoader.ensureExtractorsLoaded(dexIds)
     }

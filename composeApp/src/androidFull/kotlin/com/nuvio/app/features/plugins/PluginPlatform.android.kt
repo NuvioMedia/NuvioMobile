@@ -17,6 +17,11 @@ internal object PluginStorage {
         appContext = context.applicationContext
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         scraperCodeStore = PluginScraperCodeFileStore(context.filesDir.resolve(scraperCodeDirectoryName))
+        if (com.nuvio.app.core.build.AppVersionConfig.DEV_SIDELOAD_ENABLED) {
+            DevSideloadUiRegistry.renderer = { devScrapers, onToggle ->
+                DevSideloadSettingsSection(devScrapers, onToggle)
+            }
+        }
     }
 
     fun loadState(profileId: Int): String? =

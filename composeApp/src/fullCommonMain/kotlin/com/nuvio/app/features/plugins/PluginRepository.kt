@@ -1,6 +1,7 @@
 package com.nuvio.app.features.plugins
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.profiles.NuvioProfile
@@ -312,6 +313,7 @@ actual object PluginRepository {
     }
 
     actual fun toggleScraper(scraperId: String, enabled: Boolean) {
+        if (scraperId.startsWith(DEV_SIDELOAD_ID_PREFIX) && !AppVersionConfig.DEV_SIDELOAD_ENABLED) return
         initialize()
         _uiState.update { state ->
             state.copy(
@@ -354,8 +356,36 @@ actual object PluginRepository {
         initialize()
         if (!_uiState.value.pluginsEnabled) return emptyList()
         return _uiState.value.scrapers.filter { scraper ->
-            scraper.enabled && scraper.supportsType(type)
+            scraper.enabled &&
+                scraper.supportsType(type) &&
+                (!scraper.isDevSideload() || AppVersionConfig.DEV_SIDELOAD_ENABLED)
         }
+    }
+
+    internal fun registerDevSideloadScraper(
+        scraper: PluginScraper,
+        isGateEnabled: () -> Boolean = { AppVersionConfig.DEV_SIDELOAD_ENABLED },
+    ) {
+        if (!isGateEnabled() || !scraper.isDevSideload()) return
+        initialize()
+        val normalized = scraper.copy(enabled = false)
+        _uiState.update { state ->
+            state.copy(
+                scrapers = state.scrapers.filterNot { it.id == normalized.id } + normalized,
+            )
+        }
+        persist()
+    }
+
+    internal fun removeDevSideloadScraper(scraperId: String) {
+        if (!scraperId.startsWith(DEV_SIDELOAD_ID_PREFIX)) return
+        initialize()
+        _uiState.update { state ->
+            state.copy(
+                scrapers = state.scrapers.filterNot { it.id == scraperId },
+            )
+        }
+        persist()
     }
 
     actual fun startSearchSummary(contentKey: String, total: Int) {
@@ -406,6 +436,9 @@ actual object PluginRepository {
         initialize()
         val scraper = _uiState.value.scrapers.find { it.id == scraperId }
             ?: return Result.failure(IllegalArgumentException(getString(Res.string.plugins_error_provider_not_found)))
+        if (scraper.isDevSideload() && !AppVersionConfig.DEV_SIDELOAD_ENABLED) {
+            return Result.failure(IllegalStateException("Dev sideload is disabled"))
+        }
 
         val diagnostics = TestDiagnostics()
         val problems = PluginRunProblems()
@@ -469,6 +502,9 @@ actual object PluginRepository {
         val timeoutMs = _uiState.value.scraperTimeoutSeconds.coerceIn(15, 180) * 1000L
 
         return runCatching {
+            if (scraper.isDevSideload() && (!AppVersionConfig.DEV_SIDELOAD_ENABLED || !scraper.enabled)) {
+                return@runCatching emptyList()
+            }
             if (scraper.type == PluginRepositoryType.EXTERNAL_DEX) {
                 preloadExternalDexExtractors(listOf(scraper))
                 val res = withTimeoutOrNull(timeoutMs) {
@@ -744,6 +780,7 @@ actual object PluginRepository {
                     requiresMigration = requiresMigration || restored.requiresMigration
                 }?.scraper
             }
+            ?.filter { AppVersionConfig.DEV_SIDELOAD_ENABLED || !it.isDevSideload() }
             ?: emptyList()
         return LoadedPluginState(
             state = PluginsUiState(
