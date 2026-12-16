@@ -114,6 +114,8 @@
     <string name="usenet_indexer_fallback_description">Kikapcsolva: minden indexelőben keres. Bekapcsolva: az alacsonyabb prioritású indexelőkben csak akkor keres, ha a magasabbak nem találnak semmit, így API-lekéréseket takarít meg.</string>
     <string name="usenet_hide_duplicates">Ismétlődő kiadások elrejtése</string>
     <string name="usenet_hide_duplicates_description">A több indexelő által is megtalált kiadás csak egyszer jelenik meg, a legmagasabb prioritású indexelőtől.</string>
+    <string name="usenet_stream_formatter">Debrid-formázás használata</string>
+    <string name="usenet_stream_formatter_description">Az egyes találatok a szokásos részletek helyett a Csatlakoztatott szolgáltatások → Formázás sablonjaival jelennek meg, ahogy a Debrid-forrásoknál.</string>
     <string name="usenet_show_release_names">Kiadásnevek megjelenítése</string>
     <string name="usenet_show_release_names_description">Minden találat kiadásnevét megjeleníti a részletei felett. Elrejtve a kiadói csoport a részletek végén látható.</string>
     <string name="usenet_progressive_results">Találatok megjelenítése az indexelők válasza szerint</string>
