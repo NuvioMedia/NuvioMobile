@@ -257,6 +257,18 @@ class SmartPluginRouterTest {
     }
 
     @Test
+    fun routesKickAssAnimeIntoPrimaryScrapersForAnime() {
+        val all = listOf(
+            scraper("kaa", "KickAssAnime"),
+            scraper("tc", "Top Cinema"),
+        )
+
+        val animePlan = SmartPluginRouter.splitScrapersForContent(all, isAnime = true)
+        assertEquals(listOf("KickAssAnime"), animePlan.primary.map { it.name })
+        assertEquals(listOf("Top Cinema"), animePlan.fallback.map { it.name })
+    }
+
+    @Test
     fun detectsCompletionFallbackReasonsEmptyLowQualityAndHighQuality() {
         assertEquals(FallbackTriggerReason.PRIMARY_EMPTY, SmartPluginRouter.completionFallbackReason(emptyList()))
         assertEquals(
@@ -849,6 +861,7 @@ class SmartPluginRouterTest {
         val animeNames = listOf(
             "WitAnime", "AnimeBlkom", "AnimeWitcher", "RistoAnime",
             "AnimeRift", "Anime4Up", "TukTukVip", "anime-phoenix", "Animerco",
+            "KickAssAnime",
         )
         val allScrapers = animeNames.mapIndexed { idx, name -> scraper("a$idx", name) } +
             (1..34).map { idx -> scraper("o$idx", "OtherProvider$idx") }
@@ -866,7 +879,7 @@ class SmartPluginRouterTest {
             allEnabledScrapers = allScrapers,
             pluginUiState = PluginsUiState(),
         )
-        assertEquals(9, outcome.primaryGroups.sumOf { it.scrapers.size })
+        assertEquals(10, outcome.primaryGroups.sumOf { it.scrapers.size })
         assertEquals(34, outcome.fallbackGroups.sumOf { it.scrapers.size })
     }
 
@@ -875,6 +888,7 @@ class SmartPluginRouterTest {
         val animeNames = listOf(
             "WitAnime", "AnimeBlkom", "AnimeWitcher", "RistoAnime",
             "AnimeRift", "Anime4Up", "TukTukVip", "anime-phoenix", "Animerco",
+            "KickAssAnime",
         )
         val baseScrapers = animeNames.mapIndexed { idx, name -> scraper("a$idx", name) } +
             (1..34).map { idx -> scraper("o$idx", "OtherProvider$idx") }
@@ -886,7 +900,7 @@ class SmartPluginRouterTest {
         val disabledDev = enabledDev.copy(enabled = false)
 
         val animeWithEnabledDev = SmartPluginRouter.splitScrapersForContent(baseScrapers + enabledDev, isAnime = true)
-        assertEquals(10, animeWithEnabledDev.primary.size)
+        assertEquals(11, animeWithEnabledDev.primary.size)
         assertEquals(34, animeWithEnabledDev.fallback.size)
         assertTrue(animeWithEnabledDev.primary.any { it.id == "dev:KaaPrototype" })
         assertFalse(animeWithEnabledDev.fallback.any { it.id == "dev:KaaPrototype" })
@@ -896,7 +910,7 @@ class SmartPluginRouterTest {
         assertTrue(nonAnimeWithEnabledDev.fallback.isEmpty())
 
         val animeWithDisabledDev = SmartPluginRouter.splitScrapersForContent(baseScrapers + disabledDev, isAnime = true)
-        assertEquals(9, animeWithDisabledDev.primary.size)
+        assertEquals(10, animeWithDisabledDev.primary.size)
         assertEquals(34, animeWithDisabledDev.fallback.size)
         assertFalse(animeWithDisabledDev.primary.any { it.id == "dev:KaaPrototype" })
         assertFalse(animeWithDisabledDev.fallback.any { it.id == "dev:KaaPrototype" })
