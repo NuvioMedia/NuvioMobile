@@ -51,6 +51,47 @@ private data class TmdbSearchItemDto(
     @SerialName("original_language") val originalLanguage: String? = null,
 )
 
+internal fun buildTmdbSearchUrl(
+    endpoint: String,
+    apiKey: String,
+    query: String,
+    language: String,
+    page: Int,
+): String {
+    val encodedQuery = encodeQueryComponent(query.trim())
+    val languageParam = language.trim()
+        .takeIf { it.isNotEmpty() }
+        ?.let { "&language=${encodeQueryComponent(it)}" }
+        .orEmpty()
+    return "https://api.themoviedb.org/3/search/$endpoint" +
+        "?api_key=$apiKey&query=$encodedQuery$languageParam&include_adult=false&page=$page"
+}
+
+private suspend fun fetchTmdbSearchPage(
+    endpoint: String,
+    apiKey: String,
+    query: String,
+    language: String,
+    page: Int,
+    forceRefresh: Boolean,
+): TmdbSearchPageDto? {
+    val url = buildTmdbSearchUrl(
+        endpoint = endpoint,
+        apiKey = apiKey,
+        query = query,
+        language = language,
+        page = page,
+    )
+    return try {
+        val payload = fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
+        tmdbSearchJson.decodeFromString<TmdbSearchPageDto>(payload)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        null
+    }
+}
+
 internal suspend fun fetchTmdbSearchSection(
     query: String,
     isMovie: Boolean,
@@ -64,28 +105,37 @@ internal suspend fun fetchTmdbSearchSection(
 
     val endpoint = if (isMovie) "movie" else "tv"
     val contentType = if (isMovie) "movie" else "series"
-    val encodedQuery = encodeQueryComponent(query.trim())
-    val languageParam = settings.language.trim()
-        .takeIf { it.isNotEmpty() }
-        ?.let { "&language=${encodeQueryComponent(it)}" }
-        .orEmpty()
+    val language = settings.language.trim()
 
-    val pages = coroutineScope {
-        (1..TMDB_SEARCH_MAX_PAGES).map { page ->
-            async {
-                val url = "https://api.themoviedb.org/3/search/$endpoint" +
-                    "?api_key=$apiKey&query=$encodedQuery$languageParam&include_adult=false&page=$page"
-                try {
-                    val payload = fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
-                    tmdbSearchJson.decodeFromString<TmdbSearchPageDto>(payload)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    null
+    val page1 = fetchTmdbSearchPage(
+        endpoint = endpoint,
+        apiKey = apiKey,
+        query = query,
+        language = language,
+        page = 1,
+        forceRefresh = forceRefresh,
+    ) ?: return null
+
+    val maxPage = minOf(page1.totalPages.coerceAtLeast(1), TMDB_SEARCH_MAX_PAGES)
+    val remainingPages = if (maxPage >= 2) {
+        coroutineScope {
+            (2..maxPage).map { page ->
+                async {
+                    fetchTmdbSearchPage(
+                        endpoint = endpoint,
+                        apiKey = apiKey,
+                        query = query,
+                        language = language,
+                        page = page,
+                        forceRefresh = forceRefresh,
+                    )
                 }
-            }
-        }.awaitAll()
+            }.awaitAll()
+        }
+    } else {
+        emptyList()
     }
+    val pages = listOf(page1) + remainingPages
 
     val collected = LinkedHashMap<Int, MetaPreview>()
     var totalAvailable = 0

@@ -20,11 +20,9 @@ import com.nuvio.app.features.catalog.fetchCatalogPage
 import com.nuvio.app.features.catalog.mergeCatalogItems
 import com.nuvio.app.features.catalog.nextCatalogPaginationState
 import com.nuvio.app.features.catalog.supportsPagination
-import com.nuvio.app.features.home.HomeCatalogDefinition
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
-import com.nuvio.app.features.home.buildHomeCatalogDefinitions
 import com.nuvio.app.features.home.filterReleasedItems
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.core.poster.withCustomPosterUrls
@@ -38,12 +36,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 
@@ -96,11 +90,9 @@ object SearchRepository {
         val enabledAddons = addons.enabledAddons()
         val hasPendingAddonManifests = enabledAddons.hasPendingEnabledManifests()
         val addonManifestErrorMessage = enabledAddons.firstEnabledManifestError()
-        val manifestAddons = enabledAddons.filter { it.manifest != null }
-        val activeAddons = selectSearchAddons(manifestAddons)
-        val localSearchDefinitions = emptyList<HomeCatalogDefinition>()
+        val activeAddons = enabledAddons.filter { it.manifest != null }
         val serverSearches = ServerCatalog.searchTargets()
-        if (activeAddons.isEmpty() && serverSearches.isEmpty() && localSearchDefinitions.isEmpty()) {
+        if (activeAddons.isEmpty() && serverSearches.isEmpty()) {
             activeJob?.cancel()
             lastRequestKey = null
             _uiState.value = SearchUiState(
@@ -121,9 +113,7 @@ object SearchRepository {
             addons = activeAddons,
             query = normalizedQuery,
         )
-        if (requests.isEmpty() && serverSearches.isEmpty() && localSearchDefinitions.isEmpty() &&
-            !tmdbEnabled
-        ) {
+        if (requests.isEmpty() && serverSearches.isEmpty() && !tmdbEnabled) {
             activeJob?.cancel()
             lastRequestKey = null
             _uiState.value = SearchUiState(
@@ -139,7 +129,6 @@ object SearchRepository {
             append(HomeCatalogSettingsRepository.snapshot().hideUnreleasedContent)
             append('|')
             append(hasPendingAddonManifests)
-            localSearchDefinitions.forEach { append("|local:").append(it.key) }
             append('|')
             append(
                 requests.joinToString(separator = "|") { request ->
@@ -163,9 +152,6 @@ object SearchRepository {
                             }
                         }
                     }
-                } +
-                localSearchDefinitions.groupBy { it.type }.map { (_, definitions) ->
-                    suspend { localCatalogSearch(definitions, normalizedQuery, forceRefresh) }
                 } +
                 if (!tmdbEnabled) emptyList() else listOf(
                     suspend {
@@ -718,59 +704,6 @@ private data class IndexedSearchResult(
 private fun Array<IndexedSearchResult?>.orderedSections(): List<HomeCatalogSection> =
     mapNotNull { result -> result?.section?.takeIf { it.items.isNotEmpty() } }
 
-private const val LOCAL_SEARCH_ITEMS_PER_CATALOG = 100
-private const val LOCAL_SEARCH_PARALLEL = 6
-private const val LOCAL_CATALOG_TIMEOUT_MS = 8_000L
-
-/** Title search inside an addon's own catalogs (for addons without a search catalog). */
-private suspend fun localCatalogSearch(
-    definitions: List<com.nuvio.app.features.home.HomeCatalogDefinition>,
-    query: String,
-    forceRefresh: Boolean,
-): HomeCatalogSection = coroutineScope {
-    val words = normalizeTitle(query).split(' ').filter { it.isNotBlank() }
-    val items = definitions.chunked(LOCAL_SEARCH_PARALLEL).flatMap { batch ->
-        batch.map { definition ->
-            async {
-                try {
-                    withTimeoutOrNull(LOCAL_CATALOG_TIMEOUT_MS) {
-                        fetchCatalogPage(
-                            manifestUrl = definition.manifestUrl,
-                            type = definition.type,
-                            catalogId = definition.catalogId,
-                            maxItems = LOCAL_SEARCH_ITEMS_PER_CATALOG,
-                            forceRefresh = forceRefresh,
-                        ).withUnreleasedFilter().items
-                    }.orEmpty()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Throwable) {
-                    emptyList()
-                }
-            }
-        }.awaitAll().flatten()
-    }.distinctBy { it.id }.filter { item ->
-        val title = normalizeTitle(item.name)
-        words.isNotEmpty() && words.all { title.contains(it) }
-    }
-    val first = definitions.first()
-    HomeCatalogSection(
-        key = "local:${first.key.substringBefore(':')}:${first.type}",
-        title = "${first.addonName} - ${first.type.displayLabel()}",
-        subtitle = first.addonName,
-        addonName = first.addonName,
-        target = CatalogTarget.Addon(
-            manifestUrl = first.manifestUrl,
-            contentType = first.type,
-            catalogId = first.catalogId,
-            supportsPagination = first.supportsPagination,
-        ),
-        items = items,
-        availableItemCount = items.size,
-        hasMore = false,
-    )
-}
-
 private fun CatalogPage.withUnreleasedFilter(): CatalogPage {
     if (!HomeCatalogSettingsRepository.snapshot().hideUnreleasedContent) return this
     val filteredItems = items.filterReleasedItems(CurrentDateProvider.todayIsoDate())
@@ -833,19 +766,3 @@ private fun String.typeSortKey(): String =
         "anime" -> "2_anime"
         else -> "9_$this"
     }
-
-private fun selectSearchAddons(addons: List<ManagedAddon>): List<ManagedAddon> {
-    val definitions = buildHomeCatalogDefinitions(addons)
-    val addonGroups = definitions.filter { it.serverConnectionId == null }
-        .map { it.key.substringBefore(':') }
-        .distinct()
-    val mainGroup = addonGroups.firstOrNull { group ->
-        val g = group.lowercase()
-        g == "com.linvo.cinemeta" || g.contains("cinemeta") || g.contains("tmdb")
-    } ?: addonGroups.firstOrNull() ?: return addons
-    val picked = addons.filter { it.manifest?.id == mainGroup }
-    val pickedCanSearch = picked.any { addon ->
-        addon.manifest?.catalogs.orEmpty().any { catalog -> catalog.extra.any { it.name == "search" } }
-    }
-    return if (pickedCanSearch) picked else addons
-}

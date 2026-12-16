@@ -116,4 +116,31 @@ class SearchResultsLogicTest {
             ranked.map { it.name },
         )
     }
+
+    @Test
+    fun buildTmdbSearchUrlUsesTmdbHostIncludeAdultFalseAndOptionalLanguage() {
+        val withLang = buildTmdbSearchUrl(
+            endpoint = "tv",
+            apiKey = "test-key",
+            query = "Apothecary Diaries",
+            language = "ar-SA",
+            page = 2,
+        )
+        assertTrue(withLang.startsWith("https://api.themoviedb.org/3/search/tv?"))
+        assertTrue(withLang.contains("include_adult=false"))
+        assertTrue(withLang.contains("language=ar-SA"))
+        assertTrue(withLang.contains("query=Apothecary%20Diaries"))
+        assertTrue(withLang.contains("page=2"))
+
+        val withoutLang = buildTmdbSearchUrl(
+            endpoint = "movie",
+            apiKey = "test-key",
+            query = "Mugen",
+            language = "",
+            page = 1,
+        )
+        assertTrue(withoutLang.startsWith("https://api.themoviedb.org/3/search/movie?"))
+        assertTrue(withoutLang.contains("include_adult=false"))
+        assertFalse(withoutLang.contains("language="))
+    }
 }
