@@ -5,8 +5,13 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTimeZone
+import platform.Foundation.currentLocale
 import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.localeIdentifier
 import platform.Foundation.timeZoneForSecondsFromGMT
+
+internal actual fun currentLocaleTag(): String =
+    NSLocale.currentLocale.localeIdentifier.replace('_', '-')
 
 internal actual fun formatCalendarDate(
     isoDate: String,

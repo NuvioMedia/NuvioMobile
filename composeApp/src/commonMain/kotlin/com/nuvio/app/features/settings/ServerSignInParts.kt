@@ -23,7 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
+import com.nuvio.app.core.ui.rememberCopyTextToClipboard
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -46,13 +46,13 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun SignInCodeCard(shownCode: String, copyText: String, waiting: String, letterSpacing: TextUnit = 4.sp) {
     val tokens = MaterialTheme.nuvio
-    val clipboard = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyTextToClipboard()
     var copied by remember(copyText) { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                clipboard.setText(AnnotatedString(copyText))
+                copyToClipboard(copyText)
                 copied = true
             },
         shape = tokens.shapes.card,

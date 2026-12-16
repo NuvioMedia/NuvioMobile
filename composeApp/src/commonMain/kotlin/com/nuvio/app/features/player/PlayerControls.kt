@@ -944,16 +944,23 @@ internal fun LockedPlayerOverlay(
                 .padding(bottom = metrics.sliderBottomOffset),
         ) {
             if (useLegacyLayout) {
+                val legacySliderValue = displayedPositionMs.coerceIn(0L, durationMs).toFloat()
+                val legacySliderState = remember(durationMs) {
+                    SliderState(
+                        value = legacySliderValue,
+                        trackRange = 0f..durationMs.toFloat(),
+                    )
+                }
+                legacySliderState.value = legacySliderValue
                 Slider(
+                    state = legacySliderState,
+                    onValueChange = {},
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(metrics.sliderTouchHeight)
                         .graphicsLayer(scaleY = metrics.sliderScaleY),
-                    value = displayedPositionMs.coerceIn(0L, durationMs).toFloat(),
-                    onValueChange = {},
-                    onValueChangeFinished = {},
-                    valueRange = 0f..durationMs.toFloat(),
                     enabled = false,
+                    onValueChangeFinished = {},
                     colors = sliderColors,
                 )
                 Row(

@@ -13,6 +13,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.text.KeyboardOptions
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
@@ -233,8 +239,19 @@ internal fun StreamAutoPlayRegexDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var regex by remember(initialRegex) { mutableStateOf(initialRegex) }
+    val regexState = rememberTextFieldState(initialRegex)
     var regexError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(initialRegex) {
+        if (regexState.text.toString() != initialRegex) {
+            regexState.setTextAndPlaceCursorAtEnd(initialRegex)
+        }
+    }
+    LaunchedEffect(regexState) {
+        snapshotFlow { regexState.text.toString() }.collect {
+            regexError = null
+        }
+    }
 
     val invalidRegexPattern = stringResource(Res.string.settings_playback_invalid_regex_pattern)
     val presets = listOf(
@@ -277,7 +294,7 @@ internal fun StreamAutoPlayRegexDialog(
                 val (label, pattern) = presets[index]
                 Surface(
                     modifier = Modifier.clickable {
-                        regex = pattern
+                        regexState.setTextAndPlaceCursorAtEnd(pattern)
                         regexError = null
                     },
                     shape = RoundedCornerShape(20.dp),
@@ -304,15 +321,11 @@ internal fun StreamAutoPlayRegexDialog(
             ),
         ) {
             BasicTextField(
-                value = regex,
-                onValueChange = {
-                    regex = it
-                    regexError = null
-                },
+                state = regexState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
                 ),
@@ -320,8 +333,8 @@ internal fun StreamAutoPlayRegexDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                decorationBox = { innerTextField ->
-                    if (regex.isBlank()) {
+                decorator = { innerTextField ->
+                    if (regexState.text.isBlank()) {
                         Text(
                             text = stringResource(Res.string.settings_playback_regex_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
@@ -349,14 +362,14 @@ internal fun StreamAutoPlayRegexDialog(
             DialogButton(
                 text = stringResource(Res.string.action_clear),
                 onClick = {
-                    regex = ""
+                    regexState.clearText()
                     regexError = null
                 },
             )
             DialogButton(
                 text = stringResource(Res.string.action_save),
                 onClick = {
-                    val value = regex.trim()
+                    val value = regexState.text.toString().trim()
                     if (value.isNotEmpty()) {
                         val valid = runCatching { Regex(value, RegexOption.IGNORE_CASE) }.isSuccess
                         if (!valid) {
