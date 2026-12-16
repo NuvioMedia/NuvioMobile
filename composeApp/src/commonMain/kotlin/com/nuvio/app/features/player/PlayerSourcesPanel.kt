@@ -1,6 +1,8 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -12,7 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.streams.AddonStreamGroup
+import com.nuvio.app.features.streams.QualityFilterRow
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamProviderAccordionItem
+import com.nuvio.app.features.streams.StreamQualityFilter
 import com.nuvio.app.features.streams.StreamsUiState
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
@@ -31,6 +37,7 @@ fun PlayerSourcesPanel(
     currentEpisodeTitle: String?,
     currentStream: PlayerCurrentStream?,
     onFilterSelected: (String?) -> Unit,
+    onQualityFilterSelected: (StreamQualityFilter) -> Unit = {},
     onStreamSelected: (StreamItem) -> Unit,
     onReload: () -> Unit,
     onDismiss: () -> Unit,
@@ -54,50 +61,102 @@ fun PlayerSourcesPanel(
         onDismiss = onDismiss,
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-        ) {
-            PlayerPanelHeader(
-                title = stringResource(Res.string.compose_player_panel_sources),
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isCompactHeight = maxHeight < 420.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(if (isCompactHeight) 16.dp else 24.dp),
             ) {
-                PlayerDialogButton(
-                    label = stringResource(Res.string.action_close),
-                    onClick = onDismiss,
+                PlayerPanelHeader(
+                    title = stringResource(Res.string.compose_player_panel_sources),
+                ) {
+                    PlayerDialogButton(
+                        label = stringResource(Res.string.action_close),
+                        onClick = onDismiss,
+                    )
+                }
+
+                Spacer(Modifier.height(if (isCompactHeight) 8.dp else 16.dp))
+
+                Text(
+                    text = contentLabel,
+                    color = tokens.colors.textSecondary,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Spacer(Modifier.height(if (isCompactHeight) 8.dp else 16.dp))
+
+                PlayerProviderFilterRow(
+                    streamsUiState = streamsUiState,
+                    onFilterSelected = onFilterSelected,
+                    onRefresh = onReload,
+                )
+
+                if (!isCompactHeight) {
+                    QualityFilterRow(
+                        groups = streamsUiState.groups,
+                        selectedAddonFilter = streamsUiState.selectedFilter,
+                        selectedQualityFilter = streamsUiState.selectedQualityFilter,
+                        onQualityFilterSelected = onQualityFilterSelected,
+                        contentPadding = PaddingValues(top = 8.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
+
+                PlayerStreamList(
+                    streamsUiState = streamsUiState,
+                    onStreamSelected = onStreamSelected,
+                    modifier = Modifier.weight(1f),
+                    currentStream = currentStream,
+                    currentLabel = stringResource(Res.string.compose_player_playing),
+                    useAccordion = true,
+                    showBestMatch = !isCompactHeight,
+                    onResetQualityFilter = { onQualityFilterSelected(StreamQualityFilter.ALL) },
                 )
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                text = contentLabel,
-                color = tokens.colors.textSecondary,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            PlayerProviderFilterRow(
-                streamsUiState = streamsUiState,
-                onFilterSelected = onFilterSelected,
-                onRefresh = onReload,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            PlayerStreamList(
-                streamsUiState = streamsUiState,
-                onStreamSelected = onStreamSelected,
-                modifier = Modifier.weight(1f),
-                currentStream = currentStream,
-                currentLabel = stringResource(Res.string.compose_player_playing),
-            )
         }
     }
 }
+
+internal fun findCurrentAccordionIndex(
+    items: List<StreamProviderAccordionItem>,
+    hasBestMatch: Boolean,
+): Int {
+    val idx = items.indexOfFirst { it.hasLastPlayed }
+    if (idx < 0) return -1
+    return if (hasBestMatch) idx + 1 else idx
+}
+
+internal fun autoExpandPlayerAccordionKeys(
+    items: List<StreamProviderAccordionItem>,
+    expandedState: MutableMap<String, Boolean>,
+    collapsedByUser: Set<String>,
+) {
+    items.forEach { item ->
+        if (item.hasLastPlayed && item.key !in collapsedByUser) {
+            expandedState[item.key] = true
+        }
+    }
+    if (expandedState.values.none { it } && items.isNotEmpty()) {
+        val first = items.first()
+        if (first.key !in collapsedByUser) {
+            expandedState[first.key] = true
+        }
+    }
+}
+
+internal fun isPlayerQualityFilterEmptyState(
+    streamsUiState: StreamsUiState,
+    visibleGroups: List<AddonStreamGroup>,
+): Boolean =
+    !streamsUiState.isAnyLoading &&
+        streamsUiState.selectedQualityFilter != StreamQualityFilter.ALL &&
+        streamsUiState.hasAnyStreams &&
+        visibleGroups.all { it.streams.isEmpty() }
 
 internal fun List<StreamItem>.stablePlayerKeys(): List<String> {
     val occurrences = mutableMapOf<String, Int>()

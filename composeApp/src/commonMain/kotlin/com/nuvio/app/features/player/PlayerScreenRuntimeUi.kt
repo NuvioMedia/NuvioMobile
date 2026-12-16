@@ -788,6 +788,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             filename = activeSourceFilename,
         ),
         onSourceFilterSelected = PlayerStreamsRepository::selectSourceFilter,
+        onSourceQualityFilterSelected = PlayerStreamsRepository::selectSourceQualityFilter,
         onSourceStreamSelected = { stream -> switchToSource(stream) },
         onReloadSources = {
             val vid = activeVideoId

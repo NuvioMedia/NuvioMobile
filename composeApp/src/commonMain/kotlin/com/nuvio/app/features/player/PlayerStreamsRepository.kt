@@ -21,6 +21,7 @@ import com.nuvio.app.features.streams.StreamBadgePresentation
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamLoadCompletion
+import com.nuvio.app.features.streams.StreamQualityFilter
 import com.nuvio.app.features.streams.StreamSearchSessions
 import com.nuvio.app.features.streams.StreamSearchTargets
 import com.nuvio.app.features.streams.StreamsEmptyStateReason
@@ -114,6 +115,7 @@ object PlayerStreamsRepository {
         forceRefresh: Boolean = false,
         parentMetaId: String? = null,
     ) {
+        _sourceState.update { it.copy(selectedQualityFilter = StreamQualityFilter.ALL) }
         fetchStreams(
             type = type,
             videoId = videoId,
@@ -205,6 +207,10 @@ object PlayerStreamsRepository {
 
     fun selectSourceFilter(addonId: String?) {
         _sourceState.update { it.copy(selectedFilter = addonId) }
+    }
+
+    fun selectSourceQualityFilter(filter: StreamQualityFilter) {
+        _sourceState.update { it.copy(selectedQualityFilter = filter) }
     }
 
     fun selectEpisodeStreamsFilter(addonId: String?) {

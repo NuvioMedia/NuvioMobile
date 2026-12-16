@@ -446,6 +446,8 @@
     <string name="compose_player_no_audio_tracks_available">لا توجد مسارات صوتية متاحة</string>
     <string name="compose_player_no_episodes_available">لا توجد حلقات متاحة</string>
     <string name="compose_player_no_streams_found">لم يتم العثور على نتائج</string>
+    <string name="compose_player_sources_filter_empty">لا توجد روابط تطابق فلتر الجودة المحدد.</string>
+    <string name="compose_player_sources_show_all">إظهار الكل</string>
     <string name="compose_player_none">لا شيء</string>
     <string name="compose_player_outline">حدود النص</string>
     <string name="compose_player_outline_color">لون الحدود</string>

@@ -453,6 +453,8 @@
     <string name="compose_player_no_audio_tracks_available">No audio tracks available</string>
     <string name="compose_player_no_episodes_available">No episodes available</string>
     <string name="compose_player_no_streams_found">No streams found</string>
+    <string name="compose_player_sources_filter_empty">No streams match the selected quality filter.</string>
+    <string name="compose_player_sources_show_all">Show all</string>
     <string name="compose_player_none">None</string>
     <string name="compose_player_outline">Outline</string>
     <string name="compose_player_outline_color">Outline Color</string>

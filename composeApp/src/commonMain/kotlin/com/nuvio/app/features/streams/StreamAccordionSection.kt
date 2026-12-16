@@ -67,7 +67,8 @@ internal data class StreamProviderAccordionItem(
 
 internal fun buildProviderAccordionItems(
     groups: List<AddonStreamGroup>,
-    episodeProgress: WatchProgressEntry?,
+    episodeProgress: WatchProgressEntry? = null,
+    isCurrentStream: (StreamItem) -> Boolean = { matchesWatchProgress(it, episodeProgress) },
 ): List<StreamProviderAccordionItem> {
     val result = mutableListOf<StreamProviderAccordionItem>()
     groups.forEach { group ->
@@ -82,7 +83,7 @@ internal fun buildProviderAccordionItems(
                 .firstNotNullOfOrNull { it.primaryQualityBadge() }
             val workingCount = streams.count { it.healthStatus == StreamHealthStatus.WORKING }
             val hasChecking = streams.any { it.healthStatus == StreamHealthStatus.CHECKING }
-            val hasLastPlayed = streams.any { matchesWatchProgress(it, episodeProgress) }
+            val hasLastPlayed = streams.any(isCurrentStream)
             result += StreamProviderAccordionItem(
                 key = "${group.addonId}:$sourceName",
                 addonId = group.addonId,
@@ -108,14 +109,16 @@ internal fun buildProviderAccordionItems(
 internal fun selectBestMatchStream(
     groups: List<AddonStreamGroup>,
     debridEnabled: Boolean,
-    episodeProgress: WatchProgressEntry?,
+    episodeProgress: WatchProgressEntry? = null,
+    isCurrentStream: (StreamItem) -> Boolean = { matchesWatchProgress(it, episodeProgress) },
+    excludeStream: (StreamItem) -> Boolean = { false },
 ): StreamItem? {
     val candidates = groups.flatMap { it.streams }
-        .filter { it.healthStatus != StreamHealthStatus.BROKEN && it.isSelectableForPlayback(debridEnabled) }
+        .filter { !excludeStream(it) && it.healthStatus != StreamHealthStatus.BROKEN && it.isSelectableForPlayback(debridEnabled) }
     if (candidates.size < 2) return null
     return candidates.maxWithOrNull(
         compareBy<StreamItem> { it.healthStatus == StreamHealthStatus.WORKING }
-            .thenBy { matchesWatchProgress(it, episodeProgress) }
+            .thenBy { isCurrentStream(it) }
             .thenBy { it.qualityRankScore() }
             .thenBy { it.hasArabicTag() },
     )
@@ -241,6 +244,7 @@ internal fun AccordionProviderCard(
     onStreamSelected: (StreamItem, Long?, Float?) -> Unit,
     onStreamLongPress: (StreamItem) -> Unit,
     modifier: Modifier = Modifier,
+    isCurrentStream: (StreamItem) -> Boolean = { matchesWatchProgress(it, episodeProgress) },
 ) {
     Surface(
         modifier = modifier
@@ -314,7 +318,7 @@ internal fun AccordionProviderCard(
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                             ) {
                                 Text(
-                                    text = stringResource(Res.string.stream_last_played),
+                                    text = lastPlayedLabel,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary,
@@ -353,7 +357,7 @@ internal fun AccordionProviderCard(
                             stream.needsLocalDebridResolve &&
                                 !AppFeaturePolicy.p2pEnabled &&
                                 !(debridEnabled && stream.isAddonDebridCandidate)
-                        val isLastPlayed = matchesWatchProgress(stream, episodeProgress)
+                        val isLastPlayed = isCurrentStream(stream)
                         Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                             StreamCard(
                                 stream = stream,
