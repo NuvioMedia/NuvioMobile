@@ -127,6 +127,32 @@ internal fun Modifier.skeleton(
         }
 }
 
+internal data class SkeletonSegment(
+    val start: Float,
+    val end: Float,
+)
+
+internal data class SkeletonBandSegments(
+    val left: SkeletonSegment?,
+    val wave: SkeletonSegment?,
+    val right: SkeletonSegment?,
+)
+
+internal fun skeletonSegments(
+    start: Float,
+    bandWidth: Float,
+    width: Float,
+): SkeletonBandSegments {
+    if (width <= 0f) return SkeletonBandSegments(left = null, wave = null, right = null)
+    val clampedBand = bandWidth.coerceAtLeast(0f)
+    val waveStart = start.coerceIn(0f, width)
+    val waveEnd = (start + clampedBand).coerceIn(0f, width)
+    val left = if (waveStart > 0f) SkeletonSegment(0f, waveStart) else null
+    val wave = if (waveEnd > waveStart) SkeletonSegment(waveStart, waveEnd) else null
+    val right = if (waveEnd < width) SkeletonSegment(waveEnd, width) else null
+    return SkeletonBandSegments(left = left, wave = wave, right = right)
+}
+
 internal fun DrawScope.drawSkeletonBand(
     base: Color,
     cachedBrush: Brush,
@@ -134,28 +160,29 @@ internal fun DrawScope.drawSkeletonBand(
     bandWidth: Float,
 ) {
     if (size.width <= 0f || size.height <= 0f) return
-    if (start > 0f) {
+    val segments = skeletonSegments(start = start, bandWidth = bandWidth, width = size.width)
+    segments.left?.let { seg ->
         drawRect(
             color = base,
-            topLeft = Offset.Zero,
-            size = Size(start.coerceAtMost(size.width), size.height),
+            topLeft = Offset(seg.start, 0f),
+            size = Size(seg.end - seg.start, size.height),
         )
     }
-    val rightStart = start + bandWidth
-    if (rightStart < size.width) {
-        val left = rightStart.coerceAtLeast(0f)
+    segments.right?.let { seg ->
         drawRect(
             color = base,
-            topLeft = Offset(left, 0f),
-            size = Size(size.width - left, size.height),
+            topLeft = Offset(seg.start, 0f),
+            size = Size(seg.end - seg.start, size.height),
         )
     }
-    clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
-        translate(left = start) {
-            drawRect(
-                brush = cachedBrush,
-                size = Size(bandWidth, size.height),
-            )
+    segments.wave?.let { seg ->
+        clipRect(left = seg.start, top = 0f, right = seg.end, bottom = size.height) {
+            translate(left = start) {
+                drawRect(
+                    brush = cachedBrush,
+                    size = Size(bandWidth, size.height),
+                )
+            }
         }
     }
 }
