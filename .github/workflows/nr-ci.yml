@@ -2,7 +2,7 @@ name: NR Invariants & Checks
 
 on:
   push:
-    branches: [cmp-rewrite, "sync/**", "fix/**"]
+    branches: [cmp-rewrite, "sync/**", "fix/**", "feat/**"]
   pull_request:
     branches: [cmp-rewrite]
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
       - name: Run Android host tests and check against known upstream failures
         run: |
           set +e
-          ./gradlew :composeApp:testAndroidHostTest --continue
+          ./gradlew :composeApp:testAndroidHostTest -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --continue
           gradle_exit=$?
           set -e
 

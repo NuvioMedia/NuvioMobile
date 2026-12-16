@@ -45,4 +45,24 @@ class StreamAccordionSectionTest {
         assertEquals("Anime3rb", accordion.first().sourceName)
         assertEquals(1, accordion.first().workingCount)
     }
+
+    @Test
+    fun `hasArabicTag treats arabic sub as positive and without arabic sub as negative`() {
+        val withArabic = StreamItem(
+            addonName = "KickAssAnime",
+            addonId = "plugin:kaa",
+            sourceName = "KickAssAnime",
+            url = "https://example.com/ar.m3u8",
+            name = "KickAssAnime (VidStreaming) • ترجمة عربية",
+        )
+        val withoutArabic = StreamItem(
+            addonName = "KickAssAnime",
+            addonId = "plugin:kaa",
+            sourceName = "KickAssAnime",
+            url = "https://example.com/noar.m3u8",
+            name = "KickAssAnime (VidStreaming) • بدون ترجمة عربية",
+        )
+        kotlin.test.assertTrue(withArabic.hasArabicTag())
+        kotlin.test.assertFalse(withoutArabic.hasArabicTag())
+    }
 }

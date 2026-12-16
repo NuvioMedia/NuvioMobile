@@ -127,7 +127,7 @@ private fun normalizeTitleForMatch(lowered: String): String {
         .replace(Regex("\\b(temporada|season)\\s*\\d+\\b"), " ")
         .replace(Regex("\\b[st]\\d{1,2}\\b"), " ") // s1, t2, s04
         .replace(Regex("\\b(part|parte)\\s*\\d+\\b"), " ")
-        .replace(Regex("\\b(latino|castellano|subtitulado|sub\\s*espa(Ã±|n)ol|espa(Ã±|n)ol|dual|vose|vostfr|subbed|dubbed)\\b"), " ")
+        .replace(Regex("\\b(latino|castellano|subtitulado|sub\\s*espa(\u00f1|n)ol|espa(\u00f1|n)ol|dual|vose|vostfr|subbed|dubbed)\\b"), " ")
         .replace(ARABIC_NOISE_WORDS, " ")
         .replace(VIDEO_QUALITY_TAGS, " ")
         .replace(Regex("[:\\-\u2013\u2014]"), " ")

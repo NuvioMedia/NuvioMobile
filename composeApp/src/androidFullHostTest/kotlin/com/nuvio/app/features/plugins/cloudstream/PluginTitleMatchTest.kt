@@ -700,4 +700,78 @@ class PluginTitleMatchTest {
             queries,
         )
     }
+
+    @Test
+    fun seasonMatchingPreservesNumericOrdinalArabicAndUnseasonedCases() {
+        assertEquals(3, extractSeasonNumber("Kusuriya no Hitorigoto Season 3"))
+        assertEquals(3, extractSeasonNumber("Kusuriya no Hitorigoto 3rd Season"))
+        assertEquals(3, extractSeasonNumber("مذكرات الصيدلانية الموسم الثالث"))
+        assertNull(extractSeasonNumber("Kusuriya no Hitorigoto"))
+
+        val season3Numeric = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto Season 3",
+            url = "https://example.com/s3-num",
+            type = TvType.Anime,
+        ) { year = 2026 }
+        val season3Ordinal = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto 3rd Season",
+            url = "https://example.com/s3-ord",
+            type = TvType.Anime,
+        ) { year = 2026 }
+        val season3Arabic = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto الموسم الثالث",
+            url = "https://example.com/s3-ar",
+            type = TvType.Anime,
+        ) { year = 2026 }
+        val unseasoned = testApi.newTvSeriesSearchResponse(
+            name = "Kusuriya no Hitorigoto",
+            url = "https://example.com/unseasoned",
+            type = TvType.Anime,
+        ) { year = 2023 }
+
+        assertEquals(
+            season3Numeric,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season3Numeric),
+                candidateTitles = listOf("Kusuriya no Hitorigoto Season 3"),
+                targetYear = 2026,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 3,
+            ),
+        )
+        assertEquals(
+            season3Ordinal,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season3Ordinal),
+                candidateTitles = listOf("Kusuriya no Hitorigoto Season 3"),
+                targetYear = 2026,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 3,
+            ),
+        )
+        assertEquals(
+            season3Arabic,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(season3Arabic),
+                candidateTitles = listOf("Kusuriya no Hitorigoto Season 3"),
+                targetYear = 2026,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = 3,
+            ),
+        )
+        assertEquals(
+            unseasoned,
+            ExternalExtensionRunner.findBestMatch(
+                results = listOf(unseasoned),
+                candidateTitles = listOf("Kusuriya no Hitorigoto"),
+                targetYear = 2023,
+                mediaType = "series",
+                strictSeasonMarker = true,
+                targetSeason = null,
+            ),
+        )
+    }
 }

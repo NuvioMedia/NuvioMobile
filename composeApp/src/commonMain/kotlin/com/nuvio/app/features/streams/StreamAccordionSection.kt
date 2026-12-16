@@ -486,7 +486,11 @@ private fun StreamItem.qualityRankScore(): Int {
     }
 }
 
-private fun StreamItem.hasArabicTag(): Boolean {
+internal fun StreamItem.hasArabicTag(): Boolean {
     val text = "${badges.joinToString(" ") { it.name }} $streamLabel ${description.orEmpty()}"
-    return text.contains("مترجم") || text.contains("مدبلج") || text.contains("arabic", ignoreCase = true)
+        .replace("بدون ترجمة عربية", "")
+    return text.contains("مترجم") ||
+        text.contains("مدبلج") ||
+        text.contains("ترجمة عربية") ||
+        text.contains("arabic", ignoreCase = true)
 }

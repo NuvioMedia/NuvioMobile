@@ -267,9 +267,18 @@ internal object AnimeIdMapper {
                 try {
                     var parsed: CompactAnimeIndexFile? = null
                     for (url in ANIME_LIST_URLS) {
-                        val stream = streamFetcher(url) ?: continue
-                        parsed = buildCompactIndexFromStream(stream, clockMs())
-                        if (parsed.entries.isNotEmpty()) break
+                        try {
+                            val stream = streamFetcher(url) ?: continue
+                            val candidate = buildCompactIndexFromStream(stream, clockMs())
+                            if (candidate.entries.isNotEmpty()) {
+                                parsed = candidate
+                                break
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            runCatching { Log.w(TAG, "AnimeIdMapper refresh failed for $url: ${e.message}") }
+                        }
                     }
                     parsed
                 } catch (e: CancellationException) {

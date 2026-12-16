@@ -422,8 +422,8 @@ object ExternalExtensionRunner {
         diagnostics.addStep("Search returned: ${if (searchResults == null) "null" else "${searchResults.size} results"}")
 
         // Fallback: if title has special characters, try simplified version
-        if (searchResults.isNullOrEmpty() && title.contains(Regex("[:\\-â€“â€”]"))) {
-            val simplified = title.replace(Regex("[:\\-â€“â€”]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (searchResults.isNullOrEmpty() && title.contains(Regex("[:\\-\u2013\u2014]"))) {
+            val simplified = title.replace(Regex("[:\\-\u2013\u2014]"), " ").replace(Regex("\\s+"), " ").trim()
             diagnostics.addStep("Retrying with: \"$simplified\"")
             searchResults = try {
                 api.search(simplified, 1)?.items
@@ -697,8 +697,8 @@ object ExternalExtensionRunner {
         var hostDead = outcome.hostUnreachable
         var unsupported = outcome.unsupported
 
-        if (searchResults.isNullOrEmpty() && !hostDead && !unsupported && title.contains(Regex("[:\\-â€“â€”]"))) {
-            val simplified = title.replace(Regex("[:\\-â€“â€”]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (searchResults.isNullOrEmpty() && !hostDead && !unsupported && title.contains(Regex("[:\\-\u2013\u2014]"))) {
+            val simplified = title.replace(Regex("[:\\-\u2013\u2014]"), " ").replace(Regex("\\s+"), " ").trim()
             logD("SearchBased ${api.name}: retrying with simplified \"$simplified\"")
             triedQueries.add(simplified)
             outcome = trySearch(api, simplified)
