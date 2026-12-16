@@ -381,7 +381,7 @@
     <string name="hero_mark_watched">Σήμανση ως παρακολουθηθέν</string>
     <string name="hero_remove_from_library">Αφαίρεση από τη βιβλιοθήκη</string>
     <string name="library_added_toast">Προστέθηκε στη βιβλιοθήκη</string>
-    <string name="library_added_to_status">Προστέθηκε στο %1$s</string>
+    <string name="library_added_to_status">Προστέθηκε: %1$s</string>
     <string name="library_removed_toast">Αφαιρέθηκε από τη βιβλιοθήκη</string>
     <string name="rewatch_prompt_title">Έχετε ήδη ολοκληρώσει αυτόν τον τίτλο.</string>
     <string name="rewatch_prompt_confirm">Ναι</string>
