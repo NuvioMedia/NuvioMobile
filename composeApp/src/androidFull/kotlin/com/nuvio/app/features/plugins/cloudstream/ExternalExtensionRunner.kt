@@ -1219,6 +1219,7 @@ object ExternalExtensionRunner {
         subtitles: List<PluginSubtitleResult> = emptyList()
     ): PluginRuntimeResult {
         val qualityStr = Qualities.getStringByInt(quality).ifEmpty { null }
+            ?: inferQualityFromMetadata(name, source, url)
         val streamType = when (type) {
             ExtractorLinkType.M3U8 -> "hls"
             ExtractorLinkType.DASH -> "dash"
@@ -1240,6 +1241,30 @@ object ExternalExtensionRunner {
             subtitles = subtitles.ifEmpty { null }
         )
     }
+}
+
+private val QUALITY_HINT_REGEX = Regex(
+    "(?<![a-z0-9])(2160p?|4k|uhd|1440p?|2k|1080p?|fhd|720p?|hd|480p?|sd|360p?|240p?)(?![a-z0-9])",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun inferQualityFromMetadata(name: String, source: String, url: String): String? {
+    val text = "$name $source $url"
+    return QUALITY_HINT_REGEX.findAll(text)
+        .mapNotNull { match ->
+            when (match.groupValues[1].lowercase()) {
+                "2160", "2160p", "4k", "uhd" -> 2160 to "4K"
+                "1440", "1440p", "2k" -> 1440 to "1440p"
+                "1080", "1080p", "fhd" -> 1080 to "1080p"
+                "720", "720p", "hd" -> 720 to "720p"
+                "480", "480p", "sd" -> 480 to "480p"
+                "360", "360p" -> 360 to "360p"
+                "240", "240p" -> 240 to "240p"
+                else -> null
+            }
+        }
+        .maxByOrNull { it.first }
+        ?.second
 }
 
 
