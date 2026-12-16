@@ -2719,4 +2719,12 @@
     <string name="streams_best_match_reason">Top quality • Ready to play</string>
     <string name="streams_working_count">%1$d working</string>
     <string name="streams_links_count">%1$d links</string>
+    <string name="search_back_to_all">Back to all</string>
+    <string name="search_filter_all">All</string>
+    <string name="search_filter_anime">Anime</string>
+    <string name="search_filter_movies">Movies</string>
+    <string name="search_filter_series">Series</string>
+    <string name="search_results_count">%1$d results</string>
+    <string name="search_view_grid">Grid</string>
+    <string name="search_view_sections">By Source</string>
 </resources>

@@ -2599,4 +2599,12 @@
     <string name="streams_best_match_reason">أعلى جودة • جاهز للتشغيل</string>
     <string name="streams_working_count">%1$d شغال</string>
     <string name="streams_links_count">%1$d رابط</string>
+    <string name="search_back_to_all">رجوع للكل</string>
+    <string name="search_filter_all">الكل</string>
+    <string name="search_filter_anime">أنمي</string>
+    <string name="search_filter_movies">أفلام</string>
+    <string name="search_filter_series">مسلسلات</string>
+    <string name="search_results_count">%1$d نتيجة</string>
+    <string name="search_view_grid">شبكة</string>
+    <string name="search_view_sections">حسب المصدر</string>
 </resources>

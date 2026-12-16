@@ -1,7 +1,9 @@
 package com.nuvio.app.features.search
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,12 +14,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.ui.draw.clip
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.home.HomeCatalogSection
+import com.nuvio.app.features.home.components.PosterGridRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +96,18 @@ import nuvio.composeapp.generated.resources.compose_search_empty_no_search_catal
 import nuvio.composeapp.generated.resources.compose_search_placeholder
 import nuvio.composeapp.generated.resources.compose_search_recent_searches
 import nuvio.composeapp.generated.resources.compose_search_remove_recent_search
+import nuvio.composeapp.generated.resources.search_back_to_all
+import nuvio.composeapp.generated.resources.search_filter_all
+import nuvio.composeapp.generated.resources.search_filter_anime
+import nuvio.composeapp.generated.resources.search_filter_movies
+import nuvio.composeapp.generated.resources.search_filter_series
+import nuvio.composeapp.generated.resources.search_results_count
+import nuvio.composeapp.generated.resources.search_view_grid
+import nuvio.composeapp.generated.resources.search_view_sections
 import org.jetbrains.compose.resources.stringResource
+
+private enum class SearchTypeFilter { ALL, MOVIE, SERIES, ANIME }
+private enum class SearchViewMode { GRID, SHELVES }
 
 @Composable
 fun SearchScreen(
@@ -132,7 +153,14 @@ fun SearchScreen(
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var typeFilter by rememberSaveable { mutableStateOf(SearchTypeFilter.ALL) }
+    var viewMode by rememberSaveable { mutableStateOf(SearchViewMode.GRID) }
+    var expandedSectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     var observedOfflineState by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query) {
+        expandedSectionKey = null
+    }
     val discoverInFocus by remember(query, listState) {
         derivedStateOf {
             query.isBlank() && listState.firstVisibleItemIndex > 0
@@ -376,19 +404,80 @@ fun SearchScreen(
                     }
 
                     else -> {
-                        items(
-                            items = uiState.sections.withDuplicateSafeLazyKeys { section -> section.key },
-                            key = { section -> section.lazyKey },
-                        ) { keyedSection ->
-                            val section = keyedSection.value
-                            HomeCatalogRowSection(
-                                section = section,
-                                modifier = Modifier.padding(bottom = 12.dp),
-                                watchedKeys = watchedUiState.watchedKeys,
-                                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
-                                onPosterClick = onPosterClick,
-                                onPosterLongClick = onPosterLongClick,
+                        val counts = computeSearchFilterCounts(uiState.sections)
+                        val filteredSections = filterSearchSections(uiState.sections, typeFilter)
+                        val unifiedItems = dedupeAndRankSearchItems(filteredSections, normalizedQuery)
+                        val expandedSection = expandedSectionKey?.let { key ->
+                            filteredSections.firstOrNull { it.key == key }
+                        }
+
+                        item(key = "search_controls_bar") {
+                            SearchResultsControlBar(
+                                totalCount = if (viewMode == SearchViewMode.GRID) unifiedItems.size else filteredSections.sumOf { it.items.size },
+                                counts = counts,
+                                selectedFilter = typeFilter,
+                                viewMode = viewMode,
+                                onFilterSelected = {
+                                    typeFilter = it
+                                    expandedSectionKey = null
+                                },
+                                onToggleViewMode = {
+                                    viewMode = if (viewMode == SearchViewMode.GRID) SearchViewMode.SHELVES else SearchViewMode.GRID
+                                    expandedSectionKey = null
+                                },
+                                modifier = Modifier.padding(horizontal = homeSectionPadding, vertical = 4.dp),
                             )
+                        }
+
+                        if (expandedSection != null) {
+                            item(key = "expanded_section_header_${expandedSection.key}") {
+                                SearchExpandedSectionHeader(
+                                    title = "${expandedSection.title} (${expandedSection.items.size})",
+                                    onBackClick = { expandedSectionKey = null },
+                                    modifier = Modifier.padding(horizontal = homeSectionPadding, vertical = 6.dp),
+                                )
+                            }
+                            items(count = (expandedSection.items.size + discoverColumns - 1) / discoverColumns) { rowIndex ->
+                                val firstIndex = rowIndex * discoverColumns
+                                PosterGridRow(
+                                    items = expandedSection.items.subList(firstIndex, minOf(firstIndex + discoverColumns, expandedSection.items.size)),
+                                    columns = discoverColumns,
+                                    modifier = Modifier.padding(horizontal = homeSectionPadding),
+                                    watchedKeys = watchedUiState.watchedKeys,
+                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                    onPosterClick = onPosterClick,
+                                    onPosterLongClick = onPosterLongClick,
+                                )
+                            }
+                        } else if (viewMode == SearchViewMode.GRID) {
+                            items(count = (unifiedItems.size + discoverColumns - 1) / discoverColumns) { rowIndex ->
+                                val firstIndex = rowIndex * discoverColumns
+                                PosterGridRow(
+                                    items = unifiedItems.subList(firstIndex, minOf(firstIndex + discoverColumns, unifiedItems.size)),
+                                    columns = discoverColumns,
+                                    modifier = Modifier.padding(horizontal = homeSectionPadding),
+                                    watchedKeys = watchedUiState.watchedKeys,
+                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                    onPosterClick = onPosterClick,
+                                    onPosterLongClick = onPosterLongClick,
+                                )
+                            }
+                        } else {
+                            items(
+                                items = filteredSections.withDuplicateSafeLazyKeys { section -> section.key },
+                                key = { section -> section.lazyKey },
+                            ) { keyedSection ->
+                                val section = keyedSection.value
+                                HomeCatalogRowSection(
+                                    section = section.copy(title = "${section.title} (${section.items.size})"),
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                    watchedKeys = watchedUiState.watchedKeys,
+                                    fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                    onViewAllClick = { expandedSectionKey = section.key },
+                                    onPosterClick = onPosterClick,
+                                    onPosterLongClick = onPosterLongClick,
+                                )
+                            }
                         }
                         if (uiState.isLoading) {
                             item(key = "search_loading_more") {
@@ -527,5 +616,218 @@ internal fun SearchRecentRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+private data class SearchFilterCounts(
+    val all: Int,
+    val movies: Int,
+    val series: Int,
+    val anime: Int,
+)
+
+private fun isAnimeResult(section: HomeCatalogSection, item: MetaPreview): Boolean {
+    if (item.type.equals("anime", ignoreCase = true)) return true
+    if (section.title.contains("anime", ignoreCase = true) ||
+        section.title.contains("انمي") ||
+        section.title.contains("أنمي") ||
+        section.key.contains("anime", ignoreCase = true)
+    ) {
+        return true
+    }
+    return item.genres.any { it.equals("Anime", ignoreCase = true) }
+}
+
+private fun matchesTypeFilter(
+    section: HomeCatalogSection,
+    item: MetaPreview,
+    filter: SearchTypeFilter,
+): Boolean = when (filter) {
+    SearchTypeFilter.ALL -> true
+    SearchTypeFilter.MOVIE -> item.type.equals("movie", ignoreCase = true) && !isAnimeResult(section, item)
+    SearchTypeFilter.SERIES -> item.type.equals("series", ignoreCase = true) && !isAnimeResult(section, item)
+    SearchTypeFilter.ANIME -> isAnimeResult(section, item)
+}
+
+private fun computeSearchFilterCounts(sections: List<HomeCatalogSection>): SearchFilterCounts {
+    var all = 0
+    var movies = 0
+    var series = 0
+    var anime = 0
+    for (section in sections) {
+        for (item in section.items) {
+            all++
+            when {
+                isAnimeResult(section, item) -> anime++
+                item.type.equals("movie", ignoreCase = true) -> movies++
+                item.type.equals("series", ignoreCase = true) -> series++
+            }
+        }
+    }
+    return SearchFilterCounts(all = all, movies = movies, series = series, anime = anime)
+}
+
+private fun filterSearchSections(
+    sections: List<HomeCatalogSection>,
+    filter: SearchTypeFilter,
+): List<HomeCatalogSection> {
+    if (filter == SearchTypeFilter.ALL) return sections
+    return sections.mapNotNull { section ->
+        val filtered = section.items.filter { item -> matchesTypeFilter(section, item, filter) }
+        if (filtered.isEmpty()) null else section.copy(items = filtered)
+    }
+}
+
+private fun dedupeAndRankSearchItems(
+    sections: List<HomeCatalogSection>,
+    query: String,
+): List<MetaPreview> {
+    val seenIds = HashSet<String>()
+    val seenTitleYear = HashSet<String>()
+    val deduped = mutableListOf<MetaPreview>()
+    for (section in sections) {
+        for (item in section.items) {
+            val idKey = item.id.takeIf { it.isNotBlank() }?.let { "${item.type.lowercase()}:$it" }
+            val year = item.releaseInfo?.trim()?.take(4).orEmpty()
+            val normalizedName = item.name.trim().lowercase().replace(Regex("\\s+"), " ")
+            val titleKey = "${item.type.lowercase()}:$normalizedName:$year"
+            val duplicateId = idKey != null && !seenIds.add(idKey)
+            val duplicateTitle = normalizedName.isNotEmpty() && !seenTitleYear.add(titleKey)
+            if (!duplicateId && !duplicateTitle) {
+                deduped.add(item)
+            }
+        }
+    }
+    val q = query.trim().lowercase()
+    if (q.isBlank()) return deduped
+    return deduped.sortedBy { item ->
+        val name = item.name.trim().lowercase()
+        when {
+            name == q -> 0
+            name.startsWith(q) -> 1
+            name.contains(q) -> 2
+            else -> 3
+        }
+    }
+}
+
+@Composable
+private fun SearchResultsControlBar(
+    totalCount: Int,
+    counts: SearchFilterCounts,
+    selectedFilter: SearchTypeFilter,
+    viewMode: SearchViewMode,
+    onFilterSelected: (SearchTypeFilter) -> Unit,
+    onToggleViewMode: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = MaterialTheme.nuvio
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(Res.string.search_results_count, totalCount),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                    .clickable(onClick = onToggleViewMode)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (viewMode == SearchViewMode.GRID) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.height(16.dp),
+                )
+                Text(
+                    text = stringResource(
+                        if (viewMode == SearchViewMode.GRID) Res.string.search_view_sections
+                        else Res.string.search_view_grid
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val chips = buildList {
+                add(SearchTypeFilter.ALL to "${stringResource(Res.string.search_filter_all)} (${counts.all})")
+                if (counts.movies > 0) {
+                    add(SearchTypeFilter.MOVIE to "${stringResource(Res.string.search_filter_movies)} (${counts.movies})")
+                }
+                if (counts.series > 0) {
+                    add(SearchTypeFilter.SERIES to "${stringResource(Res.string.search_filter_series)} (${counts.series})")
+                }
+                if (counts.anime > 0) {
+                    add(SearchTypeFilter.ANIME to "${stringResource(Res.string.search_filter_anime)} (${counts.anime})")
+                }
+            }
+            chips.forEach { (filter, label) ->
+                val active = filter == selectedFilter
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    color = if (active) tokens.colors.onAccent else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (active) tokens.colors.accent
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (active) tokens.colors.accent else MaterialTheme.colorScheme.outlineVariant,
+                            shape = RoundedCornerShape(50),
+                        )
+                        .clickable { onFilterSelected(filter) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchExpandedSectionHeader(
+    title: String,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onBackClick)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = stringResource(Res.string.search_back_to_all),
+            tint = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
