@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -114,16 +116,75 @@ internal fun Modifier.skeleton(
                 end = Offset(bandWidth, 0f),
             )
             onDrawBehind {
-                drawRect(color = base)
                 val start = (width + bandWidth) * progress.value - bandWidth - offsetX
-                translate(left = start) {
-                    drawRect(
-                        brush = cachedBrush,
-                        size = Size(bandWidth, size.height),
-                    )
-                }
+                drawSkeletonBand(
+                    base = base,
+                    cachedBrush = cachedBrush,
+                    start = start,
+                    bandWidth = bandWidth,
+                )
             }
         }
+}
+
+internal data class SkeletonSegment(
+    val start: Float,
+    val end: Float,
+)
+
+internal data class SkeletonBandSegments(
+    val left: SkeletonSegment?,
+    val wave: SkeletonSegment?,
+    val right: SkeletonSegment?,
+)
+
+internal fun skeletonSegments(
+    start: Float,
+    bandWidth: Float,
+    width: Float,
+): SkeletonBandSegments {
+    if (width <= 0f) return SkeletonBandSegments(left = null, wave = null, right = null)
+    val clampedBand = bandWidth.coerceAtLeast(0f)
+    val waveStart = start.coerceIn(0f, width)
+    val waveEnd = (start + clampedBand).coerceIn(0f, width)
+    val left = if (waveStart > 0f) SkeletonSegment(0f, waveStart) else null
+    val wave = if (waveEnd > waveStart) SkeletonSegment(waveStart, waveEnd) else null
+    val right = if (waveEnd < width) SkeletonSegment(waveEnd, width) else null
+    return SkeletonBandSegments(left = left, wave = wave, right = right)
+}
+
+internal fun DrawScope.drawSkeletonBand(
+    base: Color,
+    cachedBrush: Brush,
+    start: Float,
+    bandWidth: Float,
+) {
+    if (size.width <= 0f || size.height <= 0f) return
+    val segments = skeletonSegments(start = start, bandWidth = bandWidth, width = size.width)
+    segments.left?.let { seg ->
+        drawRect(
+            color = base,
+            topLeft = Offset(seg.start, 0f),
+            size = Size(seg.end - seg.start, size.height),
+        )
+    }
+    segments.right?.let { seg ->
+        drawRect(
+            color = base,
+            topLeft = Offset(seg.start, 0f),
+            size = Size(seg.end - seg.start, size.height),
+        )
+    }
+    segments.wave?.let { seg ->
+        clipRect(left = seg.start, top = 0f, right = seg.end, bottom = size.height) {
+            translate(left = start) {
+                drawRect(
+                    brush = cachedBrush,
+                    size = Size(bandWidth, size.height),
+                )
+            }
+        }
+    }
 }
 
 @Composable
