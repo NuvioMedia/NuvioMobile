@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home
 
+import com.nuvio.app.features.addons.AddonCatalog
 import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonResource
 import com.nuvio.app.features.addons.ManagedAddon
@@ -64,4 +65,28 @@ class HomeCatalogDefinitionTest {
         assertNotEquals(pendingSignature, loadedSignature)
         assertNotEquals(failedSignature, loadedSignature)
     }
+    @Test
+    fun `showInHome only controls home rows while preserving catalog descriptors`() {
+        val addon = ManagedAddon(
+            manifestUrl = "https://example.test/manifest.json",
+            manifest = AddonManifest(
+                id = "addon",
+                name = "Addon",
+                description = "",
+                version = "1.0.0",
+                resources = listOf(AddonResource(name = "catalog", types = listOf("movie", "series"))),
+                types = listOf("movie", "series"),
+                catalogs = listOf(
+                    AddonCatalog(type = "movie", id = "hidden-movies", name = "Hidden Movies", showInHome = false),
+                    AddonCatalog(type = "movie", id = "visible-movies", name = "Visible Movies"),
+                    AddonCatalog(type = "series", id = "visible-series", name = "Series"),
+                ),
+                transportUrl = "https://example.test/manifest.json",
+            ),
+        )
+
+        assertEquals(listOf("hidden-movies", "visible-movies", "visible-series"), addon.manifest!!.catalogs.map { it.id })
+        assertEquals(listOf("visible-movies", "visible-series"), buildHomeCatalogDefinitions(listOf(addon)).map { it.catalogId })
+    }
+
 }

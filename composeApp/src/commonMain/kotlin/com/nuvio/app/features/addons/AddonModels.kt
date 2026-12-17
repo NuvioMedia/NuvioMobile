@@ -45,6 +45,7 @@ data class AddonCatalog(
     val id: String,
     val name: String,
     val extra: List<AddonExtraProperty> = emptyList(),
+    val showInHome: Boolean = true,
 )
 
 data class AddonExtraProperty(
