@@ -248,6 +248,7 @@ internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle, p
     useCustomSubtitles = true
     preferredSubtitleSelectionApplied = true
     subtitleAutoSyncState = SubtitleAutoSyncUiState()
+    (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay()
     playerController?.setSubtitleUri(subtitle.url)
     applySubtitleDelayToController(force = true)
     if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
