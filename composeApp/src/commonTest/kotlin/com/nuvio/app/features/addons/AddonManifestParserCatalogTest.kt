@@ -36,7 +36,12 @@ class AddonManifestParserCatalogTest {
               },
               {
                 "type": "movie", "id": "plain", "name": "Plain",
-                "extra": [{ "name": "genre", "default": " " }, { "name": "skip", "default": {"x": 1} }]
+                "extra": [
+                  { "name": "genre", "default": " " },
+                  { "name": "skip", "default": {"x": 1} },
+                  { "name": "year", "default": false },
+                  { "name": "rating", "default": null }
+                ]
               }
             ]
             """.trimIndent(),
@@ -54,7 +59,7 @@ class AddonManifestParserCatalogTest {
 
         val plain = catalogs[2]
         assertNull(plain.showInHome)
-        assertEquals(listOf(null, null), plain.extra.map { it.defaultValue })
+        assertEquals(listOf(null, null, null, null), plain.extra.map { it.defaultValue })
     }
 
     @Test

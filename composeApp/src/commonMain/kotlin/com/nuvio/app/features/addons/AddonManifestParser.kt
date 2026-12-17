@@ -121,8 +121,11 @@ internal object AddonManifestParser {
     private fun JsonObject.boolean(name: String): Boolean =
         this[name]?.jsonPrimitive?.booleanOrNull == true
 
+    /** String or number content of a primitive field. Booleans, null and non-primitives give null. */
     private fun JsonObject.primitiveContent(name: String): String? =
-        (this[name] as? JsonPrimitive)?.contentOrNull
+        (this[name] as? JsonPrimitive)
+            ?.takeIf { it.isString || it.booleanOrNull == null }
+            ?.contentOrNull
 
     private fun JsonObject.int(name: String): Int? =
         this[name]?.jsonPrimitive?.contentOrNull?.toIntOrNull()

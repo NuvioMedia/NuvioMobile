@@ -97,6 +97,27 @@ class HomeCatalogEligibilityTest {
         assertTrue(catalog(extra = listOf(requiredGenre)).canBeRequestedWith("Action"))
         assertFalse(catalog(extra = listOf(requiredGenre)).canBeRequestedWith(null))
         assertFalse(catalog(extraRequired = listOf("genre", "year")).canBeRequestedWith("Action"))
+        assertFalse(catalog(extra = listOf(requiredGenre)).canBeRequestedWith("   "))
         assertTrue(catalog().canBeRequestedWith(null))
+    }
+
+    @Test
+    fun `a genre default does not cover another required extra`() {
+        val genreAndYear = catalog(
+            extra = listOf(AddonExtraProperty(name = "genre", defaultValue = "Action")),
+            extraRequired = listOf("genre", "year"),
+        )
+        assertFalse(genreAndYear.shouldShowOnHome())
+    }
+
+    @Test
+    fun `the required genre entry's default wins over an optional one`() {
+        val duplicated = catalog(
+            extra = listOf(
+                AddonExtraProperty(name = "genre", defaultValue = "Drama"),
+                AddonExtraProperty(name = "genre", isRequired = true, defaultValue = "Action"),
+            ),
+        )
+        assertEquals("Action", duplicated.requiredGenreDefault())
     }
 }
