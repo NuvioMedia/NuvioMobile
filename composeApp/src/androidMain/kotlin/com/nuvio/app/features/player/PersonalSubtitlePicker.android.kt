@@ -63,6 +63,7 @@ internal actual fun rememberSeasonSubtitlePicker(
                     val matches = matchSeasonSubtitleFiles(documents.map { it.fileName }, req.season.season, req.season.episodes)
                     val accepted = mutableListOf<PreparedPersonalSubtitle>()
                     val rejected = mutableListOf<String>()
+                    var decodedBytes = 0L
                     for (match in matches) {
                         val episode = match.episode
                         if (episode == null) {
@@ -77,7 +78,11 @@ internal actual fun rememberSeasonSubtitlePicker(
                             require(text.isNotBlank() && PlayerSubtitleCueParser.parse(text, "subtitle.$extension").isNotEmpty())
                             PreparedPersonalSubtitle(episode, doc.fileName, text, extension, hint)
                         }.getOrNull()
-                        if (prepared == null) rejected += doc.fileName else accepted += prepared
+                        if (prepared == null) rejected += doc.fileName else {
+                            decodedBytes += prepared.text.encodeToByteArray().size
+                            require(decodedBytes <= MaxSeasonSubtitleTotalBytes) { "Decoded subtitles too large" }
+                            accepted += prepared
+                        }
                     }
                     ImportPreview(req, accepted.sortedBy { it.episode }, rejected)
                 }
