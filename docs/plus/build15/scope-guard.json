@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "note": "C-01 and C-03 (spec v1.1 §1): what Build 16 may not change without an owner decision. Build files and dependency versions stay those of Build 14 (custom-14, 18276c69; blob ids below), the application id stays com.nuvio.app, and every Plus feature is one Build 14 had or a fix with its finding or owner decision. Checked by .github/plus/tests/test_scope_guard.py; the signing key and lineage are checked by the release run (release-verify). Build 18 changes (ndkVersion for native stripping, bounded caches, content languages) are the owner's decision NVP15-CHG-0010. Build 19 Plan V2 section 1.2 and the owner's instruction to complete Build 19 authorize the HTTPS updater change; the exact composeApp build-file change adds only okhttp-tls 5.3.2 to androidHostTest, matching the existing MockWebServer version. The Nuvio 1.1.0-beta.2 sync (owner's instruction of 2026-12-10 to catch up with Nuvio) takes Nuvio's own version catalog change, mpv-android-lib 0.1.12 to 0.2.1 (Nuvio #2682), and nothing else. All other pinned files remain unchanged; the scope guard is not bypassed.",
+  "note": "C-01 and C-03 (spec v1.1 §1): what Build 16 may not change without an owner decision. Build files and dependency versions stay those of Build 14 (custom-14, 18276c69; blob ids below), the application id stays com.nuvio.app, and every Plus feature is one Build 14 had or a fix with its finding or owner decision. Checked by .github/plus/tests/test_scope_guard.py; the signing key and lineage are checked by the release run (release-verify). Build 18 changes (ndkVersion for native stripping, bounded caches, content languages) are the owner's decision NVP15-CHG-0010. Build 19 Plan V2 section 1.2 and the owner's instruction to complete Build 19 authorize the HTTPS updater change; the exact composeApp build-file change adds only okhttp-tls 5.3.2 to androidHostTest, matching the existing MockWebServer version. The Nuvio 1.1.0-beta.2 sync (owner's instruction of 2026-12-10 to catch up with Nuvio) takes Nuvio's own version catalog change, mpv-android-lib 0.1.12 to 0.2.1 (Nuvio #2682), and nothing else. The Nuvio 1.1.0-beta.3 to 1.1.0-beta.7 sync (same owner instruction; owner chose 2026-12-10 to take it as a second PR) takes Nuvio's own build changes and nothing else: Compose Multiplatform and Material 3 1.13.0, mpv-android-lib 0.2.2, the Usenet native library (androidApp, composeApp and the new native/usenet/android.gradle.kts) and sherpa-onnx for audio subtitle sync; every Plus build line is kept as it was. All other pinned files remain unchanged; the scope guard is not bypassed.",
   "build14_commit": "18276c6944915b5b0110fd94d243cc94619281b9",
   "application_id": "com.nuvio.app",
   "build_files": {
-    "androidApp/build.gradle.kts": "5329950374912dccc295a0a64b5030d1924216b7",
+    "androidApp/build.gradle.kts": "ffe869b76214b021f5ddfde3cb86458e11c00f7b",
     "baselineprofile/build.gradle.kts": "0d58810356438559b673335d2083669bd44a77b1",
     "build.gradle.kts": "3b9ea5f8952106b53c12cc5123957764658f84a1",
-    "composeApp/build.gradle.kts": "d1f3558f719b2d7a41a804f04154951404131fc4",
+    "composeApp/build.gradle.kts": "6581ef503d96341cb4a947316f1824b11d31f43f",
     "gradle.properties": "a9fb7358ab1ca2413665d54f7b57bddd0baa8994",
-    "gradle/libs.versions.toml": "0ccfdd302dd4a2834fda137c103915e8c995ca6b",
+    "gradle/libs.versions.toml": "374beed2ab3c81a7dd9b8c3d42013ec695497e43",
     "gradle/wrapper/gradle-wrapper.properties": "c61a118f7ddb21223f1a2fdd05f6aec1b9863aec",
     "settings.gradle.kts": "569772de6c2dd5e2acdbb0c3a5a92706120c369a"
   },

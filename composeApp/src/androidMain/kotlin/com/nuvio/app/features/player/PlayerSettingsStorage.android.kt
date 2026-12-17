@@ -41,6 +41,7 @@ actual object PlayerSettingsStorage {
     private const val secondaryPreferredSubtitleLanguageKey = "secondary_preferred_subtitle_language"
     private const val subtitleTextColorKey = "subtitle_text_color"
     private const val subtitleAppearanceKey = "subtitle_appearance"
+    private const val assSubtitleStyleKey = "subtitle_ass_style"
     private const val subtitleBackgroundColorKey = "subtitle_background_color"
     private const val subtitleOutlineColorKey = "subtitle_outline_color"
     private const val subtitleOutlineEnabledKey = "subtitle_outline_enabled"
@@ -70,6 +71,7 @@ actual object PlayerSettingsStorage {
     private const val audioOutputChannelsKey = "audio_output_channels"
     private const val maintainOriginalAudioOnDownmixKey = "maintain_original_audio_on_downmix"
     private const val centerMixLevelDbKey = "center_mix_level_db"
+    private const val nightModeKey = "night_mode"
     private const val decoderPriorityKey = "decoder_priority"
     private const val mapDV7ToHevcKey = "map_dv7_to_hevc"
     private const val tunnelingEnabledKey = "tunneling_enabled"
@@ -106,6 +108,8 @@ actual object PlayerSettingsStorage {
     private const val nextEpisodeThresholdPercentKey = "next_episode_threshold_percent_v2"
     private const val nextEpisodeThresholdMinutesBeforeEndKey = "next_episode_threshold_minutes_before_end_v2"
     private const val preloadNextEpisodeSourcesKey = "preload_next_episode_sources"
+    private const val stillWatchingEnabledKey = "still_watching_enabled"
+    private const val stillWatchingEpisodeThresholdKey = "still_watching_episode_threshold"
     private const val useLibassKey = "use_libass"
     private const val libassRenderTypeKey = "libass_render_type"
     private const val libassRenderScaleKey = "libass_render_scale"
@@ -144,6 +148,7 @@ actual object PlayerSettingsStorage {
         preferredSubtitleLanguageKey,
         secondaryPreferredSubtitleLanguageKey,
         subtitleTextColorKey,
+        assSubtitleStyleKey,
         subtitleBackgroundColorKey,
         subtitleAppearanceKey,
         subtitleOutlineColorKey,
@@ -174,6 +179,7 @@ actual object PlayerSettingsStorage {
         audioOutputChannelsKey,
         maintainOriginalAudioOnDownmixKey,
         centerMixLevelDbKey,
+        nightModeKey,
         decoderPriorityKey,
         mapDV7ToHevcKey,
         tunnelingEnabledKey,
@@ -197,6 +203,8 @@ actual object PlayerSettingsStorage {
         nextEpisodeThresholdPercentKey,
         nextEpisodeThresholdMinutesBeforeEndKey,
         preloadNextEpisodeSourcesKey,
+        stillWatchingEnabledKey,
+        stillWatchingEpisodeThresholdKey,
         useLibassKey,
         libassRenderTypeKey,
         iosVideoOutputPresetKey,
@@ -531,6 +539,13 @@ actual object PlayerSettingsStorage {
 
     actual fun removeSubtitleAppearance(profileIndex: Int) {
         preferences?.edit()?.remove(ProfileScopedKey.of(subtitleAppearanceKey, profileIndex))?.apply()
+    }
+
+    actual fun loadAssSubtitleStyle(): String? =
+        preferences?.getString(ProfileScopedKey.of(assSubtitleStyleKey), null)
+
+    actual fun saveAssSubtitleStyle(value: String) {
+        preferences?.edit()?.putString(ProfileScopedKey.of(assSubtitleStyleKey), value)?.apply()
     }
 
     actual fun loadSubtitleBackgroundColor(): String? =
@@ -991,6 +1006,16 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadNightMode(): String? =
+        preferences?.getString(ProfileScopedKey.of(nightModeKey), null)
+
+    actual fun saveNightMode(value: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(nightModeKey), value)
+            ?.apply()
+    }
+
     actual fun loadDecoderPriority(): Int? =
         preferences?.let { sharedPreferences ->
             val key = ProfileScopedKey.of(decoderPriorityKey)
@@ -1438,6 +1463,36 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadStillWatchingEnabled(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(stillWatchingEnabledKey)
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getBoolean(key, false)
+            } else null
+        }
+
+    actual fun saveStillWatchingEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(stillWatchingEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadStillWatchingEpisodeThreshold(): Int? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(stillWatchingEpisodeThresholdKey)
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getInt(key, DEFAULT_STILL_WATCHING_EPISODE_THRESHOLD)
+            } else null
+        }
+
+    actual fun saveStillWatchingEpisodeThreshold(threshold: Int) {
+        preferences
+            ?.edit()
+            ?.putInt(ProfileScopedKey.of(stillWatchingEpisodeThresholdKey), threshold)
+            ?.apply()
+    }
+
     actual fun loadUseLibass(): Boolean? =
         preferences?.let { sharedPreferences ->
             val key = ProfileScopedKey.of(useLibassKey)
@@ -1626,6 +1681,7 @@ actual object PlayerSettingsStorage {
         loadSecondaryPreferredSubtitleLanguage()?.let { put(secondaryPreferredSubtitleLanguageKey, encodeSyncString(it)) }
         loadSubtitleTextColor()?.let { put(subtitleTextColorKey, encodeSyncString(it)) }
         loadSubtitleAppearance()?.let { put(subtitleAppearanceKey, encodeSyncString(it)) }
+        loadAssSubtitleStyle()?.let { put(assSubtitleStyleKey, encodeSyncString(it)) }
         loadSubtitleBackgroundColor()?.let { put(subtitleBackgroundColorKey, encodeSyncString(it)) }
         loadSubtitleOutlineColor()?.let { put(subtitleOutlineColorKey, encodeSyncString(it)) }
         loadSubtitleOutlineEnabled()?.let { put(subtitleOutlineEnabledKey, encodeSyncBoolean(it)) }
@@ -1665,6 +1721,7 @@ actual object PlayerSettingsStorage {
         loadAudioOutputChannels()?.let { put(audioOutputChannelsKey, encodeSyncString(it)) }
         loadMaintainOriginalAudioOnDownmix()?.let { put(maintainOriginalAudioOnDownmixKey, encodeSyncBoolean(it)) }
         loadCenterMixLevelDb()?.let { put(centerMixLevelDbKey, encodeSyncInt(it)) }
+        loadNightMode()?.let { put(nightModeKey, encodeSyncString(it)) }
         loadDecoderPriority()?.let { put(decoderPriorityKey, encodeSyncInt(it)) }
         loadMapDV7ToHevc()?.let { put(mapDV7ToHevcKey, encodeSyncBoolean(it)) }
         loadTunnelingEnabled()?.let { put(tunnelingEnabledKey, encodeSyncBoolean(it)) }
@@ -1688,6 +1745,8 @@ actual object PlayerSettingsStorage {
         loadNextEpisodeThresholdPercent()?.let { put(nextEpisodeThresholdPercentKey, encodeSyncFloat(it)) }
         loadNextEpisodeThresholdMinutesBeforeEnd()?.let { put(nextEpisodeThresholdMinutesBeforeEndKey, encodeSyncFloat(it)) }
         loadPreloadNextEpisodeSources()?.let { put(preloadNextEpisodeSourcesKey, encodeSyncBoolean(it)) }
+        loadStillWatchingEnabled()?.let { put(stillWatchingEnabledKey, encodeSyncBoolean(it)) }
+        loadStillWatchingEpisodeThreshold()?.let { put(stillWatchingEpisodeThresholdKey, encodeSyncInt(it)) }
         loadUseLibass()?.let { put(useLibassKey, encodeSyncBoolean(it)) }
         loadLibassRenderType()?.let { put(libassRenderTypeKey, encodeSyncString(it)) }
         loadIosVideoOutputPreset()?.let { put(iosVideoOutputPresetKey, encodeSyncString(it)) }
@@ -1731,6 +1790,7 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncString(secondaryPreferredSubtitleLanguageKey)?.let(::saveSecondaryPreferredSubtitleLanguage)
         payload.decodeSyncString(subtitleTextColorKey)?.let(::saveSubtitleTextColor)
         payload.decodeSyncString(subtitleAppearanceKey)?.let(::saveSubtitleAppearance)
+        payload.decodeSyncString(assSubtitleStyleKey)?.let(::saveAssSubtitleStyle)
         payload.decodeSyncString(subtitleBackgroundColorKey)?.let(::saveSubtitleBackgroundColor)
         payload.decodeSyncString(subtitleOutlineColorKey)?.let(::saveSubtitleOutlineColor)
         payload.decodeSyncBoolean(subtitleOutlineEnabledKey)?.let(::saveSubtitleOutlineEnabled)
@@ -1762,6 +1822,7 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncString(audioOutputChannelsKey)?.let(::saveAudioOutputChannels)
         payload.decodeSyncBoolean(maintainOriginalAudioOnDownmixKey)?.let(::saveMaintainOriginalAudioOnDownmix)
         payload.decodeSyncInt(centerMixLevelDbKey)?.let(::saveCenterMixLevelDb)
+        payload.decodeSyncString(nightModeKey)?.let(::saveNightMode)
         payload.decodeSyncInt(decoderPriorityKey)?.let(::saveDecoderPriority)
         payload.decodeSyncBoolean(mapDV7ToHevcKey)?.let(::saveMapDV7ToHevc)
         payload.decodeSyncBoolean(tunnelingEnabledKey)?.let(::saveTunnelingEnabled)
@@ -1787,6 +1848,8 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncFloat(nextEpisodeThresholdPercentKey)?.let(::saveNextEpisodeThresholdPercent)
         payload.decodeSyncFloat(nextEpisodeThresholdMinutesBeforeEndKey)?.let(::saveNextEpisodeThresholdMinutesBeforeEnd)
         payload.decodeSyncBoolean(preloadNextEpisodeSourcesKey)?.let(::savePreloadNextEpisodeSources)
+        payload.decodeSyncBoolean(stillWatchingEnabledKey)?.let(::saveStillWatchingEnabled)
+        payload.decodeSyncInt(stillWatchingEpisodeThresholdKey)?.let(::saveStillWatchingEpisodeThreshold)
         payload.decodeSyncBoolean(useLibassKey)?.let(::saveUseLibass)
         payload.decodeSyncString(libassRenderTypeKey)?.let(::saveLibassRenderType)
         payload.decodeSyncString(iosVideoOutputPresetKey)?.let(::saveIosVideoOutputPreset)

@@ -16,6 +16,16 @@ internal fun PlayerScreenRuntime.savePlayerSubtitleStyle(style: SubtitleStyleSta
     ))
 }
 
+internal val PlayerScreenRuntime.isAssSubtitleStyleActive: Boolean
+    get() {
+        if (playerController?.rendersAssNatively != true) return false
+        if (useCustomSubtitles) return selectedAddonSubtitle?.formatBadge == SubtitleFormatBadge.ASS
+        return subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex }?.formatBadge == SubtitleFormatBadge.ASS
+    }
+
+internal val PlayerScreenRuntime.activeSubtitleStyle: SubtitleStyleState
+    get() = if (isAssSubtitleStyleActive) playerSettingsUiState.assSubtitleStyle else subtitleStyle
+
 internal val PlayerScreenRuntime.activeAddonSubtitleType: String
     get() = contentType ?: parentMetaType
 
@@ -240,19 +250,28 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
             deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
         )
     }
-    val primaryTarget = preferredSubtitleTargets.firstOrNull()
-
     if (preferredSubtitleSelectionApplied) {
+        // Addon subtitles can arrive after the first pass settled on a lower-ranked language or on none;
+        // run the selection again when one ranks higher than the current choice.
+        fun targetRank(language: String?): Int {
+            if (language == null) return Int.MAX_VALUE
+            val rank = preferredSubtitleTargets.indexOfFirst { target ->
+                SubtitleLanguageMatching.matchesLanguageCode(language, target)
+            }
+            return if (rank >= 0) rank else Int.MAX_VALUE
+        }
         val currentSelectedLang = when {
             selectedAddonSubtitle != null -> selectedAddonSubtitle?.language
             selectedSubtitleIndex >= 0 -> subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex }?.language
             else -> null
         }
-        val isPrimarySatisfied = primaryTarget != null && currentSelectedLang != null &&
-            SubtitleLanguageMatching.matchesLanguageCode(currentSelectedLang, primaryTarget)
-        val hasBetterAddonMatch = !isPrimarySatisfied && primaryTarget != null &&
-            addonSubtitles.any { SubtitleLanguageMatching.matchesLanguageCode(it.language, primaryTarget) }
-        if (!hasBetterAddonMatch) return
+        val currentRank = targetRank(currentSelectedLang)
+        val bestAddonRank = addonSubtitles
+            .filter { !subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(it) }
+            .minOfOrNull { targetRank(it.language) } ?: Int.MAX_VALUE
+        if (bestAddonRank >= currentRank) return
+        // Wait for the full addon list unless it already holds a primary-language subtitle.
+        if (isLoadingAddonSubtitles && bestAddonRank > 0) return
     }
 
     val selectedAudioTrack = audioTracks.firstOrNull { track -> track.index == selectedAudioIndex }
@@ -375,7 +394,7 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
     if (!hasScannedTextTracksOnce) return
     if (playbackSnapshot.isLoading) return
 
-    val addonMatch = selectionPlan.targets.firstNotNullOfOrNull { target ->
+    val addonMatch = if (isLoadingAddonSubtitles) null else selectionPlan.targets.firstNotNullOfOrNull { target ->
         addonSubtitles.firstOrNull { subtitle ->
             (!subtitleStyle.useForcedSubtitles || !addonSubtitleIsForced(subtitle)) &&
                 SubtitleLanguageMatching.matchesLanguageCode(subtitle.language, target)
@@ -383,6 +402,7 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
     }
     if (addonMatch != null) {
         preferredSubtitleSelectionApplied = true
+        if (addonMatch.selectionKey == selectedAddonSubtitleId) return
         selectedAddonSubtitleId = addonMatch.selectionKey
         selectedSubtitleIndex = -1
         useCustomSubtitles = true
@@ -391,7 +411,8 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
         }
     } else if (!preferredSubtitleSelectionApplied) {
         disableAutomaticSubtitleSelection()
-        preferredSubtitleSelectionApplied = true
+        // Slower add-ons may still return a match, so only finish once loading is done.
+        preferredSubtitleSelectionApplied = !isLoadingAddonSubtitles
     }
 }
 

@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="autosync_label_synced">تمت المزامنة تلقائيًا</string>
-    <string name="autosync_toast_no_fit">فشلت المزامنة: هذه الترجمة لا تطابق هذه النسخة من الفيديو.</string>
+    <string name="autosync_status_title">حالة المزامنة التلقائية</string>
+    <string name="autosync_status_synced">تمت المزامنة</string>
+    <string name="autosync_status_not_needed">غير مطلوبة</string>
+    <string name="autosync_status_in_progress">قيد التنفيذ</string>
+    <string name="autosync_status_no_fit">قد لا تتطابق</string>
+    <string name="autosync_status_no_reference">لا توجد ترجمة مضمّنة</string>
+    <string name="autosync_status_failed">فشلت</string>
 </resources>

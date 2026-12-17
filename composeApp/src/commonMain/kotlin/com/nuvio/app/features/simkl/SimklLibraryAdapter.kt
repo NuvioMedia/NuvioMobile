@@ -1,6 +1,7 @@
 package com.nuvio.app.features.simkl
 
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tracking.TrackingLibraryProvider
@@ -195,7 +196,7 @@ object SimklTrackingLibraryProvider : TrackingLibraryProvider {
             tabs = simklLibraryStatusDefinitions.map { definition ->
                 TrackingLibraryTab(
                     key = definition.key,
-                    title = definition.title,
+                    title = definition.localizedTitle(),
                     providerId = TrackingProviderId.SIMKL,
                     kind = if (definition.status == SimklListStatus.PLAN_TO_WATCH) {
                         TrackingLibraryTabKind.WATCHLIST
@@ -215,6 +216,9 @@ object SimklTrackingLibraryProvider : TrackingLibraryProvider {
 
     override fun contains(contentId: String, contentType: String?): Boolean =
         SimklLibraryRepository.isTracked(contentId, contentType)
+
+    override fun membershipLookup(): LibraryMembershipLookup =
+        SimklSyncRepository.state.value.snapshot.libraryMembershipLookup()
 
     override fun find(contentId: String): LibraryItem? =
         SimklLibraryRepository.uiState.value.items.firstOrNull { item ->

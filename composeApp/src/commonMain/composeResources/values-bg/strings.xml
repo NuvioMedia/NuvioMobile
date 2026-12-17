@@ -63,8 +63,6 @@
     <string name="addons_modal_failure_title">Инсталацията не бе успешна</string>
     <string name="addons_modal_success_message">%1$s бе проверена и добавена успешно.</string>
     <string name="addons_modal_success_title">Добавката е инсталирана</string>
-    <string name="addons_move_down">Премести добавката надолу</string>
-    <string name="addons_move_up">Премести добавката нагоре</string>
     <string name="addons_overview_active">Активни</string>
     <string name="addons_overview_addons">Добавки</string>
     <string name="addons_overview_catalogs">Каталози</string>
@@ -449,7 +447,6 @@
     <string name="compose_player_panel_streams">Източници</string>
     <string name="compose_player_playback_error">Грешка при възпроизвеждане</string>
     <string name="compose_player_playing">Възпроизвеждане</string>
-    <string name="compose_player_fetch_subtitles">Докоснете, за да заредите субтитри</string>
     <string name="compose_player_go_back">Назад</string>
     <string name="compose_player_reload">Презареди</string>
     <string name="compose_player_reset">Нулиране</string>
@@ -1945,6 +1942,11 @@
     <string name="library_source_cloud">Облак</string>
     <string name="library_source_saved">Запазени</string>
     <string name="library_title">Библиотека</string>
+    <string name="library_status_watching">Наблюдава се</string>
+    <string name="library_status_plan_to_watch">План за гледане</string>
+    <string name="library_status_on_hold">В режим на задържане</string>
+    <string name="library_status_completed">Завършено</string>
+    <string name="library_status_dropped">Премахнато</string>
     <string name="library_trakt_empty_message">Свържете Trakt и запазвайте заглавия в своя списък за гледане или лични списъци.</string>
     <string name="library_trakt_empty_title">Вашата Trakt библиотека е празна</string>
     <string name="library_trakt_load_failed">Trakt библиотеката не можа да се зареди</string>
@@ -2469,4 +2471,6 @@
     <string name="stream_info_subtitle_source_addon">Добавка</string>
     <string name="stream_info_subtitle_source_embedded">Вградени</string>
     <string name="stream_info_player_engine">Двигател на плейъра</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Модерен рендер libmpv с по-високо качество на обработка.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Съвместим рендер за устройства с проблеми с GPU next.</string>
 </resources>

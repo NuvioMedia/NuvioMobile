@@ -509,6 +509,13 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 (Nuvio 1.1.0-beta.2 sync merged with custom-subtitles up to #163): Nuvio device tests passed on Android 28, 34 and 36 on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366510,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166 (Nuvio 1.1.0-beta.7 sync): Nuvio device tests passed on Android 28, 34 and 36 on this exact head, MpvSurfaceTest included."
         }
       ],
       "untested": [
@@ -1067,6 +1074,13 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 after merging custom-subtitles with #163 (library reorganisation): Nuvio Plus checks passed on this exact head, unit tests including #163's LibraryDownloadsJourneyTest, reference screenshots and the emulator install/update/launch job."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166 (Nuvio 1.1.0-beta.7 sync, merged with custom-subtitles up to #163): Nuvio Plus checks passed on this exact head, unit tests including LibraryDownloadsJourneyTest, reference screenshots and the emulator install/update/launch job."
         }
       ],
       "untested": [
@@ -1931,6 +1945,13 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 (merged with custom-subtitles up to #163): playback comparison workflow passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366530,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: playback comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -1987,6 +2008,13 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 (merged with custom-subtitles up to #163): playback comparison workflow passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366530,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: playback comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -2031,6 +2059,13 @@
           "commit": "22f4b86c904b7a0f86242b300b935fed14bb962f",
           "result": "PASS",
           "what": "PR #165 after merging custom-subtitles with Build 21's bounded adb calls in the download comparison: download comparison workflow passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366495,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: download comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -2079,6 +2114,13 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 (merged with custom-subtitles up to #163): playback comparison workflow passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366530,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: playback comparison workflow passed on this exact head."
         }
       ],
       "untested": [
@@ -2257,6 +2299,13 @@
           "commit": "f2e7726fe2cbb7999a88ad830dbb2f4ec2f5d664",
           "what": "PR #106 on the exact head: Nuvio Plus checks built and installed APKs and verified package/signature/version; reviewed diff to plus-build.yml changes only the emulator renderer, not APK manifest, exported components, or permissions. The prior attack-surface APK scan remains applicable; no fresh attack-surface scan is claimed here.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: Nuvio Plus checks built and installed the APKs on this exact head; the security surface check accepted Nuvio's gold launcher alias (same kind as the other app-icon aliases) and found nothing else new."
         }
       ],
       "untested": [],
@@ -2318,6 +2367,13 @@
           "commit": "768b9549f0286d24a7714e39029ef6ce4520d9cf",
           "result": "PASS",
           "what": "PR #155 Nuvio Plus checks passed on 768b9549 after removing leaked mpv manifest attributes and refreshing initial-pass.md."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: Nuvio Plus checks passed on this exact head after Nuvio's manifest changes (gold launcher alias, optional Wi-Fi feature); deep-link and add-on link confirmation tests pass."
         }
       ],
       "untested": [
@@ -2378,6 +2434,13 @@
           "commit": "f2e7726fe2cbb7999a88ad830dbb2f4ec2f5d664",
           "what": "PR #106 on the exact head: builds and package/update checks passed; the plus-build.yml edit selects software GPU only in CI, while FileProvider paths, permission sources and APK metadata are unchanged. This is an impact revalidation of the prior APK surface evidence, not a new FileProvider device test.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: Nuvio Plus checks passed on this exact head; the security surface (exported components) was checked against the APK and the only new entry, Nuvio's gold launcher alias, was reviewed and accepted."
         }
       ],
       "untested": [],
@@ -2524,6 +2587,13 @@
           "commit": "f2e7726fe2cbb7999a88ad830dbb2f4ec2f5d664",
           "what": "PR #106 on the exact head: Nuvio Plus checks completed successfully; its review-script test job verified test_no_secret_logging.py after removing configured URLs and updating security.md. The report still marks credentialed runtime logcat capture NOT TESTED.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: Nuvio Plus checks passed on this exact head, including test_no_secret_logging.py with Nuvio's new Usenet failure log reviewed (URLs cut to scheme and host by redactUrls)."
         }
       ],
       "untested": [
@@ -3009,6 +3079,13 @@
           "commit": "f2e7726fe2cbb7999a88ad830dbb2f4ec2f5d664",
           "what": "PR #106 on the exact head: logging security test and workflow-review script jobs passed after updating the MASVS/storage report. Runtime logging with real credentials and device-to-device backup remain NOT TESTED as documented.",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: Nuvio Plus checks passed on this exact head, including test_no_secret_logging.py with Nuvio's new Usenet failure log reviewed (URLs cut to scheme and host by redactUrls)."
         }
       ],
       "untested": [
@@ -3284,6 +3361,13 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 after merging custom-subtitles with #162/#163 (values/strings.xml): Nuvio Plus checks passed on this exact head, updater unit tests and the update check (signature, package, version)."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166 (new Nuvio strings for Usenet, calendar, audio sync): Nuvio Plus checks passed on this exact head, updater unit tests and the update check (signature, package, version)."
         }
       ],
       "untested": [
@@ -3481,6 +3565,20 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 (merged with custom-subtitles up to #163; PortKit reports regenerated): PortKit transfer tests passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366540,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166 (upstream base Nuvio 1.1.0-beta.7 f4ac9664): PortKit transfer tests passed into upstream and fork A, built and tested; evidence check passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48696214729,
+          "commit": "e9f6a4d64d57309179c15b6279aac8170fad7aff",
+          "result": "PASS",
+          "what": "PR #166 (PortKit features re-verified, reports regenerated): PortKit validated, transferred and tested the portable features."
         }
       ],
       "untested": [],
@@ -3658,6 +3756,20 @@
           "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
           "result": "PASS",
           "what": "PR #165 (compatibility.json upstream base Nuvio 1.1.0-beta.2): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366540,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166 (compatibility.json upstream base Nuvio 1.1.0-beta.7): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48696214729,
+          "commit": "e9f6a4d64d57309179c15b6279aac8170fad7aff",
+          "result": "PASS",
+          "what": "PR #166 (PortKit features subtitle-parser-worst-case and playback-credential-tls re-verified in compatibility.json): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
         }
       ],
       "untested": [],
@@ -3741,6 +3853,20 @@
           "commit": "5c8fe1542d9ad736ae7d648c1b6b2f0b691ae595",
           "result": "PASS",
           "what": "PR #165 (compatibility.json upstream base Nuvio 1.1.0-beta.2): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366540,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166 (compatibility.json upstream base Nuvio 1.1.0-beta.7): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48696214729,
+          "commit": "e9f6a4d64d57309179c15b6279aac8170fad7aff",
+          "result": "PASS",
+          "what": "PR #166 (PortKit features subtitle-parser-worst-case and playback-credential-tls re-verified in compatibility.json): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
         }
       ],
       "untested": [],
@@ -3936,6 +4062,20 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165 (merged with custom-subtitles up to #163; PortKit reports regenerated): PortKit transfer tests passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366540,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166 (upstream base Nuvio 1.1.0-beta.7): PortKit transfer tests passed on this exact head; subtitle-parser-worst-case and playback-credential-tls re-verified with this run."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48696214729,
+          "commit": "e9f6a4d64d57309179c15b6279aac8170fad7aff",
+          "result": "PASS",
+          "what": "PR #166 (PortKit features re-verified, reports regenerated): PortKit validated, transferred and tested the portable features."
         }
       ],
       "untested": [],
@@ -4210,6 +4350,20 @@
           "commit": "ebcc56782fb028f1218246f176962ff5be53815d",
           "result": "PASS",
           "what": "PR #165: feature records and inventory regenerated after merging custom-subtitles up to #163; PortKit transfer workflow passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366540,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: compatibility matrix and feature records regenerated for Nuvio 1.1.0-beta.7; PortKit transfer workflow passed on this exact head."
+        },
+        {
+          "kind": "ci-run",
+          "run": 48696214729,
+          "commit": "e9f6a4d64d57309179c15b6279aac8170fad7aff",
+          "result": "PASS",
+          "what": "PR #166 (PortKit features re-verified, reports regenerated): PortKit validated, transferred and tested the portable features."
         }
       ],
       "untested": [],
@@ -4528,6 +4682,13 @@
           "commit": "abd71a5f88baa885aa3ebcf0aa45520b1711b0dd",
           "result": "PASS",
           "what": "Nuvio Plus checks on the readiness report's commit (only docs/plus/build15 changed since the release candidate); adds the committed-secret scan (test_no_committed_secrets.py)"
+        },
+        {
+          "kind": "ci-run",
+          "run": 48690366586,
+          "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
+          "result": "PASS",
+          "what": "PR #166: security-logs-storage.md records the review of Nuvio 1.1.0-beta.7's Usenet failure log; Nuvio Plus checks (log scanner tests) passed on this exact head."
         }
       ],
       "untested": [

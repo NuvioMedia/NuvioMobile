@@ -321,7 +321,6 @@ class LibraryDownloadsJourneyTest {
                 MainAppContent(
                     initialTab = AppScreenTab.Library,
                     ownsAppRuntime = false,
-                    showLaunchOverlay = false,
                     onNavigate = { route, _ -> navigated += route },
                     onGoBack = {},
                 )
@@ -338,7 +337,6 @@ class LibraryDownloadsJourneyTest {
                 MainAppContent(
                     initialTab = AppScreenTab.Library,
                     ownsAppRuntime = false,
-                    showLaunchOverlay = false,
                 )
             }
         }

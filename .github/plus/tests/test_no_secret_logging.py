@@ -302,6 +302,10 @@ REVIEWED = [
      "origin": "nuvio", "verdict": "known-leak", "finding": "W5-LOG-02", "why": "as above"},
     {"file": A + "player/PlayerSidecarSubtitles.kt", "call": "Sidecar subtitle failed url=$url",
      "origin": "nuvio", "verdict": "known-leak", "finding": "W5-LOG-02", "why": "as above"},
+    {"file": C + "usenet/UsenetFallback.kt", "call": "error=${error::class.simpleName}: ${redactUrls(error.message.orEmpty())}",
+     "origin": "nuvio", "verdict": "safe",
+     "why": "Nuvio 1.1.0-beta.7: redactUrls cuts every http(s)/nntp(s) URL to scheme and host, dropping login, "
+            "path and query, and caps the message at 240 characters; the label holds only the stream's display name"},
 ]
 
 

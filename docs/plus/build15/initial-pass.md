@@ -9,25 +9,25 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 
 | Category | Verdict after reading the hits | Findings |
 |---|---|---|
-| process-exec | none found | — |
+| process-exec | one (Nuvio 1.1.0-beta.7): the Usenet engine, the app's own libnuvio_usenet.so from its native library folder, started with no arguments; its settings go over stdin | — |
 | webview-js | none found | — |
-| tls-trust | player only: any certificate for streams without credentials (Nuvio's choice, kept); credentials only over a verified certificate (#44) | B15-SEC-04 |
+| tls-trust | player only: any certificate for streams without credentials (Nuvio's choice, kept); credentials only over a verified certificate (#44); the Usenet engine is given the system CA list and keeps verifying (Nuvio 1.1.0-beta.7) | B15-SEC-04 |
 | cleartext-url | XML namespaces, scheme checks and public torrent trackers; no secret sent in clear by Plus | — |
 | secret-in-log | messages only (e.g. 'token refresh failed'), no secret value logged | — |
 | raw-sql | none found | — |
 | world-readable | none found | — |
 | global-scope | none found | — |
-| run-blocking | string lookups (getString) and one header read off the main thread; brief, Nuvio's pattern | B15-NUV-02 |
+| run-blocking | string lookups (getString) and one header read off the main thread; brief, Nuvio's pattern; audio subtitle sync (Nuvio 1.1.0-beta.7) blocks only its own worker threads | B15-NUV-02 |
 | catch-throwable | also catches coroutine cancellation without rethrowing it | B15-NUV-01 |
 | mutable-pending-intent | none found | — |
-| exported-component | launcher, deep links and the update receiver; reviewed in B15-AND-01 | B15-AND-01 |
+| exported-component | launcher (and Nuvio's disabled gold-icon launcher alias), deep links and the update receiver; reviewed in B15-AND-01 | B15-AND-01 |
 
 ## Areas
 
 | Area | Files | Hits | Result |
 |---|---|---|---|
-| androidApp module | 10 | cleartext-url 7, exported-component 10 | B15-AND-01 |
-| app shell (composeApp, other packages) | 67 | catch-throwable 1, cleartext-url 28 | B15-NUV-01 |
+| androidApp module | 10 | cleartext-url 7, exported-component 11 | B15-AND-01 |
+| app shell (composeApp, other packages) | 72 | catch-throwable 1, cleartext-url 29 | B15-NUV-01 |
 | baseline profile | 3 | catch-throwable 1 | B15-NUV-01 |
 | core/auth | 10 | catch-throwable 5 | B15-NUV-01 |
 | core/build | 6 | — | reviewed, none |
@@ -35,47 +35,50 @@ deep audit: deep reviews are the findings in `audit.md` (Plus areas, player, dow
 | core/concurrent | 1 | catch-throwable 1 | B15-NUV-01 |
 | core/deeplink | 1 | — | reviewed, none |
 | core/diagnostics | 2 | — | reviewed, none |
-| core/format | 6 | — | reviewed, none |
+| core/format | 9 | — | reviewed, none |
 | core/i18n | 2 | run-blocking 1 | B15-NUV-02 |
 | core/network | 16 | catch-throwable 1, cleartext-url 3 | B15-NUV-01 |
 | core/poster | 8 | — | reviewed, none |
 | core/storage | 4 | — | reviewed, none |
 | core/sync | 14 | catch-throwable 6 | B15-NUV-01 |
-| core/time | 4 | — | reviewed, none |
+| core/time | 5 | — | reviewed, none |
 | core/tracking | 1 | — | reviewed, none |
-| core/ui | 94 | — | reviewed, none |
-| features/addons | 12 | catch-throwable 3, cleartext-url 2, run-blocking 13 | B15-NUV-01, B15-NUV-02 |
+| core/ui | 95 | — | reviewed, none |
+| features/addons | 13 | catch-throwable 3, cleartext-url 2, run-blocking 13 | B15-NUV-01, B15-NUV-02 |
+| features/audiosync | 47 | catch-throwable 13, run-blocking 4 | B15-NUV-01, B15-NUV-02 |
 | features/auth | 4 | catch-throwable 1 | B15-NUV-01 |
-| features/autosync | 31 | cleartext-url 3 | reviewed, none |
+| features/autosync | 32 | cleartext-url 3 | reviewed, none |
+| features/calendar | 24 | — | reviewed, none |
 | features/catalog | 6 | catch-throwable 1 | B15-NUV-01 |
 | features/cloud | 5 | — | reviewed, none |
 | features/collection | 18 | run-blocking 7 | B15-NUV-02 |
 | features/debrid | 20 | run-blocking 4 | B15-NUV-02 |
-| features/details | 56 | catch-throwable 1, cleartext-url 1, run-blocking 9 | B15-NUV-01, B15-NUV-02 |
+| features/details | 55 | catch-throwable 1, cleartext-url 3, run-blocking 12 | B15-NUV-01, B15-NUV-02 |
 | features/downloads | 37 | catch-throwable 3, cleartext-url 3, run-blocking 19 | B15-NUV-01, B15-NUV-02 |
-| features/home | 29 | catch-throwable 4, run-blocking 2 | B15-NUV-01, B15-NUV-02 |
-| features/library | 32 | catch-throwable 6, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
+| features/home | 31 | catch-throwable 4, run-blocking 2 | B15-NUV-01, B15-NUV-02 |
+| features/library | 33 | catch-throwable 6, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
 | features/mdblist | 58 | catch-throwable 1, cleartext-url 1, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
 | features/membership | 12 | — | reviewed, none |
-| features/notifications | 12 | run-blocking 5 | B15-NUV-02 |
+| features/notifications | 9 | run-blocking 5 | B15-NUV-02 |
 | features/p2p | 8 | catch-throwable 2, cleartext-url 2 | B15-NUV-01 |
 | features/party | 16 | catch-throwable 6 | B15-NUV-01 |
-| features/player | 175 | catch-throwable 6, cleartext-url 4, run-blocking 7, tls-trust 18 | B15-NUV-01, B15-NUV-02, B15-SEC-04 |
-| features/plugins | 27 | catch-throwable 3, cleartext-url 2, run-blocking 6 | B15-NUV-01, B15-NUV-02 |
-| features/profiles | 31 | catch-throwable 3, cleartext-url 2, run-blocking 1, secret-in-log 1 | B15-NUV-01, B15-NUV-02 |
+| features/player | 183 | catch-throwable 6, cleartext-url 4, run-blocking 8, tls-trust 18 | B15-NUV-01, B15-NUV-02, B15-SEC-04 |
+| features/plugins | 28 | catch-throwable 3, cleartext-url 2, run-blocking 6 | B15-NUV-01, B15-NUV-02 |
+| features/profiles | 32 | catch-throwable 3, cleartext-url 2, run-blocking 1, secret-in-log 1 | B15-NUV-01, B15-NUV-02 |
 | features/search | 11 | — | reviewed, none |
 | features/servers | 32 | catch-throwable 8, cleartext-url 6, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
-| features/settings | 94 | run-blocking 2 | B15-NUV-02 |
+| features/settings | 102 | run-blocking 2 | B15-NUV-02 |
 | features/shuffle | 8 | — | reviewed, none |
-| features/simkl | 36 | catch-throwable 5, secret-in-log 1 | B15-NUV-01 |
-| features/streams | 37 | catch-throwable 1, cleartext-url 1, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
+| features/simkl | 36 | catch-throwable 5, run-blocking 1, secret-in-log 1 | B15-NUV-01, B15-NUV-02 |
+| features/streams | 38 | catch-throwable 2, cleartext-url 1, run-blocking 1 | B15-NUV-01, B15-NUV-02 |
 | features/tmdb | 12 | catch-throwable 1, run-blocking 12 | B15-NUV-01, B15-NUV-02 |
 | features/tracking | 13 | catch-throwable 1 | B15-NUV-01 |
 | features/trailer | 14 | cleartext-url 2, run-blocking 1 | B15-NUV-02 |
 | features/trakt | 37 | catch-throwable 4, cleartext-url 1, run-blocking 5, secret-in-log 4 | B15-NUV-01, B15-NUV-02 |
 | features/updater | 16 | run-blocking 7 | B15-NUV-02 |
+| features/usenet | 52 | process-exec 1, tls-trust 3 | B15-SEC-04 |
 | features/watched | 12 | catch-throwable 9 | B15-NUV-01 |
 | features/watching | 11 | — | reviewed, none |
 | features/watchprogress | 30 | catch-throwable 10 | B15-NUV-01 |
-| iOS app | 22 | — | EXCLUDED: iOS app: not part of the Android Build 15 (no iOS build is made or published) |
-| resources (strings, fonts, images) | 173 | cleartext-url 9 | reviewed, none |
+| iOS app | 23 | — | EXCLUDED: iOS app: not part of the Android Build 15 (no iOS build is made or published) |
+| resources (strings, fonts, images) | 219 | cleartext-url 9 | reviewed, none |

@@ -7,8 +7,8 @@
   },
   "upstream_base": {
     "repository": "NuvioMedia/NuvioMobile",
-    "version": "1.1.0-beta.2",
-    "commit": "81f836d40070ad96f17d8ff132fc7b72dfb4aef6"
+    "version": "1.1.0-beta.7",
+    "commit": "f4ac9664dbcd9402ef36f10030d2d74e0831918e"
   },
   "features": {
     "lazy-key-collisions": {
@@ -25,8 +25,8 @@
       "verified": true,
       "reason": "two Nuvio files, no new API",
       "evidence": {
-        "run": "https://github.com/Mohammed4421/NuvioMobile/actions/runs/45009048362",
-        "commit": "c8af53233b0c29f0bb244162fca8a2792d45bb31"
+        "run": "https://github.com/Mohammed4421/NuvioMobile/actions/runs/48690366540",
+        "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5"
       }
     },
     "subtitle-style": {
@@ -94,8 +94,8 @@
       "verified": true,
       "reason": "one Nuvio file, no new API",
       "evidence": {
-        "run": "https://github.com/Mohammed4421/NuvioMobile/actions/runs/45009048362",
-        "commit": "c8af53233b0c29f0bb244162fca8a2792d45bb31"
+        "run": "https://github.com/Mohammed4421/NuvioMobile/actions/runs/48690366540",
+        "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5"
       }
     },
     "safe-network-logging": {

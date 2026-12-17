@@ -42,6 +42,7 @@ ALL_VARIANTS = [
     ("copper", "22-copper.png", "AppIconCopper", "Copper"),
     ("champagne", "23-champagne.png", "AppIconChampagne", "Champagne"),
     ("graphite", "24-graphite.png", "AppIconGraphite", "Graphite"),
+    ("gold", "theme-gold.png", "AppIconGold", "Gold"),
 ]
 
 SHORTLIST_KEYS = {
@@ -51,13 +52,10 @@ SHORTLIST_KEYS = {
     "rose_gold",
     "copper",
     "graphite",
+    "gold",
 }
 
 VARIANTS = [variant for variant in ALL_VARIANTS if variant[0] in SHORTLIST_KEYS]
-
-THEME_WORDMARK_VARIANTS = [
-    ("gold", "theme-gold.png"),
-]
 
 DENSITIES = {
     "mdpi": 1.0,
@@ -352,14 +350,6 @@ def generate() -> None:
                     resized(monochrome_icon(adaptive), foreground_size),
                     directory / "ic_launcher_monochrome.webp",
                 )
-
-    for key, filename in THEME_WORDMARK_VARIANTS:
-        transparent = Image.open(COLORWAYS / "transparent" / filename).convert("RGBA")
-        wordmark_for(transparent).save(
-            COMPOSE_DRAWABLE / f"app_logo_wordmark_{key}.png",
-            "PNG",
-            optimize=True,
-        )
 
     generate_preview_board(previews)
     ANDROID_THEMES.write_text(base_theme_contents(), encoding="utf-8")

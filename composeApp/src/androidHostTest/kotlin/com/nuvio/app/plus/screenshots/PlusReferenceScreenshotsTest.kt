@@ -250,7 +250,7 @@ abstract class PlusReferenceScreenshots(private val device: String) {
                 preferredSubtitleLanguage = if (arabic) "ar" else "en", secondaryPreferredSubtitleLanguage = null,
                 subtitleStyle = SubtitleStyleState(), subtitleDelayMs = 0, selectedAddonSubtitle = null,
                 subtitleAutoSyncState = SubtitleAutoSyncUiState(),
-                onBuiltInTrackSelected = {}, onAddonSubtitleSelected = {}, onFetchAddonSubtitles = {}, onStyleChanged = {},
+                onBuiltInTrackSelected = {}, onAddonSubtitleSelected = {}, onStyleChanged = {},
                 onSubtitleDelayChanged = {}, onSubtitleDelayReset = {}, onAutoSyncCapture = {}, onAutoSyncCueSelected = {},
                 onAutoSyncReload = {}, onDismiss = {},
             )

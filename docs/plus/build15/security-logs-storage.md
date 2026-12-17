@@ -233,3 +233,8 @@ Limits: the scan reads the call site; a helper that builds a message from an obj
 `simklSyncResponseLogMessage`) is flagged only through its own log call, so such helpers were read
 by hand. Logging inside libraries (Media3, libmpv, supabase-kt, Ktor, OkHttp) is not in the
 sources and was not audited; the app installs no HTTP logging interceptor or Ktor `Logging` plugin.
+
+Nuvio 1.1.0-beta.7 sync: `usenet/UsenetFallback.kt` logs a failed Usenet attempt with
+`redactUrls(error.message)`. `redactUrls` rewrites every http(s)/nntp(s) URL to `scheme://host/…`
+(login, path, query and key removed) and caps the text at 240 characters; the label carries the
+stream's display name and release line only. Reviewed as safe.

@@ -2,9 +2,21 @@ package com.nuvio.app.features.simkl
 
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
+import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.tracking.parseTrackingExternalIds
+import kotlinx.coroutines.runBlocking
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.library_status_completed
+import nuvio.composeapp.generated.resources.library_status_dropped
+import nuvio.composeapp.generated.resources.library_status_on_hold
+import nuvio.composeapp.generated.resources.library_status_plan_to_watch
+import nuvio.composeapp.generated.resources.library_status_watching
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 internal const val SIMKL_STATUS_SELECTION_GROUP = "simkl:status"
 
@@ -12,10 +24,14 @@ internal data class SimklLibraryStatusDefinition(
     val status: SimklListStatus,
     val key: String,
     val title: String,
+    val titleResource: StringResource,
     val trackingStatus: TrackingListStatus,
     val supportedContentTypes: Set<String>,
     val isMembershipDestination: Boolean = true,
 )
+
+internal fun SimklLibraryStatusDefinition.localizedTitle(): String =
+    runCatching { runBlocking { getString(titleResource) } }.getOrDefault(title)
 
 internal data class SimklLibraryProjection(
     val items: List<LibraryItem>,
@@ -27,6 +43,7 @@ internal val simklLibraryStatusDefinitions = listOf(
         status = SimklListStatus.WATCHING,
         key = "simkl:status:watching",
         title = "Watching",
+        titleResource = Res.string.library_status_watching,
         trackingStatus = TrackingListStatus.WATCHING,
         supportedContentTypes = setOf("series", "anime"),
     ),
@@ -34,6 +51,7 @@ internal val simklLibraryStatusDefinitions = listOf(
         status = SimklListStatus.PLAN_TO_WATCH,
         key = "simkl:status:plantowatch",
         title = "Plan to Watch",
+        titleResource = Res.string.library_status_plan_to_watch,
         trackingStatus = TrackingListStatus.PLAN_TO_WATCH,
         supportedContentTypes = setOf("movie", "series", "anime"),
     ),
@@ -41,6 +59,7 @@ internal val simklLibraryStatusDefinitions = listOf(
         status = SimklListStatus.ON_HOLD,
         key = "simkl:status:hold",
         title = "On Hold",
+        titleResource = Res.string.library_status_on_hold,
         trackingStatus = TrackingListStatus.ON_HOLD,
         supportedContentTypes = setOf("series", "anime"),
     ),
@@ -48,6 +67,7 @@ internal val simklLibraryStatusDefinitions = listOf(
         status = SimklListStatus.COMPLETED,
         key = "simkl:status:completed",
         title = "Completed",
+        titleResource = Res.string.library_status_completed,
         trackingStatus = TrackingListStatus.COMPLETED,
         supportedContentTypes = setOf("movie", "series", "anime"),
         isMembershipDestination = false,
@@ -56,6 +76,7 @@ internal val simklLibraryStatusDefinitions = listOf(
         status = SimklListStatus.DROPPED,
         key = "simkl:status:dropped",
         title = "Dropped",
+        titleResource = Res.string.library_status_dropped,
         trackingStatus = TrackingListStatus.DROPPED,
         supportedContentTypes = setOf("movie", "series", "anime"),
     ),
@@ -86,6 +107,33 @@ internal fun SimklSyncSnapshot.toSimklLibraryProjection(): SimklLibraryProjectio
         sections = sections,
     )
 }
+
+internal fun SimklSyncSnapshot.libraryMembershipLookup(): LibraryMembershipLookup {
+    val keys = HashSet<String>()
+    entries.forEach { entry ->
+        if (simklLibraryStatusDefinitions.none { definition -> definition.status == entry.status }) return@forEach
+        val media = entry.media ?: return@forEach
+        val type = if (entry.mediaType == SimklMediaType.MOVIES || entry.animeType == "movie") "movie" else "series"
+        media.canonicalContentId()?.let { contentId -> keys += "$type|${contentId.lowercase()}" }
+        media.toTrackingExternalIds().membershipAliases().forEach { alias -> keys += "$type|$alias" }
+    }
+    return LibraryMembershipLookup { itemId, itemType ->
+        val type = if (itemType.equals("movie", ignoreCase = true)) "movie" else "series"
+        "$type|${itemId.trim().lowercase()}" in keys ||
+            parseTrackingExternalIds(itemId).membershipAliases().any { alias -> "$type|$alias" in keys }
+    }
+}
+
+private fun TrackingExternalIds.membershipAliases(): List<String> = listOfNotNull(
+    imdb?.takeIf(String::isNotBlank)?.let { "imdb:${it.lowercase()}" },
+    tmdb?.let { "tmdb:$it" },
+    tvdb?.takeIf(String::isNotBlank)?.let { "tvdb:${it.lowercase()}" },
+    simkl?.let { "simkl:$it" },
+    mal?.let { "mal:$it" },
+    anidb?.let { "anidb:$it" },
+    anilist?.let { "anilist:$it" },
+    kitsu?.let { "kitsu:$it" },
+)
 
 internal fun simklLibraryStatusDefinition(key: String): SimklLibraryStatusDefinition? =
     simklLibraryStatusDefinitions.firstOrNull { definition -> definition.key == key }

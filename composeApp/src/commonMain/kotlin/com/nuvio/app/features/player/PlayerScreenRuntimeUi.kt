@@ -47,6 +47,7 @@ import com.nuvio.app.features.p2p.formatP2pSpeed
 import com.nuvio.app.features.player.skip.internalSkipAction
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.streamAddonInstanceId
+import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.isIos
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
@@ -247,6 +248,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         sourceAudioUrl = activeSourceAudioUrl,
                         sourceHeaders = activeSourceHeaders,
                         sourceResponseHeaders = activeSourceResponseHeaders,
+                        clearKeys = activeStream?.behaviorHints?.clearKeys,
                         externalSubtitles = externalSubtitles,
                         streamType = activeStreamType,
                         modifier = videoModifier,
@@ -270,6 +272,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@PlatformPlayerSurface
                             refreshAudioTracksIfChanged()
                             if (!snapshot.isLoading) initialLoadCompleted = true
+                            if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
                             if (snapshot.isEnded) {
                                 shouldPlay = false
                                 controlsVisible = !playerControlsLocked
@@ -278,6 +281,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         onError = { message ->
                             if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
                             if (message != null && tryRefreshExpiredLinkAfterError(message)) {
+                                return@PlatformPlayerSurface
+                            }
+                            if (message != null && tryNextUsenetReleaseAfterError(message)) {
                                 return@PlatformPlayerSurface
                             }
                             if (message != null && tryFallbackToNextSourceAfterError(message)) {
@@ -476,7 +482,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
             onOpenInExternalPlayer = args.onOpenInExternalPlayer
-                ?.takeUnless { ServerStreams.isServerSourceId(activeProviderAddonId) }
+                // External players cannot be handed ClearKey keys.
+                ?.takeUnless { ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
                 ?.let { openExternal ->
                 {
                     val loadedSubtitles = addonSubtitles
@@ -646,6 +653,9 @@ private fun BoxScope.RenderPlaybackOverlays(
             nextEpisodeCardDismissed = true
             showNextEpisodeCard = false
         },
+        stillWatchingCountdown = stillWatchingCountdown,
+        onContinueStillWatching = { if (!partyBlocksControl()) onStillWatchingContinue() },
+        onExitStillWatching = { exitFromStillWatching() },
         errorMessage = errorMessage,
             onDismissError = {
                 flushWatchProgress()
@@ -703,6 +713,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         },
         onAudioModalDismissed = { showAudioModal = false },
         showAudioDelay = playerController?.supportsAudioDelay == true,
+        supportsAssStyleCustomization = playerController?.supportsAssStyleCustomization == true,
         audioDelayMs = audioDelayMs,
         onAudioDelayChanged = { delayMs -> setAudioDelay(delayMs) },
         showAudioAmplification = playerController?.supportsAudioAmplification == true,
@@ -713,6 +724,9 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         showCenterMix = centerMixAvailable,
         centerMixLevelDb = centerMixLevelDb,
         onCenterMixLevelChanged = { db -> setCenterMixLevel(db) },
+        showNightMode = playerController?.supportsNightMode == true,
+        nightMode = playerSettingsUiState.nightMode,
+        onNightModeChanged = { mode -> setNightMode(mode) },
         showSubtitleModal = showSubtitleModal,
         subtitleTracks = serverSubtitleTracks.ifEmpty { subtitleTracks },
         selectedSubtitleIndex = if (serverSubtitleTracks.isEmpty()) {
@@ -723,7 +737,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         addonSubtitles = visibleAddonSubtitles,
         selectedAddonSubtitleId = selectedAddonSubtitleId,
         isLoadingAddonSubtitles = isLoadingAddonSubtitles,
-        subtitleStyle = subtitleStyle,
+        subtitleStyle = activeSubtitleStyle,
         subtitleDelayMs = subtitleDelayMs,
         selectedAddonSubtitle = selectedAddonSubtitle,
         subtitleAutoSyncState = subtitleAutoSyncState,
@@ -760,9 +774,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
                 if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
             }
         },
-        onFetchAddonSubtitles = { fetchAddonSubtitlesForActiveItem() },
         onLoadSubtitleFromDevice = pickDeviceSubtitle,
-        onSubtitleStyleChanged = { savePlayerSubtitleStyle(it, layoutSize.height > layoutSize.width) },
+        onSubtitleStyleChanged = { style ->
+            // Nuvio 1.1.0 keeps a separate style for ASS tracks rendered by the player; other
+            // subtitles keep the Plus portrait/landscape positions.
+            if (isAssSubtitleStyleActive) {
+                PlayerSettingsRepository.setAssSubtitleStyle(style)
+            } else {
+                savePlayerSubtitleStyle(style, layoutSize.height > layoutSize.width)
+            }
+        },
         secondaryController = playerController?.takeIf { it.playbackEngine == AndroidPlaybackEngine.Libmpv },
         onQuickDelay = {
             showSubtitleModal = false
@@ -802,6 +823,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             if (vid != null) {
                 PlayerStreamsRepository.loadSources(
                     type = contentType ?: parentMetaType,
+                    parentMetaId = parentMetaId,
                     videoId = vid,
                     season = activeSeasonNumber,
                     episode = activeEpisodeNumber,
@@ -836,6 +858,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onEpisodeStreamsRequested = { episode ->
             PlayerStreamsRepository.loadEpisodeStreams(
                 type = contentType ?: parentMetaType,
+                parentMetaId = parentMetaId,
                 videoId = episode.id,
                 season = episode.season,
                 episode = episode.episode,
@@ -853,6 +876,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             if (episode != null) {
                 PlayerStreamsRepository.loadEpisodeStreams(
                     type = contentType ?: parentMetaType,
+                    parentMetaId = parentMetaId,
                     videoId = episode.id,
                     season = episode.season,
                     episode = episode.episode,

@@ -58,13 +58,18 @@ class AllLocaleResources(unittest.TestCase):
         codes.discard("device")
         self.assertEqual(len(declared), len(set(declared)), "duplicate Android locale")
         self.assertEqual(codes, set(declared))
-        folders = {("pt-BR" if name == "values-pt-rBR" else name.removeprefix("values-"))
+        qualifiers = {"values-pt-rBR": "pt-BR", "values-b+zh+Hant": "zh-Hant"}
+        folders = {qualifiers.get(name, name.removeprefix("values-"))
                    for name in self.resources if name != "values"}
         folders.discard("in")  # legacy Android/Java Indonesian alias
+        folders.discard("iw")  # legacy Android/Java Hebrew alias (Nuvio 1.1.0-beta.7)
         self.assertEqual(codes - {"en"}, folders)
 
     def test_indonesian_alias_matches_canonical(self):
         self.assertEqual(self.resources["values-id"], self.resources["values-in"])
+
+    def test_hebrew_alias_matches_canonical(self):
+        self.assertEqual(self.resources["values-he"], self.resources["values-iw"])
 
     def test_all_translated_format_arguments(self):
         errors = []
