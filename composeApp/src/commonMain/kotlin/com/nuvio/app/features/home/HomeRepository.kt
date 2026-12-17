@@ -46,6 +46,7 @@ object HomeRepository {
     private var collectionHeroRequestKey: String? = null
     private var lastPublishedCatalogHeroEmpty: Boolean = true
     private var lastErrorMessage: String? = null
+    private var mainPendingTimeoutJob: Job? = null
 
     fun refresh(
         addons: List<ManagedAddon>,
@@ -53,7 +54,21 @@ object HomeRepository {
         definitions: List<HomeCatalogDefinition>? = null,
     ) {
         val activeAddons = addons.enabledAddons()
-        val requests = definitions ?: buildHomeCatalogDefinitions(activeAddons)
+        val allDefinitions = definitions ?: buildHomeCatalogDefinitions(activeAddons)
+        if (HomeAddonFilter.isMainPending(allDefinitions, activeAddons)) {
+            _uiState.update { it.copy(isLoading = true) }
+            if (mainPendingTimeoutJob?.isActive != true) {
+                mainPendingTimeoutJob = scope.launch {
+                    kotlinx.coroutines.delay(HomeAddonFilter.MAIN_PENDING_TIMEOUT_MS)
+                    mainPendingTimeoutJob = null
+                    refresh(addons, force = force, definitions = definitions)
+                }
+            }
+            return
+        }
+        mainPendingTimeoutJob?.cancel()
+        mainPendingTimeoutJob = null
+        val requests = HomeAddonFilter.apply(allDefinitions)
         currentDefinitions = requests
         val requestCacheKeys = requests.mapTo(mutableSetOf(), HomeCatalogDefinition::cacheKey)
         cachedSections = cachedSections.filterKeys(requestCacheKeys::contains)
@@ -255,7 +270,9 @@ object HomeRepository {
         }
         lastPublishedCatalogHeroEmpty = snapshot.heroEnabled && catalogHeroItems.isEmpty()
         val heroItems = if (snapshot.heroEnabled) {
-            catalogHeroItems.ifEmpty { cachedCollectionHeroItems }
+            catalogHeroItems.ifEmpty {
+                if (HomeAddonFilter.selectedGroup.value != null) emptyList() else cachedCollectionHeroItems
+            }
         } else {
             emptyList()
         }
