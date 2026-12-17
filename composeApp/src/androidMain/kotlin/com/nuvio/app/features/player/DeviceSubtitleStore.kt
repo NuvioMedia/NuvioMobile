@@ -88,6 +88,11 @@ internal class DeviceSubtitleStore(filesDir: File, rootName: String = "local-sub
         profileDirectory(profileId).deleteRecursively()
     }
 
+    /** Only removes a hashed, app-owned episode directory, never a user's original document. */
+    @Synchronized
+    fun removeTarget(target: LocalSubtitleTarget): Boolean =
+        videoDirectory(target).deleteRecursively()
+
     private fun digest(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
