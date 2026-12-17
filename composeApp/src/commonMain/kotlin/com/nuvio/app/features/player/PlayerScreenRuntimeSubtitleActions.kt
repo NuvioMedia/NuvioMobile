@@ -192,7 +192,10 @@ internal fun PlayerScreenRuntime.onPersonalSeasonImported(records: Map<Int, Pers
 
 internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
     if (ProfileRepository.activeProfileId != profileId) return
-    personalSubtitleTarget?.let { PersonalSubtitleStorage.setSuppressed(it, true) }
+    // Only record an opt-out when a library track exists; choices made before import must not disable future imports.
+    if (deviceSubtitleRestoreTarget == localSubtitleTarget && deviceSubtitles.any { it.isPersonalSubtitle }) {
+        personalSubtitleTarget?.let { PersonalSubtitleStorage.setSuppressed(it, true) }
+    }
     restoreNonPersonalSubtitleDelay()
     pendingEngineSwitchTrackPreference = pendingEngineSwitchTrackPreference?.copy(subtitleApplied = true)
     PlayerTrackPreferenceStorage.saveDeviceSubtitle(localSubtitleTarget.preferenceKey, null)
