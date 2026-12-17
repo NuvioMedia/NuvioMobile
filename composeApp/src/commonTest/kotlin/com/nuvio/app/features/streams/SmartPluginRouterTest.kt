@@ -269,6 +269,38 @@ class SmartPluginRouterTest {
     }
 
     @Test
+    fun routesSnoAnimeAndDevSnoAnimeIntoPrimaryForAnimeAndKeepsAllPrimaryForNonAnime() {
+        val repoSnoAnime = scraper("repo:snoanime", "SnoAnime", "SnoAnime.cs3")
+        val enabledDevSnoAnime = scraper("dev:SnoAnime", "SnoAnime", "SnoAnime.cs3").copy(
+            repositoryUrl = DEV_SIDELOAD_REPOSITORY_URL,
+            enabled = true,
+        )
+        val disabledDevSnoAnime = enabledDevSnoAnime.copy(enabled = false)
+        val other = scraper("tc", "Top Cinema")
+
+        val animePlan = SmartPluginRouter.splitScrapersForContent(
+            listOf(repoSnoAnime, enabledDevSnoAnime, other),
+            isAnime = true,
+        )
+        assertEquals(listOf("repo:snoanime", "dev:SnoAnime"), animePlan.primary.map { it.id })
+        assertEquals(listOf("tc"), animePlan.fallback.map { it.id })
+
+        val animeWithDisabledDev = SmartPluginRouter.splitScrapersForContent(
+            listOf(repoSnoAnime, disabledDevSnoAnime, other),
+            isAnime = true,
+        )
+        assertEquals(listOf("repo:snoanime"), animeWithDisabledDev.primary.map { it.id })
+        assertEquals(listOf("tc"), animeWithDisabledDev.fallback.map { it.id })
+
+        val nonAnimePlan = SmartPluginRouter.splitScrapersForContent(
+            listOf(repoSnoAnime, enabledDevSnoAnime, other),
+            isAnime = false,
+        )
+        assertEquals(listOf("repo:snoanime", "dev:SnoAnime", "tc"), nonAnimePlan.primary.map { it.id })
+        assertTrue(nonAnimePlan.fallback.isEmpty())
+    }
+
+    @Test
     fun detectsCompletionFallbackReasonsEmptyLowQualityAndHighQuality() {
         assertEquals(FallbackTriggerReason.PRIMARY_EMPTY, SmartPluginRouter.completionFallbackReason(emptyList()))
         assertEquals(

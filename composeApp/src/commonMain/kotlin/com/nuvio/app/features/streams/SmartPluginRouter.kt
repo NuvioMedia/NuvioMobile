@@ -49,6 +49,7 @@ internal object SmartPluginRouter {
         "anime3rb",
         "anim3rb",
         "kickassanime",
+        "snoanime",
     )
 
     private val HIGH_QUALITY_REGEX = Regex(
