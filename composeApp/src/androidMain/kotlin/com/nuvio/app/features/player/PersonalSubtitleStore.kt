@@ -94,6 +94,17 @@ internal class PersonalSubtitleStore(filesDir: File) {
         return result
     }
 
+    @Synchronized fun deleteSeason(season: PersonalSubtitleSeason, generation: Long): Int {
+        check(generation == files.generation(season.profileId)) { "Subtitle import expired" }
+        val existing = readIndex(season)
+        val episodes = existing.keys().asSequence().mapNotNull { it.toIntOrNull() }.toSet()
+        val manifest = index(season)
+        manifest.delete()
+        check(!manifest.baseFile.exists() && !File(manifest.baseFile.path + ".bak").exists())
+        for (episode in episodes + season.episodes) files.removeTarget(season.key(episode).fileTarget)
+        return episodes.size
+    }
+
     @Synchronized fun removeProfile(profileId: Int) {
         files.removeProfile(profileId)
         File(indexes, profileId.toString()).deleteRecursively()
