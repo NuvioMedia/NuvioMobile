@@ -8,9 +8,9 @@ import java.util.zip.ZipInputStream
 internal data class SeasonSubtitleDocument(val fileName: String, val bytes: ByteArray)
 
 internal const val MaxSeasonSubtitleDocuments = 250
-internal const val MaxSeasonSubtitleTotalBytes = 64 * 1024 * 1024
+internal const val MaxSeasonSubtitleTotalBytes = 24 * 1024 * 1024
 private const val MaxSeasonArchiveEntries = 500
-private const val MaxSeasonArchiveInputBytes = 80 * 1024 * 1024
+private const val MaxSeasonArchiveInputBytes = 32 * 1024 * 1024
 
 /** Reads selected subtitle files in memory, without extracting archive paths to disk.
  * All entries, including unsupported files, count against decompression limits.
@@ -41,7 +41,9 @@ internal fun readSeasonSubtitleZip(input: InputStream): List<SeasonSubtitleDocum
         while (true) {
             val entry = zip.nextEntry ?: break
             require(++entries <= MaxSeasonArchiveEntries) { "Too many archive entries" }
-            val name = entry.name.substringAfterLast('/').substringAfterLast('\\')
+            val normalizedPath = entry.name.replace('\\', '/')
+            require(!normalizedPath.startsWith('/') && normalizedPath.split('/').none { it == ".." } && ':' !in normalizedPath) { "Unsafe archive entry" }
+            val name = normalizedPath.substringAfterLast('/')
             val supported = !entry.isDirectory && name.substringAfterLast('.', "").lowercase() in LocalSubtitleExtensions
             val output = if (supported) ByteArrayOutputStream() else null
             var size = 0L
