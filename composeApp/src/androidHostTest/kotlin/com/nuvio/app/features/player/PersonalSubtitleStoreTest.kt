@@ -60,6 +60,27 @@ class PersonalSubtitleStoreTest {
         assertNotNull(store.load(season.key(18)))
     }
 
+    @Test fun deletingSeasonDoesNotTouchOtherSeasonsProfilesOrManualFiles() {
+        val root = temp.newFolder()
+        val store = PersonalSubtitleStore(root)
+        val otherSeason = season.copy(season = 4)
+        val otherProfile = season.copy(profileId = 2)
+        val manualTarget = LocalSubtitleTarget(1, season.workId, "tt123:3:17")
+        val ordinary = DeviceSubtitleStore(root)
+        val manual = ordinary.save(manualTarget, "ordinary", "srt")
+        val removed = store.saveBatch(season, listOf(entry(17), entry(18)), store.generation(1))
+        store.saveBatch(otherSeason, listOf(entry(17)), store.generation(1))
+        store.saveBatch(otherProfile, listOf(entry(17)), store.generation(2))
+        assertEquals(2, store.deleteSeason(season, store.generation(1)))
+        assertNull(store.load(season.key(17)))
+        assertNull(store.load(season.key(18)))
+        assertTrue(removed.values.none { File(URI(it.url)).exists() })
+        assertNotNull(store.load(otherSeason.key(17)))
+        assertNotNull(store.load(otherProfile.key(17)))
+        assertTrue(ordinary.validate(manualTarget, manual))
+        assertEquals(0, store.deleteSeason(season, store.generation(1)))
+    }
+
     @Test fun staleImportCannotRecreateDeletedProfile() {
         val store = PersonalSubtitleStore(temp.newFolder())
         val previous = store.generation(1)
