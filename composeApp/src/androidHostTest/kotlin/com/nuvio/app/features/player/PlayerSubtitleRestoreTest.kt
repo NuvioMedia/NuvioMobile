@@ -200,8 +200,14 @@ class PlayerSubtitleRestoreTest {
 
     @Test
     fun personalSubtitleWinsOverSavedRemotePreferenceAndChangesWithEpisode() {
+        // Model a stored remote preference from an earlier player session, not a new
+        // explicit choice made in the very session where the library is restored.
+        runtime().persistAddonSubtitlePreference(episodeOneSubtitle)
         val runtime = runtime()
-        runtime.persistAddonSubtitlePreference(episodeOneSubtitle)
+        val key = checkNotNull(runtime.personalSubtitleTarget)
+        assertFalse(PersonalSubtitleStorage.isSuppressed(key), "Fresh episode must not inherit an opt-out")
+        assertFalse(runtime.isUserExplicitSubtitleSelection)
+        assertFalse(runtime.trackPreferenceRestoreApplied)
         val first = personalSubtitle(1)
         runtime.deviceSubtitleRestoreTarget = runtime.localSubtitleTarget
         runtime.deviceSubtitles = listOf(first)

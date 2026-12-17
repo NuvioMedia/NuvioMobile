@@ -182,8 +182,8 @@ private fun PlayerScreenRuntime.applyCarriedOverSubtitleSelection(
             }
             val device = deviceSubtitles.firstOrNull { it.url == preference.addonSubtitleUrl }
                 ?: return SubtitleCarryOverOutcome.Skipped
+            // selectDeviceSubtitle attaches the file and reapplies its delay exactly once.
             selectDeviceSubtitle(device, persist = false)
-            applySubtitleDelayToController(force = true)
             SubtitleCarryOverOutcome.Applied
         }
         PersistedSubtitleSelectionType.ADDON -> {

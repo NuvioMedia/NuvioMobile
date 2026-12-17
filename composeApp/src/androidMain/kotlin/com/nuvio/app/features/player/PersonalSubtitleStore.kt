@@ -124,7 +124,8 @@ internal actual object PersonalSubtitleStorage {
 
     @Synchronized fun initialize(context: Context) {
         if (store == null) store = PersonalSubtitleStore(context.filesDir)
-        if (preferences == null) preferences = context.getSharedPreferences("nuvio_personal_subtitle_choices", Context.MODE_PRIVATE)
+        // Bind to the active application context on initialization, as track preferences do.
+        preferences = context.getSharedPreferences("nuvio_personal_subtitle_choices", Context.MODE_PRIVATE)
     }
 
     actual val supported: Boolean get() = true
