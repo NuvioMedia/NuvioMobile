@@ -22,9 +22,15 @@ class SeasonSubtitleZipTest {
     }
 
     @Test fun archivePathsNeverBecomeStoragePaths() {
-        val rows = readSeasonSubtitleZip(archive("../../S03E01.ar.srt" to "text".encodeToByteArray(),
+        val rows = readSeasonSubtitleZip(archive("season/S03E01.ar.srt" to "text".encodeToByteArray(),
             "nested/S03E02.vtt" to "WEBVTT".encodeToByteArray(), "movie.mkv" to byteArrayOf(1, 2)))
         assertEquals(listOf("S03E01.ar.srt", "S03E02.vtt"), rows.map { it.fileName })
+    }
+
+    @Test fun rejectsTraversalEntry() {
+        assertFailsWith<IllegalArgumentException> {
+            readSeasonSubtitleZip(archive("../../S03E01.srt" to byteArrayOf(1)))
+        }
     }
 
     @Test fun rejectsOversizedSubtitle() {
