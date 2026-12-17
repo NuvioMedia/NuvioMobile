@@ -22,11 +22,12 @@ object HomeAddonFilter {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val _selectedGroups = MutableStateFlow<Set<String>>(emptySet())
+    private val readOnlySelectedGroups = _selectedGroups.asStateFlow()
     private var loadedFromStorage = false
     val selectedGroups: StateFlow<Set<String>>
         get() {
             ensureLoaded()
-            return _selectedGroups.asStateFlow()
+            return readOnlySelectedGroups
         }
     private var mainPendingMark: kotlin.time.TimeMark? = null
     private var mainPendingStartMsForTest: Long? = null
