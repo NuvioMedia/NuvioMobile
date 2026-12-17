@@ -281,7 +281,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
             }
         }
         restoredDeviceSubtitle = restored ?: personal?.takeUnless { personalKey == null || PersonalSubtitleStorage.isSuppressed(personalKey) }
-        deviceSubtitles = listOfNotNull(restored, personal)
+        deviceSubtitles = listOfNotNull(restored, personal).distinctBy { it.url }
         deviceSubtitleRestoreTarget = target
         trackPreferenceRestoreApplied = false
         if (playerController != null && !playbackSnapshot.isLoading) refreshTracks()
