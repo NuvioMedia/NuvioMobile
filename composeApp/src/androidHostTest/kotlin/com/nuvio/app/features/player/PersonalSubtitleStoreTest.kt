@@ -23,6 +23,16 @@ class PersonalSubtitleStoreTest {
         PreparedPersonalSubtitle(episode, "S03E$episode.ar.srt",
             "1\n00:00:01,000 --> 00:00:02,000\n$text\n", "srt", "ar")
 
+    @Test fun noManifestDoesNotDelayOrdinarySubtitleSelection() {
+        val store = PersonalSubtitleStore(temp.newFolder())
+        assertTrue(!store.hasSeason(season.key(17)))
+        store.saveBatch(season, listOf(entry(17)), store.generation(1))
+        assertTrue(store.hasSeason(season.key(17)))
+        assertTrue(!store.hasSeason(season.key(17).copy(season = 4)))
+        store.deleteSeason(season, store.generation(1))
+        assertTrue(!store.hasSeason(season.key(17)))
+    }
+
     @Test fun batchPersistsAcrossRestartAndIsolatedFromOrdinaryPrune() {
         val root = temp.newFolder()
         val store = PersonalSubtitleStore(root)

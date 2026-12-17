@@ -40,6 +40,7 @@ internal val AddonSubtitle.isPersonalSubtitle: Boolean get() = id.startsWith("de
 
 internal expect object PersonalSubtitleStorage {
     val supported: Boolean
+    fun hasSeason(key: PersonalSubtitleKey): Boolean
     suspend fun load(key: PersonalSubtitleKey): PersonalSubtitleRecord?
     fun isSuppressed(key: PersonalSubtitleKey): Boolean
     fun setSuppressed(key: PersonalSubtitleKey, value: Boolean)

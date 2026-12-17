@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 
 internal actual object PersonalSubtitleStorage {
     actual val supported: Boolean get() = false
+    actual fun hasSeason(key: PersonalSubtitleKey): Boolean = false
     actual suspend fun load(key: PersonalSubtitleKey): PersonalSubtitleRecord? = null
     actual fun isSuppressed(key: PersonalSubtitleKey): Boolean = false
     actual fun setSuppressed(key: PersonalSubtitleKey, value: Boolean) = Unit

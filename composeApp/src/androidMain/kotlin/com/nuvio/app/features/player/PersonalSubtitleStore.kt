@@ -31,6 +31,13 @@ internal class PersonalSubtitleStore(filesDir: File) {
 
     @Synchronized fun generation(profileId: Int) = files.generation(profileId)
 
+    /** Only check the small manifest's existence before deciding whether track restore must wait for disk I/O. */
+    fun hasSeason(key: PersonalSubtitleKey): Boolean {
+        val season = PersonalSubtitleSeason(key.profileId, key.workId, key.season, setOf(key.episode))
+        val manifest = index(season).baseFile
+        return manifest.isFile || File(manifest.path + ".bak").isFile
+    }
+
     private fun readIndex(season: PersonalSubtitleSeason): JSONObject {
         val file = index(season)
         if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return JSONObject()
@@ -121,6 +128,7 @@ internal actual object PersonalSubtitleStorage {
     }
 
     actual val supported: Boolean get() = true
+    actual fun hasSeason(key: PersonalSubtitleKey): Boolean = store?.hasSeason(key) == true
     fun requireStore(): PersonalSubtitleStore = checkNotNull(store)
 
     actual suspend fun load(key: PersonalSubtitleKey): PersonalSubtitleRecord? =
