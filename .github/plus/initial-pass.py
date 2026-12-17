@@ -23,11 +23,14 @@ TEST = re.compile(r"(^|/)(\w*[Tt]est\w*)/")
 
 # Category -> (pattern, verdict after reading every hit, finding ids it maps to).
 CATEGORIES = {
-    "process-exec": (r"Runtime\.getRuntime\(\)\.exec|ProcessBuilder\(", "none found", []),
+    "process-exec": (r"Runtime\.getRuntime\(\)\.exec|ProcessBuilder\(",
+                     "one (Nuvio 1.1.0-beta.7): the Usenet engine, the app's own libnuvio_usenet.so from its native "
+                     "library folder, started with no arguments; its settings go over stdin", []),
     "webview-js": (r"addJavascriptInterface|setJavaScriptEnabled\(true\)", "none found", []),
     "tls-trust": (r"X509TrustManager|HostnameVerifier|trustAllCerts",
                   "player only: any certificate for streams without credentials (Nuvio's choice, kept); "
-                  "credentials only over a verified certificate (#44)", ["B15-SEC-04"]),
+                  "credentials only over a verified certificate (#44); the Usenet engine is given the system CA list "
+                  "and keeps verifying (Nuvio 1.1.0-beta.7)", ["B15-SEC-04"]),
     "cleartext-url": (r'"http://(?!localhost|127\.0\.0\.1|10\.0\.2\.2)',
                       "XML namespaces, scheme checks and public torrent trackers; no secret sent in clear by Plus", []),
     "secret-in-log": (r"(?i)(Log\.[dviwe]|log\.[dviwe]|println)\b[^\n]*(token|password|secret|api_?key|cookie|authorization)",
@@ -36,12 +39,14 @@ CATEGORIES = {
     "world-readable": (r"MODE_WORLD_(READ|WRIT)ABLE", "none found", []),
     "global-scope": (r"GlobalScope\.", "none found", []),
     "run-blocking": (r"runBlocking\s*[({]",
-                     "string lookups (getString) and one header read off the main thread; brief, Nuvio's pattern",
+                     "string lookups (getString) and one header read off the main thread; brief, Nuvio's pattern; "
+                     "audio subtitle sync (Nuvio 1.1.0-beta.7) blocks only its own worker threads",
                      ["B15-NUV-02"]),
     "catch-throwable": (r"catch\s*\(\s*\w+\s*:\s*Throwable\s*\)",
                         "also catches coroutine cancellation without rethrowing it", ["B15-NUV-01"]),
     "mutable-pending-intent": (r"FLAG_MUTABLE", "none found", []),
-    "exported-component": (r'exported="true"', "launcher, deep links and the update receiver; reviewed in B15-AND-01",
+    "exported-component": (r'exported="true"', "launcher (and Nuvio's disabled gold-icon launcher alias), deep links "
+                           "and the update receiver; reviewed in B15-AND-01",
                            ["B15-AND-01"]),
 }
 # Areas outside the Android build, with the reason.

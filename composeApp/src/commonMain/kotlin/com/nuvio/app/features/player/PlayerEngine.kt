@@ -34,6 +34,8 @@ interface PlayerEngineController {
     fun videoZoomScale(): Float = 1f
     fun setVideoZoomScale(scale: Float) {}
     fun setSubtitleDelayMs(delayMs: Int) {}
+    val supportsAssStyleCustomization: Boolean get() = false
+    val rendersAssNatively: Boolean get() = false
     /** Whether [setAudioDelayMs] has an effect; the player hides the audio delay control otherwise. */
     val supportsAudioDelay: Boolean get() = false
     /** Plays the audio [delayMs] later than the video; negative values play it earlier. */
@@ -46,6 +48,10 @@ interface PlayerEngineController {
     fun isCenterMixActive(): Boolean = false
     /** Center channel level in the downmix, from [CENTER_MIX_LEVEL_MIN_DB] to [CENTER_MIX_LEVEL_MAX_DB]. */
     fun setCenterMixLevelDb(db: Int) {}
+    /** Whether [setNightMode] has an effect; the player hides the night mode control otherwise. */
+    val supportsNightMode: Boolean get() = false
+    /** Lifts dialogue and quiet sounds by the [mode]'s level; [NightMode.OFF] leaves the audio as mixed. */
+    fun setNightMode(mode: NightMode) {}
     suspend fun readMpvPictureState(): MpvPictureState? = null
     suspend fun applyMpvPictureTuning(generation: Long, requested: MpvPictureTuning): MpvPictureState? = null
     fun configureIosVideoOutput(settings: PlayerSettingsUiState) {}
@@ -91,6 +97,8 @@ expect fun PlatformPlayerSurface(
     sourceAudioUrl: String? = null,
     sourceHeaders: Map<String, String> = emptyMap(),
     sourceResponseHeaders: Map<String, String> = emptyMap(),
+    // ClearKey DRM pairs (`kid:key,kid:key`, hex) of the stream, or null.
+    clearKeys: String? = null,
     externalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle> = emptyList(),
     streamType: String? = null,
     useYoutubeChunkedPlayback: Boolean = false,

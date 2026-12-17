@@ -21,3 +21,6 @@ Upstream sync PR #166 modifies overlapping playback files; reconcile and re-run 
 7. Do not publish or merge on the basis of static inspection. Require CI and actual playback evidence on both engines.
 
 References: Android SAF https://developer.android.com/training/data-storage/shared/documents-files ; Android app-specific storage https://developer.android.com/training/data-storage/app-specific .
+
+## Upstream integration
+Integrated source changes against merged Nuvio beta.7 at `1ac4e96fce54bc959cfa62270acd6ce8024ae458`. Preserved upstream ASS style customization, subtitle language ranking, asynchronous addon load handling and audio-sync paths. Re-run all release and device gates on this exact candidate; prior checks are not evidence for the integration.

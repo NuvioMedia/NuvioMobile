@@ -13,7 +13,9 @@ interface NuvioPlayerBridge {
         videoUrl: String,
         audioUrl: String?,
         headersJson: String?,
-        subtitlesJson: String? = null
+        subtitlesJson: String? = null,
+        // libmpv `demuxer-lavf-o` value (ClearKey keys), empty to clear it.
+        lavfOptions: String? = null
     )
     fun play()
     fun pause()
@@ -60,6 +62,7 @@ interface NuvioPlayerBridge {
     fun getSubtitleTrackLabel(at: Int): String
     fun getSubtitleTrackLang(at: Int): String
     fun isSubtitleTrackSelected(at: Int): Boolean
+    fun getSubtitleTrackCodec(at: Int): String
     fun selectAudioTrack(trackId: Int)
     fun applyAudioLanguagePreferences(languages: List<String>)
     fun selectSubtitleTrack(trackId: Int)
@@ -83,6 +86,8 @@ interface NuvioPlayerBridge {
         subPos: Int,
         stripSdh: Boolean,
         styledOverlay: Boolean,
+        customizeAss: Boolean,
+        assScale: Double,
     )
     fun getIsLoading(): Boolean
     /** mpv has not loaded the current file yet. */

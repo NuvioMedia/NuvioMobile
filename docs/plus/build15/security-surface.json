@@ -34,6 +34,10 @@
    "reason": "Launcher icon choice (Settings > app icon): subclasses of MainActivity, switched by that setting."
   },
   {
+   "line": "exported activity com.nuvio.app.launcher.AppIconGold permission=None filters=[android.intent.action.MAIN]",
+   "reason": "Launcher icon choice (Settings > app icon): subclasses of MainActivity, switched by that setting. Added by Nuvio 1.1.0-beta.7; disabled until chosen."
+  },
+  {
    "line": "exported activity com.nuvio.app.launcher.AppIconGraphite permission=None filters=[android.intent.action.MAIN]",
    "reason": "Launcher icon choice (Settings > app icon): subclasses of MainActivity, switched by that setting."
   },

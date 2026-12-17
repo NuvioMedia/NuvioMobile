@@ -2,6 +2,7 @@ package com.nuvio.app.features.servers.mediabrowser
 
 import com.nuvio.app.features.servers.ServerCandidate
 import com.nuvio.app.features.servers.ServerCapability
+import com.nuvio.app.features.servers.ServerDownload
 import com.nuvio.app.features.servers.ServerEpisode
 import com.nuvio.app.features.servers.ServerException
 import com.nuvio.app.features.servers.ServerFailure
@@ -15,6 +16,7 @@ import com.nuvio.app.features.servers.ServerPlaybackEvent
 import com.nuvio.app.features.servers.ServerPlaybackEventType
 import com.nuvio.app.features.servers.ServerPlaybackRequest
 import com.nuvio.app.features.servers.ServerPlaybackSession
+import com.nuvio.app.features.servers.ServerPlaybackTarget
 import com.nuvio.app.features.servers.ServerPlayerCapabilities
 import com.nuvio.app.features.servers.ServerProvider
 import com.nuvio.app.features.servers.ServerSession
@@ -62,6 +64,8 @@ internal abstract class MediaBrowserProvider(
     protected abstract fun resumeEndpoint(userId: String): Endpoint
 
     protected abstract fun playedEndpoint(userId: String, itemId: String): Endpoint
+
+    protected abstract fun downloadEndpoint(itemId: String, mediaSourceId: String?): Endpoint
 
     internal open fun isSupported(info: PublicInfo): Boolean = isSupportedVersion(info.version)
 
@@ -415,6 +419,14 @@ internal abstract class MediaBrowserProvider(
         )
         val info = client.json.decodeFromString(PlaybackInfoResult.serializer(), response.body)
         return playbackSession(session, request, info, client.deviceId)
+    }
+
+    override suspend fun download(session: ServerSession, target: ServerPlaybackTarget): ServerDownload {
+        val endpoint = downloadEndpoint(target.item.itemId, target.mediaSourceId)
+        return ServerDownload(
+            url = buildUrl(session.apiRoot, endpoint.path, endpoint.query),
+            headers = client.authorizationHeaders(session.token),
+        )
     }
 
     internal fun playbackSession(

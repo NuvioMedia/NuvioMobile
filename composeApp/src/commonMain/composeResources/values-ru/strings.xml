@@ -63,8 +63,6 @@
     <string name="addons_modal_failure_title">Установка не удалась</string>
     <string name="addons_modal_success_message">%1$s проверен и успешно добавлен.</string>
     <string name="addons_modal_success_title">Аддон установлен</string>
-    <string name="addons_move_down">Переместить аддон вниз</string>
-    <string name="addons_move_up">Переместить аддон вверх</string>
     <string name="addons_overview_active">Активный</string>
     <string name="addons_overview_addons">Аддоны</string>
     <string name="addons_overview_catalogs">Каталоги</string>
@@ -445,7 +443,6 @@
     <string name="compose_player_panel_streams">Потоки</string>
     <string name="compose_player_playback_error">Ошибка воспроизведения</string>
     <string name="compose_player_playing">Воспроизводится</string>
-    <string name="compose_player_fetch_subtitles">Нажмите, чтобы получить субтитры</string>
     <string name="compose_player_go_back">Вернуться назад</string>
     <string name="compose_player_reload">Перезагрузить</string>
     <string name="compose_player_reset">Сброс</string>
@@ -1807,6 +1804,11 @@
     <string name="library_source_cloud">Облако</string>
     <string name="library_source_saved">Сохранено</string>
     <string name="library_title">Библиотека</string>
+    <string name="library_status_watching">Смотрю</string>
+    <string name="library_status_plan_to_watch">Буду смотреть</string>
+    <string name="library_status_on_hold">Отложено</string>
+    <string name="library_status_completed">Просмотрено</string>
+    <string name="library_status_dropped">Брошено</string>
     <string name="library_trakt_empty_message">Подключите Trakt и сохраняйте названия в свой список наблюдения или личные списки.</string>
     <string name="library_trakt_empty_title">Ваша библиотека Trakt пуста.</string>
     <string name="library_trakt_load_failed">Не удалось загрузить библиотеку Trakt.</string>
@@ -2286,4 +2288,6 @@
     <string name="stream_info_subtitle_source_addon">Аддон</string>
     <string name="stream_info_subtitle_source_embedded">Вшитые</string>
     <string name="stream_info_player_engine">Движок плеера</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Современный рендерер libmpv с более качественной обработкой.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Рендерер совместимости для устройств с проблемами с GPU next.</string>
 </resources>

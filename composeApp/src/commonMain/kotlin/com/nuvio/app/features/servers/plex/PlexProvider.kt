@@ -3,6 +3,7 @@ package com.nuvio.app.features.servers.plex
 import com.nuvio.app.core.network.createApiHttpClient
 import com.nuvio.app.features.servers.ServerCandidate
 import com.nuvio.app.features.servers.ServerCapability
+import com.nuvio.app.features.servers.ServerDownload
 import com.nuvio.app.features.servers.ServerEpisode
 import com.nuvio.app.features.servers.ServerException
 import com.nuvio.app.features.servers.ServerFailure
@@ -387,6 +388,19 @@ internal class PlexProvider(
         )
     }
 
+    override suspend fun download(session: ServerSession, target: ServerPlaybackTarget): ServerDownload {
+        val media = item(session, target.item.itemId).media
+        val part = media.flatMap { it.parts }.firstOrNull { it.id.toString() == target.mediaSourceId }
+            ?: media.firstOrNull()?.parts?.firstOrNull()
+            ?: throw ServerException(ServerFailure.NOT_FOUND)
+        val path = part.key.takeIf { it.startsWith("/") } ?: "$PARTS_PATH/${part.id}/file"
+        return ServerDownload(
+            url = buildUrl(session.connection.address, path, mapOf(DOWNLOAD_PARAM to "1")),
+            headers = client.headers + (PlexClient.TOKEN_HEADER to session.token),
+            subtitles = externalSubtitles(session, part),
+        )
+    }
+
     private fun externalSubtitles(session: ServerSession, part: PartWire): List<StreamSubtitle> =
         part.streams.filter { stream ->
             stream.streamType == STREAM_SUBTITLE &&
@@ -549,6 +563,7 @@ internal class PlexProvider(
         const val SECTIONS_PATH = "/library/sections"
         const val METADATA_PATH = "/library/metadata"
         const val PARTS_PATH = "/library/parts"
+        const val DOWNLOAD_PARAM = "download"
         const val CONTINUE_WATCHING_PATH = "/hubs/continueWatching/items"
         const val ON_DECK_PATH = "/library/onDeck"
         const val SCROBBLE_PATH = "/:/scrobble"

@@ -66,8 +66,6 @@
     <string name="addons_modal_failure_title">நிறுவல் தோல்வியடைந்தது</string>
     <string name="addons_modal_success_message">%1$s சரிபார்க்கப்பட்டு வெற்றிகரமாகச் சேர்க்கப்பட்டது.</string>
     <string name="addons_modal_success_title">துணைநிரல் நிறுவப்பட்டது</string>
-    <string name="addons_move_down">துணைநிரலை கீழே நகர்த்து</string>
-    <string name="addons_move_up">துணைநிரலை மேலே நகர்த்து</string>
     <string name="addons_overview_active">செயலில்</string>
     <string name="addons_overview_addons">துணைநிரல்கள்</string>
     <string name="addons_overview_catalogs">பட்டியல்கள்</string>
@@ -459,7 +457,6 @@
     <string name="compose_player_panel_streams">ஸ்ட்ரீம்கள்</string>
     <string name="compose_player_playback_error">பிளேபேக் பிழை</string>
     <string name="compose_player_playing">இயங்குகிறது</string>
-    <string name="compose_player_fetch_subtitles">வசன வரிகளைப் பெறத் தட்டவும்</string>
     <string name="compose_player_go_back">பின்செல்</string>
     <string name="compose_player_reload">மீண்டும் ஏற்று</string>
     <string name="compose_player_reset">மீட்டமை</string>
@@ -2556,7 +2553,6 @@
     <string name="settings_playback_auto_sync_tolerance_off">முடக்கு</string>
     <string name="settings_playback_auto_sync_tolerance_value">%1$d மி.வி.</string>
 
-    <string name="autosync_toast_no_fit">ஒத்திசைவு தோல்வியடைந்தது: இந்த வசன வரிகள் வீடியோவின் இந்தப் பதிப்புடன் பொருந்தவில்லை.</string>
     <string name="autosync_label_synced">தானாக ஒத்திசைக்கப்பட்டது</string>
 
     <string name="settings_mdb_ratings_credentials_required">மதிப்பீடுகளைப் பெற, Tracking பகுதியில் MDBList-ஐ இணைக்கவும் அல்லது API விசையை உள்ளிடவும்.</string>
@@ -2759,4 +2755,6 @@
     <string name="servers_resume_row">தொடர்ந்து பார்க்கவும்</string>
     <string name="servers_failure_unsupported">இந்த உருப்படியைச் சேவையகம் ஆதரிக்கவில்லை.</string>
     <string name="servers_failure_incomplete">சேவையக நூலகம் இன்னும் சரிபார்க்கப்படுகிறது. சிறிது நேரத்தில் மீண்டும் முயற்சிக்கவும்.</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">நவீன libmpv ரெண்டரர், உயர் தர செயலாக்கத்துடன்.</string>
+    <string name="player_android_libmpv_output_gpu_desc">GPU next-இல் சிக்கல்கள் உள்ள சாதனங்களுக்கான இணக்க ரெண்டரர்.</string>
 </resources>

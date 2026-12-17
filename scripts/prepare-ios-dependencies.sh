@@ -3,14 +3,46 @@
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "$0")/.." && pwd -P)"
-engine_version=0.1.6
-engine_checksum=f556718ec0fd122a61bc5408307b19fcd54397595954c46c6ff8db1e5a179421
+engine_version=0.1.7
+engine_checksum=be47a8726c00b990baecd5a41cfe0ba4cc4065d50cdc56020d44c710ee6f5b87
 engine_root="${NUVIO_ENGINE_ROOT:-${repository_root}/../nuvio-engine}"
 engine_framework="${engine_root}/platform/apple/NuvioEngine.xcframework"
 
 if [[ ! -f "${repository_root}/MPVKit/Package.swift" ]]; then
     git -C "${repository_root}" submodule update --init --depth 1 MPVKit
 fi
+
+# The Usenet engine as a static library (iOS apps cannot start its Android sidecar process).
+usenet_engine_tag=usenet-ios-cbd2eff07c6471de
+usenet_engine_checksum=95110b24042b505b1a6fd5c3d228c584d5755eccffdf5a8ca4726358a4e78ad7
+usenet_engine_repository="${NUVIO_USENET_ENGINE_REPOSITORY:-NuvioMedia/nuvio-usenet-engine}"
+usenet_framework="${repository_root}/../nuvio-usenet-engine/build/ios/NuvioUsenet.xcframework"
+
+prepare_usenet_engine() {
+    if [[ -f "${usenet_framework}/Info.plist" ]]; then
+        return 0
+    fi
+    local temporary
+    temporary="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-usenet-engine.XXXXXX")"
+    local archive="${temporary}/NuvioUsenet.xcframework.zip"
+    curl --fail --location --retry 5 --retry-all-errors --silent --show-error         --output "${archive}"         "https://github.com/${usenet_engine_repository}/releases/download/${usenet_engine_tag}/NuvioUsenet.xcframework.zip"
+    if [[ "$(shasum -a 256 "${archive}" | awk '{print $1}')" != "${usenet_engine_checksum}" ]]; then
+        echo "Usenet engine Apple package checksum mismatch." >&2
+        rm -rf "${temporary}"
+        return 1
+    fi
+    unzip -q "${archive}" -d "${temporary}/extracted"
+    if [[ ! -f "${temporary}/extracted/NuvioUsenet.xcframework/ios-arm64/libnuvio_usenet.a" ]]; then
+        echo "Usenet engine Apple package does not contain the iOS arm64 library." >&2
+        rm -rf "${temporary}"
+        return 1
+    fi
+    mkdir -p "$(dirname "${usenet_framework}")"
+    ditto "${temporary}/extracted/NuvioUsenet.xcframework" "${usenet_framework}"
+    rm -rf "${temporary}"
+}
+
+prepare_usenet_engine
 
 if [[ -f "${engine_framework}/Info.plist" ]]; then
     exit 0
