@@ -38,6 +38,8 @@ internal class AutoSyncPlayerCoordinator(
 ) {
     private var job: Job? = null
     private var selectedBodyJob: Job? = null
+    // Read by libass commit checks on AutoSync's background dispatcher.
+    @Volatile
     private var operationToken = 0L
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
     private var contentType: String? = null
@@ -113,7 +115,9 @@ internal class AutoSyncPlayerCoordinator(
         val generationAfter = sidecar.currentGenerationFor(url)
         if (generationAfter != null && generationAfter != generationBefore) {
             onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(url))
-        } else {
+        } else if (!sidecar.isLibassExternalActive(url)) {
+            // Stopping the sidecar also stops libass's external track, which would drop an
+            // ASS/SSA subtitle that was just attached there.
             sidecar.stopSidecarAddonSubtitle(clearView = true)
         }
     }
@@ -379,12 +383,29 @@ internal class AutoSyncPlayerCoordinator(
                     currentCoroutineContext().ensureActive()
                     if (token != operationToken) return@launch
                     val trackId = addonSubtitleTrackId(chosenUrl)
-                    if (chosenUrl == url) {
-                        AutoSyncLibassSubtitles.apply(assHandler, trackId, retimed)
-                    } else {
-                        // Nuvio's own switch loads the chosen subtitle; libass gets the synced copy.
+                    if (chosenUrl != url) {
+                        // Nuvio's own switch loads the chosen subtitle; libass gets the synced copy
+                        // from its parser when Media3 loads it.
                         AutoSyncLibassSubtitles.remember(assHandler, trackId, retimed)
                         attach(chosenUrl)
+                    }
+                    // On the external track path the original file is loaded by the raw download,
+                    // not through the parser: write the synced copy there and drop that download,
+                    // so a slower one cannot put the unsynced original back.
+                    val external = sidecar.isLibassExternalActive(chosenUrl)
+                    if (chosenUrl == url || external) {
+                        val committed = AutoSyncLibassSubtitles.apply(
+                            assHandler = assHandler,
+                            trackId = trackId,
+                            retimedText = retimed,
+                            preferExternalTrack = external,
+                            shouldCommit = {
+                                token == operationToken &&
+                                    (!external || sidecar.isLibassExternalActive(chosenUrl))
+                            },
+                            onCommitted = { if (external) sidecar.cancelLibassAddonSubtitleLoad() },
+                        )
+                        if (!committed) return@launch
                     }
                 }
                 onSubtitleDelayChanged(0)
