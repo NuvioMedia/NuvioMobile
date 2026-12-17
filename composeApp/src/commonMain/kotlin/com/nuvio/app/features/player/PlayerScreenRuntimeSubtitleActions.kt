@@ -190,6 +190,25 @@ internal fun PlayerScreenRuntime.onPersonalSeasonImported(records: Map<Int, Pers
     }
 }
 
+/** Removing a season falls back to ordinary tracks without persisting an Off choice. */
+internal fun PlayerScreenRuntime.onPersonalSeasonDeleted() {
+    if (ProfileRepository.activeProfileId != profileId) return
+    val wasPersonal = selectedAddonSubtitle?.isPersonalSubtitle == true
+    deviceSubtitles = deviceSubtitles.filterNot { it.isPersonalSubtitle }
+    if (restoredDeviceSubtitle?.isPersonalSubtitle == true) restoredDeviceSubtitle = null
+    if (wasPersonal) {
+        restoreNonPersonalSubtitleDelay()
+        playerController?.clearExternalSubtitleAndSelect(-1)
+        selectedAddonSubtitleId = null
+        selectedSubtitleIndex = -1
+        useCustomSubtitles = false
+        isUserExplicitSubtitleSelection = false
+        preferredSubtitleSelectionApplied = false
+        trackPreferenceRestoreApplied = false
+        // The next recomposition supplies the filtered addon list to ordinary track restoration.
+    }
+}
+
 internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
     if (ProfileRepository.activeProfileId != profileId) return
     // Only record an opt-out when a library track exists; choices made before import must not disable future imports.
