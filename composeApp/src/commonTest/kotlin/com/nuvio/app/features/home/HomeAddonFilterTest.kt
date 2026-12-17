@@ -188,4 +188,62 @@ class HomeAddonFilterTest {
             HomeAddonFilter.apply(defs).map { it.catalogId },
         )
     }
+
+    @Test
+    fun toggleEnablesAdditionalAddonFromDefault() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(emptySet())
+
+        assertTrue(HomeAddonFilter.toggle("addon.a", defs))
+        assertEquals(setOf("com.linvo.cinemeta", "addon.a"), HomeAddonFilter.selectedGroups.value)
+        assertEquals(listOf("top", "a1"), HomeAddonFilter.apply(defs).map { it.catalogId })
+    }
+
+    @Test
+    fun toggleCollapsesToEmptyWhenOnlyMainRemains() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("com.linvo.cinemeta", "addon.a"))
+
+        assertTrue(HomeAddonFilter.toggle("addon.a", defs))
+        assertTrue(HomeAddonFilter.selectedGroups.value.isEmpty())
+        assertEquals(setOf("com.linvo.cinemeta"), HomeAddonFilter.activeGroups(defs))
+    }
+
+    @Test
+    fun includesMainReflectsWhetherMainAddonIsActive() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(emptySet())
+        assertTrue(HomeAddonFilter.includesMain(defs))
+
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("com.linvo.cinemeta", "addon.a"))
+        assertTrue(HomeAddonFilter.includesMain(defs))
+
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("addon.a"))
+        assertFalse(HomeAddonFilter.includesMain(defs))
+    }
+
+    @Test
+    fun encodeAndDecodeGroupsRoundTripAndSanitization() {
+        val encoded = HomeAddonFilter.encodeGroups(setOf(" com.linvo.cinemeta ", "", "addon.a"))
+        assertEquals(
+            setOf("com.linvo.cinemeta", "addon.a"),
+            HomeAddonFilter.decodeGroups(encoded),
+        )
+        assertEquals(null, HomeAddonFilter.encodeGroups(setOf("", "   ")))
+        assertTrue(HomeAddonFilter.decodeGroups("{corrupted json").isEmpty())
+        assertTrue(HomeAddonFilter.decodeGroups(null).isEmpty())
+        assertEquals(
+            setOf("addon.a"),
+            HomeAddonFilter.decodeGroups("""["", "  ", " addon.a "]"""),
+        )
+    }
 }

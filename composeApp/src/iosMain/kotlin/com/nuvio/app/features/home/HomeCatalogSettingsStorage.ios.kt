@@ -14,6 +14,8 @@ actual object HomeCatalogSettingsStorage {
         NSUserDefaults.standardUserDefaults.setObject(payload, forKey = ProfileScopedKey.of(payloadKey))
     }
 
+    actual fun isInitialized(): Boolean = true
+
     actual fun loadAddonFilterGroups(): String? =
         NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(addonFilterKey))
 

@@ -25,6 +25,8 @@ actual object HomeCatalogSettingsStorage {
             ?.apply()
     }
 
+    actual fun isInitialized(): Boolean = preferences != null
+
     actual fun loadAddonFilterGroups(): String? =
         preferences?.getString(ProfileScopedKey.of(addonFilterKey), null)
 

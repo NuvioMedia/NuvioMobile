@@ -21,8 +21,13 @@ object HomeAddonFilter {
     internal const val MAIN_PENDING_TIMEOUT_MS = 4_000L
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val _selectedGroups = MutableStateFlow<Set<String>>(loadPersistedGroups())
-    val selectedGroups: StateFlow<Set<String>> = _selectedGroups.asStateFlow()
+    private val _selectedGroups = MutableStateFlow<Set<String>>(emptySet())
+    private var loadedFromStorage = false
+    val selectedGroups: StateFlow<Set<String>>
+        get() {
+            ensureLoaded()
+            return _selectedGroups.asStateFlow()
+        }
     private var mainPendingMark: kotlin.time.TimeMark? = null
     private var mainPendingStartMsForTest: Long? = null
 
@@ -33,27 +38,40 @@ object HomeAddonFilter {
         val isMain: Boolean,
     )
 
-    private fun loadPersistedGroups(): Set<String> {
-        val raw = HomeCatalogSettingsStorage.loadAddonFilterGroups()?.trim().orEmpty()
-        if (raw.isEmpty()) return emptySet()
+    internal fun decodeGroups(raw: String?): Set<String> {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return emptySet()
         return runCatching {
-            json.decodeFromString<List<String>>(raw)
+            json.decodeFromString<List<String>>(trimmed)
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .toCollection(linkedSetOf())
         }.getOrDefault(emptySet())
     }
 
+    internal fun encodeGroups(groups: Set<String>): String? {
+        val normalized = groups.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return if (normalized.isEmpty()) null else json.encodeToString(normalized)
+    }
+
+    private fun ensureLoaded() {
+        if (loadedFromStorage) return
+        if (!HomeCatalogSettingsStorage.isInitialized()) return
+        loadedFromStorage = true
+        _selectedGroups.value = decodeGroups(HomeCatalogSettingsStorage.loadAddonFilterGroups())
+    }
+
     private fun savePersistedGroups(groups: Set<String>) {
-        if (groups.isEmpty()) {
-            HomeCatalogSettingsStorage.saveAddonFilterGroups(null)
-        } else {
-            HomeCatalogSettingsStorage.saveAddonFilterGroups(json.encodeToString(groups.toList()))
-        }
+        HomeCatalogSettingsStorage.saveAddonFilterGroups(encodeGroups(groups))
     }
 
     fun onProfileChanged() {
-        _selectedGroups.value = loadPersistedGroups()
+        loadedFromStorage = HomeCatalogSettingsStorage.isInitialized()
+        _selectedGroups.value = if (loadedFromStorage) {
+            decodeGroups(HomeCatalogSettingsStorage.loadAddonFilterGroups())
+        } else {
+            emptySet()
+        }
         mainPendingMark = null
         mainPendingStartMsForTest = null
     }
@@ -73,6 +91,7 @@ object HomeAddonFilter {
 
     /** The groups Home is showing right now (ignores removed addons; falls back to main when empty). */
     fun activeGroups(definitions: List<HomeCatalogDefinition>): Set<String> {
+        ensureLoaded()
         val chosen = _selectedGroups.value
         if (chosen.isNotEmpty()) {
             val available = definitions.mapTo(mutableSetOf(), ::groupOf)
@@ -80,6 +99,11 @@ object HomeAddonFilter {
             if (valid.isNotEmpty()) return valid
         }
         return mainGroup(definitions)?.let(::setOf) ?: emptySet()
+    }
+
+    fun includesMain(definitions: List<HomeCatalogDefinition>): Boolean {
+        val main = mainGroup(definitions) ?: return true
+        return main in activeGroups(definitions)
     }
 
     fun activeGroup(definitions: List<HomeCatalogDefinition>): String? =
@@ -95,6 +119,7 @@ object HomeAddonFilter {
         addons: List<com.nuvio.app.features.addons.ManagedAddon>,
         nowMsForTest: Long? = null,
     ): Boolean {
+        ensureLoaded()
         if (_selectedGroups.value.isNotEmpty()) {
             mainPendingMark = null
             mainPendingStartMsForTest = null
@@ -140,16 +165,24 @@ object HomeAddonFilter {
         }.sortedByDescending { it.isMain }
     }
 
+    private fun normalizeForStorage(groups: Set<String>, definitions: List<HomeCatalogDefinition>): Set<String> {
+        val main = mainGroup(definitions)
+        return if (main != null && groups.size == 1 && main in groups) emptySet() else groups
+    }
+
     /** Toggles an addon group; prevents turning off the last active group. Returns true if changed. */
     fun toggle(group: String, definitions: List<HomeCatalogDefinition>): Boolean {
+        ensureLoaded()
         val currentActive = activeGroups(definitions)
-        val next = if (group in currentActive) {
+        val toggled = if (group in currentActive) {
             if (currentActive.size <= 1) return false
             currentActive - group
         } else {
             currentActive + group
         }
+        val next = normalizeForStorage(toggled, definitions)
         if (next == _selectedGroups.value) return false
+        loadedFromStorage = true
         _selectedGroups.value = next
         savePersistedGroups(next)
         HomeRepository.refresh(AddonRepository.uiState.value.addons.enabledAddons())
@@ -158,13 +191,16 @@ object HomeAddonFilter {
 
     /** Resets selection back to the default main addon catalogs. */
     fun resetToMain() {
+        ensureLoaded()
         if (_selectedGroups.value.isEmpty()) return
+        loadedFromStorage = true
         _selectedGroups.value = emptySet()
         savePersistedGroups(emptySet())
         HomeRepository.refresh(AddonRepository.uiState.value.addons.enabledAddons())
     }
 
     internal fun setSelectedGroupsForTest(groups: Set<String>) {
+        loadedFromStorage = true
         _selectedGroups.value = groups
         mainPendingMark = null
         mainPendingStartMsForTest = null

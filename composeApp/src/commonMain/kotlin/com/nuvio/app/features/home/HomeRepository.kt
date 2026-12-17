@@ -40,6 +40,7 @@ object HomeRepository {
     private var activeRequestKey: String? = null
     private var currentRequestKey: String? = null
     private var currentDefinitions: List<HomeCatalogDefinition> = emptyList()
+    private var allDefinitions: List<HomeCatalogDefinition> = emptyList()
     private var cachedSections: Map<String, HomeCatalogSection> = emptyMap()
     private var cachedCollectionHeroItems: List<MetaPreview> = emptyList()
     private var collectionHeroJob: Job? = null
@@ -54,8 +55,9 @@ object HomeRepository {
         definitions: List<HomeCatalogDefinition>? = null,
     ) {
         val activeAddons = addons.enabledAddons()
-        val allDefinitions = definitions ?: buildHomeCatalogDefinitions(activeAddons)
-        if (HomeAddonFilter.isMainPending(allDefinitions, activeAddons)) {
+        val definitionsSnapshot = definitions ?: buildHomeCatalogDefinitions(activeAddons)
+        allDefinitions = definitionsSnapshot
+        if (HomeAddonFilter.isMainPending(definitionsSnapshot, activeAddons)) {
             _uiState.update { it.copy(isLoading = true) }
             if (mainPendingTimeoutJob?.isActive != true) {
                 mainPendingTimeoutJob = scope.launch {
@@ -68,7 +70,7 @@ object HomeRepository {
         }
         mainPendingTimeoutJob?.cancel()
         mainPendingTimeoutJob = null
-        val requests = HomeAddonFilter.apply(allDefinitions)
+        val requests = HomeAddonFilter.apply(definitionsSnapshot)
         currentDefinitions = requests
         val requestCacheKeys = requests.mapTo(mutableSetOf(), HomeCatalogDefinition::cacheKey)
         cachedSections = cachedSections.filterKeys(requestCacheKeys::contains)
@@ -197,6 +199,7 @@ object HomeRepository {
         activeRequestKey = null
         currentRequestKey = null
         currentDefinitions = emptyList()
+        allDefinitions = emptyList()
         cachedSections = emptyMap()
         cachedCollectionHeroItems = emptyList()
         collectionHeroJob?.cancel()
@@ -271,7 +274,7 @@ object HomeRepository {
         lastPublishedCatalogHeroEmpty = snapshot.heroEnabled && catalogHeroItems.isEmpty()
         val heroItems = if (snapshot.heroEnabled) {
             catalogHeroItems.ifEmpty {
-                if (HomeAddonFilter.selectedGroups.value.isNotEmpty()) emptyList() else cachedCollectionHeroItems
+                if (HomeAddonFilter.includesMain(allDefinitions)) cachedCollectionHeroItems else emptyList()
             }
         } else {
             emptyList()

@@ -190,6 +190,7 @@ object ProfileRepository {
         P2pSettingsRepository.onProfileChanged()
         UsenetRepository.onProfileChanged()
         HomeCatalogSettingsRepository.onProfileChanged()
+        com.nuvio.app.features.home.HomeAddonFilter.onProfileChanged()
         HomeRepository.clear()
         MetaScreenSettingsRepository.onProfileChanged()
         com.nuvio.app.features.shuffle.EpisodeShuffleRepository.onProfileChanged()
