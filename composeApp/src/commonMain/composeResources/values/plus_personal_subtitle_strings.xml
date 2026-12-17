@@ -15,4 +15,8 @@
     <string name="personal_subtitle_import_success">Imported %1$d episode subtitles.</string>
     <string name="personal_subtitle_import_failed">Could not import season subtitles. Existing library was not replaced.</string>
     <string name="personal_subtitle_cancel">Cancel</string>
+    <string name="personal_subtitle_delete_season">Remove personal season subtitles</string>
+    <string name="personal_subtitle_delete_confirm">Remove the imported copies for this season? Original files and downloaded videos will not be deleted.</string>
+    <string name="personal_subtitle_delete_success">Removed %1$d personal episode subtitles.</string>
+    <string name="personal_subtitle_delete_failed">Could not remove the personal season subtitles.</string>
 </resources>
