@@ -65,6 +65,7 @@ import nuvio.composeapp.generated.resources.compose_player_subtitles
 import nuvio.composeapp.generated.resources.settings_playback_option_forced
 import nuvio.composeapp.generated.resources.subtitle_language_unknown
 import nuvio.composeapp.generated.resources.subtitle_load_from_device
+import nuvio.composeapp.generated.resources.personal_subtitle_import
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -95,6 +96,7 @@ fun SubtitleModal(
     onAutoSyncReload: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onImportSeasonSubtitles: (() -> Unit)? = null,
 ) {
     var previewOpen by remember(visible) { mutableStateOf(false) }
     val effectiveSelectedAddonSubtitle = selectedAddonSubtitle
@@ -188,7 +190,7 @@ fun SubtitleModal(
                 verticalArrangement = Arrangement.Bottom,
             ) {
                 Row(
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -203,6 +205,9 @@ fun SubtitleModal(
                     }
                     if (onLoadFromDevice != null) {
                         LoadSubtitleFromDeviceButton(onClick = onLoadFromDevice)
+                    }
+                    if (onImportSeasonSubtitles != null) {
+                        SubtitleTextAction(stringResource(Res.string.personal_subtitle_import), onClick = onImportSeasonSubtitles)
                     }
                 }
 
