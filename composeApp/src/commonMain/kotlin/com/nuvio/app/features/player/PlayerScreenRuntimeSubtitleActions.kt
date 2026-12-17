@@ -72,7 +72,7 @@ internal fun PlayerScreenRuntime.setSubtitleDelay(delayMs: Int) {
     (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay() // AutoSync hook
     val clamped = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
     subtitleDelayMs = clamped
-    PlayerTrackPreferenceStorage.saveSubtitleDelayMs(localSubtitleTarget.preferenceKey, clamped)
+    PlayerTrackPreferenceStorage.saveSubtitleDelayMs(personalSubtitleDelayKey ?: localSubtitleTarget.preferenceKey, clamped)
     applySubtitleDelayToController()
 }
 
@@ -155,8 +155,45 @@ internal val AddonSubtitle.isDeviceSubtitle: Boolean
 internal val PlayerScreenRuntime.localSubtitleTarget: LocalSubtitleTarget
     get() = LocalSubtitleTarget(profileId, parentMetaId, playbackSession.videoId)
 
+internal val PlayerScreenRuntime.personalSubtitleTarget: PersonalSubtitleKey?
+    get() {
+        if (!PersonalSubtitleStorage.supported || parentMetaId.isBlank()) return null
+        val season = activeSeasonNumber ?: return null
+        val episode = activeEpisodeNumber ?: return null
+        return PersonalSubtitleKey(profileId, parentMetaId, season, episode)
+    }
+
+internal val PlayerScreenRuntime.personalSubtitleSeason: PersonalSubtitleSeason?
+    get() {
+        val target = personalSubtitleTarget ?: return null
+        val known = playerMetaVideos.filter { it.season == target.season }.mapNotNull { it.episode }.toMutableSet()
+        if (ProfileRepository.activeProfileId == target.profileId) {
+            known += com.nuvio.app.features.downloads.DownloadsRepository.uiState.value.items
+                .filter { it.parentMetaId == target.workId && it.seasonNumber == target.season }
+                .mapNotNull { it.episodeNumber }
+        }
+        known += target.episode
+        return PersonalSubtitleSeason(target.profileId, target.workId, target.season, known)
+    }
+
+/** Import never overwrites a manual per-video selection or an explicit opt-out. */
+internal fun PlayerScreenRuntime.onPersonalSeasonImported(records: Map<Int, PersonalSubtitleRecord>, label: String) {
+    val key = personalSubtitleTarget ?: return
+    if (ProfileRepository.activeProfileId != key.profileId) return
+    val personal = records[key.episode]?.toAddonSubtitle(label) ?: return
+    val previous = deviceSubtitles.takeIf { deviceSubtitleRestoreTarget == localSubtitleTarget }.orEmpty()
+    deviceSubtitles = previous.filterNot { it.isPersonalSubtitle } + personal
+    deviceSubtitleRestoreTarget = localSubtitleTarget
+    if (localSubtitleTarget.devicePreference() == null && !PersonalSubtitleStorage.isSuppressed(key)) {
+        restoredDeviceSubtitle = personal
+        selectDeviceSubtitle(personal, persist = false)
+    }
+}
+
 internal fun PlayerScreenRuntime.clearDeviceSubtitlePreference() {
     if (ProfileRepository.activeProfileId != profileId) return
+    personalSubtitleTarget?.let { PersonalSubtitleStorage.setSuppressed(it, true) }
+    restoreNonPersonalSubtitleDelay()
     pendingEngineSwitchTrackPreference = pendingEngineSwitchTrackPreference?.copy(subtitleApplied = true)
     PlayerTrackPreferenceStorage.saveDeviceSubtitle(localSubtitleTarget.preferenceKey, null)
     localSubtitleTarget.clearLegacyDevicePreference()
@@ -171,11 +208,22 @@ internal fun PlayerScreenRuntime.attachDeviceSubtitle(subtitle: AddonSubtitle) {
     selectDeviceSubtitle(subtitle)
 }
 
-/** Device files are restored per video, never per series. HTTP AutoSync is skipped. */
+private fun PlayerScreenRuntime.restoreNonPersonalSubtitleDelay() {
+    if (personalSubtitleDelayKey == null) return
+    personalSubtitleDelayKey = null
+    subtitleDelayMs = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(localSubtitleTarget.preferenceKey) ?: 0
+    applySubtitleDelayToController(force = true)
+}
+
+/** Device files are restored per video, personal files per stable episode. HTTP AutoSync is skipped. */
 internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle, persist: Boolean = true) {
     if (persist && ProfileRepository.activeProfileId == profileId) {
         pendingEngineSwitchTrackPreference = pendingEngineSwitchTrackPreference?.copy(subtitleApplied = true)
-        PlayerTrackPreferenceStorage.saveDeviceSubtitle(
+        if (subtitle.isPersonalSubtitle) {
+            personalSubtitleTarget?.let { PersonalSubtitleStorage.setSuppressed(it, false) }
+            PlayerTrackPreferenceStorage.saveDeviceSubtitle(localSubtitleTarget.preferenceKey, null)
+            localSubtitleTarget.clearLegacyDevicePreference()
+        } else PlayerTrackPreferenceStorage.saveDeviceSubtitle(
             localSubtitleTarget.preferenceKey,
             PersistedPlayerTrackPreference(
                 subtitleType = PersistedSubtitleSelectionType.DEVICE,
@@ -187,6 +235,13 @@ internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle, p
         restoredDeviceSubtitle = subtitle
         deviceSubtitleRestoreTarget = localSubtitleTarget
     }
+    if (subtitle.isPersonalSubtitle) {
+        val delayKey = "personal/" + localSubtitleTarget.preferenceKey + "/" + subtitle.url.substringAfterLast('/')
+        if (personalSubtitleDelayKey != delayKey) {
+            personalSubtitleDelayKey = delayKey
+            subtitleDelayMs = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(delayKey) ?: 0
+        }
+    } else restoreNonPersonalSubtitleDelay()
     isUserExplicitSubtitleSelection = true
     selectedAddonSubtitleId = subtitle.selectionKey
     selectedSubtitleIndex = -1
@@ -194,5 +249,6 @@ internal fun PlayerScreenRuntime.selectDeviceSubtitle(subtitle: AddonSubtitle, p
     preferredSubtitleSelectionApplied = true
     subtitleAutoSyncState = SubtitleAutoSyncUiState()
     playerController?.setSubtitleUri(subtitle.url)
+    applySubtitleDelayToController(force = true)
     if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
 }
