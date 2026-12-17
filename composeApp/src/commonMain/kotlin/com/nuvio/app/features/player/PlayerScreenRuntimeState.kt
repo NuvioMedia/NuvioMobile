@@ -276,6 +276,7 @@ internal class PlayerScreenRuntime(
     var deviceSubtitles by mutableStateOf<List<AddonSubtitle>>(emptyList())
     var deviceSubtitleRestoreTarget by mutableStateOf<LocalSubtitleTarget?>(null)
     var restoredDeviceSubtitle by mutableStateOf<AddonSubtitle?>(null)
+    var personalSubtitleDelayKey: String? = null
     var preferredAudioSelectionApplied by mutableStateOf(false)
     var appliedAudioPreferences: AppliedAudioPreferences? = null
     var preferredSubtitleSelectionApplied by mutableStateOf(false)
