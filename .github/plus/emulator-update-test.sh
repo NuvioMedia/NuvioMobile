@@ -118,6 +118,8 @@ launch_and_check "New build"
 mkdir -p screens
 shot() { timeout 30 adb exec-out screencap -p > "screens/$1.png" || true; }
 ui_has_app() {
+  rm -f "screens/$1.xml"
+  timeout 10 adb shell rm -f /sdcard/ui.xml || return 1
   timeout 30 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 1
   timeout 20 adb shell cat /sdcard/ui.xml | tr -d '\r' > "screens/$1.xml"
   grep -q "package=\"${package}\"" "screens/$1.xml"
@@ -134,6 +136,9 @@ ui_check_with_launcher_recovery() {
   if [[ -f "screens/${name}.xml" ]] && grep -Eq "Pixel Launcher isn(&apos;|')t responding" "screens/${name}.xml"; then
     cp "screens/${name}.xml" "screens/${name}-launcher-anr.xml"
     cp "screens/${name}.png" "screens/${name}-launcher-anr.png" || true
+    # Never discard evidence of an Nuvio crash or restart a dead Nuvio process.
+    crashed && return 1
+    alive || return 1
     echo "::warning::Pixel Launcher ANR blocked UI; restarting only the launcher and rechecking Nuvio"
     timeout 20 adb shell am force-stop com.google.android.apps.nexuslauncher || return 1
     launch_and_check "New build after launcher recovery"

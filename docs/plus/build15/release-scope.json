@@ -1,7 +1,7 @@
 {
-  "_about": "Build 21 release scope: #160 (picture controls, HDR-safe ASS, architecture fixes), #161 (player gestures), #162 (content-language flicker), #163 (library and downloads), #164 (content-language settings page), #165 (Nuvio 1.1.0-beta.2 sync). #166 (beta.3-beta.7) is Build 22. Reuse the published Build 20 baseline by its pinned commit; publication still requires the exact release commit's gate and approvals. #2 (the 2026-11-18 Nuvio 1.1.0-beta.2 trial merge into plus-fix/safe-sync-v2) is no longer excluded: Nuvio 1.1.0-beta.2 entered custom-subtitles through the reviewed sync #165, and the owner merged #2 into its side branch on 2026-12-11; its commits are not part of the release branch.",
+  "_about": "Build 22 release scope: all prior required PRs plus #166 (Nuvio beta.3–beta.7), #170 (personal season subtitle library and launcher test reliability), #171 (CI reliability). Reuse the pinned published Build 20 baseline; publication still requires the exact release commit's quality gate and approvals. #153 remains excluded.",
   "schema": 1,
-  "build": 21,
+  "build": 22,
   "branch": "custom-subtitles",
   "mandatory_requirements": [
     "C-01",
@@ -306,7 +306,10 @@
     162,
     163,
     164,
-    165
+    165,
+    166,
+    170,
+    171
   ],
   "excluded_pull_requests": {
     "153": "Native packaging experiment remains isolated."
