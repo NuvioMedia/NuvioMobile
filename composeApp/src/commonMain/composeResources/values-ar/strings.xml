@@ -2609,4 +2609,11 @@
     <string name="search_view_sections">حسب المصدر</string>
     <string name="streams_more_results_count">المزيد من المصادر (%1$d)</string>
     <string name="streams_searching_fallback">جارٍ البحث في المصادر الاحتياطية…</string>
+    <string name="hero_type_movie">فيلم</string>
+    <string name="hero_type_series">مسلسل</string>
+    <string name="home_addon_picker_title">كتالوجات الرئيسية</string>
+    <string name="home_addon_picker_subtitle">اعرض كتالوجات إضافة أخرى في الرئيسية. أطفئها للرجوع إلى الكتالوج الرئيسي.</string>
+    <string name="home_addon_picker_main">الرئيسي · %1$s</string>
+    <string name="home_addon_picker_catalogs">%1$d كتالوج</string>
+    <string name="home_addon_picker_empty">لا توجد إضافات مفعّلة تملك كتالوجات للرئيسية.</string>
 </resources>

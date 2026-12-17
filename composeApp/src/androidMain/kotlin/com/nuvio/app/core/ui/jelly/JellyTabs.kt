@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
@@ -156,6 +157,9 @@ internal fun JellyTabTargets(
                         selected = item.selected
                         contentDescription = item.label
                         onClick { onClick(); true }
+                        item.onLongClick?.let { longClick ->
+                            onLongClick(label = item.longClickLabel) { longClick(); true }
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {

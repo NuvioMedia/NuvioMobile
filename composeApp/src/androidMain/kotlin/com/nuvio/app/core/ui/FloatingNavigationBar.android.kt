@@ -30,7 +30,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -44,6 +46,9 @@ import com.nuvio.app.core.ui.jelly.drawJellyPill
 import com.nuvio.app.core.ui.jelly.jellyPillPath
 import com.nuvio.app.core.ui.jelly.jellyTabLabelHeight
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -83,6 +88,7 @@ internal actual fun FloatingNavigationBar(
     val currentItems by rememberUpdatedState(items)
     val currentIsRtl by rememberUpdatedState(isRtl)
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val iconSize = if (compactSize) 24.dp else 28.dp
     val labelHeight = jellyTabLabelHeight(items, compactSize)
     val trackHeight = maxOf(
@@ -121,7 +127,10 @@ internal actual fun FloatingNavigationBar(
                     motion.resize(it.width / density.density, it.height / density.density, items.size)
                 }
                 .pointerInput(motion, density, items.size, isRtl) {
-                    detectJellyTabGestures(motion, density.density, { currentItems }, { currentIsRtl })
+                    detectJellyTabGestures(
+                        motion, density.density, { currentItems }, { currentIsRtl },
+                        onLongPressHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    )
                 },
         ) {
             Box(
@@ -215,32 +224,72 @@ internal suspend fun PointerInputScope.detectJellyTabGestures(
     density: Float,
     currentItems: () -> List<FloatingNavigationItem>,
     isRtl: () -> Boolean,
-) {
+    onLongPressHaptic: () -> Unit = {},
+) = coroutineScope {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         motion.begin(down.position.x / density, down.position.y / density)
         var claimed = false
         var finished = false
+        // long-press support: only for the item under the finger that declares onLongClick.
+        // A timer (not the event stream) decides, so the small jitter of a real finger can't cancel it.
+        val longPressAction = run {
+            val items = currentItems()
+            if (size.width <= 0 || items.isEmpty()) return@run null
+            val visual = (down.position.x / size.width * items.size).toInt().coerceIn(0, items.size - 1)
+            items.getOrNull(logicalNavIndex(visual, items.size, isRtl()))?.onLongClick
+        }
+        val longPressSlop = viewConfiguration.touchSlop * 2.5f
+        var movedTooFar = false
+        var longPressFired = false
+        val longPressTimer = if (longPressAction != null) {
+            launch {
+                delay(viewConfiguration.longPressTimeoutMillis)
+                if (!movedTooFar && !finished) {
+                    longPressFired = true
+                    val items = currentItems()
+                    val selectedIndex = items.indexOfFirst { it.selected }
+                    motion.cancel(visualNavIndex(selectedIndex, items.size, isRtl()))
+                    onLongPressHaptic()
+                    longPressAction.invoke()
+                }
+            }
+        } else {
+            null
+        }
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (longPressFired) {
+                    // the menu is open: swallow the rest of this touch
+                    event.changes.forEach { it.consume() }
+                    if (!change.pressed) {
+                        finished = true
+                        break
+                    }
+                    continue
+                }
                 if (!motion.dragging) {
                     finished = true
                     break
                 }
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (event.changes.count { it.pressed } > 1) break
                 val delta = change.position - down.position
-                if (max(abs(delta.x), abs(delta.y)) > viewConfiguration.touchSlop) claimed = true
+                val moved = max(abs(delta.x), abs(delta.y))
+                if (moved > longPressSlop) movedTooFar = true
+                if (moved > viewConfiguration.touchSlop) claimed = true
                 if (claimed) change.consume()
                 awaitPointerEvent(PointerEventPass.Main)
+                if (longPressFired) continue
                 if (!motion.dragging) {
                     finished = true
                     break
                 }
-                if (change.isConsumed && !claimed) break
+                if (change.isConsumed && !claimed && longPressAction == null) break
                 motion.drag(delta.x / density, delta.y / density)
                 if (!change.pressed) {
+                    longPressTimer?.cancel()
                     val visualIndex = motion.finish()
                     val items = currentItems()
                     val logicalIndex = logicalNavIndex(visualIndex, items.size, isRtl())
@@ -251,7 +300,8 @@ internal suspend fun PointerInputScope.detectJellyTabGestures(
                 }
             }
         } finally {
-            if (!finished) {
+            longPressTimer?.cancel()
+            if (!finished && !longPressFired) {
                 val items = currentItems()
                 val selectedIndex = items.indexOfFirst { it.selected }
                 motion.cancel(visualNavIndex(selectedIndex, items.size, isRtl()))

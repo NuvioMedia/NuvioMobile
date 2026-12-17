@@ -15,7 +15,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.nuvio.app.features.home.HomeAddonPickerSheet
+import nuvio.composeapp.generated.resources.home_addon_picker_title
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -79,12 +83,21 @@ internal fun MainTabsDestination(
         val navBarHazeState = rememberHazeState()
         val navBarStyleSetting by remember { ThemeSettingsRepository.navBarStyle }.collectAsStateWithLifecycle()
         val navBarGlowEnabled by ThemeSettingsRepository.navBarGlowEnabled.collectAsStateWithLifecycle()
+        var showHomeAddonPicker by remember { mutableStateOf(false) }
+        if (showHomeAddonPicker) {
+            HomeAddonPickerSheet(onDismiss = { showHomeAddonPicker = false })
+        }
         val floatingNavigationItems = listOf(
             FloatingNavigationItem(
                 selected = selectedTab == AppScreenTab.Home,
                 onClick = { onTabSelected(AppScreenTab.Home) },
                 icon = Icons.Filled.Home,
                 label = stringResource(Res.string.compose_nav_home),
+                onLongClick = {
+                    if (selectedTab != AppScreenTab.Home) onTabSelected(AppScreenTab.Home)
+                    showHomeAddonPicker = true
+                },
+                longClickLabel = stringResource(Res.string.home_addon_picker_title),
             ),
             FloatingNavigationItem(
                 selected = selectedTab == AppScreenTab.Search,

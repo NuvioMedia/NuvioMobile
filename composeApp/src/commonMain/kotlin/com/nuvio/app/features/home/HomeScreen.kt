@@ -939,8 +939,9 @@ fun HomeScreen(
     val visibleCollections = remember(collections) {
         collections.filter { it.folders.isNotEmpty() }
     }
-    val collectionsMap = remember(visibleCollections) {
-        visibleCollections.associateBy { "collection_${it.id}" }
+    val homeAddonFilterGroup by HomeAddonFilter.selectedGroup.collectAsStateWithLifecycle()
+    val collectionsMap = remember(visibleCollections, homeAddonFilterGroup) {
+        if (homeAddonFilterGroup != null) emptyMap() else visibleCollections.associateBy { "collection_${it.id}" }
     }
     val sectionsMap = remember(homeUiState.sections) {
         homeUiState.sections.associateBy(HomeCatalogSection::key)

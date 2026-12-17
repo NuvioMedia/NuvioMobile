@@ -2729,4 +2729,11 @@
     <string name="search_view_sections">By Source</string>
     <string name="streams_more_results_count">More results (%1$d)</string>
     <string name="streams_searching_fallback">Searching fallback sources…</string>
+    <string name="hero_type_movie">Movie</string>
+    <string name="hero_type_series">Series</string>
+    <string name="home_addon_picker_title">Home catalogs</string>
+    <string name="home_addon_picker_subtitle">Show another addon's catalogs on Home. Turn it off to return to the main catalogs.</string>
+    <string name="home_addon_picker_main">Main · %1$s</string>
+    <string name="home_addon_picker_catalogs">%1$d catalogs</string>
+    <string name="home_addon_picker_empty">No addons with Home catalogs are enabled.</string>
 </resources>
