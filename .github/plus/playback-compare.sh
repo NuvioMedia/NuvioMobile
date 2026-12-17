@@ -17,11 +17,26 @@ exec > >(tee -a playback-compare.log) 2>&1
 # head's ExoPlayer block (run 48696214618, 35 minutes of silence until cancelled). A stuck call now
 # fails the block within minutes, never as a pass. One block (install, two 12 s plays) needs far less.
 adb() { timeout "${NUVIO_ADB_TIMEOUT:-300}" adb "$@"; }
-adb wait-for-device
+adb wait-for-device || exit 1
+
+# Three complete pairs are sufficient for measure-compare.py. A setup timeout is
+# infrastructure, not a measurement: retry that setup once, never a failed test.
+[[ "${blocks}" =~ ^[0-9]+$ ]] && (( blocks >= 3 )) || { echo "::error::At least three pairs are required"; exit 1; }
+setup_host() {
+  local result status attempt
+  for attempt in 1 2; do
+    result="$(timeout --kill-after=10s "${NUVIO_HOST_TIMEOUT:-300}" bash "${here}/device-test-host.sh" "$@")"; status=$?
+    if (( status == 0 )); then printf '%s\n' "${result}"; return 0; fi
+    if (( status != 124 && status != 137 )); then return "${status}"; fi
+    if (( attempt == 2 )); then return "${status}"; fi
+    echo "::warning::Device host setup timed out; retrying setup once (no playback result discarded)" >&2
+    adb wait-for-device >&2 || return 1
+  done
+}
 
 block() {  # block <label> <app> <test>
   local label="$1" app="$2" test_apk="$3" out status=0 env
-  env="$(timeout 900 bash "${here}/device-test-host.sh" "${app}" "${test_apk}")" || { echo "::error::${label}: the device test host could not be set up"; exit 1; }
+  env="$(setup_host "${app}" "${test_apk}")" || { echo "::error::${label}: the device test host could not be set up"; exit 1; }
   eval "${env}"
   adb shell cmd package compile -m speed -f "${NUVIO_TEST_HOST}" > /dev/null 2>&1 || true
   adb shell cmd package compile -m speed -f "${NUVIO_TEST_RUNNER%%/*}" > /dev/null 2>&1 || true

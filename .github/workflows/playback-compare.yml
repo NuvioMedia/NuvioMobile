@@ -179,7 +179,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash .github/plus/playback-compare.sh 4 playback/build14-app.apk playback/build14-test.apk playback/head-app.apk playback/head-test.apk
+          script: bash .github/plus/playback-compare.sh 3 playback/build14-app.apk playback/build14-test.apk playback/head-app.apk playback/head-test.apk
 
       - name: Compare
         env:
