@@ -1970,16 +1970,14 @@ private fun TmdbDetailsResponse.extractArabicAndAlternativeTitles(
     }
     val seenNormalized = primaryNormalized.toMutableSet()
 
+    val allowedCountries = mapOf("JP" to 0, "US" to 1, "GB" to 2)
     val prioritizedAlts = (alternativeTitles?.titles.orEmpty() + alternativeTitles?.results.orEmpty())
-        .sortedBy { entry ->
-            when (entry.iso31661?.uppercase()) {
-                "JP" -> 0
-                "US" -> 1
-                "GB" -> 2
-                else -> 3
-            }
-        }
         .mapNotNull { entry ->
+            val rank = allowedCountries[entry.iso31661?.uppercase()] ?: return@mapNotNull null
+            rank to entry
+        }
+        .sortedBy { it.first }
+        .mapNotNull { (_, entry) ->
             val raw = entry.title?.trim()?.takeIf { it.length >= 4 } ?: return@mapNotNull null
             val latinLetters = raw.count { it in 'a'..'z' || it in 'A'..'Z' }
             val totalLetters = raw.count(Char::isLetter)

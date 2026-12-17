@@ -41,8 +41,6 @@ class TmdbAltTitlesParsingTest {
                 "Kusuriya no Hitorigoto",
                 "Maomao US Alt",
                 "Apothecary Diaries GB",
-                "Les Carnets de l'Apothicaire",
-                "Die Tagebücher der Apothekerin",
             ),
             altTitles,
         )
