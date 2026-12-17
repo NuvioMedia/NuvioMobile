@@ -49,4 +49,5 @@ internal expect object PersonalSubtitleStorage {
 internal expect fun rememberSeasonSubtitlePicker(
     season: PersonalSubtitleSeason?,
     onImported: (Map<Int, PersonalSubtitleRecord>) -> Unit,
+    onSeasonDeleted: () -> Unit,
 ): (() -> Unit)?
