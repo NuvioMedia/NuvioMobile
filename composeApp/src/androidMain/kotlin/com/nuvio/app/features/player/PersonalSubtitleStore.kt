@@ -83,12 +83,13 @@ internal class PersonalSubtitleStore(filesDir: File) {
         val parent = requireNotNull(manifest.baseFile.parentFile)
         check(parent.isDirectory || parent.mkdirs())
         val out = manifest.startWrite()
+        var committed = false
         try {
             out.write(bytes)
             manifest.finishWrite(out)
-        } catch (error: Throwable) {
-            manifest.failWrite(out)
-            throw error
+            committed = true
+        } finally {
+            if (!committed) manifest.failWrite(out)
         }
         return result
     }
