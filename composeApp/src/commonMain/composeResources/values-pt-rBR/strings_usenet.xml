@@ -114,6 +114,8 @@
     <string name="usenet_indexer_fallback_description">Desligado: todos os indexadores são buscados. Ativado: indexadores de prioridade menor só são buscados quando os maiores não encontram nada, o que economiza acessos de API.</string>
     <string name="usenet_hide_duplicates">Ocultar lançamentos repetidos</string>
     <string name="usenet_hide_duplicates_description">Mostra uma única vez um lançamento encontrado por vários indexadores, vindo do indexador de maior prioridade.</string>
+    <string name="usenet_stream_formatter">Usar formatação do Debrid</string>
+    <string name="usenet_stream_formatter_description">Mostrar cada resultado com os modelos de Serviços conectados → Formatação, como fontes Debrid, em vez dos detalhes usuais.</string>
     <string name="usenet_show_release_names">Mostrar nomes dos lançamentos</string>
     <string name="usenet_show_release_names_description">Mostra o nome do lançamento de cada resultado acima dos detalhes. Oculto, o grupo de lançamento encerra os detalhes.</string>
     <string name="usenet_progressive_results">Mostrar resultados conforme cada indexador responde</string>
