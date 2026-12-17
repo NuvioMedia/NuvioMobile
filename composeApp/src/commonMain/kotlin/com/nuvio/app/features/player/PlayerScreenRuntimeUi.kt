@@ -676,9 +676,11 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             .onFailure { showGestureMessage(deviceSubtitleLoadFailed) }
     }
     val personalSubtitleSourceLabel = stringResource(Res.string.personal_subtitle_source)
-    val pickSeasonSubtitles = rememberSeasonSubtitlePicker(personalSubtitleSeason) { records ->
-        onPersonalSeasonImported(records, personalSubtitleSourceLabel)
-    }
+    val pickSeasonSubtitles = rememberSeasonSubtitlePicker(
+        season = personalSubtitleSeason,
+        onImported = { records -> onPersonalSeasonImported(records, personalSubtitleSourceLabel) },
+        onSeasonDeleted = { onPersonalSeasonDeleted() },
+    )
     PlayerScreenModalHosts(
         onImportSeasonSubtitles = pickSeasonSubtitles,
         pendingP2pSwitch = pendingP2pSwitch,
