@@ -181,6 +181,7 @@ internal fun PlayerScreenRuntime.onPersonalSeasonImported(records: Map<Int, Pers
     val key = personalSubtitleTarget ?: return
     if (ProfileRepository.activeProfileId != key.profileId) return
     val personal = records[key.episode]?.toAddonSubtitle(label) ?: return
+    personalSubtitleRevision++
     val previous = deviceSubtitles.takeIf { deviceSubtitleRestoreTarget == localSubtitleTarget }.orEmpty()
     deviceSubtitles = previous.filterNot { it.isPersonalSubtitle } + personal
     deviceSubtitleRestoreTarget = localSubtitleTarget
@@ -193,6 +194,7 @@ internal fun PlayerScreenRuntime.onPersonalSeasonImported(records: Map<Int, Pers
 /** Removing a season falls back to ordinary tracks without persisting an Off choice. */
 internal fun PlayerScreenRuntime.onPersonalSeasonDeleted() {
     if (ProfileRepository.activeProfileId != profileId) return
+    personalSubtitleRevision++
     val wasPersonal = selectedAddonSubtitle?.isPersonalSubtitle == true
     deviceSubtitles = deviceSubtitles.filterNot { it.isPersonalSubtitle }
     if (restoredDeviceSubtitle?.isPersonalSubtitle == true) restoredDeviceSubtitle = null
