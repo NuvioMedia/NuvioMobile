@@ -36,11 +36,14 @@ private data class ImportPreview(val request: ImportRequest, val entries: List<P
 internal actual fun rememberSeasonSubtitlePicker(
     season: PersonalSubtitleSeason?,
     onImported: (Map<Int, PersonalSubtitleRecord>) -> Unit,
+    onSeasonDeleted: () -> Unit,
 ): (() -> Unit)? {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     val latestSeason = rememberUpdatedState(season)
     val latestResult = rememberUpdatedState(onImported)
+    val latestDeleted = rememberUpdatedState(onSeasonDeleted)
+    var deleteRequest by remember { mutableStateOf<ImportRequest?>(null) }
     var chooser by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf("") }
@@ -115,6 +118,11 @@ internal actual fun rememberSeasonSubtitlePicker(
             text = {
                 Column {
                     Text(stringResource(Res.string.personal_subtitle_choose_description, season.season))
+                    TextButton(onClick = {
+                        val selected = latestSeason.value ?: return@TextButton
+                        deleteRequest = ImportRequest(selected, PersonalSubtitleStorage.requireStore().generation(selected.profileId), "")
+                        chooser = false
+                    }) { Text(stringResource(Res.string.personal_subtitle_delete_season)) }
                     Text(stringResource(Res.string.personal_subtitle_language_hint))
                     for ((value, label) in listOf("" to Res.string.personal_subtitle_language_auto,
                         "ar" to Res.string.personal_subtitle_language_ar, "en" to Res.string.personal_subtitle_language_en)) {
@@ -126,6 +134,43 @@ internal actual fun rememberSeasonSubtitlePicker(
             },
             confirmButton = { TextButton(onClick = { launchPick(false) }) { Text(stringResource(Res.string.personal_subtitle_choose_files)) } },
             dismissButton = { TextButton(onClick = { launchPick(true) }) { Text(stringResource(Res.string.personal_subtitle_choose_folder)) } },
+        )
+    }
+
+    val deletion = deleteRequest
+    if (deletion != null && isCurrent(deletion)) {
+        AlertDialog(
+            onDismissRequest = { deleteRequest = null },
+            title = { Text(stringResource(Res.string.personal_subtitle_delete_season)) },
+            text = { Text(stringResource(Res.string.personal_subtitle_delete_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteRequest = null
+                    busy = true
+                    scope.launch {
+                        try {
+                            if (!isCurrent(deletion)) return@launch
+                            val removed = withContext(Dispatchers.IO) {
+                                PersonalSubtitleStorage.requireStore().deleteSeason(deletion.season, deletion.generation)
+                            }
+                            if (isCurrent(deletion)) {
+                                for (episode in deletion.season.episodes) {
+                                    PersonalSubtitleStorage.setSuppressed(deletion.season.key(episode), false)
+                                }
+                                latestDeleted.value()
+                                NuvioToastController.show(getString(Res.string.personal_subtitle_delete_success, removed))
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            if (isCurrent(deletion)) NuvioToastController.show(getString(Res.string.personal_subtitle_delete_failed))
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text(stringResource(Res.string.personal_subtitle_delete_season)) }
+            },
+            dismissButton = { TextButton(onClick = { deleteRequest = null }) { Text(stringResource(Res.string.personal_subtitle_cancel)) } },
         )
     }
 
@@ -172,6 +217,11 @@ internal actual fun rememberSeasonSubtitlePicker(
             },
             dismissButton = { TextButton(onClick = { preview = null }) { Text(stringResource(Res.string.personal_subtitle_cancel)) } },
         )
+    }
+
+    LaunchedEffect(season?.profileId, season?.workId, season?.season) {
+        if (preview?.request?.let { !isCurrent(it) } == true) preview = null
+        if (deleteRequest?.let { !isCurrent(it) } == true) deleteRequest = null
     }
 
     return if (season == null || season.episodes.isEmpty()) null else {
