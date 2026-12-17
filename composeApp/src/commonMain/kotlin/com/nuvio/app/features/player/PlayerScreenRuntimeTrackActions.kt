@@ -113,6 +113,7 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
         (localSubtitleTarget.devicePreference() != null || personalSubtitleTarget != null)) return false
     val preference = PlayerTrackPreferenceStorage.load(parentMetaId)
     val device = restoredDeviceSubtitle.takeIf { deviceSubtitleRestoreTarget == localSubtitleTarget }
+        ?.takeUnless { it.isPersonalSubtitle && personalSubtitleTarget?.let(PersonalSubtitleStorage::isSuppressed) == true }
     if (device != null && !isUserExplicitSubtitleSelection) {
         if (preference != null && !isUserExplicitAudioSelection) restorePersistedAudioPreference(preference)
         selectDeviceSubtitle(device, persist = false)
