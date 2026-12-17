@@ -23,7 +23,11 @@ echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), ABIs $
 
 launch_and_check() {
   timeout 15 adb logcat -c || true
-  run timeout 30 adb shell monkey -p "${package}" -c android.intent.category.LAUNCHER 1 || fail "$1 could not be launched"
+  # Resolve and start the actual activity without depending on Pixel Launcher.
+  local component
+  component="$(timeout 20 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "${package}" | tr -d '\r' | tail -n 1)"
+  [[ "${component}" == "${package}/"* ]] || fail "$1 launcher activity could not be resolved: ${component}"
+  run timeout 45 adb shell am start -W -n "${component}" || fail "$1 could not be launched"
   sleep 25
   # A disconnected emulator must not be misdiagnosed as an app crash. Two release
   # attempts lost ADB after the Arabic launch (with ColorBuffer errors in the
@@ -114,6 +118,8 @@ launch_and_check "New build"
 mkdir -p screens
 shot() { timeout 30 adb exec-out screencap -p > "screens/$1.png" || true; }
 ui_has_app() {
+  rm -f "screens/$1.xml"
+  timeout 10 adb shell rm -f /sdcard/ui.xml || return 1
   timeout 30 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 1
   timeout 20 adb shell cat /sdcard/ui.xml | tr -d '\r' > "screens/$1.xml"
   grep -q "package=\"${package}\"" "screens/$1.xml"
@@ -121,8 +127,30 @@ ui_has_app() {
 alive() { [[ -n "$(timeout 20 adb shell pidof "${package}" | tr -d '\r' || true)" ]]; }
 crashed() { timeout 20 adb logcat -d -b crash 2>/dev/null | grep -q "${package}"; }
 
-shot portrait
-ui_has_app portrait || fail "The new build shows no UI of its own after launch"
+# A system launcher ANR can obscure a healthy app. Preserve the first evidence and
+# retry only this known infrastructure fault, never an ANR or crash of Nuvio itself.
+ui_check_with_launcher_recovery() {
+  local name="$1"
+  shot "${name}"
+  if ui_has_app "${name}"; then return 0; fi
+  if [[ -f "screens/${name}.xml" ]] && grep -Eq "Pixel Launcher isn(&apos;|')t responding" "screens/${name}.xml"; then
+    cp "screens/${name}.xml" "screens/${name}-launcher-anr.xml"
+    cp "screens/${name}.png" "screens/${name}-launcher-anr.png" || true
+    # Never discard evidence of an Nuvio crash or restart a dead Nuvio process.
+    crashed && return 1
+    alive || return 1
+    echo "::warning::Pixel Launcher ANR blocked UI; restarting only the launcher and rechecking Nuvio"
+    timeout 20 adb shell am force-stop com.google.android.apps.nexuslauncher || return 1
+    launch_and_check "New build after launcher recovery"
+    shot "${name}"
+    ui_has_app "${name}" && return 0
+  fi
+  timeout 20 adb shell dumpsys activity activities > "screens/${name}-activities.txt" 2>&1 || true
+  timeout 20 adb shell dumpsys window > "screens/${name}-windows.txt" 2>&1 || true
+  timeout 30 adb logcat -d -t 1000 > "screens/${name}-logcat.txt" 2>&1 || true
+  return 1
+}
+ui_check_with_launcher_recovery portrait || fail "The new build shows no UI of its own after launch"
 
 adb logcat -c || true
 adb shell settings put system accelerometer_rotation 0
@@ -142,8 +170,7 @@ if (( $(adb shell getprop ro.build.version.sdk | tr -d '\r') >= 33 )); then
   adb shell am force-stop "${package}"
   adb shell cmd locale set-app-locales "${package}" --locales ar
   launch_and_check "New build in Arabic"
-  shot arabic
-  ui_has_app arabic || fail "No UI in Arabic"
+  ui_check_with_launcher_recovery arabic || fail "No UI in Arabic"
   if grep -qP '[\x{0600}-\x{06FF}]' screens/arabic.xml 2>/dev/null || grep -q '&#x6' screens/arabic.xml; then
     rtl="Arabic texts shown"
   else

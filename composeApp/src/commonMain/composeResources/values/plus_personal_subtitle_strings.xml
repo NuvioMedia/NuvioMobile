@@ -1,0 +1,22 @@
+<resources>
+    <string name="personal_subtitle_import">Import season subtitles</string>
+    <string name="personal_subtitle_source">Personal library</string>
+    <string name="personal_subtitle_choose_description">Import subtitles for this show, season %1$d. Select files, one ZIP archive, or a season folder.</string>
+    <string name="personal_subtitle_language_hint">Language when missing from the filename:</string>
+    <string name="personal_subtitle_language_auto">Detect from filename</string>
+    <string name="personal_subtitle_language_ar">Arabic</string>
+    <string name="personal_subtitle_language_en">English</string>
+    <string name="personal_subtitle_choose_files">Choose files / ZIP</string>
+    <string name="personal_subtitle_choose_folder">Choose folder</string>
+    <string name="personal_subtitle_review">Review episode matches</string>
+    <string name="personal_subtitle_review_counts">%1$d matched, %2$d skipped</string>
+    <string name="personal_subtitle_review_warning">Confirm these files belong to this show and release. Matching episode numbers does not guarantee timing. Existing personal copies for matched episodes will be replaced.</string>
+    <string name="personal_subtitle_unmatched">Skipped files (invalid, unknown episode or duplicate):</string>
+    <string name="personal_subtitle_import_success">Imported %1$d episode subtitles.</string>
+    <string name="personal_subtitle_import_failed">Could not import season subtitles. Existing library was not replaced.</string>
+    <string name="personal_subtitle_cancel">Cancel</string>
+    <string name="personal_subtitle_delete_season">Remove personal season subtitles</string>
+    <string name="personal_subtitle_delete_confirm">Remove the imported copies for this season? Original files and downloaded videos will not be deleted.</string>
+    <string name="personal_subtitle_delete_success">Removed %1$d personal episode subtitles.</string>
+    <string name="personal_subtitle_delete_failed">Could not remove the personal season subtitles.</string>
+</resources>

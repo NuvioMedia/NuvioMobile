@@ -122,7 +122,7 @@
     },
     {
       "id": "device-subtitles",
-      "title": "Load a subtitle file from the device (charset detection, language from name)",
+      "title": "Load device subtitles and import a personal season library",
       "since": "Build 1",
       "files": [
         "commonMain/kotlin/com/nuvio/app/features/player/LocalSubtitlePicker.kt",
@@ -141,14 +141,27 @@
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeServerTracks.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeEngineSwitchTrackPreference.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/DeviceSubtitleStore.kt",
-        "commonMain/kotlin/com/nuvio/app/features/player/PlayerRuntimeAutoSync.kt"
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerRuntimeAutoSync.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/PersonalSubtitlePicker.android.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleStore.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/SeasonSubtitleZip.kt",
+        "commonMain/composeResources/values-ar/plus_personal_subtitle_strings.xml",
+        "commonMain/composeResources/values/plus_personal_subtitle_strings.xml",
+        "commonMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleLibrary.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatching.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/SubtitleSelectionModel.kt",
+        "iosMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleLibrary.ios.kt"
       ],
       "depends": [
         "player-engines"
       ],
-      "data": "Private filesDir/local-subtitles copies per profile, work and video; SHA-256 identity; per-video device selection in track preferences; delay uses existing per-video delay storage.",
+      "data": "Private filesDir/local-subtitles copies per profile, work and video; SHA-256 identity; per-video device selection in track preferences; delay uses existing per-video delay storage. Personal library has a separate private content-addressed store, atomic season index, profile/series/season/episode identity and per-episode opt-out.",
       "tests": [
-        "SubtitleAppearanceTest (language from file name)"
+        "SubtitleAppearanceTest (language from file name)",
+        "SeasonSubtitleMatchingTest",
+        "SeasonSubtitleZipTest",
+        "PersonalSubtitleStoreTest",
+        "PlayerSubtitleRestoreTest (personal episode selection, Off and deletion)"
       ],
       "keywords": [
         "LocalSubtitlePicker",
@@ -166,7 +179,11 @@
         "androidApp/src/androidTest/assets/build20-episodes/manifest.json",
         "androidApp/src/androidTest/assets/build20-episodes/meta/series/nuvioqa20.json",
         "androidApp/src/androidTest/assets/build20-episodes/stream/series/nuvioqa20e1.json",
-        "androidApp/src/androidTest/assets/build20-episodes/stream/series/nuvioqa20e2.json"
+        "androidApp/src/androidTest/assets/build20-episodes/stream/series/nuvioqa20e2.json",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PersonalSubtitleStoreTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleZipTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatchingTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerSubtitleRestoreTest.kt"
       ]
     },
     {
