@@ -520,6 +520,8 @@ private fun HeroContentBlock(
             .animateContentSize(),
         horizontalAlignment = if (layout.isTablet) Alignment.Start else Alignment.CenterHorizontally,
     ) {
+        HeroMediaTypePill(item = item)
+        Spacer(modifier = Modifier.height(10.dp))
         if (logoUrl != null && !logoLoadError) {
             AsyncImage(
                 model = logoUrl,
@@ -561,6 +563,7 @@ private fun HeroContentBlock(
             isTablet = layout.isTablet,
             showImdbRating = showImdbRating,
             showMdbListRatings = showMdbListRatings,
+            showMediaType = false,
         )
     }
 }
