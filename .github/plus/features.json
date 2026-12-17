@@ -160,7 +160,8 @@
         "SubtitleAppearanceTest (language from file name)",
         "SeasonSubtitleMatchingTest",
         "SeasonSubtitleZipTest",
-        "PersonalSubtitleStoreTest"
+        "PersonalSubtitleStoreTest",
+        "PlayerSubtitleRestoreTest (personal episode selection, Off and deletion)"
       ],
       "keywords": [
         "LocalSubtitlePicker",
@@ -181,7 +182,8 @@
         "androidApp/src/androidTest/assets/build20-episodes/stream/series/nuvioqa20e2.json",
         "androidHostTest/kotlin/com/nuvio/app/features/player/PersonalSubtitleStoreTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleZipTest.kt",
-        "commonTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatchingTest.kt"
+        "commonTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatchingTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerSubtitleRestoreTest.kt"
       ]
     },
     {
