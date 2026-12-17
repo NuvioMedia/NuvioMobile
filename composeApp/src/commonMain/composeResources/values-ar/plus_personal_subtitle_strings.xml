@@ -1,0 +1,18 @@
+<resources>
+    <string name="personal_subtitle_import">استيراد ترجمات الموسم</string>
+    <string name="personal_subtitle_source">مكتبتي الشخصية</string>
+    <string name="personal_subtitle_choose_description">استيراد ترجمات هذا المسلسل، الموسم %1$d. اختر ملفات الترجمة أو ملف ZIP واحدًا أو مجلد الموسم.</string>
+    <string name="personal_subtitle_language_hint">اللغة عند غيابها من اسم الملف:</string>
+    <string name="personal_subtitle_language_auto">حسب اسم الملف</string>
+    <string name="personal_subtitle_language_ar">العربية</string>
+    <string name="personal_subtitle_language_en">الإنجليزية</string>
+    <string name="personal_subtitle_choose_files">اختيار ملفات أو ZIP</string>
+    <string name="personal_subtitle_choose_folder">اختيار مجلد</string>
+    <string name="personal_subtitle_review">مراجعة مطابقة الحلقات</string>
+    <string name="personal_subtitle_review_counts">%1$d مطابقة، %2$d متجاوزة</string>
+    <string name="personal_subtitle_review_warning">تأكد من أن الملفات تخص المسلسل ونسخة الفيديو نفسها. تطابق رقم الحلقة لا يضمن صحة التوقيت. ستُستبدل نسخ المكتبة الشخصية للحلقات المطابقة.</string>
+    <string name="personal_subtitle_unmatched">ملفات متجاوزة (غير صالحة، أو حلقة غير معروفة، أو مكررة):</string>
+    <string name="personal_subtitle_import_success">تم استيراد ترجمات %1$d من الحلقات.</string>
+    <string name="personal_subtitle_import_failed">تعذر استيراد ترجمات الموسم. لم تُستبدل المكتبة الحالية.</string>
+    <string name="personal_subtitle_cancel">إلغاء</string>
+</resources>
