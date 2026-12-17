@@ -236,6 +236,8 @@ object ExternalExtensionRunner {
         val title: String,
         val year: Int?,
         val candidateTitles: List<String>,
+        val tmdbAltTitles: List<String> = emptyList(),
+        val arabicTitle: String? = null,
         val genres: List<String> = emptyList(),
         val seasonEpisodeCounts: Map<Int, Int> = emptyMap(),
         val isAnimeId: Boolean = false,
@@ -259,6 +261,63 @@ object ExternalExtensionRunner {
                 out.add(clean)
                 if (out.size >= maxCount) break
             }
+        }
+        return out
+    }
+
+    internal fun buildProviderMatchCandidates(
+        candidateTitles: List<String>,
+        tmdbAltTitles: List<String>,
+        arabicTitle: String?,
+        apiLang: String?,
+    ): List<String> {
+        val out = candidateTitles.toMutableList()
+        if (apiLang.equals("ar", ignoreCase = true) && !arabicTitle.isNullOrBlank()) {
+            val cleanArabic = arabicTitle.trim()
+            if (out.none { equalsIgnoreCase(it, cleanArabic) }) out.add(cleanArabic)
+        }
+        for (raw in tmdbAltTitles) {
+            val clean = raw.trim().takeIf { it.isNotBlank() } ?: continue
+            if (out.none { equalsIgnoreCase(it, clean) }) out.add(clean)
+        }
+        return out
+    }
+
+    internal fun buildProviderSearchAltTitles(
+        primaryTitle: String,
+        candidateTitles: List<String>,
+        tmdbAltTitles: List<String>,
+        arabicTitle: String?,
+        apiLang: String?,
+        triedQueries: Set<String> = emptySet(),
+        maxNewTmdbTitles: Int = 2,
+    ): List<String> {
+        val out = mutableListOf<String>()
+        // 1) Preserve ALL existing/old candidateTitles.drop(1) without capping.
+        for (raw in candidateTitles.drop(1)) {
+            val clean = raw.trim().takeIf { it.isNotBlank() } ?: continue
+            if (equalsIgnoreCase(clean, primaryTitle)) continue
+            if (triedQueries.any { equalsIgnoreCase(it, clean) }) continue
+            if (out.any { equalsIgnoreCase(it, clean) }) continue
+            out.add(clean)
+        }
+
+        // 2) Append at most maxNewTmdbTitles (2) new TMDB titles: arabicTitle (for "ar" only) then tmdbAltTitles.
+        var addedNewTmdb = 0
+        val newTmdbPool = buildList {
+            if (apiLang.equals("ar", ignoreCase = true) && !arabicTitle.isNullOrBlank()) {
+                add(arabicTitle)
+            }
+            addAll(tmdbAltTitles)
+        }
+        for (raw in newTmdbPool) {
+            if (addedNewTmdb >= maxNewTmdbTitles) break
+            val clean = raw.trim().takeIf { it.isNotBlank() } ?: continue
+            if (equalsIgnoreCase(clean, primaryTitle)) continue
+            if (triedQueries.any { equalsIgnoreCase(it, clean) }) continue
+            if (out.any { equalsIgnoreCase(it, clean) }) continue
+            out.add(clean)
+            addedNewTmdb++
         }
         return out
     }
@@ -299,6 +358,8 @@ object ExternalExtensionRunner {
                         title = anime.primaryTitle,
                         year = anime.year,
                         candidateTitles = mergeCandidateTitles(anime.candidateTitles, tmdbTitles),
+                        tmdbAltTitles = tmdb?.alternativeTitles.orEmpty(),
+                        arabicTitle = tmdb?.arabicTitle,
                         genres = listOf("Anime"),
                         isAnimeId = true,
                         mappedLocalEpisode = mapped.localEpisode,
@@ -319,6 +380,8 @@ object ExternalExtensionRunner {
             title = title,
             year = year,
             candidateTitles = candidateTitles,
+            tmdbAltTitles = enrichment.alternativeTitles,
+            arabicTitle = enrichment.arabicTitle,
             genres = enrichment.genres,
             seasonEpisodeCounts = enrichment.seasonEpisodeCounts,
             isAnimeId = false,
@@ -671,6 +734,118 @@ object ExternalExtensionRunner {
         return executeSearchBasedWithMetadata(api, tmdbId, mediaType, season, episode, fallbackMeta)
     }
 
+    internal data class SearchFlowResult(
+        val searchResults: List<SearchResponse>?,
+        val matchSelection: BestMatchSelection?,
+        val hostDead: Boolean,
+        val unsupported: Boolean,
+        val triedQueries: Set<String>,
+    )
+
+    internal suspend fun searchWithPrimaryAndAltFallback(
+        providerName: String,
+        apiLang: String?,
+        meta: ResolvedSearchMetadata,
+        mediaType: String,
+        effectiveSeason: Int?,
+        rawSeason: Int?,
+        searchFn: suspend (String) -> SearchOutcome,
+    ): SearchFlowResult {
+        val title = meta.title
+        val year = meta.year
+        val candidateTitles = meta.candidateTitles
+        val triedQueries = mutableSetOf(title)
+        var outcome = searchFn(title)
+        var searchResults = outcome.items
+        var hostDead = outcome.hostUnreachable
+        var unsupported = outcome.unsupported
+
+        if (searchResults.isNullOrEmpty() && !hostDead && !unsupported && title.contains(Regex("[:\\-\u2013\u2014]"))) {
+            val simplified = title.replace(Regex("[:\\-\u2013\u2014]"), " ").replace(Regex("\\s+"), " ").trim()
+            logD("SearchBased $providerName: retrying with simplified \"$simplified\"")
+            triedQueries.add(simplified)
+            outcome = searchFn(simplified)
+            searchResults = outcome.items
+            if (outcome.hostUnreachable) hostDead = true
+            if (outcome.unsupported) unsupported = true
+        }
+
+        val matchCandidates = buildProviderMatchCandidates(
+            candidateTitles = candidateTitles,
+            tmdbAltTitles = meta.tmdbAltTitles,
+            arabicTitle = meta.arabicTitle,
+            apiLang = apiLang,
+        )
+        val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
+        val allowSeasonlessFallback = meta.isAnimeId && meta.mappedLocalEpisode != null
+        var matchSelection = if (!searchResults.isNullOrEmpty()) {
+            findBestMatchWithFallback(
+                searchResults,
+                matchCandidates,
+                year,
+                mediaType,
+                strictSeasonMarker = strictSeasonMarker,
+                targetSeason = effectiveSeason ?: rawSeason,
+                allowSeasonlessFallback = allowSeasonlessFallback,
+            )
+        } else {
+            null
+        }
+
+        // Alt-title fallback: only when searching with the primary title produced no match
+        // (empty results or no candidate matched). Preserves all old candidateTitles.drop(1)
+        // and caps new TMDB titles at 2 per provider.
+        if ((searchResults.isNullOrEmpty() || matchSelection == null) && !hostDead && !unsupported) {
+            val alts = buildProviderSearchAltTitles(
+                primaryTitle = title,
+                candidateTitles = candidateTitles,
+                tmdbAltTitles = meta.tmdbAltTitles,
+                arabicTitle = meta.arabicTitle,
+                apiLang = apiLang,
+                triedQueries = triedQueries,
+                maxNewTmdbTitles = 2,
+            )
+            if (alts.isNotEmpty()) {
+                triedQueries.addAll(alts)
+                logD("SearchBased $providerName: trying ${alts.size} alt titles in parallel")
+                val altOutcomes = coroutineScope {
+                    alts.map { alt -> async { alt to searchFn(alt) } }.awaitAll()
+                }
+                altOutcomes.firstOrNull { it.second.hostUnreachable }?.let { hostDead = true }
+                altOutcomes.firstOrNull { it.second.unsupported }?.let { unsupported = true }
+                if (!hostDead && !unsupported) {
+                    for ((alt, o) in altOutcomes) {
+                        val items = o.items
+                        if (items.isNullOrEmpty()) continue
+                        val altMatch = findBestMatchWithFallback(
+                            items,
+                            matchCandidates,
+                            year,
+                            mediaType,
+                            strictSeasonMarker = strictSeasonMarker,
+                            targetSeason = effectiveSeason ?: rawSeason,
+                            allowSeasonlessFallback = allowSeasonlessFallback,
+                        )
+                        if (altMatch != null) {
+                            logD("SearchBased $providerName: alt title \"$alt\" matched \"${altMatch.response.name}\"")
+                            searchResults = items
+                            matchSelection = altMatch
+                            break
+                        }
+                    }
+                }
+            }
+        }
+
+        return SearchFlowResult(
+            searchResults = searchResults,
+            matchSelection = matchSelection,
+            hostDead = hostDead,
+            unsupported = unsupported,
+            triedQueries = triedQueries,
+        )
+    }
+
     private suspend fun executeSearchBasedWithMetadata(
         api: MainAPI,
         tmdbId: String,
@@ -691,63 +866,32 @@ object ExternalExtensionRunner {
 
         logD("SearchBased ${api.name}: searching for \"$title\" (${candidateTitles.size} candidates)")
 
-        val triedQueries = mutableSetOf(title)
-        var outcome = trySearch(api, title)
-        var searchResults = outcome.items
-        var hostDead = outcome.hostUnreachable
-        var unsupported = outcome.unsupported
+        val flow = searchWithPrimaryAndAltFallback(
+            providerName = api.name,
+            apiLang = api.lang,
+            meta = meta,
+            mediaType = mediaType,
+            effectiveSeason = effectiveSeason,
+            rawSeason = season,
+            searchFn = { q -> trySearch(api, q) },
+        )
+        var searchResults = flow.searchResults
+        var hostDead = flow.hostDead
+        var unsupported = flow.unsupported
+        val triedQueries = flow.triedQueries
+        var matchSelection = flow.matchSelection
 
-        if (searchResults.isNullOrEmpty() && !hostDead && !unsupported && title.contains(Regex("[:\\-\u2013\u2014]"))) {
-            val simplified = title.replace(Regex("[:\\-\u2013\u2014]"), " ").replace(Regex("\\s+"), " ").trim()
-            logD("SearchBased ${api.name}: retrying with simplified \"$simplified\"")
-            triedQueries.add(simplified)
-            outcome = trySearch(api, simplified)
-            searchResults = outcome.items
-            if (outcome.hostUnreachable) hostDead = true
-            if (outcome.unsupported) unsupported = true
-        }
-
-        // Multi-title fallback: if primary found nothing AND host is reachable AND
-        // provider supports search, try alts in parallel. Parallel because sequential
-        // 7x retries Ã— ~500ms each = ~3.5s wasted per miss; running concurrently cuts
-        // this to ~500ms. Picks the first non-empty result in candidate order.
-        if (searchResults.isNullOrEmpty() && !hostDead && !unsupported) {
-            val alts = candidateTitles.drop(1)
-            if (alts.isNotEmpty()) {
-                triedQueries.addAll(alts)
-                logD("SearchBased ${api.name}: trying ${alts.size} alt titles in parallel")
-                val altOutcomes = coroutineScope {
-                    alts.map { alt -> async { alt to trySearch(api, alt) } }.awaitAll()
-                }
-                altOutcomes.firstOrNull { it.second.hostUnreachable }?.let { hostDead = true }
-                altOutcomes.firstOrNull { it.second.unsupported }?.let { unsupported = true }
-                if (!hostDead && !unsupported) {
-                    altOutcomes.firstOrNull { !it.second.items.isNullOrEmpty() }?.let { (alt, o) ->
-                        logD("SearchBased ${api.name}: alt title \"$alt\" returned ${o.items?.size ?: 0} results")
-                        searchResults = o.items
-                    }
-                }
-            }
-        }
-
+        val matchCandidates = buildProviderMatchCandidates(
+            candidateTitles = candidateTitles,
+            tmdbAltTitles = meta.tmdbAltTitles,
+            arabicTitle = meta.arabicTitle,
+            apiLang = api.lang,
+        )
         val strictSeasonMarker = meta.isAnimeId || isAnimeGenreList(meta.genres)
         val allowSeasonlessFallback = meta.isAnimeId && meta.mappedLocalEpisode != null
-        var matchSelection = if (!searchResults.isNullOrEmpty()) {
-            findBestMatchWithFallback(
-                searchResults,
-                candidateTitles,
-                year,
-                mediaType,
-                strictSeasonMarker = strictSeasonMarker,
-                targetSeason = effectiveSeason ?: season,
-                allowSeasonlessFallback = allowSeasonlessFallback,
-            )
-        } else {
-            null
-        }
 
         if (allowSeasonlessFallback && !hostDead && !unsupported && (searchResults.isNullOrEmpty() || matchSelection == null)) {
-            val retryQueries = baseTitleRetryQueries(title, candidateTitles, triedQueries)
+            val retryQueries = baseTitleRetryQueries(title, matchCandidates, triedQueries)
             if (retryQueries.isNotEmpty()) {
                 val retryOutcomes = coroutineScope {
                     retryQueries.map { q -> async { q to trySearch(api, q) } }.awaitAll()
@@ -760,7 +904,7 @@ object ExternalExtensionRunner {
                         searchResults = o.items
                         matchSelection = findBestMatchWithFallback(
                             o.items.orEmpty(),
-                            candidateTitles,
+                            matchCandidates,
                             year,
                             mediaType,
                             strictSeasonMarker = strictSeasonMarker,
@@ -1085,7 +1229,7 @@ object ExternalExtensionRunner {
             ?.first
     }
 
-    private data class SearchOutcome(
+    internal data class SearchOutcome(
         val items: List<SearchResponse>?,
         val hostUnreachable: Boolean = false,
         val unsupported: Boolean = false // provider didn't implement search()

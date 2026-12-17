@@ -11,6 +11,7 @@ import com.nuvio.app.features.details.MoreLikeThisSource
 import com.nuvio.app.features.details.PersonDetail
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
+import com.nuvio.app.features.search.normalizeTitle
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.Dispatchers
@@ -979,7 +980,10 @@ object TmdbMetadataService {
             val details = async {
                 fetch<TmdbDetailsResponse>(
                     endpoint = "$mediaType/$numericId",
-                    query = mapOf("language" to normalizedLanguage),
+                    query = mapOf(
+                        "language" to normalizedLanguage,
+                        "append_to_response" to "translations,alternative_titles",
+                    ),
                 )
             }
             val credits = async {
@@ -1060,6 +1064,11 @@ object TmdbMetadataService {
         val description = details.overview?.trim()?.takeIf(String::isNotBlank)
         val releaseInfo = details.releaseDate ?: details.firstAirDate
         val localizedTitle = listOf(details.title, details.name).firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotBlank) }
+        val originalTitle = details.originalTitle ?: details.originalName
+        val (arabicTitle, alternativeTitles) = details.extractArabicAndAlternativeTitles(
+            localizedTitle = localizedTitle,
+            originalTitle = originalTitle,
+        )
         val people = buildPeople(
             details = details,
             credits = credits,
@@ -1085,7 +1094,9 @@ object TmdbMetadataService {
             ?.takeIf { mediaType == "tv" }
         val enrichment = TmdbEnrichment(
             localizedTitle = localizedTitle,
-            originalTitle = details.originalTitle ?: details.originalName,
+            originalTitle = originalTitle,
+            arabicTitle = arabicTitle,
+            alternativeTitles = alternativeTitles,
             description = description,
             genres = genres,
             backdrop = buildImageUrl(details.backdropPath, "w1280"),
@@ -1457,6 +1468,8 @@ object TmdbMetadataService {
 internal data class TmdbEnrichment(
     val originalTitle: String? = null,
     val localizedTitle: String?,
+    val arabicTitle: String? = null,
+    val alternativeTitles: List<String> = emptyList(),
     val description: String?,
     val genres: List<String>,
     val backdrop: String?,
@@ -1909,7 +1922,88 @@ private data class TmdbDetailsResponse(
     @SerialName("belongs_to_collection") val belongsToCollection: TmdbCollectionRef? = null,
     @SerialName("number_of_seasons") val numberOfSeasons: Int? = null,
     val seasons: List<TmdbSeasonSummary> = emptyList(),
+    val translations: TmdbTranslationsResponse? = null,
+    @SerialName("alternative_titles") val alternativeTitles: TmdbAlternativeTitlesResponse? = null,
 )
+
+@Serializable
+private data class TmdbAlternativeTitlesResponse(
+    val titles: List<TmdbAlternativeTitleEntry> = emptyList(),
+    val results: List<TmdbAlternativeTitleEntry> = emptyList(),
+)
+
+@Serializable
+private data class TmdbAlternativeTitleEntry(
+    @SerialName("iso_3166_1") val iso31661: String? = null,
+    val title: String? = null,
+)
+
+@Serializable
+private data class TmdbTranslationsResponse(
+    val translations: List<TmdbTranslationEntry> = emptyList(),
+)
+
+@Serializable
+private data class TmdbTranslationEntry(
+    @SerialName("iso_639_1") val iso6391: String? = null,
+    val data: TmdbTranslationData? = null,
+)
+
+@Serializable
+private data class TmdbTranslationData(
+    val title: String? = null,
+    val name: String? = null,
+)
+
+private fun TmdbDetailsResponse.extractArabicAndAlternativeTitles(
+    localizedTitle: String?,
+    originalTitle: String?,
+): Pair<String?, List<String>> {
+    val arabicTitle = translations?.translations
+        ?.firstOrNull { it.iso6391.equals("ar", ignoreCase = true) }
+        ?.data
+        ?.let { data -> listOf(data.title, data.name).firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotBlank) } }
+
+    val primaryNormalized = buildSet {
+        localizedTitle?.let(::normalizeTitle)?.takeIf(String::isNotBlank)?.let(::add)
+        originalTitle?.let(::normalizeTitle)?.takeIf(String::isNotBlank)?.let(::add)
+    }
+    val seenNormalized = primaryNormalized.toMutableSet()
+
+    val prioritizedAlts = (alternativeTitles?.titles.orEmpty() + alternativeTitles?.results.orEmpty())
+        .sortedBy { entry ->
+            when (entry.iso31661?.uppercase()) {
+                "JP" -> 0
+                "US" -> 1
+                "GB" -> 2
+                else -> 3
+            }
+        }
+        .mapNotNull { entry ->
+            val raw = entry.title?.trim()?.takeIf { it.length >= 4 } ?: return@mapNotNull null
+            val latinLetters = raw.count { it in 'a'..'z' || it in 'A'..'Z' }
+            val totalLetters = raw.count(Char::isLetter)
+            if (totalLetters == 0 || latinLetters.toDouble() / totalLetters < 0.7) return@mapNotNull null
+            val norm = normalizeTitle(raw)
+            if (norm.isBlank() || !seenNormalized.add(norm)) return@mapNotNull null
+            raw
+        }
+        .take(5)
+
+    return arabicTitle to prioritizedAlts
+}
+
+private val tmdbTitleTestJson = Json { ignoreUnknownKeys = true }
+
+internal fun parseTmdbEnrichmentTitlesFromDetailsJson(rawJson: String): Pair<String?, List<String>> {
+    val details = tmdbTitleTestJson.decodeFromString<TmdbDetailsResponse>(rawJson)
+    val localized = listOf(details.title, details.name).firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotBlank) }
+    val original = details.originalTitle ?: details.originalName
+    return details.extractArabicAndAlternativeTitles(
+        localizedTitle = localized,
+        originalTitle = original,
+    )
+}
 
 @Serializable
 private data class TmdbSeasonSummary(
