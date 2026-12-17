@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.i18n.localizedMediaStatusLabel
 import com.nuvio.app.features.details.components.ImdbRatingSourceLabel
@@ -40,44 +39,11 @@ import org.jetbrains.compose.resources.stringResource
 private const val HERO_RATINGS_LIMIT = 3
 
 @Composable
-internal fun HeroMediaTypePill(
-    item: MetaPreview,
-    modifier: Modifier = Modifier,
-) {
-    val type = item.type.trim().lowercase()
-    val typeLabel = when (type) {
-        "movie" -> stringResource(Res.string.hero_type_movie)
-        "series", "tv" -> stringResource(Res.string.hero_type_series)
-        else -> item.type.replaceFirstChar(Char::uppercase)
-    }
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
-        border = BorderStroke(
-            width = 0.8.dp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f),
-        ),
-    ) {
-        Text(
-            text = typeLabel,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.94f),
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.2.sp,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 internal fun HomeHeroMetaRows(
     item: MetaPreview,
     isTablet: Boolean,
     showImdbRating: Boolean,
     showMdbListRatings: Boolean,
-    showMediaType: Boolean = true,
 ) {
     val type = item.type.trim().lowercase()
     val isSeries = type == "series" || type == "tv"
@@ -115,28 +81,21 @@ internal fun HomeHeroMetaRows(
             horizontalArrangement = rowArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            var needsPrimaryDot = false
-            if (showMediaType) {
-                HeroMetaText(text = typeLabel)
-                needsPrimaryDot = true
-            }
+            HeroMetaText(text = typeLabel)
             genre?.let {
-                if (needsPrimaryDot) HeroMetaDot()
+                HeroMetaDot()
                 HeroMetaText(text = it, modifier = Modifier.weight(1f, fill = false))
-                needsPrimaryDot = true
             }
             runtime?.let {
-                if (needsPrimaryDot) HeroMetaDot()
+                HeroMetaDot()
                 HeroMetaText(text = it)
-                needsPrimaryDot = true
             }
             release?.let {
-                if (needsPrimaryDot) HeroMetaDot()
+                HeroMetaDot()
                 HeroMetaText(text = it)
-                needsPrimaryDot = true
             }
             primaryImdbRating?.let {
-                if (needsPrimaryDot) HeroMetaDot()
+                HeroMetaDot()
                 HeroImdbRating(rating = it)
             }
         }
