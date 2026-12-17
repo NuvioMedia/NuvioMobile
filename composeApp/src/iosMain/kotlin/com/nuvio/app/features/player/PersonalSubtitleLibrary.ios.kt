@@ -13,4 +13,5 @@ internal actual object PersonalSubtitleStorage {
 internal actual fun rememberSeasonSubtitlePicker(
     season: PersonalSubtitleSeason?,
     onImported: (Map<Int, PersonalSubtitleRecord>) -> Unit,
+    onSeasonDeleted: () -> Unit,
 ): (() -> Unit)? = null
