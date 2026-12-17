@@ -15,4 +15,8 @@
     <string name="personal_subtitle_import_success">تم استيراد ترجمات %1$d من الحلقات.</string>
     <string name="personal_subtitle_import_failed">تعذر استيراد ترجمات الموسم. لم تُستبدل المكتبة الحالية.</string>
     <string name="personal_subtitle_cancel">إلغاء</string>
+    <string name="personal_subtitle_delete_season">حذف ترجمات الموسم الشخصية</string>
+    <string name="personal_subtitle_delete_confirm">هل تريد حذف النسخ المستوردة لهذا الموسم؟ لن تُحذف ملفاتك الأصلية أو الفيديوهات المحملة.</string>
+    <string name="personal_subtitle_delete_success">تم حذف ترجمات %1$d من الحلقات.</string>
+    <string name="personal_subtitle_delete_failed">تعذر حذف ترجمات الموسم الشخصية.</string>
 </resources>
