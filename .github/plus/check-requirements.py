@@ -500,16 +500,21 @@ def current_jobs_pass(workflow, jobs):
     return False
 
 
-def unified_quality(repo, head, changed, get=github_get, wait_seconds=5400,
+def unified_quality(repo, head, changed, get=github_get, wait_seconds=5400, retry_seconds=1800,
                     sleep=time.sleep, clock=time.monotonic):
     """One current-candidate verdict, using the existing test workflows, not duplicate builds.
     Missing, failed, cancelled, skipped required jobs never count as green.
+    A failed or cancelled run is not final at once: a flaky job (an emulator that hangs, a plugin
+    download outage) is usually re-run, and the re-run brings the same run back to in progress.
+    So a failure only fails the gate once it has stood for retry_seconds with nothing else pending,
+    or at the deadline. Only a run that then concludes success counts; nothing is relaxed.
     """
     if not SHA.fullmatch(head):
         return ["unified quality: invalid candidate SHA"]
     required = required_current_workflows(repo, changed)
     deadline = clock() + wait_seconds
     completed = {}
+    failed_since = {}
     while True:
         data = get(f"actions/runs?head_sha={head}&per_page=100")
         pending, failures = [], []
@@ -527,19 +532,25 @@ def unified_quality(repo, head, changed, get=github_get, wait_seconds=5400,
                 pending.append(workflow)
                 continue
             if run.get("conclusion") != "success":
-                failures.append(f"{workflow}: run {run['id']} {run.get('conclusion')}")
+                failures.append((workflow, f"{workflow}: run {run['id']} {run.get('conclusion')}"))
                 continue
             jobs = get(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100")["jobs"]
             if not current_jobs_pass(workflow, jobs):
-                failures.append(f"{workflow}: run {run['id']} lacks required successful jobs/steps")
+                failures.append((workflow, f"{workflow}: run {run['id']} lacks required successful jobs/steps"))
                 continue
             completed[workflow] = run["id"]
             print(f"Unified quality: {workflow} PASS run {run['id']} on {head}")
+        now = clock()
+        failing = {workflow for workflow, _ in failures}
+        failed_since = {w: failed_since.get(w, now) for w in failing}
         if failures:
-            return failures
-        if not pending:
+            settled = not pending and all(now - since >= retry_seconds for since in failed_since.values())
+            if settled or now >= deadline:
+                return [problem for _, problem in failures]
+            print("Unified quality: waiting for a re-run of " + ", ".join(sorted(failing)), flush=True)
+        elif not pending:
             return []
-        if clock() >= deadline:
+        elif now >= deadline:
             return ["unified quality: not verified before deadline: " + ", ".join(pending)]
         sleep(min(20, max(0, deadline - clock())))
 

@@ -13,11 +13,15 @@ set -uo pipefail
 blocks="$1"; b14_app="$2"; b14_test="$3"; head_app="$4"; head_test="$5"
 here="$(cd "$(dirname "$0")" && pwd)"
 exec > >(tee -a playback-compare.log) 2>&1
+# Every adb call is bounded, as in download-compare.sh: on Android 9 one call never returned after the
+# head's ExoPlayer block (run 48696214618, 35 minutes of silence until cancelled). A stuck call now
+# fails the block within minutes, never as a pass. One block (install, two 12 s plays) needs far less.
+adb() { timeout "${NUVIO_ADB_TIMEOUT:-300}" adb "$@"; }
 adb wait-for-device
 
 block() {  # block <label> <app> <test>
   local label="$1" app="$2" test_apk="$3" out status=0 env
-  env="$(bash "${here}/device-test-host.sh" "${app}" "${test_apk}")" || { echo "::error::${label}: the device test host could not be set up"; exit 1; }
+  env="$(timeout 900 bash "${here}/device-test-host.sh" "${app}" "${test_apk}")" || { echo "::error::${label}: the device test host could not be set up"; exit 1; }
   eval "${env}"
   adb shell cmd package compile -m speed -f "${NUVIO_TEST_HOST}" > /dev/null 2>&1 || true
   adb shell cmd package compile -m speed -f "${NUVIO_TEST_RUNNER%%/*}" > /dev/null 2>&1 || true
