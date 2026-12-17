@@ -2618,4 +2618,5 @@
     <string name="home_addon_picker_empty">لا توجد إضافات مفعّلة تملك كتالوجات للرئيسية.</string>
     <string name="home_addon_picker_reset">إعادة للرئيسي</string>
     <string name="home_addon_picker_last_active">آخر مصدر مفعّل</string>
+    <string name="home_addon_picker_last_active_detail">آخر مصدر مفعّل — لا يمكن إطفاؤه</string>
 </resources>

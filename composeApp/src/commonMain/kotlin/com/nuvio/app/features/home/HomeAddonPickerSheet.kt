@@ -1,15 +1,18 @@
 package com.nuvio.app.features.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -19,18 +22,21 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
@@ -42,6 +48,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.home_addon_picker_catalogs
 import nuvio.composeapp.generated.resources.home_addon_picker_empty
 import nuvio.composeapp.generated.resources.home_addon_picker_last_active
+import nuvio.composeapp.generated.resources.home_addon_picker_last_active_detail
 import nuvio.composeapp.generated.resources.home_addon_picker_main
 import nuvio.composeapp.generated.resources.home_addon_picker_reset
 import nuvio.composeapp.generated.resources.home_addon_picker_subtitle
@@ -64,6 +71,7 @@ internal fun HomeAddonPickerSheet(onDismiss: () -> Unit) {
     }
     val tokens = MaterialTheme.nuvio
     val lastActiveHint = stringResource(Res.string.home_addon_picker_last_active)
+    val lastActiveDetail = stringResource(Res.string.home_addon_picker_last_active_detail)
 
     NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(modifier = Modifier.padding(horizontal = NuvioTokens.Space.s20, vertical = NuvioTokens.Space.s8)) {
@@ -111,44 +119,89 @@ internal fun HomeAddonPickerSheet(onDismiss: () -> Unit) {
                 )
             }
             pickerState.rows.forEach { row ->
-                val option = row.option
-                val isOn = row.isOn
-                val isLockedLast = row.isLockedLast
-                val title = if (option.isMain) {
-                    stringResource(Res.string.home_addon_picker_main, option.name)
-                } else {
-                    option.name
-                }
-                NuvioBottomSheetActionRow(
-                    title = title + " · " + stringResource(Res.string.home_addon_picker_catalogs, option.catalogCount),
-                    selected = isOn,
-                    modifier = Modifier
-                        .alpha(if (isLockedLast) 0.78f else 1f)
-                        .semantics {
-                            if (isLockedLast) stateDescription = lastActiveHint
+                key(row.option.group, row.isOn) {
+                    HomeAddonPickerRow(
+                        row = row,
+                        lastActiveHint = lastActiveHint,
+                        lastActiveDetail = lastActiveDetail,
+                        onToggle = {
+                            if (!row.isLockedLast) {
+                                HomeAddonFilter.toggle(row.option.group, definitions)
+                            }
                         },
-                    onClick = {
-                        if (!isLockedLast) {
-                            HomeAddonFilter.toggle(option.group, definitions)
-                        }
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = isOn,
-                            enabled = !isLockedLast,
-                            modifier = Modifier.semantics {
-                                if (isLockedLast) stateDescription = lastActiveHint
-                            },
-                            onCheckedChange = {
-                                if (!isLockedLast) {
-                                    HomeAddonFilter.toggle(option.group, definitions)
-                                }
-                            },
-                        )
-                    },
-                )
+                    )
+                }
             }
         }
         Spacer(Modifier.height(NuvioTokens.Space.s16))
+    }
+}
+
+@Composable
+private fun HomeAddonPickerRow(
+    row: HomeAddonFilter.PickerRowState,
+    lastActiveHint: String,
+    lastActiveDetail: String,
+    onToggle: () -> Unit,
+) {
+    val option = row.option
+    val isOn = row.isOn
+    val isLockedLast = row.isLockedLast
+    val tokens = MaterialTheme.nuvio
+    val title = if (option.isMain) {
+        stringResource(Res.string.home_addon_picker_main, option.name)
+    } else {
+        option.name
+    }
+    val rowTitle = title + " · " + stringResource(Res.string.home_addon_picker_catalogs, option.catalogCount)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = NuvioTokens.Space.s8)
+            .heightIn(min = NuvioTokens.Space.s56)
+            .clip(tokens.shapes.compactCard)
+            .background(if (isOn) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent)
+            .semantics {
+                if (isLockedLast) stateDescription = lastActiveHint
+            }
+            .toggleable(
+                value = isOn,
+                enabled = !isLockedLast,
+                role = Role.Switch,
+                onValueChange = { onToggle() },
+            )
+            .padding(horizontal = NuvioTokens.Space.s12, vertical = NuvioTokens.Space.s10),
+        horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s14),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .alpha(if (isLockedLast) 0.72f else 1f),
+        ) {
+            Text(
+                text = rowTitle,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isOn) FontWeight.SemiBold else null,
+                color = tokens.colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isLockedLast) {
+                Text(
+                    text = lastActiveDetail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Switch(
+            checked = isOn,
+            onCheckedChange = null,
+            modifier = Modifier.alpha(if (isLockedLast) 0.6f else 1f),
+        )
     }
 }

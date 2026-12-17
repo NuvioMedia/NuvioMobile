@@ -308,4 +308,29 @@ class HomeAddonFilterTest {
         assertEquals(listOf(true, false), afterReset.rows.map { it.isOn })
         assertEquals(listOf(true, false), afterReset.rows.map { it.isLockedLast })
     }
+
+    @Test
+    fun buildPickerUiStateDistinguishesEnabledDisabledAndLockedRows() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+            def("addon.b", "Addon B", "b1"),
+        )
+
+        // 2 enabled + 1 disabled -> enabled rows are NOT locked
+        val twoEnabled = HomeAddonFilter.buildPickerUiState(defs, setOf("com.linvo.cinemeta", "addon.a"))
+        val cinemetaEnabled = twoEnabled.rows[0]
+        val addonAEnabled = twoEnabled.rows[1]
+        val addonBDisabled = twoEnabled.rows[2]
+        assertTrue(cinemetaEnabled.isOn && !cinemetaEnabled.isLockedLast)
+        assertTrue(addonAEnabled.isOn && !addonAEnabled.isLockedLast)
+        assertTrue(!addonBDisabled.isOn && !addonBDisabled.isLockedLast)
+
+        // 1 enabled (locked) + 2 disabled -> only the single enabled row is locked
+        val oneLocked = HomeAddonFilter.buildPickerUiState(defs, emptySet())
+        val cinemetaLocked = oneLocked.rows[0]
+        val addonADisabled = oneLocked.rows[1]
+        assertTrue(cinemetaLocked.isOn && cinemetaLocked.isLockedLast)
+        assertTrue(!addonADisabled.isOn && !addonADisabled.isLockedLast)
+    }
 }

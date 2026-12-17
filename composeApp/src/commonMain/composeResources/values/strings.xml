@@ -2738,4 +2738,5 @@
     <string name="home_addon_picker_empty">No addons with Home catalogs are enabled.</string>
     <string name="home_addon_picker_reset">Reset to main</string>
     <string name="home_addon_picker_last_active">Last enabled source</string>
+    <string name="home_addon_picker_last_active_detail">Last enabled source — cannot be turned off</string>
 </resources>
