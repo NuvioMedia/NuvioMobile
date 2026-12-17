@@ -162,6 +162,9 @@ fun StreamsScreen(
     val scraperVersionsByAddonId = remember(pluginUiState.scrapers) {
         buildScraperVersionLabelsByAddonId(pluginUiState.scrapers)
     }
+    val scraperVersionsByRepoSource = remember(pluginUiState.scrapers) {
+        buildScraperVersionLabelsByRepoSource(pluginUiState.scrapers)
+    }
     var showPluginBreakdown by remember { mutableStateOf(false) }
     val streamDisplaySettings by remember {
         StreamBadgeSettingsRepository.ensureLoaded()
@@ -347,6 +350,7 @@ fun StreamsScreen(
                 pluginSearchSummary = pluginSearchSummary,
                 onShowPluginBreakdown = { showPluginBreakdown = true },
                 scraperVersionsByAddonId = scraperVersionsByAddonId,
+                scraperVersionsByRepoSource = scraperVersionsByRepoSource,
             )
         }
 
@@ -590,6 +594,7 @@ private fun MobileStreamsLayout(
     pluginSearchSummary: PluginSearchSummary? = null,
     onShowPluginBreakdown: () -> Unit = {},
     scraperVersionsByAddonId: Map<String, String> = emptyMap(),
+    scraperVersionsByRepoSource: Map<Pair<String, String>, String> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val cinematic = backgroundMode == StreamBackgroundMode.Cinematic && heroArtwork != null
@@ -774,6 +779,7 @@ private fun MobileStreamsLayout(
                     resumeProgressFraction = resumeProgressFraction,
                     listState = listState,
                     scraperVersionsByAddonId = scraperVersionsByAddonId,
+                    scraperVersionsByRepoSource = scraperVersionsByRepoSource,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1017,6 +1023,7 @@ internal fun StreamList(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     scraperVersionsByAddonId: Map<String, String> = emptyMap(),
+    scraperVersionsByRepoSource: Map<Pair<String, String>, String> = emptyMap(),
 ) {
     val filteredGroups = uiState.filteredGroups
     val hasGroups = filteredGroups.isNotEmpty()
@@ -1120,7 +1127,8 @@ internal fun StreamList(
                         resumeProgressFraction = resumeProgressFraction,
                         onStreamSelected = onStreamSelected,
                         onStreamLongPress = onStreamLongPress,
-                        versionLabel = scraperVersionsByAddonId[accordionItem.addonId],
+                        versionLabel = scraperVersionsByAddonId[accordionItem.addonId]
+                            ?: scraperVersionsByRepoSource[accordionItem.addonId to accordionItem.sourceName],
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                 }

@@ -67,7 +67,7 @@ class StreamAccordionSectionTest {
     }
 
     @Test
-    fun `versionTag and buildScraperVersionLabelsByAddonId distinguish same-name repo and dev scrapers`() {
+    fun `version labels distinguish same-name repo and dev scrapers in both grouped and ungrouped modes`() {
         val repoScraper = com.nuvio.app.features.plugins.PluginScraper(
             id = "repo:kaa",
             repositoryUrl = "https://example.com/repo.json",
@@ -85,15 +85,20 @@ class StreamAccordionSectionTest {
             repositoryUrl = com.nuvio.app.features.plugins.DEV_SIDELOAD_REPOSITORY_URL,
             version = "v4",
         )
-        val blankRepoScraper = repoScraper.copy(id = "repo:blank", version = "  ")
-        val blankDevScraper = devScraper.copy(id = "dev:Blank", version = "  ")
+        val blankRepoScraper = repoScraper.copy(id = "repo:blank", name = "BlankRepo", version = "  ")
+        val blankDevScraper = devScraper.copy(id = "dev:Blank", name = "BlankDev", version = "  ")
+        val scrapers = listOf(repoScraper, devScraper, blankRepoScraper, blankDevScraper)
 
-        val labels = buildScraperVersionLabelsByAddonId(
-            listOf(repoScraper, devScraper, blankRepoScraper, blankDevScraper),
-        )
-        assertEquals("v3", labels["plugin:repo:kaa"])
-        assertEquals("dev • v4", labels["plugin:dev:KickAssAnime"])
-        assertEquals(null, labels["plugin:repo:blank"])
-        assertEquals("dev", labels["plugin:dev:Blank"])
+        val ungroupedLabels = buildScraperVersionLabelsByAddonId(scrapers)
+        assertEquals("v3", ungroupedLabels["plugin:repo:kaa"])
+        assertEquals("dev • v4", ungroupedLabels["plugin:dev:KickAssAnime"])
+        assertEquals(null, ungroupedLabels["repo:kaa"])
+        assertEquals(null, ungroupedLabels["plugin:repo:blank"])
+        assertEquals("dev", ungroupedLabels["plugin:dev:Blank"])
+
+        val groupedLabels = buildScraperVersionLabelsByRepoSource(scrapers)
+        assertEquals("v3", groupedLabels["plugin-repo:https://example.com/repo.json" to "KickAssAnime"])
+        assertEquals("dev • v4", groupedLabels["plugin-repo:dev://local" to "KickAssAnime"])
+        assertEquals("dev", groupedLabels["plugin-repo:dev://local" to "BlankDev"])
     }
 }

@@ -68,7 +68,14 @@ internal fun buildScraperVersionLabelsByAddonId(scrapers: List<PluginScraper>): 
         scrapers.forEach { scraper ->
             val tag = scraper.versionTag() ?: return@forEach
             put("plugin:${scraper.id}", tag)
-            put(scraper.id, tag)
+        }
+    }
+
+internal fun buildScraperVersionLabelsByRepoSource(scrapers: List<PluginScraper>): Map<Pair<String, String>, String> =
+    buildMap {
+        scrapers.forEach { scraper ->
+            val tag = scraper.versionTag() ?: return@forEach
+            put("plugin-repo:${scraper.repositoryUrl.lowercase()}" to scraper.name, tag)
         }
     }
 
