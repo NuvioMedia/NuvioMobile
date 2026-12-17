@@ -252,7 +252,11 @@ object CollectionEditorRepository {
 
     fun addCatalogSource(catalog: AvailableCatalog) {
         val folder = _uiState.value.editingFolder ?: return
-        val defaultGenre = if (catalog.genreRequired) catalog.genreOptions.firstOrNull() else null
+        val defaultGenre = if (catalog.genreRequired) {
+            catalog.defaultGenre ?: catalog.genreOptions.firstOrNull()
+        } else {
+            null
+        }
         val source = CollectionCatalogSource(
             addonId = catalog.addonId,
             type = catalog.type,
