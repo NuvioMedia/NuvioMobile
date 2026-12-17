@@ -246,4 +246,66 @@ class HomeAddonFilterTest {
             HomeAddonFilter.decodeGroups("""["", "  ", " addon.a "]"""),
         )
     }
+
+    @Test
+    fun buildPickerUiStateReflectsDefaultMultiSingleAndRemovedSelections() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+            def("addon.b", "Addon B", "b1"),
+        )
+
+        val defaultState = HomeAddonFilter.buildPickerUiState(defs, emptySet())
+        assertEquals(1, defaultState.activeCount)
+        assertFalse(defaultState.canReset)
+        assertEquals(listOf(true, false, false), defaultState.rows.map { it.isOn })
+        assertEquals(listOf(true, false, false), defaultState.rows.map { it.isLockedLast })
+
+        val multiState = HomeAddonFilter.buildPickerUiState(defs, setOf("com.linvo.cinemeta", "addon.a"))
+        assertEquals(2, multiState.activeCount)
+        assertTrue(multiState.canReset)
+        assertEquals(listOf(true, true, false), multiState.rows.map { it.isOn })
+        assertEquals(listOf(false, false, false), multiState.rows.map { it.isLockedLast })
+
+        val singleCustomState = HomeAddonFilter.buildPickerUiState(defs, setOf("addon.a"))
+        assertEquals(1, singleCustomState.activeCount)
+        assertTrue(singleCustomState.canReset)
+        assertEquals(listOf(false, true, false), singleCustomState.rows.map { it.isOn })
+        assertEquals(listOf(false, true, false), singleCustomState.rows.map { it.isLockedLast })
+
+        val removedState = HomeAddonFilter.buildPickerUiState(defs, setOf("deleted.addon"))
+        assertEquals(1, removedState.activeCount)
+        assertTrue(removedState.canReset)
+        assertEquals(listOf(true, false, false), removedState.rows.map { it.isOn })
+        assertEquals(listOf(true, false, false), removedState.rows.map { it.isLockedLast })
+    }
+
+    @Test
+    fun buildPickerUiStateUpdatesAfterToggleAndReset() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(emptySet())
+
+        assertTrue(HomeAddonFilter.toggle("addon.a", defs))
+        val afterEnable = HomeAddonFilter.buildPickerUiState(defs, HomeAddonFilter.selectedGroups.value)
+        assertEquals(2, afterEnable.activeCount)
+        assertTrue(afterEnable.canReset)
+        assertEquals(listOf(true, true), afterEnable.rows.map { it.isOn })
+        assertEquals(listOf(false, false), afterEnable.rows.map { it.isLockedLast })
+
+        assertTrue(HomeAddonFilter.toggle("com.linvo.cinemeta", defs))
+        val onlyAddonA = HomeAddonFilter.buildPickerUiState(defs, HomeAddonFilter.selectedGroups.value)
+        assertEquals(1, onlyAddonA.activeCount)
+        assertEquals(listOf(false, true), onlyAddonA.rows.map { it.isOn })
+        assertEquals(listOf(false, true), onlyAddonA.rows.map { it.isLockedLast })
+
+        HomeAddonFilter.resetToMain()
+        val afterReset = HomeAddonFilter.buildPickerUiState(defs, HomeAddonFilter.selectedGroups.value)
+        assertEquals(1, afterReset.activeCount)
+        assertFalse(afterReset.canReset)
+        assertEquals(listOf(true, false), afterReset.rows.map { it.isOn })
+        assertEquals(listOf(true, false), afterReset.rows.map { it.isLockedLast })
+    }
 }

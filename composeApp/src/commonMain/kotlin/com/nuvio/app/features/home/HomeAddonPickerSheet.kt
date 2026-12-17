@@ -20,6 +20,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,8 +59,9 @@ internal fun HomeAddonPickerSheet(onDismiss: () -> Unit) {
             buildHomeCatalogDefinitions(AddonRepository.uiState.value.addons.enabledAddons())
         }
     }
-    val options = HomeAddonFilter.options(definitions)
-    val activeGroups = HomeAddonFilter.activeGroups(definitions)
+    val pickerState = remember(selectedGroups, definitions) {
+        HomeAddonFilter.buildPickerUiState(definitions, selectedGroups)
+    }
     val tokens = MaterialTheme.nuvio
     val lastActiveHint = stringResource(Res.string.home_addon_picker_last_active)
 
@@ -79,7 +81,7 @@ internal fun HomeAddonPickerSheet(onDismiss: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
-                if (selectedGroups.isNotEmpty()) {
+                if (pickerState.canReset) {
                     TextButton(onClick = { HomeAddonFilter.resetToMain() }) {
                         Text(
                             text = stringResource(Res.string.home_addon_picker_reset),
@@ -90,7 +92,7 @@ internal fun HomeAddonPickerSheet(onDismiss: () -> Unit) {
                 }
             }
             Text(
-                text = stringResource(Res.string.home_addon_picker_subtitle, activeGroups.size),
+                text = stringResource(Res.string.home_addon_picker_subtitle, pickerState.activeCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.colors.textSecondary,
             )
@@ -100,7 +102,7 @@ internal fun HomeAddonPickerSheet(onDismiss: () -> Unit) {
                 .heightIn(max = 460.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            if (options.isEmpty()) {
+            if (pickerState.rows.isEmpty()) {
                 Text(
                     text = stringResource(Res.string.home_addon_picker_empty),
                     style = MaterialTheme.typography.bodyMedium,
@@ -108,9 +110,10 @@ internal fun HomeAddonPickerSheet(onDismiss: () -> Unit) {
                     modifier = Modifier.padding(horizontal = NuvioTokens.Space.s20, vertical = NuvioTokens.Space.s16),
                 )
             }
-            options.forEach { option ->
-                val isOn = option.group in activeGroups
-                val isLockedLast = isOn && activeGroups.size <= 1
+            pickerState.rows.forEach { row ->
+                val option = row.option
+                val isOn = row.isOn
+                val isLockedLast = row.isLockedLast
                 val title = if (option.isMain) {
                     stringResource(Res.string.home_addon_picker_main, option.name)
                 } else {

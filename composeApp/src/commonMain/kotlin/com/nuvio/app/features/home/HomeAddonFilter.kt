@@ -91,15 +91,21 @@ object HomeAddonFilter {
     }
 
     /** The groups Home is showing right now (ignores removed addons; falls back to main when empty). */
-    fun activeGroups(definitions: List<HomeCatalogDefinition>): Set<String> {
-        ensureLoaded()
-        val chosen = _selectedGroups.value
-        if (chosen.isNotEmpty()) {
+    fun activeGroups(
+        definitions: List<HomeCatalogDefinition>,
+        selection: Set<String>,
+    ): Set<String> {
+        if (selection.isNotEmpty()) {
             val available = definitions.mapTo(mutableSetOf(), ::groupOf)
-            val valid = chosen.filterTo(linkedSetOf()) { it in available }
+            val valid = selection.filterTo(linkedSetOf()) { it in available }
             if (valid.isNotEmpty()) return valid
         }
         return mainGroup(definitions)?.let(::setOf) ?: emptySet()
+    }
+
+    fun activeGroups(definitions: List<HomeCatalogDefinition>): Set<String> {
+        ensureLoaded()
+        return activeGroups(definitions, _selectedGroups.value)
     }
 
     fun includesMain(definitions: List<HomeCatalogDefinition>): Boolean {
@@ -152,6 +158,40 @@ object HomeAddonFilter {
         val groups = activeGroups(definitions)
         if (groups.isEmpty()) return definitions
         return definitions.filter { groupOf(it) in groups }
+    }
+
+    internal data class PickerRowState(
+        val option: Option,
+        val isOn: Boolean,
+        val isLockedLast: Boolean,
+    )
+
+    internal data class PickerUiState(
+        val rows: List<PickerRowState>,
+        val activeCount: Int,
+        val canReset: Boolean,
+    )
+
+    internal fun buildPickerUiState(
+        definitions: List<HomeCatalogDefinition>,
+        selection: Set<String>,
+    ): PickerUiState {
+        val options = options(definitions)
+        val active = activeGroups(definitions, selection)
+        val locked = active.size <= 1
+        val rows = options.map { option ->
+            val isOn = option.group in active
+            PickerRowState(
+                option = option,
+                isOn = isOn,
+                isLockedLast = isOn && locked,
+            )
+        }
+        return PickerUiState(
+            rows = rows,
+            activeCount = active.size,
+            canReset = selection.isNotEmpty(),
+        )
     }
 
     fun options(definitions: List<HomeCatalogDefinition>): List<Option> {
