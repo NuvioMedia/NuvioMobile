@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -278,6 +279,41 @@ class Gate(unittest.TestCase):
         self.assertTrue(any("plus-ci.yml: run 2 failure" in error for error in errors))
         errors = gate.unified_quality(ROOT, "1" * 40, [], get=fetch, wait_seconds=0)
         self.assertTrue(any("not verified" in error for error in errors))
+
+    def unified_runs(self, states):
+        """A fetch that serves plus-ci.yml run 2 in each state of states, then the last one, and a clock."""
+        served = []
+        now = [0.0]
+
+        def fetch(path):
+            status, conclusion = states[min(len(served), len(states) - 1)]
+            served.append(path)
+            return {"workflow_runs": [{"id": 2, "head_sha": self.first, "status": status,
+                    "conclusion": conclusion, "event": "pull_request",
+                    "path": ".github/workflows/plus-ci.yml",
+                    "head_repository": {"full_name": "Mohammed4421/NuvioMobile"}}]}
+
+        def sleep(seconds):
+            now[0] += max(seconds, 1)
+        return fetch, sleep, (lambda: now[0]), served
+
+    def test_unified_quality_waits_for_the_rerun_of_a_failed_run(self):
+        # A flaky failure that is re-run comes back as in progress; the gate must not stop at the failure.
+        fetch, sleep, clock, served = self.unified_runs(
+            [("completed", "failure"), ("completed", "failure"), ("in_progress", None)])
+        with mock.patch.object(gate, "required_current_workflows", return_value=["plus-ci.yml"]):
+            errors = gate.unified_quality(ROOT, self.first, [], get=fetch, wait_seconds=600,
+                                          retry_seconds=300, sleep=sleep, clock=clock)
+        self.assertEqual(["unified quality: not verified before deadline: plus-ci.yml"], errors)
+        self.assertGreater(len(served), 3)
+
+    def test_unified_quality_fails_once_a_failure_stands_without_a_rerun(self):
+        fetch, sleep, clock, _ = self.unified_runs([("completed", "failure")])
+        with mock.patch.object(gate, "required_current_workflows", return_value=["plus-ci.yml"]):
+            errors = gate.unified_quality(ROOT, self.first, [], get=fetch, wait_seconds=5400,
+                                          retry_seconds=300, sleep=sleep, clock=clock)
+        self.assertEqual(["plus-ci.yml: run 2 failure"], errors)
+        self.assertLess(clock(), 400)
 
     def test_critical_signing_is_not_waived_by_unrelated_green_workflow(self):
         self.assertEqual("plus-ci.yml", gate.LIVE_WORKFLOWS["P6-08"])
