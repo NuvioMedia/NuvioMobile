@@ -10,8 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Persistent, content-addressed, private copies of explicitly imported subtitles. */
-internal class DeviceSubtitleStore(filesDir: File) {
-    private val root = File(filesDir, "local-subtitles")
+internal class DeviceSubtitleStore(filesDir: File, rootName: String = "local-subtitles") {
+    private val root = File(filesDir, rootName)
 
     private fun profileDirectory(profileId: Int) = File(root, profileId.toString())
     private fun workDirectory(target: LocalSubtitleTarget) =
@@ -88,6 +88,11 @@ internal class DeviceSubtitleStore(filesDir: File) {
         profileDirectory(profileId).deleteRecursively()
     }
 
+    /** Only removes a hashed, app-owned episode directory, never a user's original document. */
+    @Synchronized
+    fun removeTarget(target: LocalSubtitleTarget): Boolean =
+        videoDirectory(target).deleteRecursively()
+
     private fun digest(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
@@ -96,7 +101,10 @@ internal actual object DeviceSubtitleStorage {
     @Volatile private var store: DeviceSubtitleStore? = null
 
     @Synchronized
-    fun initialize(context: Context) { if (store == null) store = DeviceSubtitleStore(context.filesDir) }
+    fun initialize(context: Context) {
+        if (store == null) store = DeviceSubtitleStore(context.filesDir)
+        PersonalSubtitleStorage.initialize(context)
+    }
 
     fun requireStore(): DeviceSubtitleStore = checkNotNull(store)
 
@@ -105,5 +113,8 @@ internal actual object DeviceSubtitleStorage {
     actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean =
         withContext(Dispatchers.IO) { store?.validate(target, url) == true }
 
-    actual fun removeProfile(profileId: Int) { store?.removeProfile(profileId) }
+    actual fun removeProfile(profileId: Int) {
+        store?.removeProfile(profileId)
+        PersonalSubtitleStorage.removeProfile(profileId)
+    }
 }

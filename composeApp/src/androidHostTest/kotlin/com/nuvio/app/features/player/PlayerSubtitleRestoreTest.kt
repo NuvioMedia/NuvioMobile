@@ -32,7 +32,7 @@ class PlayerSubtitleRestoreTest {
     @Before
     fun initialize() {
         val context = RuntimeEnvironment.getApplication()
-        listOf("nuvio_player_track_preferences", "nuvio_watch_progress", "nuvio_player_settings").forEach {
+        listOf("nuvio_player_track_preferences", "nuvio_watch_progress", "nuvio_player_settings", "nuvio_personal_subtitle_choices").forEach {
             context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()
         }
         PlayerTrackPreferenceStorage.initialize(context)
@@ -197,6 +197,72 @@ class PlayerSubtitleRestoreTest {
 
         assertEquals(listOf(episodeOneSubtitle.url), controller.subtitleUrls)
     }
+
+    @Test
+    fun personalSubtitleWinsOverSavedRemotePreferenceAndChangesWithEpisode() {
+        // Model a stored remote preference from an earlier player session, not a new
+        // explicit choice made in the very session where the library is restored.
+        runtime().persistAddonSubtitlePreference(episodeOneSubtitle)
+        val runtime = runtime()
+        val key = checkNotNull(runtime.personalSubtitleTarget)
+        assertFalse(PersonalSubtitleStorage.isSuppressed(key), "Fresh episode must not inherit an opt-out")
+        assertFalse(runtime.isUserExplicitSubtitleSelection)
+        assertFalse(runtime.trackPreferenceRestoreApplied)
+        val first = personalSubtitle(1)
+        runtime.deviceSubtitleRestoreTarget = runtime.localSubtitleTarget
+        runtime.deviceSubtitles = listOf(first)
+        runtime.restoredDeviceSubtitle = first
+        runtime.refreshTracks()
+        assertEquals(first.url, (runtime.playerController as RecordingController).subtitleUrls.lastOrNull())
+        val controller = advanceToEpisodeTwo(runtime)
+        val second = personalSubtitle(2)
+        runtime.deviceSubtitleRestoreTarget = runtime.localSubtitleTarget
+        runtime.deviceSubtitles = listOf(second)
+        runtime.restoredDeviceSubtitle = second
+        runtime.refreshTracks()
+        assertEquals(listOf(second.url), controller.subtitleUrls)
+    }
+
+    @Test
+    fun manualOffSuppressesPersonalTrackOnSameEpisode() {
+        val runtime = runtime()
+        val key = checkNotNull(runtime.personalSubtitleTarget)
+        val first = personalSubtitle(1)
+        runtime.deviceSubtitleRestoreTarget = runtime.localSubtitleTarget
+        runtime.deviceSubtitles = listOf(first)
+        runtime.restoredDeviceSubtitle = first
+        runtime.persistInternalSubtitlePreference(null)
+        assertTrue(PersonalSubtitleStorage.isSuppressed(key))
+        val reopened = runtime()
+        reopened.deviceSubtitleRestoreTarget = reopened.localSubtitleTarget
+        reopened.deviceSubtitles = listOf(first)
+        reopened.restoredDeviceSubtitle = first
+        reopened.refreshTracks()
+        val controller = reopened.playerController as RecordingController
+        assertTrue(controller.subtitleUrls.isEmpty())
+        assertEquals(listOf(-1), controller.subtitleSelections)
+        assertFalse(PersonalSubtitleStorage.isSuppressed(key.copy(episode = 2)))
+    }
+
+    @Test
+    fun deletingActivePersonalSubtitleReturnsControlToOrdinarySelection() {
+        val runtime = runtime()
+        val first = personalSubtitle(1)
+        runtime.deviceSubtitleRestoreTarget = runtime.localSubtitleTarget
+        runtime.deviceSubtitles = listOf(first)
+        runtime.restoredDeviceSubtitle = first
+        runtime.refreshTracks()
+        assertTrue(runtime.useCustomSubtitles)
+        runtime.onPersonalSeasonDeleted()
+        assertTrue(runtime.deviceSubtitles.isEmpty())
+        assertFalse(runtime.useCustomSubtitles)
+        assertFalse(runtime.isUserExplicitSubtitleSelection)
+        assertFalse(runtime.trackPreferenceRestoreApplied)
+    }
+
+    private fun personalSubtitle(episode: Int) =
+        PersonalSubtitleRecord("file:///personal-episode-$episode.srt", "Episode $episode.ar.srt", "ar")
+            .toAddonSubtitle("Personal library")
 
     private fun advanceToEpisodeTwo(runtime: PlayerScreenRuntime): RecordingController {
         runtime.switchToEpisodeStream(

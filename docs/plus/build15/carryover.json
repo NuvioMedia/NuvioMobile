@@ -1820,6 +1820,54 @@
         "S19-03"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#166",
+      "state": "REUSE VERIFIED",
+      "area": "Build 22: reviewed upstream Nuvio beta.3–beta.7 integration.",
+      "tests_run": "Required checks passed on 656e79b7, including Nuvio Plus checks 48756597064 and requirements gate 48756596675; merged as 1ac4e96f.",
+      "reusable": "Merged into custom-subtitles.",
+      "to_complete": "Exact release candidate revalidation (S20-02).",
+      "requirements": [
+        "P1-02",
+        "P7-03",
+        "P7-09",
+        "S16-07",
+        "S20-02"
+      ],
+      "changes_app_source": true
+    },
+    {
+      "source": "#170",
+      "state": "INCOMPLETE",
+      "area": "Build 22: personal season subtitle library, offline episode matching, per-episode choices and launcher ANR recovery in the upgrade test.",
+      "tests_run": "Candidate 145828c2: application unit tests, APK build, emulator install/update/launch, device tests, static analysis, download notification and PortKit passed. Release script tests identified missing carryover records; playback comparison and requirements gate not yet verified.",
+      "reusable": "Candidate under review; not yet merged.",
+      "to_complete": "Pass all required checks on the amended candidate; merge and validate release commit; owner device checks.",
+      "requirements": [
+        "P1-02",
+        "P3-01",
+        "P7-03",
+        "P8-05",
+        "P8-10",
+        "S20-02",
+        "S21-01"
+      ],
+      "changes_app_source": true
+    },
+    {
+      "source": "#171",
+      "state": "REUSE VERIFIED",
+      "area": "Build 22: requirements gate tolerates transient failed runs awaiting rerun; bounded adb calls in playback comparison.",
+      "tests_run": "All required workflows passed on 0da8eaa5, including Nuvio Plus checks 50008274549 and requirements gate 50008274268; merged as b2cd276a.",
+      "reusable": "Merged into custom-subtitles.",
+      "to_complete": "Exact release candidate revalidation (S20-02).",
+      "requirements": [
+        "P5-05",
+        "P8-10",
+        "S20-02"
+      ],
+      "changes_app_source": false
     }
   ]
 }

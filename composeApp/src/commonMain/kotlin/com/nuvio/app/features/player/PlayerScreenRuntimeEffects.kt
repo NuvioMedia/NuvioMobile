@@ -241,8 +241,11 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
     }
 
-    LaunchedEffect(localSubtitleTarget) {
+    LaunchedEffect(localSubtitleTarget, personalSubtitleTarget) {
         val target = localSubtitleTarget
+        val personalKey = personalSubtitleTarget
+        val personalRevision = personalSubtitleRevision
+        personalSubtitleDelayKey = null
         deviceSubtitleRestoreTarget = null
         deviceSubtitles = emptyList()
         restoredDeviceSubtitle = null
@@ -262,8 +265,22 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
             PickedLocalSubtitle(url, stored.subtitleName.orEmpty()).toAddonSubtitle(getString(Res.string.subtitle_device_source))
                 .copy(language = stored.subtitleLanguage.orEmpty())
         } else null
-        if (localSubtitleTarget != target || ProfileRepository.activeProfileId != target.profileId ||
-            deviceSubtitleRestoreTarget == target) return@LaunchedEffect
+        val loadedPersonal = personalKey?.let { PersonalSubtitleStorage.load(it) }
+            ?.toAddonSubtitle(getString(Res.string.personal_subtitle_source))
+        if (localSubtitleTarget != target || personalSubtitleTarget != personalKey ||
+            ProfileRepository.activeProfileId != target.profileId) return@LaunchedEffect
+        val personal = loadedPersonal.takeIf { personalRevision == personalSubtitleRevision }
+        // A manual selection made during disk I/O wins. The library entry should still
+        // be available in the picker, without replacing that newer selection.
+        if (deviceSubtitleRestoreTarget == target) {
+            if (personal != null && deviceSubtitles.none { it.isPersonalSubtitle }) {
+                deviceSubtitles = deviceSubtitles + personal
+                if (isUserExplicitSubtitleSelection && selectedAddonSubtitle?.isDeviceSubtitle != true) {
+                    personalKey?.let { PersonalSubtitleStorage.setSuppressed(it, true) }
+                }
+            }
+            return@LaunchedEffect
+        }
         if (restored != null && stored != null) {
             PlayerTrackPreferenceStorage.saveDeviceSubtitle(target.preferenceKey, stored)
             target.clearLegacyDevicePreference()
@@ -276,8 +293,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
                 setSubtitleDelay(0)
             }
         }
-        restoredDeviceSubtitle = restored
-        deviceSubtitles = listOfNotNull(restored)
+        restoredDeviceSubtitle = restored ?: personal?.takeUnless { personalKey == null || PersonalSubtitleStorage.isSuppressed(personalKey) }
+        deviceSubtitles = listOfNotNull(restored, personal).distinctBy { it.url }
         deviceSubtitleRestoreTarget = target
         trackPreferenceRestoreApplied = false
         if (playerController != null && !playbackSnapshot.isLoading) refreshTracks()

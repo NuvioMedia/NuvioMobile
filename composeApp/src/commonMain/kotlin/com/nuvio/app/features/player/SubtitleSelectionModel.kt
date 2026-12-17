@@ -80,12 +80,13 @@ internal fun buildSubtitleLanguageItems(
 
     val preferredOrder = preferredLanguages.mapNotNull { it.toPreferredSubtitleKey() }.distinct()
     val preferredKeys = preferredOrder.toSet()
+    val personalKeys = addonSubtitles.filter { it.isPersonalSubtitle }.map { subtitleLanguageKey(it.language) }.toSet()
     val visibleEntries = counts.entries.filter { entry ->
         !showOnlyPreferredLanguages ||
             preferredKeys.isEmpty() ||
             entry.key in preferredKeys ||
             entry.key == selectedLanguageKey ||
-            entry.key == SubtitleUnknownLanguageKey
+            entry.key == SubtitleUnknownLanguageKey || entry.key in personalKeys
     }
     val sortedEntries = visibleEntries.sortedWith(
         compareBy<Map.Entry<String, Int>>(

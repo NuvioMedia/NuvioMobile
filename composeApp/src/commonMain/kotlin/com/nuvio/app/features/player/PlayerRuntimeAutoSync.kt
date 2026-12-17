@@ -44,6 +44,8 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
         if (localSubtitleTarget != target || activePlaybackIdentity != identity || playerController !== controller ||
             com.nuvio.app.features.profiles.ProfileRepository.activeProfileId != target.profileId
         ) return@setAutoSyncAppliedListener
+        // An in-flight network result must never replace a personal or manually loaded local track.
+        if (selectedAddonSubtitle?.isDeviceSubtitle == true) return@setAutoSyncAppliedListener
         val appliedSubtitle = addonSubtitles.firstOrNull { it.url == subtitleUrl }
         selectedAddonSubtitleId = appliedSubtitle?.selectionKey ?: subtitleUrl
         selectedSubtitleIndex = -1
