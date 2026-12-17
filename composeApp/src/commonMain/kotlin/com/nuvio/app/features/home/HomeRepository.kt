@@ -271,7 +271,7 @@ object HomeRepository {
         lastPublishedCatalogHeroEmpty = snapshot.heroEnabled && catalogHeroItems.isEmpty()
         val heroItems = if (snapshot.heroEnabled) {
             catalogHeroItems.ifEmpty {
-                if (HomeAddonFilter.selectedGroup.value != null) emptyList() else cachedCollectionHeroItems
+                if (HomeAddonFilter.selectedGroups.value.isNotEmpty()) emptyList() else cachedCollectionHeroItems
             }
         } else {
             emptyList()

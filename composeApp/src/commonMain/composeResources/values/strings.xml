@@ -2732,8 +2732,10 @@
     <string name="hero_type_movie">Movie</string>
     <string name="hero_type_series">Series</string>
     <string name="home_addon_picker_title">Home catalogs</string>
-    <string name="home_addon_picker_subtitle">Show another addon's catalogs on Home. Turn it off to return to the main catalogs.</string>
+    <string name="home_addon_picker_subtitle">%1$d enabled · Choose which addons appear on Home.</string>
     <string name="home_addon_picker_main">Main · %1$s</string>
     <string name="home_addon_picker_catalogs">%1$d catalogs</string>
     <string name="home_addon_picker_empty">No addons with Home catalogs are enabled.</string>
+    <string name="home_addon_picker_reset">Reset to main</string>
+    <string name="home_addon_picker_last_active">Last enabled source</string>
 </resources>

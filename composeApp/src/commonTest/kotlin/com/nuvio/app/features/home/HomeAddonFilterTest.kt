@@ -105,4 +105,87 @@ class HomeAddonFilterTest {
         HomeAddonFilter.setSelectedGroupForTest("other.addon")
         assertFalse(HomeAddonFilter.isMainPending(defs, addons, nowMsForTest = 1_000L))
     }
+
+    @Test
+    fun multiSelectAppliesMultipleAddons() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+            def("addon.b", "Addon B", "b1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("com.linvo.cinemeta", "addon.b"))
+
+        assertEquals(setOf("com.linvo.cinemeta", "addon.b"), HomeAddonFilter.activeGroups(defs))
+        assertEquals(listOf("top", "b1"), HomeAddonFilter.apply(defs).map { it.catalogId })
+    }
+
+    @Test
+    fun preventsTurningOffLastActiveAddon() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("addon.a"))
+
+        assertFalse(HomeAddonFilter.toggle("addon.a", defs))
+        assertEquals(setOf("addon.a"), HomeAddonFilter.activeGroups(defs))
+    }
+
+    @Test
+    fun ignoresRemovedAddonsAndFallsBackToMainWhenNoneRemain() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("addon.a", "deleted.addon"))
+        assertEquals(setOf("addon.a"), HomeAddonFilter.activeGroups(defs))
+        assertEquals(listOf("a1"), HomeAddonFilter.apply(defs).map { it.catalogId })
+
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("deleted.one", "deleted.two"))
+        assertEquals(setOf("com.linvo.cinemeta"), HomeAddonFilter.activeGroups(defs))
+        assertEquals(listOf("top"), HomeAddonFilter.apply(defs).map { it.catalogId })
+    }
+
+    @Test
+    fun defaultSelectionShowsOnlyMainAddon() {
+        val defs = listOf(
+            def("addon.a", "Addon A", "a1"),
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.b", "Addon B", "b1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(emptySet())
+
+        assertEquals(setOf("com.linvo.cinemeta"), HomeAddonFilter.activeGroups(defs))
+        assertEquals(listOf("top"), HomeAddonFilter.apply(defs).map { it.catalogId })
+    }
+
+    @Test
+    fun resetToMainClearsSelectionAndRestoresMainOnly() {
+        val defs = listOf(
+            def("com.linvo.cinemeta", "Cinemeta", "top"),
+            def("addon.a", "Addon A", "a1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("com.linvo.cinemeta", "addon.a"))
+        assertEquals(listOf("top", "a1"), HomeAddonFilter.apply(defs).map { it.catalogId })
+
+        HomeAddonFilter.resetToMain()
+        assertTrue(HomeAddonFilter.selectedGroups.value.isEmpty())
+        assertEquals(listOf("top"), HomeAddonFilter.apply(defs).map { it.catalogId })
+    }
+
+    @Test
+    fun multiSelectPreservesDefinitionOrder() {
+        val defs = listOf(
+            def("addon.first", "First", "first_1"),
+            def("com.linvo.cinemeta", "Cinemeta", "main_1"),
+            def("addon.first", "First", "first_2"),
+            def("addon.last", "Last", "last_1"),
+        )
+        HomeAddonFilter.setSelectedGroupsForTest(setOf("addon.last", "addon.first"))
+
+        assertEquals(
+            listOf("first_1", "first_2", "last_1"),
+            HomeAddonFilter.apply(defs).map { it.catalogId },
+        )
+    }
 }

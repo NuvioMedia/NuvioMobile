@@ -7,6 +7,7 @@ import com.nuvio.app.core.storage.ProfileScopedKey
 actual object HomeCatalogSettingsStorage {
     private const val preferencesName = "nuvio_home_catalog_settings"
     private const val payloadKey = "catalog_settings_payload"
+    private const val addonFilterKey = "home_addon_filter_groups"
 
     private var preferences: SharedPreferences? = null
 
@@ -21,6 +22,19 @@ actual object HomeCatalogSettingsStorage {
         preferences
             ?.edit()
             ?.putString(ProfileScopedKey.of(payloadKey), payload)
+            ?.apply()
+    }
+
+    actual fun loadAddonFilterGroups(): String? =
+        preferences?.getString(ProfileScopedKey.of(addonFilterKey), null)
+
+    actual fun saveAddonFilterGroups(payload: String?) {
+        preferences
+            ?.edit()
+            ?.apply {
+                val key = ProfileScopedKey.of(addonFilterKey)
+                if (payload == null) remove(key) else putString(key, payload)
+            }
             ?.apply()
     }
 }

@@ -2612,8 +2612,10 @@
     <string name="hero_type_movie">فيلم</string>
     <string name="hero_type_series">مسلسل</string>
     <string name="home_addon_picker_title">كتالوجات الرئيسية</string>
-    <string name="home_addon_picker_subtitle">اعرض كتالوجات إضافة أخرى في الرئيسية. أطفئها للرجوع إلى الكتالوج الرئيسي.</string>
+    <string name="home_addon_picker_subtitle">%1$d مفعّلة · اختر الإضافات التي تظهر كتالوجاتها في الرئيسية.</string>
     <string name="home_addon_picker_main">الرئيسي · %1$s</string>
     <string name="home_addon_picker_catalogs">%1$d كتالوج</string>
     <string name="home_addon_picker_empty">لا توجد إضافات مفعّلة تملك كتالوجات للرئيسية.</string>
+    <string name="home_addon_picker_reset">إعادة للرئيسي</string>
+    <string name="home_addon_picker_last_active">آخر مصدر مفعّل</string>
 </resources>
