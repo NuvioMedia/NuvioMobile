@@ -171,6 +171,26 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Preinstall Android system image
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -o pipefail
+          image="system-images;android-${API};google_apis;x86_64"
+          for attempt in 1 2; do
+            if timeout --kill-after=10s 300s sdkmanager --install "${image}" --channel=0 2>&1 | tee sdk-image.log; then
+              if ! grep -Fq 'Error on ZipFile unknown archive' sdk-image.log; then
+                exit 0
+              fi
+            elif ! grep -Fq 'Error on ZipFile unknown archive' sdk-image.log; then
+              exit 1
+            fi
+            if [[ "${attempt}" == 1 ]]; then
+              echo "::warning::Android SDK downloaded an unreadable image archive. Retrying setup once, before playback."
+            fi
+          done
+          exit 1
+
       - name: Play in alternating blocks
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

@@ -26,7 +26,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      actions: read  # the evidence check reads earlier transfer-test runs
     steps:
       - name: Check out
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -124,11 +123,9 @@ jobs:
             lazy-key-collisions,subtitle-parser-worst-case,playback-credential-tls \
             com.nuvio.app.core.ui.DuplicateSafeLazyKeysTest,com.nuvio.app.features.player.SubtitleParserWorstCaseTest,com.nuvio.app.features.player.PlaybackTlsTest,com.nuvio.app.features.player.PlaybackRedirectCredentialsTest
 
-      - name: Evidence of verified features
-        if: steps.affected.outputs.run == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I portkit/portkit.py check-evidence
+      # plus-build.yml validates compatibility evidence as a separate required check.
+      # This workflow produces that evidence, so it must be able to finish before the
+      # compatibility record can point to this run.
 
       - name: Report
         if: always() && steps.affected.outputs.run == 'true'
