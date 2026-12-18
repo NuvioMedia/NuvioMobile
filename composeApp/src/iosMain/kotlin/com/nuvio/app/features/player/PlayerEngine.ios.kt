@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.autosync.AutoSyncMpvCoordinator
 import com.nuvio.app.features.autosync.AutoSyncMpvEngineController
+import com.nuvio.app.features.audiosync.AudioSyncNativeRegistry
 import com.nuvio.app.features.audiosync.createIosAudioSyncFallback
 import com.nuvio.app.features.autosync.IosAutoSyncMpvPlatform
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -338,6 +339,7 @@ actual fun PlatformPlayerSurface(
                     getSubtitleHeaders = subtitleHeaders,
                 )
             },
+            canUseAudioFallback = { AudioSyncNativeRegistry.bridge != null },
         )
     }
     DisposableEffect(autoSyncCoordinator) {

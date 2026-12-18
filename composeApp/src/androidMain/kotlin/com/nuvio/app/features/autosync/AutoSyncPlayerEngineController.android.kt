@@ -78,6 +78,11 @@ internal class AutoSyncPlayerEngineController(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
     ) = coordinator.setAppliedListener(listener)
 
+    override fun setAutoSyncOverrides(overrides: Map<String, AutoSyncOverride>) =
+        coordinator.setOverrides(overrides)
+
+    override fun canSyncToAudio(url: String): Boolean = coordinator.canSyncToAudio(url)
+
     override fun setSubtitleUri(url: String) =
         coordinator.attachWithoutAutoSync(url, base::setSubtitleUri)
 
