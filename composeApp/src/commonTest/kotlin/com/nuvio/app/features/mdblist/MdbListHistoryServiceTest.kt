@@ -65,6 +65,36 @@ class MdbListHistoryServiceTest {
     }
 
     @Test
+    fun `marking watched drops the paused playback it covers so unwatching cannot bring it back`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        val other = mdbListTestPlayback().copy(id = 8, media = mdbListTestMovie(2).media)
+        harness.seed(harness.snapshot().copy(playback = listOf(mdbListTestPlayback(), other)))
+        harness.http.reply(body = """{"updated":{"movies":1}}""")
+        harness.http.reply(body = """{"deleted":{"movies":1},"not_found":{}}""")
+
+        service(harness).add(harness.repository.currentScope(), listOf(item(1)))
+        service(harness).remove(harness.repository.currentScope(), listOf(item(1).media))
+
+        assertEquals(listOf(8L), harness.repository.currentSnapshot()?.playback?.map { it.id })
+        assertTrue(MdbListSyncBucket.PLAYBACK in harness.repository.currentSnapshot()!!.invalidatedBuckets)
+    }
+
+    @Test
+    fun `marking a show watched drops the paused playback of its episodes`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        val episode = mdbListTestPlayback().copy(type = MdbListItemType.EPISODE, season = 1, episode = 2)
+        harness.seed(harness.snapshot().copy(playback = listOf(episode)))
+        harness.http.reply(body = """{"updated":{"shows":1}}""")
+
+        service(harness).add(
+            harness.repository.currentScope(),
+            listOf(TrackingHistoryItem(TrackingMediaReference(TrackingMediaKind.SHOW, "Show 1", ids = TrackingExternalIds(imdb = "tt1"))))
+        )
+
+        assertTrue(harness.repository.currentSnapshot()?.playback?.isEmpty() == true)
+    }
+
+    @Test
     fun `removing history keeps paused playback and never calls clear or list endpoints`() = runTest {
         val harness = MdbListSyncTestHarness(backgroundScope)
         harness.seed(harness.snapshot().copy(playback = listOf(mdbListTestPlayback(timestamp = "2026-09-06T01:00:00Z"))))
