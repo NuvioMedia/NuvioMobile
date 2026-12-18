@@ -150,6 +150,7 @@
         "commonMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleLibrary.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatching.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/SubtitleSelectionModel.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/PlayerSubtitleRouting.android.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleLibrary.ios.kt"
       ],
       "depends": [
@@ -171,6 +172,7 @@
       ],
       "test_files": [
         "commonTest/kotlin/com/nuvio/app/features/player/LocalSubtitleFormatTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/player/SubtitleSelectionModelTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/DeviceSubtitleCacheTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/LocalSubtitleSyncCuesTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerEngineSwitchTrackPreferenceTest.kt",
