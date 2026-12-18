@@ -3,6 +3,7 @@
     <string name="compose_settings_page_usenet">Usenet</string>
     <string name="settings_licenses_attributions_usenet_title">Μηχανή Usenet του Nuvio</string>
     <string name="settings_licenses_attributions_usenet_body">Πραγματοποιεί ροή κυκλοφοριών NZB από τους παρόχους NNTP σας. Λειτουργεί ως ξεχωριστό πρόγραμμα σε αυτή τη συσκευή· οι σημειώσεις τρίτων περιλαμβάνονται στην εφαρμογή.</string>
+    <string name="settings_licenses_attributions_usenet_body_ios">Πραγματοποιεί ροή κυκλοφοριών NZB από τους παρόχους NNTP σας. Είναι ενσωματωμένη στην εφαρμογή· οι σημειώσεις τρίτων βρίσκονται στο αποθετήριό της.</string>
     <string name="settings_licenses_attributions_usenet_license">GNU General Public License v3.0</string>
     <string name="settings_integrations_usenet_description">Πάροχοι, indexers, αναπαραγωγή και διαγνωστικά</string>
     <string name="usenet_builtin_addon_title">Ενσωματωμένο Usenet</string>
@@ -113,6 +114,8 @@
     <string name="usenet_indexer_fallback_description">Ανενεργό: αναζητούνται όλοι οι indexers. Ενεργό: οι indexers χαμηλότερης προτεραιότητας αναζητούνται μόνο όταν οι υψηλότεροι δεν βρίσκουν τίποτα, εξοικονομώντας API hits.</string>
     <string name="usenet_hide_duplicates">Απόκρυψη επαναλαμβανόμενων κυκλοφοριών</string>
     <string name="usenet_hide_duplicates_description">Εμφάνιση μία φορά μιας κυκλοφορίας που βρήκαν πολλοί indexers, από τον indexer με την υψηλότερη προτεραιότητα.</string>
+    <string name="usenet_stream_formatter">Χρήση μορφοποίησης Debrid</string>
+    <string name="usenet_stream_formatter_description">Εμφάνιση κάθε αποτελέσματος με τα πρότυπα από τις Συνδεδεμένες υπηρεσίες → Μορφοποίηση, όπως οι πηγές Debrid, αντί για τις συνηθισμένες λεπτομέρειές του.</string>
     <string name="usenet_show_release_names">Εμφάνιση ονομάτων κυκλοφοριών</string>
     <string name="usenet_show_release_names_description">Εμφάνιση του ονόματος κυκλοφορίας κάθε αποτελέσματος πάνω από τις λεπτομέρειές του. Αν είναι κρυφό, οι λεπτομέρειες τελειώνουν με την ομάδα κυκλοφορίας.</string>
     <string name="usenet_progressive_results">Εμφάνιση αποτελεσμάτων καθώς απαντά κάθε indexer</string>

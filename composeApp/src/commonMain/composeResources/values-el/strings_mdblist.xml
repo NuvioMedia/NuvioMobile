@@ -2,6 +2,8 @@
     <string name="settings_mdb_ratings_credentials_required">Συνδέστε το MDBList στην Παρακολούθηση ή εισαγάγετε ένα κλειδί API για λήψη αξιολογήσεων.</string>
     <string name="settings_mdb_ratings_key_override_description">Ένα κλειδί API υπερισχύει του συνδεδεμένου λογαριασμού σας για τις αξιολογήσεις. Καθαρίστε το και αποθηκεύστε για να χρησιμοποιηθεί ξανά ο συνδεδεμένος λογαριασμός.</string>
     <string name="settings_mdb_ratings_connected_account">Χρήση συνδεδεμένου λογαριασμού</string>
+    <string name="settings_mdb_rating_order_description">Οι πρώτες 3 ενεργοποιημένες και διαθέσιμες αξιολογήσεις εμφανίζονται στο Hero της αρχικής οθόνης. Σύρετε τη λαβή για να αλλάξετε τη σειρά τους.</string>
+    <string name="settings_mdb_rating_reorder">Αναδιάταξη παρόχου αξιολογήσεων</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">Η λίστα παρακολούθησης και οι στατικές λίστες ταινιών και σειρών σας.</string>
     <string name="settings_mdblist_progress_description">Ιστορικό παρακολούθησης, πρόοδος συνέχισης και Επόμενο από το MDBList.</string>
