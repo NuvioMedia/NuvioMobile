@@ -404,6 +404,10 @@ LIVE_WORKFLOWS = {
 CORE_WORKFLOWS = ("plus-ci.yml", "static-analysis.yml", "nuvio-device-tests.yml",
                   "download-notification-test.yml", "portkit.yml")
 COMPARE_WORKFLOWS = ("playback-compare.yml", "download-compare.yml")
+PORTKIT_TRANSFER_STEPS = (
+    "Plan checks", "Portable features into upstream 1.0.0",
+    "Portable features into fork fixture A",
+)
 
 
 def workflow_jobs_pass(workflow, jobs):
@@ -418,10 +422,9 @@ def workflow_jobs_pass(workflow, jobs):
         return (passed("Build the debug app and its device tests", ["Build", "Keep the APKs"])
                 and all(passed(f"Nuvio device tests (Android {api})", ["Run"]) for api in (28, 34, 36)))
     if workflow == "portkit.yml":
-        return passed("Transfer, build and test (upstream and a fork)", [
-            "Plan checks", "Portable features into upstream 1.0.0",
-            "Portable features into fork fixture A", "Evidence of verified features",
-        ])
+        # The transfer run produces evidence. Its independent verifier remains
+        # mandatory in plus-ci.yml for the same current candidate.
+        return passed("Transfer, build and test (upstream and a fork)", PORTKIT_TRANSFER_STEPS)
     if workflow in COMPARE_WORKFLOWS:
         playback = workflow == "playback-compare.yml"
         baseline = ("Build 14 (release tag custom-14) with the head's playback test" if playback
@@ -493,9 +496,7 @@ def current_jobs_pass(workflow, jobs):
             continue
         steps = {s.get("name"): s.get("conclusion") for s in job.get("steps", [])}
         if (steps.get("Does this pull request touch PortKit or a feature it tests?") == "success"
-                and all(steps.get(s) == "skipped" for s in (
-                    "Plan checks", "Portable features into upstream 1.0.0",
-                    "Portable features into fork fixture A", "Evidence of verified features"))):
+                and all(steps.get(s) == "skipped" for s in PORTKIT_TRANSFER_STEPS)):
             return True
     return False
 
