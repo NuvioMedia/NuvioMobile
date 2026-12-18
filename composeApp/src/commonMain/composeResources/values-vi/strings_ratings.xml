@@ -14,4 +14,5 @@
     <string name="settings_tracking_ratings_off_description">Ẩn nút đánh giá.</string>
     <string name="settings_tracking_ratings_simkl_description">Đánh giá phim và chương trình. Đánh giá một nội dung chưa có trong danh sách Simkl của bạn sẽ thêm nội dung đó vào danh sách.</string>
     <string name="settings_tracking_ratings_mdblist_description">Đánh giá phim, chương trình và tập phim.</string>
+    <string name="settings_tracking_ratings_trakt_description">Đánh giá phim, chương trình và tập phim</string>
 </resources>

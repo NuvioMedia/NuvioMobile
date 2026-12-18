@@ -114,6 +114,8 @@
     <string name="usenet_indexer_fallback_description">Tắt: mọi trình chỉ mục đều được tìm kiếm. Bật: các trình chỉ mục ưu tiên thấp hơn chỉ được tìm kiếm khi các trình chỉ mục ưu tiên cao hơn không tìm thấy kết quả, giúp tiết kiệm lượt gọi API.</string>
     <string name="usenet_hide_duplicates">Ẩn bản phát hành trùng lặp</string>
     <string name="usenet_hide_duplicates_description">Hiển thị một bản phát hành được nhiều trình chỉ mục tìm thấy chỉ một lần, từ trình chỉ mục có mức ưu tiên cao nhất.</string>
+    <string name="usenet_stream_formatter">Sử dụng định dạng Debrid</string>
+    <string name="usenet_stream_formatter_description">Hiển thị từng kết quả theo các mẫu trong Dịch vụ liên kết → Định dạng, giống như nguồn Debrid, thay vì chi tiết thông thường.</string>
     <string name="usenet_show_release_names">Hiển thị tên bản phát hành</string>
     <string name="usenet_show_release_names_description">Hiển thị tên bản phát hành của từng kết quả phía trên chi tiết. Khi ẩn, nhóm phát hành được hiển thị ở cuối chi tiết.</string>
     <string name="usenet_progressive_results">Hiển thị kết quả ngay khi từng trình chỉ mục phản hồi</string>
