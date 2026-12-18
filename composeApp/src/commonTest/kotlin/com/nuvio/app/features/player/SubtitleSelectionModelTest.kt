@@ -149,6 +149,20 @@ class SubtitleSelectionModelTest {
     }
 
     @Test
+    fun browsingArabicKeepsTheImportedFileAndBothProviderTracks() {
+        val device = addonSubtitle("ar", "ar", url = "file:///captions/ar.srt")
+        val first = addonSubtitle("ar", "ar", url = "https://example.com/ar-first.srt")
+        val second = addonSubtitle("ar", "ar", url = "https://example.com/ar-second.srt")
+        val english = addonSubtitle("en", "en", url = "https://example.com/en.srt")
+        val tracks = listOf(device, first, second, english, first)
+
+        val arabic = buildSubtitleSelectionOptions("ar", emptyList(), tracks)
+        assertEquals(listOf(device, first, second), arabic.map { (it as SubtitleSelectionOption.Addon).subtitle })
+        assertEquals(english, tracks.findSelectedAddon(english.selectionKey))
+        assertEquals(second, tracks.findSelectedAddon(second.selectionKey))
+    }
+
+    @Test
     fun structureKeyIgnoresSelectionSoTheListDoesNotRebuildOnToggle() {
         val unselected = subtitleTrack(index = 0, language = "en", label = "English")
         val selected = unselected.copy(isSelected = true)

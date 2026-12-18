@@ -173,10 +173,10 @@ fun SubtitleModal(
     }
 
     LaunchedEffect(playbackLanguageKey, playbackOptionId) {
-        if (playbackOptionId != null || playbackLanguageKey == SubtitleOffLanguageKey) {
-            activeLanguageKey = playbackLanguageKey
-            pendingOptionId = playbackOptionId
-        }
+        // A track reload can briefly report no selection. Leave the language rail where
+        // the user was browsing, so the remaining tracks can still be selected.
+        if (playbackOptionId != null) activeLanguageKey = playbackLanguageKey
+        pendingOptionId = playbackOptionId
     }
 
     PlayerOverlayScaffold(

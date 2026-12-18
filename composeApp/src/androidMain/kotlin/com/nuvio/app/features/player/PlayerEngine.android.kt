@@ -1136,7 +1136,9 @@ private fun ExoPlayerSurface(
                 }
 
                 override fun getSubtitleTracks(): List<SubtitleTrack> {
-                    val tracks = exoPlayer.extractSubtitleTracks(context)
+                    // Sideloaded tracks already have an entry in the external subtitle picker.
+                    // Keep engine indices for the remaining tracks.
+                    val tracks = exoPlayer.extractSubtitleTracks(context).filterNot { isSideloadedAddonSubtitleTrack(it.id) }
                     Log.d(TAG, "getSubtitleTracks: found ${tracks.size} tracks")
                     tracks.forEach { t ->
                         Log.d(TAG, "  track idx=${t.index} id=${t.id} label='${t.label}' lang=${t.language} selected=${t.isSelected}")
@@ -1179,6 +1181,7 @@ private fun ExoPlayerSurface(
                 override fun setSubtitleUri(url: String) {
                     Log.d(TAG, "setSubtitleUri: url=${url.redactedForLogs()}")
                     subtitleSelectionJob?.cancel()
+                    pendingSubtitleTrackIndex.clear()
                     if (sidecarController.canAttachAddonSubtitleViaSidecar(url, useLibass)) {
                         Log.d(TAG, "setSubtitleUri: using buffer-preserving sidecar for url=${url.redactedForLogs()}")
                         val headers = externalSubtitles.firstOrNull { it.url == url }?.headers.orEmpty()
@@ -1196,6 +1199,7 @@ private fun ExoPlayerSurface(
                             return
                         }
                     }
+                    sidecarController.stopSidecarAddonSubtitle(clearView = true)
                     subtitleSelectionJob = coroutineScope.launch {
                         val currentPosition = exoPlayer.currentPosition
                         // isPlaying is false while buffering or right after a seek; playWhenReady is the user's intent
@@ -1276,7 +1280,10 @@ private fun ExoPlayerSurface(
                     val currentMediaItem = exoPlayer.currentMediaItem ?: return
                     if (currentMediaItem.localConfiguration?.subtitleConfigurations?.isNotEmpty() == true) {
                         pendingSubtitleTrackIndex.clear()
-                        pendingSubtitleTrackIndex.add(trackIndex)
+                        val builtInIndex = exoPlayer.extractSubtitleTracks(context)
+                            .filterNot { isSideloadedAddonSubtitleTrack(it.id) }
+                            .indexOfFirst { it.index == trackIndex }
+                        pendingSubtitleTrackIndex.add(builtInIndex)
                         preserveAudioSelectionForReload("clearExternalSubtitleAndSelect")
                         val newMediaItem = currentMediaItem.buildUpon()
                             .setSubtitleConfigurations(emptyList())

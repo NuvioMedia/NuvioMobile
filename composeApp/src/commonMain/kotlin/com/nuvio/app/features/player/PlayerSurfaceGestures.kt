@@ -396,11 +396,11 @@ internal const val VideoZoomMin = 1f
 internal const val VideoZoomMax = 4f
 private const val VideoZoomSnapToOriginal = 0.08f
 private const val VideoZoomPinchDamping = 0.6f
-private const val HorizontalSeekCurve = 1.6f
+private const val HorizontalSeekCurve = 1.3f
 
 /**
  * Seek offset for a horizontal swipe of [dx] pixels on a surface [width] wide. The curve keeps
- * short swipes fine (a tenth of the width is 3 seconds in a film, half the width 40 seconds)
+ * short swipes fine (a tenth of the width is 6 seconds in a film, half the width 49 seconds)
  * while a full-width swipe still reaches 1, 1.5 or 2 minutes depending on the length of the
  * video, as before. It used to be linear: a tenth of the width jumped 12 seconds, half the
  * width a whole minute. Whole seconds only.
