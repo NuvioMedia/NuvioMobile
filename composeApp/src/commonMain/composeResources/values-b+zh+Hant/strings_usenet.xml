@@ -114,6 +114,8 @@
 	<string name="usenet_indexer_fallback_description">關閉：搜尋每個索引器。開啟：僅在較高優先順序找不到任何結果時才搜尋較低優先順序的索引器，以節省 API 次數。</string>
 	<string name="usenet_hide_duplicates">隱藏重複發佈</string>
 	<string name="usenet_hide_duplicates_description">由多個索引器找到的發佈只顯示一次，取自優先順序最高的索引器。</string>
+	<string name="usenet_stream_formatter">使用 Debrid 格式</string>
+	<string name="usenet_stream_formatter_description">以「已連接服務 → 格式」中的範本顯示每個結果，如同 Debrid 來源，而非其通常的詳細資料。</string>
 	<string name="usenet_show_release_names">顯示發佈名稱</string>
 	<string name="usenet_show_release_names_description">在每個結果的詳細資料上方顯示其發佈名稱。隱藏時，詳細資料以發佈群組結尾。</string>
 	<string name="usenet_progressive_results">在每個索引器回應時顯示結果</string>
