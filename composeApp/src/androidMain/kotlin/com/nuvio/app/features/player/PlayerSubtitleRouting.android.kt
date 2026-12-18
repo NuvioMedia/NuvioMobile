@@ -29,8 +29,13 @@ internal fun markedSubtitleUri(url: String): Uri {
  * selected track (`"1:" + id`) with the track it renders (`id`), so a sideloaded track without an
  * id is never rendered. Same scheme as NuvioTV's `buildAddonSubtitleTrackId`.
  */
+private const val ADDON_SUBTITLE_TRACK_PREFIX = "nuvio_addon_subtitle:"
+
 internal fun addonSubtitleTrackId(url: String): String =
-    "nuvio_addon_subtitle:${url.hashCode().toUInt().toString(16)}"
+    "$ADDON_SUBTITLE_TRACK_PREFIX${url.hashCode().toUInt().toString(16)}"
+
+internal fun isSideloadedAddonSubtitleTrack(id: String): Boolean =
+    id.startsWith(ADDON_SUBTITLE_TRACK_PREFIX) || id.substringAfter(':').startsWith(ADDON_SUBTITLE_TRACK_PREFIX)
 
 /** The original URL of a marked subtitle URI, keeping its query encoding; null when not marked. */
 internal fun Uri.withoutSubtitleMarker(): Uri? {
