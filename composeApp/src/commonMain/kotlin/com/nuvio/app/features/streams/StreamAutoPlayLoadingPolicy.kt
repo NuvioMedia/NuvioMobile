@@ -23,7 +23,9 @@ internal fun StreamsUiState.shouldUseLandscapeAutoPlayLoading(
         requestToken == expectedRequestToken &&
         autoPlayDecided &&
         isDirectAutoPlayFlow &&
-        showDirectAutoPlayOverlay
+        showDirectAutoPlayOverlay &&
+        // A nuvio:// link opens a page in the app, not the player: no need to rotate.
+        autoPlayStream?.shouldOpenExternally != true
 
 internal fun List<AddonStreamGroup>.areAutoPlaySourcesLoaded(
     source: StreamAutoPlaySource,
