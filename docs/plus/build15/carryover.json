@@ -1868,6 +1868,41 @@
         "S20-02"
       ],
       "changes_app_source": false
+    },
+    {
+      "source": "#172",
+      "state": "INCOMPLETE",
+      "area": "Build 23: risk-based CI, bounded Android setup retry, and independent PortKit evidence production and verification.",
+      "tests_run": "Transfer succeeded on e0b6f4b5 (run 50224346907); both playback comparisons and the review script tests succeeded on 3bedf81d. The final gate contract is covered by the requirements and PortKit regression tests.",
+      "reusable": "Three verified PortKit feature records cite the successful transfer run.",
+      "to_complete": "Pass required checks on the exact combined candidate and merge.",
+      "requirements": [
+        "P5-05",
+        "P5-06",
+        "P7-01",
+        "P7-06",
+        "P7-09",
+        "S20-02",
+        "S21-01"
+      ],
+      "changes_app_source": false
+    },
+    {
+      "source": "#173",
+      "state": "REUSE VERIFIED",
+      "area": "Build 23: balance horizontal swipe seeking and retain separate subtitle sources after importing a file.",
+      "tests_run": "All required checks passed on f28fe10b, including application unit tests, playback comparisons and device CI on Android 9, 14 and 16.",
+      "reusable": "Merged into custom-subtitles as 51e37d5e.",
+      "to_complete": "Revalidate the combined release commit and verify the import and switch journey on both engines.",
+      "requirements": [
+        "P1-02",
+        "P2-01",
+        "P5-05",
+        "P8-05",
+        "S20-02",
+        "S21-01"
+      ],
+      "changes_app_source": true
     }
   ]
 }
