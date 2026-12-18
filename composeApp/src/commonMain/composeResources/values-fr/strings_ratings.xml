@@ -14,4 +14,5 @@
     <string name="settings_tracking_ratings_off_description">Masquer le bouton Noter.</string>
     <string name="settings_tracking_ratings_simkl_description">Noter des films et des séries. Noter un titre absent de vos listes Simkl l’y ajoute.</string>
     <string name="settings_tracking_ratings_mdblist_description">Noter des films, des séries et des épisodes.</string>
+    <string name="settings_tracking_ratings_trakt_description">Noter des films, des séries et des épisodes.</string>
 </resources>
