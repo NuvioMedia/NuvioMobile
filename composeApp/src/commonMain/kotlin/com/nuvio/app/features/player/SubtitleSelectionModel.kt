@@ -109,11 +109,10 @@ internal fun buildSubtitleSelectionOptions(
     val builtInOptions = subtitleTracks
         .filter { it.subtitleLanguageKey() == languageKey }
         .map { SubtitleSelectionOption.BuiltIn(it) }
-    val seenAddonIds = mutableSetOf<String>()
     val addonOptions = addonSubtitles
         .filter { subtitleLanguageKey(it.language) == languageKey }
+        .distinctBy { it.selectionKey }
         .map(SubtitleSelectionOption::Addon)
-        .filter { seenAddonIds.add(it.id) }
 
     return builtInOptions + addonOptions
 }
