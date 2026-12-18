@@ -19,10 +19,10 @@ internal data class UsenetReleaseLabels(
         fun parse(title: String): UsenetReleaseLabels {
             val tags = tags(title.take(2048))
             // Case matters for iTunes: "iT" is its tag, "IT" or "ITA" Italian.
-            val service = ITUNES.find(tags)?.let { "iTunes" }
+            val service = ITUNES_SOURCE_TAG.find(tags)?.let { "iTunes" }
                 ?: SERVICES.firstNotNullOfOrNull { (name, pattern) -> name.takeIf { pattern.containsMatchIn(tags) } }
             return UsenetReleaseLabels(service, audio(tags),
-                StreamRankingFacts.languagesOf(ITUNES.replace(tags, " ")).map { it.uppercase() },
+                StreamRankingFacts.languagesOf(tags).map { it.uppercase() },
                 ReleaseNameValues.releaseGroup(title))
         }
 
@@ -67,6 +67,58 @@ internal data class UsenetReleaseLabels(
         }
         private const val MAX_LISTED_LANGUAGES = 2
 
+        /** The category filters' values its name gives: every audio track it names, with the channels on its codec. */
+        fun filterTags(release: UsenetRelease): Map<UsenetCriterion, Set<String>> {
+            val text = tags(release.title.take(2048))
+            val facts = release.rankingFacts
+            val quality = QUALITY_TYPES.firstOrNull { it.second.containsMatchIn(text) }?.first ?: when (facts.quality) {
+                StreamReleaseQuality.REMUX -> "BluRay REMUX"
+                StreamReleaseQuality.DVD -> "DVDRip"
+                else -> quality(facts.quality)
+            }
+            val encode = codec(facts.codec) ?: OTHER_ENCODES.firstOrNull { it.second.containsMatchIn(text) }?.first
+            val visual = buildSet {
+                for ((name, pattern) in VISUAL_TAGS) if (pattern.containsMatchIn(text)) add(name)
+                if ("DV" in facts.visual) add("DV")
+                if ("HDR" in facts.visual || "HDR10" in this || "HDR10+" in this || "HLG" in this) add("HDR")
+                if ("SDR" in facts.visual) add("SDR")
+                when {
+                    "DV" in this && "HDR" in this -> add("HDR+DV")
+                    "DV" in this -> add("DV Only")
+                    "HDR" in this -> add("HDR Only")
+                }
+            }
+            val audio = mutableSetOf<String>()
+            val channels = mutableSetOf<String>()
+            // The longest codec at each position is one track: DTS-HD MA is not also DTS.
+            for (match in TRACK.findAll(text)) {
+                val (name, groups) = CODECS.firstNotNullOf { (name, pattern) ->
+                    pattern.matchEntire(match.value)?.let { name to it.groupValues }
+                }
+                audio += if (name == "LPCM") "PCM" else name
+                if (groups[1].isNotEmpty()) channels += "${groups[1]}.${groups[2]}"
+            }
+            if (ATMOS.containsMatchIn(text)) audio += "Atmos"
+            CHANNELS.findAll(text).map { "${it.groupValues[1]}.${it.groupValues[2]}" }.filterTo(channels) { it in KNOWN_CHANNELS }
+            CHANNEL_COUNT.findAll(text).mapNotNullTo(channels) { SPEAKERS[it.groupValues[1]] }
+            return mapOf(UsenetCriterion.QUALITY to setOfNotNull(quality), UsenetCriterion.ENCODE to setOfNotNull(encode),
+                UsenetCriterion.VISUAL to visual, UsenetCriterion.AUDIO to audio, UsenetCriterion.CHANNEL to channels)
+        }
+
+        private val QUALITY_TYPES = listOf(
+            "DVD REMUX" to token("dvd[ ._-]?remux|remux[ ._-]?dvd"),
+            "HC HD-Rip" to token("hc[ ._-]?hd[ ._-]?rip"), "HDRip" to token("hd[ ._-]?rip"),
+            "TS" to token("telesync|hdts|ts"), "TC" to token("telecine|hdtc|tc"), "SCR" to token("dvd[ ._-]?scr|scr|screener"),
+        )
+        private val OTHER_ENCODES = listOf("VC-1" to token("vc[ ._-]?1"), "XviD" to token("xvid"),
+            "DivX" to token("divx"), "MPEG-4" to token("mpeg[ ._-]?4"))
+        private val VISUAL_TAGS = listOf(
+            "HDR10+" to token("hdr10(?:[+]|plus)"), "HDR10" to token("hdr10(?![+])"), "HLG" to token("hlg"),
+            "10bit" to token("10[ ._-]?bit"), "3D" to token("3d"), "IMAX" to token("imax"),
+            "AI" to token("ai"), "Upscaled" to token("upscal(?:e|ed)"), "H-OU" to token("h[ ._-]?ou"),
+            "H-SBS" to token("h[ ._-]?sbs"),
+        )
+
         private fun audio(tags: String): String? {
             val found = CODECS.firstNotNullOfOrNull { (name, pattern) -> pattern.find(tags)?.let { name to it } }
             val channels = found?.second?.let { match -> match.groupValues[1].takeIf { it.isNotEmpty() }?.let { "$it.${match.groupValues[2]}" } }
@@ -79,8 +131,7 @@ internal data class UsenetReleaseLabels(
         private fun token(value: String) = Regex("(?i)(?<![a-z0-9])(?:$value)(?![a-z0-9])")
         private val YEAR = Regex("(?<![0-9a-zA-Z])(?:19|20)[0-9]{2}(?![0-9a-zA-Z])")
         private val EPISODE = Regex("(?i)(?<![a-z0-9])s[0-9]{1,3}(?:[ ._-]?e[0-9]{1,4})?(?![a-z0-9])")
-        private val RESOLUTION = Regex("(?i)(?<![0-9a-z])(?:2160|1440|1080|720|576|480|360)[pi](?![a-z0-9])|(?<![a-z0-9])(?:4k|uhd)(?![a-z0-9])")
-        private val ITUNES = Regex("(?<![A-Za-z0-9])iT(?![A-Za-z0-9])")
+        private val RESOLUTION = Regex("(?i)(?<![0-9a-z])(?:2160|1440|1080|720|576|480|360|240|144)[pi](?![a-z0-9])|(?<![a-z0-9])(?:4k|uhd)(?![a-z0-9])")
         private val SERVICES = listOf(
             "Prime" to token("amzn"), "Netflix" to token("nf"), "Apple TV+" to token("atvp"),
             "Disney+" to token("dsnp"), "Max" to token("hmax|max"), "Hulu" to token("hulu"),
@@ -97,12 +148,15 @@ internal data class UsenetReleaseLabels(
             "DTS-HD" to audioCodec("dts[ ._-]?hd(?:[ ._-]?hra)?"),
             "DD+" to audioCodec("ddp|dd\\+|e[ ._-]?ac[ ._-]?3"),
             "DD" to audioCodec("dd|ac[ ._-]?3"),
+            "DTS-ES" to audioCodec("dts[ ._-]?es"),
             "DTS" to audioCodec("dts"),
             "FLAC" to audioCodec("flac"),
             "LPCM" to audioCodec("l?pcm"),
             "AAC" to audioCodec("aac"),
             "Opus" to audioCodec("opus")
         )
+        /** Any of [CODECS], the first that matches at each position. */
+        private val TRACK = Regex("(?i)" + CODECS.joinToString("|") { "(?:${it.second.pattern.removePrefix("(?i)")})" })
         /** Channels apart from their codec, as in TrueHD.Atmos.7.1; not part of a longer number. */
         private val CHANNELS = Regex("(?<![0-9])(?<![0-9][ ._])([1-8])[ ._]([0-2])(?![0-9])(?![ ._][0-9])")
         private val KNOWN_CHANNELS = setOf("1.0", "2.0", "2.1", "5.1", "6.1", "7.1")
