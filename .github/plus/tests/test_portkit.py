@@ -40,6 +40,12 @@ class RealRepository(unittest.TestCase):
             self.assertIsNotNone(portkit.forbidden_match(path, policy), path)
         self.assertIsNone(portkit.forbidden_match("composeApp/src/commonMain/kotlin/A.kt", policy))
 
+    def test_plus_engineering_policy_is_not_a_transferable_feature(self):
+        policy = json.loads((ROOT / "portkit/policy.json").read_text())
+        self.assertIn("AGENTS.md", policy["not_features"])
+        for path in ("AGENTS.md", "docs/plus/ci-policy.md"):
+            self.assertIsNotNone(portkit.forbidden_match(path, policy["forbidden"]), path)
+
     def test_only_portable_features_with_evidence_are_verified(self):
         overlay = json.loads((ROOT / "portkit/compatibility.json").read_text())["features"]
         for fid, entry in overlay.items():

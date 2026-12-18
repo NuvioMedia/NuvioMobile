@@ -215,7 +215,7 @@ class Gate(unittest.TestCase):
     def test_live_proof_does_not_accept_a_noop_portkit_job(self):
         name = "Transfer, build and test (upstream and a fork)"
         steps = ["Plan checks", "Portable features into upstream 1.0.0",
-                 "Portable features into fork fixture A", "Evidence of verified features"]
+                 "Portable features into fork fixture A"]
         job = {"name": name, "conclusion": "success",
                "steps": [{"name": n, "conclusion": "success"} for n in steps]}
         self.assertTrue(gate.workflow_jobs_pass("portkit.yml", [job]))
@@ -236,7 +236,7 @@ class Gate(unittest.TestCase):
         job = {"name": "Transfer, build and test (upstream and a fork)", "conclusion": "success",
                "steps": [{"name": n, "conclusion": "success"} for n in
                          ("Plan checks", "Portable features into upstream 1.0.0",
-                          "Portable features into fork fixture A", "Evidence of verified features")]}
+                          "Portable features into fork fixture A")]}
         run = {"id": 2, "head_sha": self.first, "path": ".github/workflows/" + workflow,
                "head_repository": {"full_name": "Mohammed4421/NuvioMobile"},
                "event": "pull_request", "status": "completed", "conclusion": "success"}

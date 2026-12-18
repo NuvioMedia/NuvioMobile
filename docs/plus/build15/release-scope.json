@@ -1,7 +1,7 @@
 {
-  "_about": "Build 22 release scope: all prior required PRs plus #166 (Nuvio beta.3–beta.7), #170 (personal season subtitle library and launcher test reliability), #171 (CI reliability). Reuse the pinned published Build 20 baseline; publication still requires the exact release commit's quality gate and approvals. #153 remains excluded.",
+  "_about": "Build 23 release scope: retain the published Build 22 scope and require #172 (CI reliability) and #173 (player swipe seeking and subtitle selection). Publication requires checks on the exact release commit and protected approvals. #153 remains excluded.",
   "schema": 1,
-  "build": 22,
+  "build": 23,
   "branch": "custom-subtitles",
   "mandatory_requirements": [
     "C-01",
@@ -309,7 +309,9 @@
     165,
     166,
     170,
-    171
+    171,
+    172,
+    173
   ],
   "excluded_pull_requests": {
     "153": "Native packaging experiment remains isolated."
@@ -325,7 +327,7 @@
   },
   "portkit_sha256": "146a1ebd771ca3fd6a1864337411d6a950dc66015338dd31196ea04bb19975dd",
   "published_baseline": {
-    "tag": "custom-20",
-    "commit": "b0ce166501e81217af13f6ac3d9161eb06d4d573"
+    "tag": "custom-22",
+    "commit": "f85d26c1d2ee816838c0190418f2f0236c24849a"
   }
 }

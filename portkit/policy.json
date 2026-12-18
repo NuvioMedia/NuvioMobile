@@ -11,16 +11,20 @@
     "**/google-services.json",
     "**/GoogleService-Info.plist",
     ".github/workflows/**",
-    ".github/plus/**"
+    ".github/plus/**",
+    "AGENTS.md",
+    "docs/plus/ci-policy.md"
   ],
   "_forbidden_reasons": {
     "signing/**, keys": "signing keys and certificates stay with their project",
     "local.properties, google services": "machine or account secrets",
-    ".github/**": "CI, signing and release pipelines belong to Nuvio Plus; a target keeps its own"
+    ".github/**": "CI, signing and release pipelines belong to Nuvio Plus; a target keeps its own",
+    "AGENTS.md, docs/plus/ci-policy.md": "repository-specific development and CI instructions; target projects retain their own policies"
   },
   "not_features": {
     ".gitattributes": "repository settings of Nuvio Plus",
     ".gitignore": "repository settings of Nuvio Plus",
-    "composeApp/src/commonTest/kotlin/com/nuvio/app/features/watchprogress/WatchProgressIdentityTest.kt": "a later Nuvio fix (20626a1d) taken early; arrives with Nuvio itself"
+    "composeApp/src/commonTest/kotlin/com/nuvio/app/features/watchprogress/WatchProgressIdentityTest.kt": "a later Nuvio fix (20626a1d) taken early; arrives with Nuvio itself",
+    "AGENTS.md": "Nuvio Plus repository-specific engineering instructions, not a transferable app feature"
   }
 }

@@ -3770,6 +3770,13 @@
           "commit": "e9f6a4d64d57309179c15b6279aac8170fad7aff",
           "result": "PASS",
           "what": "PR #166 (PortKit features subtitle-parser-worst-case and playback-credential-tls re-verified in compatibility.json): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
+        },
+        {
+          "kind": "ci-run",
+          "run": 50298751220,
+          "commit": "8586c932cdbdd96980be374f30b62f3ab52000e2",
+          "result": "PASS",
+          "what": "PortKit validated the compatibility contract and transferred, built and tested the portable set against pinned upstream and fork fixture A."
         }
       ],
       "untested": [],
@@ -3867,6 +3874,13 @@
           "commit": "e9f6a4d64d57309179c15b6279aac8170fad7aff",
           "result": "PASS",
           "what": "PR #166 (PortKit features subtitle-parser-worst-case and playback-credential-tls re-verified in compatibility.json): PortKit validated the contract and support levels, transferred the portable features into upstream and fork A, built and tested them."
+        },
+        {
+          "kind": "ci-run",
+          "run": 50298751220,
+          "commit": "8586c932cdbdd96980be374f30b62f3ab52000e2",
+          "result": "PASS",
+          "what": "Plan checks validated the support levels in the current compatibility manifest."
         }
       ],
       "untested": [],
@@ -4110,6 +4124,13 @@
           "commit": "c8af53233b0c29f0bb244162fca8a2792d45bb31",
           "what": "PortKit transfer tests: lazy-key-collisions, subtitle-parser-worst-case and playback-credential-tls transferred into upstream 1.0.0 and fork fixture A, debug APK built, their tests passed in both",
           "result": "PASS"
+        },
+        {
+          "kind": "ci-run",
+          "run": 50298751220,
+          "commit": "8586c932cdbdd96980be374f30b62f3ab52000e2",
+          "result": "PASS",
+          "what": "Both the pinned upstream transfer and the independent fork fixture transfer steps ran and passed on this workflow."
         }
       ],
       "untested": [],
