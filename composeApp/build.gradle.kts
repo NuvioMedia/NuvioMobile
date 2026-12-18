@@ -501,6 +501,7 @@ kotlin {
             dependencies {
                 implementation(files(sherpaOnnxAar).builtBy(downloadAudioSyncRuntime))
                 implementation(libs.compose.uiToolingPreview)
+                implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
                 implementation(libs.androidx.appcompat)
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.core.splashscreen)
