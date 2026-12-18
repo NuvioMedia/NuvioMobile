@@ -4,7 +4,18 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Nuvio 1.1.0-beta.2, picture controls, gestures and library
+## Next build — swipe seeking, subtitle selection and CI reliability
+
+- Short horizontal swipes seek more responsively while retaining the range of long swipes.
+- Imported files and provider tracks stay distinct in the subtitle list. Browsing another language keeps the player's current choice until you select a track or turn subtitles off.
+- PortKit transfer tests can produce fresh evidence independently. The required gate still verifies both the transfer tests and the recorded compatibility evidence. Playback setup retries one corrupt Android image download before measurement.
+
+## Build 22 — personal subtitle library
+
+- Import a ZIP, folder or multiple subtitle files for a season and review matches before saving.
+- Automatically restore the matching subtitle offline. Explicit choices and Off take precedence, and deleting a season's subtitle library leaves source files and videos intact.
+
+## Build 21 — Nuvio 1.1.0-beta.2, picture controls, gestures and library
 
 - MPV has manual brightness, contrast and gamma controls for SDR video, with apply and reset. They are disabled for HDR, Dolby Vision or unknown video, and the original picture returns when the source changes.
 - ExoPlayer draws ASS subtitles on a separate layer for HDR, HLG, Dolby Vision and unclassified video, so subtitle effects never touch their colors.
