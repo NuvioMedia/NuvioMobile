@@ -177,8 +177,14 @@ jobs:
         run: |
           set -o pipefail
           image="system-images;android-${API};google_apis;x86_64"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager="${sdk_root}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "${sdkmanager}" ]]; then
+            sdkmanager="$(find "${sdk_root}/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+          fi
+          [[ -x "${sdkmanager}" ]] || { echo "::error::Android SDK command-line tools are unavailable in ${sdk_root}"; exit 1; }
           for attempt in 1 2; do
-            if timeout --kill-after=10s 300s sdkmanager --install "${image}" --channel=0 2>&1 | tee sdk-image.log; then
+            if timeout --kill-after=10s 300s "${sdkmanager}" --sdk_root="${sdk_root}" --install "${image}" --channel=0 2>&1 | tee sdk-image.log; then
               if ! grep -Fq 'Error on ZipFile unknown archive' sdk-image.log; then
                 exit 0
               fi
