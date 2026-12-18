@@ -14,4 +14,5 @@
     <string name="settings_tracking_ratings_off_description">Az értékelés gomb elrejtése.</string>
     <string name="settings_tracking_ratings_simkl_description">Filmek és sorozatok értékelése. Ha olyan címet értékelsz, amely nincs a Simkl-listáidon, az hozzáadódik azokhoz.</string>
     <string name="settings_tracking_ratings_mdblist_description">Filmek, sorozatok és epizódok értékelése.</string>
+    <string name="settings_tracking_ratings_trakt_description">Filmek, sorozatok és epizódok értékelése.</string>
 </resources>
