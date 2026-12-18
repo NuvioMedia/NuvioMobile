@@ -17,7 +17,6 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.ui.SubtitleView
 import com.nuvio.app.R
-import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.autosync.AutoSyncSyncedSubtitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +50,10 @@ internal class SidecarSubtitleController(
         private set
     var subtitleMimeType: String? = null
         private set
+
+    /** The playing episode, so a subtitle that comes as a season pack ZIP gives its own subtitle. */
+    @Volatile
+    var subtitleEpisode: SubtitleEpisode? = null
     private var lastSidecarCueSignature: Long? = null
     private var exoSubtitleViewRef: WeakReference<SubtitleView>? = null
 
@@ -90,7 +93,7 @@ internal class SidecarSubtitleController(
         libassSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
             try {
                 val rawBody = withContext(Dispatchers.IO) {
-                    httpGetTextWithHeaders(url = url, headers = headers)
+                    downloadSubtitleText(url = url, headers = headers)
                 }
                 val bytes = rawBody.toByteArray(Charsets.UTF_8)
                 withContext(Dispatchers.Default) {
@@ -171,7 +174,7 @@ internal class SidecarSubtitleController(
         sidecarSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
             try {
                 val rawBody = rawBodyLoader?.invoke() ?: withContext(Dispatchers.IO) {
-                    httpGetTextWithHeaders(url = url, headers = headers)
+                    downloadSubtitleText(url = url, headers = headers)
                 }
                 if (!isCurrent()) return@launch
 
@@ -226,6 +229,10 @@ internal class SidecarSubtitleController(
         }
         return true
     }
+
+    /** Downloads an add-on subtitle as text, the playing episode's when it comes as a season pack. */
+    internal suspend fun downloadSubtitleText(url: String, headers: Map<String, String>): String =
+        downloadAddonSubtitleText(url = url, headers = headers, episode = subtitleEpisode)
 
     fun renderSidecarCuesAtCurrentPosition() {
         val cues = sidecarTimedCues

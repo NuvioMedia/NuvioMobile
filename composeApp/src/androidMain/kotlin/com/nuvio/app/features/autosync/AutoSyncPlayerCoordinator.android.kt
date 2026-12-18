@@ -10,6 +10,7 @@ import com.nuvio.app.features.audiosync.AudioSyncFallback
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
+import com.nuvio.app.features.player.SubtitleEpisode
 import com.nuvio.app.features.player.addonSubtitleTrackId
 import com.nuvio.app.features.player.getAssHandlerCompat
 import com.nuvio.tv.libass.media.AssHandler
@@ -42,16 +43,19 @@ internal class AutoSyncPlayerCoordinator(
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
     private var contentType: String? = null
     private var videoId: String? = null
+    private var episode: SubtitleEpisode? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AudioSyncFallback? = null
 
     fun wrap(controller: PlayerEngineController): PlayerEngineController =
         AutoSyncPlayerEngineController(controller, this)
 
-    fun setContent(contentType: String?, videoId: String?) {
+    fun setContent(contentType: String?, videoId: String?, episode: SubtitleEpisode? = null) {
         this.contentType = contentType
         this.videoId = videoId
-        audioFallback?.setContent(contentType, videoId)
+        this.episode = episode
+        sidecar.subtitleEpisode = episode
+        audioFallback?.setContent(contentType, videoId, episode)
     }
 
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
@@ -94,7 +98,7 @@ internal class AutoSyncPlayerCoordinator(
             onSubtitleDelayChanged = onSubtitleDelayChanged,
             getAppliedListener = { appliedListener },
         )?.also { fallback ->
-            fallback.setContent(contentType, videoId)
+            fallback.setContent(contentType, videoId, episode)
             fallback.setCandidates(candidates)
             audioFallback = fallback
         }
@@ -170,7 +174,7 @@ internal class AutoSyncPlayerCoordinator(
 
         selectedBodyJob = scope.launch {
             val body = try {
-                AutomaticSubtitleSync.downloadSubtitleBody(url, subtitleHeaders, subtitleLanguage)
+                AutomaticSubtitleSync.downloadSubtitleBody(url, subtitleHeaders, subtitleLanguage, episode)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -201,6 +205,7 @@ internal class AutoSyncPlayerCoordinator(
                             { candidates }
                         } else null,
                         onAnalysisOutcome = { outcome = it },
+                        episode = episode,
                     )
                 var resolved = search(candidateScope)
                 // The restored subtitle does not fit: look for another one that does.
@@ -316,6 +321,7 @@ internal class AutoSyncPlayerCoordinator(
                         alternativeSubtitles = searchScope.alternativeCandidates(pool()),
                         alternativeSubtitlesProvider = if (searchScope.usesAlternativeProvider) pool else null,
                         onAnalysisOutcome = { outcome = it },
+                        episode = episode,
                     )
                 }
                 var resolved = search(ass = true)
@@ -369,6 +375,7 @@ internal class AutoSyncPlayerCoordinator(
                         url = chosenUrl,
                         headers = resolved.subtitleHeaders.ifEmpty { getSubtitleHeaders(chosenUrl) },
                         languageHint = subtitleLanguage,
+                        episode = episode,
                     )
                     val retimed = withContext(autoSyncCpuDispatcher) {
                         AutoSyncSubtitleTextRetimer.retime(body, resolved.timeline)

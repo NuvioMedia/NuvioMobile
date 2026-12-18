@@ -25,6 +25,7 @@ import com.nuvio.app.features.player.PlayerPlaybackNetworking
 import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
+import com.nuvio.app.features.player.SubtitleEpisode
 import com.nuvio.app.features.player.parseSidecarTimedCuesRobust
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +108,8 @@ internal class AudioSyncFallback private constructor(
         val generation: Long,
         var mpvTrackId: Int? = null,
         var mpvReplacedUrl: String? = url,
+        /** What mpv showed for [url] before the sync: the URL, or the extracted copy of a ZIP. */
+        val mpvOriginalSource: String = url,
     )
 
     private val target = AtomicReference<Target?>(null)
@@ -123,6 +126,8 @@ internal class AudioSyncFallback private constructor(
     private var contentType: String? = null
     @Volatile
     private var videoId: String? = null
+    @Volatile
+    private var episode: SubtitleEpisode? = null
     @Volatile
     private var activeMpvSubtitleUrl: String? = null
     @Volatile
@@ -174,11 +179,12 @@ internal class AudioSyncFallback private constructor(
         }
     }
 
-    override fun setContent(contentType: String?, videoId: String?) {
+    override fun setContent(contentType: String?, videoId: String?, episode: SubtitleEpisode?) {
         this.contentType = contentType
         this.videoId = videoId
+        this.episode = episode
         if (armed && !contentType.isNullOrBlank() && !videoId.isNullOrBlank()) {
-            controller.setContent(contentType, videoId)
+            controller.setContent(contentType, videoId, episode)
         }
     }
 
@@ -208,7 +214,7 @@ internal class AudioSyncFallback private constructor(
             armed = true
             val type = contentType
             val vid = videoId
-            if (!type.isNullOrBlank() && !vid.isNullOrBlank()) controller.setContent(type, vid)
+            if (!type.isNullOrBlank() && !vid.isNullOrBlank()) controller.setContent(type, vid, episode)
         }
         controller.setReferenceSubtitles(referenceCandidates(candidates))
         startTicker()
@@ -237,7 +243,7 @@ internal class AudioSyncFallback private constructor(
      * Waits briefly for the sidecar's cues, as AutoSync does before applying its own result.
      * Returns false when the fallback is off, so AutoSync reports the failure itself.
      */
-    override fun takeOver(url: String): Boolean {
+    override fun takeOver(url: String, shownSource: String): Boolean {
         if (!AudioSyncSettings.fallbackEnabled.value || !controller.enabled) {
             disarm()
             return false
@@ -252,7 +258,7 @@ internal class AudioSyncFallback private constructor(
         statusRun = AutoSyncSyncedSubtitle.start(url)
         if (isMpv) {
             activeMpvSubtitleUrl = url
-            takeOverJob = scope.launch { takeOverMpv(url) }
+            takeOverJob = scope.launch { takeOverMpv(url, shownSource) }
             return true
         }
         val activeSidecar = sidecar ?: run {
@@ -285,7 +291,7 @@ internal class AudioSyncFallback private constructor(
     }
 
     /** mpv: the subtitle's cues come from its file, as mpv shows them without the sidecar. */
-    private suspend fun takeOverMpv(url: String) {
+    private suspend fun takeOverMpv(url: String, shownSource: String) {
         val candidate = candidates.firstOrNull { it.url == url }
         val headers = candidate?.headers?.ifEmpty { getSubtitleHeaders(url) } ?: getSubtitleHeaders(url)
         val cues = downloadCues(url, headers, candidate?.language)
@@ -294,7 +300,7 @@ internal class AudioSyncFallback private constructor(
             AutoSyncSyncedSubtitle.fail(statusRun)
             return disarm()
         }
-        val current = Target(url, cues, generation = 0L)
+        val current = Target(url, cues, generation = 0L, mpvReplacedUrl = shownSource, mpvOriginalSource = shownSource)
         target.set(current)
         appliedModel = null
         unmatchedPlayedMs = 0L
@@ -316,6 +322,7 @@ internal class AudioSyncFallback private constructor(
                     url = url,
                     headers = headers,
                     languageHint = languageHint,
+                    episode = episode,
                 )
                 parseSidecarTimedCuesRobust(body, url).cues
             }.getOrDefault(emptyList())
@@ -491,10 +498,10 @@ internal class AudioSyncFallback private constructor(
     private fun showOriginalOnMpv(previous: Target, restoreOriginal: Boolean) {
         val trackId = previous.mpvTrackId ?: return
         previous.mpvTrackId = null
-        if (restoreOriginal) previous.mpvReplacedUrl = previous.url
+        if (restoreOriginal) previous.mpvReplacedUrl = previous.mpvOriginalSource
         val host = mpvHost ?: return
         val candidate = candidates.firstOrNull { it.url == previous.url }
-        val originalUrl = previous.url.takeIf { restoreOriginal }
+        val originalUrl = previous.mpvOriginalSource.takeIf { restoreOriginal }
         val title = candidate?.name?.takeIf { it.isNotBlank() }
         val language = candidate?.language?.takeIf { it.isNotBlank() }?.let(PlayerSubtitleUtils::normalizeLanguageCode)
         scope.launch {

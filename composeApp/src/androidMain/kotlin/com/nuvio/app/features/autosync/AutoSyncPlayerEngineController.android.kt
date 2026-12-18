@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.media3.exoplayer.ExoPlayer
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.SidecarSubtitleController
+import com.nuvio.app.features.player.SubtitleEpisode
 import com.nuvio.app.features.streams.StreamSubtitle
 import kotlinx.coroutines.CoroutineScope
 
@@ -68,8 +69,8 @@ internal class AutoSyncPlayerEngineController(
     private val coordinator: AutoSyncPlayerCoordinator,
 ) : PlayerEngineController by base, AutoSyncPlayerController {
 
-    override fun setAutoSyncContent(contentType: String?, videoId: String?) =
-        coordinator.setContent(contentType, videoId)
+    override fun setAutoSyncContent(contentType: String?, videoId: String?, episode: SubtitleEpisode?) =
+        coordinator.setContent(contentType, videoId, episode)
 
     override fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>) =
         coordinator.setCandidates(candidates)

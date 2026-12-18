@@ -32,6 +32,7 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
     controller.setAutoSyncContent(
         contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
         videoId = activeVideoId?.takeIf { it.isNotBlank() },
+        episode = playingSubtitleEpisode(),
     )
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
     controller.setAutoSyncAppliedListener { subtitleUrl, delayMs ->
@@ -75,10 +76,11 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
         preferredSubtitleSelectionApplied = false
         refreshTracks()
     }
-    LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId) {
+    LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId, activeSeasonNumber, activeEpisodeNumber) {
         playerController?.setAutoSyncContent(
             contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
             videoId = activeVideoId?.takeIf { it.isNotBlank() },
+            episode = playingSubtitleEpisode(),
         )
     }
     LaunchedEffect(playerController, externalSubtitles) {

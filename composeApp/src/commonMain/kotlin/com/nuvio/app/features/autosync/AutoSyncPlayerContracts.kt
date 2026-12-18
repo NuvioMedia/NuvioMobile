@@ -1,5 +1,7 @@
 package com.nuvio.app.features.autosync
 
+import com.nuvio.app.features.player.SubtitleEpisode
+
 internal data class AutoSyncSubtitleCandidate(
     val url: String,
     val language: String,
@@ -13,7 +15,8 @@ internal data class AutoSyncSubtitleCandidate(
  */
 internal interface AutoSyncPlayerController {
     fun cancelForManualSubtitleDelay()
-    fun setAutoSyncContent(contentType: String?, videoId: String?) {}
+    /** [episode] picks the playing episode's subtitle when one comes in a season pack. */
+    fun setAutoSyncContent(contentType: String?, videoId: String?, episode: SubtitleEpisode? = null) {}
     fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>)
     fun setSubtitleUriWithAutoSync(url: String)
     fun setSubtitleUriWithSelectedAutoSync(url: String)
