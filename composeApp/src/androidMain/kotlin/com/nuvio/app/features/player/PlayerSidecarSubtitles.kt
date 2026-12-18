@@ -97,6 +97,9 @@ internal class SidecarSubtitleController(
 
     fun isLibassExternalActive(url: String): Boolean = activeLibassExternalSubtitleKey == url
 
+    /** Whether a raw external ASS/SSA download is still running. */
+    fun isLibassLoadPending(): Boolean = libassSubtitleJob?.isActive == true
+
     fun startLibassAddonSubtitle(url: String, headers: Map<String, String> = emptyMap()): Boolean {
         val player = getPlayer() as? ExoPlayer ?: return false
         val assHandler = player.getAssHandlerCompat() ?: return false

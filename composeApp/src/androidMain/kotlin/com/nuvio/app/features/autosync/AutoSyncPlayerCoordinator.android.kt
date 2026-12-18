@@ -406,6 +406,20 @@ internal class AutoSyncPlayerCoordinator(
                             onCommitted = { if (external) sidecar.cancelLibassAddonSubtitleLoad() },
                         )
                         if (!committed) return@launch
+                        if (token != operationToken) {
+                            // Cancelled right after the write, by a manual delay change for
+                            // example: the run must not reset that delay or report the subtitle.
+                            // If an alternative was written in place of the user's pick and no
+                            // newer selection has started its own load, put the user's pick back.
+                            if (external && chosenUrl != url &&
+                                sidecar.isLibassExternalActive(chosenUrl) &&
+                                !sidecar.isLibassLoadPending()
+                            ) {
+                                attach(url)
+                            }
+                            return@launch
+                        }
+                        currentCoroutineContext().ensureActive()
                     }
                 }
                 onSubtitleDelayChanged(0)

@@ -17,6 +17,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -194,6 +195,29 @@ class RetimedAssSubtitleParserTest {
         assertNull(AutoSyncLibassSubtitles.retimedBody(assHandler, "nuvio_addon_sub_cancel"))
         verify(exactly = 0) { assHandler.setExternalTrack(any()) }
         verify(exactly = 0) { assHandler.replaceTrack(any(), any()) }
+    }
+
+    @Test
+    fun applyReportsACommittedWriteWhenCancelledRightAfterIt() = runBlocking {
+        val assHandler = mockk<AssHandler>(relaxed = true)
+        every { assHandler.hasExternalTrack() } returns false
+        var committed: Boolean? = null
+
+        val job = launch(Dispatchers.Default) {
+            val self = coroutineContext[Job]!!
+            committed = AutoSyncLibassSubtitles.apply(
+                assHandler = assHandler,
+                trackId = "nuvio_addon_sub_late_cancel",
+                retimedText = String(retimed),
+                preRegister = true,
+                onCommitted = { self.cancel() },
+            )
+        }
+        job.join()
+
+        assertEquals(true, committed)
+        assertContentEquals(retimed, AutoSyncLibassSubtitles.retimedBody(assHandler, "nuvio_addon_sub_late_cancel"))
+        verify(exactly = 1) { assHandler.replaceTrack(any(), any()) }
     }
 
     @Test
