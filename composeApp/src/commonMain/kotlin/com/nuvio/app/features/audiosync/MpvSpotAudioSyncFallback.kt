@@ -9,6 +9,7 @@ import com.nuvio.app.features.autosync.AutoSyncSyncedSubtitle
 import com.nuvio.app.features.autosync.AutomaticSubtitleSync
 import com.nuvio.app.features.autosync.LIBMPV_AUTOSYNC_FILE_PREFIX
 import com.nuvio.app.features.autosync.SubtitleTimeMapping
+import com.nuvio.app.features.player.SubtitleEpisode
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +74,9 @@ internal class MpvSpotAudioSyncFallback(
         log = log,
         onStatus = ::onStatus,
         requestSwitch = ::replaceSubtitle,
+        downloadSubtitle = { reference ->
+            AutomaticSubtitleSync.downloadSubtitleBody(url = reference.url, headers = reference.headers, episode = episode)
+        },
     )
 
     @Volatile
@@ -89,6 +93,10 @@ internal class MpvSpotAudioSyncFallback(
 
     @Volatile
     private var videoId: String? = null
+
+    /** Picks the playing episode's subtitle when one comes as a season pack. */
+    @Volatile
+    private var episode: SubtitleEpisode? = null
 
     @Volatile
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
@@ -125,9 +133,10 @@ internal class MpvSpotAudioSyncFallback(
         }
     }
 
-    override fun setContent(contentType: String?, videoId: String?) {
+    override fun setContent(contentType: String?, videoId: String?, episode: SubtitleEpisode?) {
         this.contentType = contentType
         this.videoId = videoId
+        this.episode = episode
         if (armed) engine.setContent(contentType, videoId)
     }
 
@@ -158,7 +167,7 @@ internal class MpvSpotAudioSyncFallback(
         stop(restoreOriginalOnMpv = false)
     }
 
-    override fun takeOver(url: String): Boolean {
+    override fun takeOver(url: String, shownSource: String): Boolean {
         if (!AudioSyncSettings.fallbackEnabled.value || !engine.enabled) {
             disarm()
             return false
@@ -168,7 +177,7 @@ internal class MpvSpotAudioSyncFallback(
         switchJob = null
         statusRun = AutoSyncSyncedSubtitle.start(url)
         activeUrl = url
-        takeOverJob = scope.launch { takeOverSubtitle(url) }
+        takeOverJob = scope.launch { takeOverSubtitle(url, shownSource) }
         return true
     }
 
@@ -215,12 +224,17 @@ internal class MpvSpotAudioSyncFallback(
             )
         }
 
-    private suspend fun takeOverSubtitle(url: String) {
+    private suspend fun takeOverSubtitle(url: String, shownSource: String) {
         val candidate = candidates.firstOrNull { it.url == url }
         val headers = candidate?.headers?.ifEmpty { getSubtitleHeaders(url) } ?: getSubtitleHeaders(url)
         val body = try {
             withContext(Dispatchers.IO) {
-                AutomaticSubtitleSync.downloadSubtitleBody(url = url, headers = headers, languageHint = candidate?.language)
+                AutomaticSubtitleSync.downloadSubtitleBody(
+                    url = url,
+                    headers = headers,
+                    languageHint = candidate?.language,
+                    episode = episode,
+                )
             }
         } catch (cancel: CancellationException) {
             throw cancel
@@ -236,7 +250,7 @@ internal class MpvSpotAudioSyncFallback(
             AutoSyncSyncedSubtitle.fail(statusRun)
             return disarm()
         }
-        target = Target(url, body)
+        target = Target(url, body, replacedSource = shownSource)
         appliedModel = null
         unmatchedPlayedMs = 0L
         unmatchedReported = false
@@ -349,6 +363,7 @@ internal class MpvSpotAudioSyncFallback(
                         url = url,
                         headers = headers,
                         languageHint = candidate?.language,
+                        episode = episode,
                     )
                 }
             } catch (cancel: CancellationException) {

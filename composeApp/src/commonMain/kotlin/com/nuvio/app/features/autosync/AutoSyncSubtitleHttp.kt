@@ -1,6 +1,7 @@
 package com.nuvio.app.features.autosync
 
-import com.nuvio.app.features.addons.RawHttpResponse
+import com.nuvio.app.features.player.SubtitleDownloadBody
+import com.nuvio.app.features.player.SubtitleEpisode
 
 /**
  * AutoSync-only subtitle HTTP path.
@@ -11,14 +12,14 @@ import com.nuvio.app.features.addons.RawHttpResponse
  */
 internal object AutoSyncSubtitleHttp {
     private const val READ_BUFFER_BYTES = 32 * 1024
-    private const val TRUNCATION_SUFFIX = "\n...[truncated]"
 
     suspend fun get(
         url: String,
         headers: Map<String, String>,
         maxResponseBodyBytes: Int,
         languageHint: String? = null,
-    ): RawHttpResponse {
+        episode: SubtitleEpisode? = null,
+    ): AutoSyncSubtitleResponse {
         // Preserve Nuvio's raw-HTTP behavior: let the client negotiate transparent
         // compression instead of forwarding caller-provided Accept-Encoding.
         val requestHeaders = headers.filterKeys { !it.equals("Accept-Encoding", ignoreCase = true) }
@@ -29,16 +30,25 @@ internal object AutoSyncSubtitleHttp {
             kind = AutoSyncHttpClientKind.SUBTITLE,
             timeoutMs = null,
         ) { response ->
-            val limited = readBodyLimited(response.body, maxResponseBodyBytes)
-            // Addon files can use legacy encodings without declaring a charset. Detect from the
-            // bytes before decoding so accented letters are not irreversibly replaced with U+FFFD.
-            val decoded = SubtitleCharsetDetector.decode(limited.bytes, languageHint = languageHint)
-            RawHttpResponse(
+            // Only a successful body is a subtitle; an error page is neither decoded nor unpacked.
+            val decoded = if (response.status in 200..299) {
+                val limited = readBodyLimited(response.body, maxResponseBodyBytes)
+                // Addon files can use legacy encodings without declaring a charset, and some come
+                // as ZIP archives under a subtitle URL: both are handled from the raw bytes.
+                SubtitleDownloadBody.decode(
+                    bytes = limited.bytes,
+                    languageHint = languageHint,
+                    episode = episode,
+                    maxBytes = maxResponseBodyBytes,
+                    truncated = limited.truncated,
+                )
+            } else {
+                null
+            }
+            AutoSyncSubtitleResponse(
                 status = response.status,
-                statusText = response.statusText,
-                url = response.finalUrl,
-                body = if (limited.truncated) "$decoded$TRUNCATION_SUFFIX" else decoded,
-                headers = response.headers,
+                body = decoded?.text.orEmpty(),
+                fromArchive = decoded?.fromArchive == true,
             )
         }
     }
@@ -77,3 +87,11 @@ internal object AutoSyncSubtitleHttp {
         return LimitedBody(bytes, truncated)
     }
 }
+
+/** A subtitle response: [body] is the decoded subtitle, empty unless [status] is 2xx. */
+internal class AutoSyncSubtitleResponse(
+    val status: Int,
+    val body: String,
+    /** The subtitle was extracted from a ZIP, which a player cannot open from the URL itself. */
+    val fromArchive: Boolean,
+)
