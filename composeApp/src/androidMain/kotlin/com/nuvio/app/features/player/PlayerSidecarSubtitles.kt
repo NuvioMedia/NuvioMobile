@@ -20,6 +20,7 @@ import com.nuvio.app.R
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.autosync.AutoSyncSyncedSubtitle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,7 +43,13 @@ internal class SidecarSubtitleController(
     private val presentCues: (List<Cue>) -> List<Cue> = { it },
 ) {
     private var sidecarSubtitleJob: Job? = null
+    @Volatile
     private var libassSubtitleJob: Job? = null
+
+    /** URL of the add-on ASS/SSA subtitle loaded into libass's external track, if any. */
+    @Volatile
+    var activeLibassExternalSubtitleKey: String? = null
+        private set
     private var sidecarGenerationCounter = 0L
     private var activeSidecarGeneration = 0L
     var activeSidecarSubtitleKey: String? = null
@@ -78,39 +85,74 @@ internal class SidecarSubtitleController(
         return sidecarParserFactory.supportsFormat(format)
     }
 
-    fun canAttachAddonSubtitleViaLibass(url: String, useLibass: Boolean): Boolean {
-        if (!useLibass) return false
+    fun canAttachAddonSubtitleViaLibass(
+        url: String,
+        useLibass: Boolean,
+        canRenderExternalTrack: Boolean,
+    ): Boolean {
+        if (!useLibass || !canRenderExternalTrack) return false
         if (PlayerSubtitleUtils.mimeTypeFromUrl(url) != MimeTypes.TEXT_SSA) return false
         return (getPlayer() as? ExoPlayer)?.getAssHandlerCompat() != null
     }
 
+    fun isLibassExternalActive(url: String): Boolean = activeLibassExternalSubtitleKey == url
+
+    /** Whether a raw external ASS/SSA download is still running. */
+    fun isLibassLoadPending(): Boolean = libassSubtitleJob?.isActive == true
+
     fun startLibassAddonSubtitle(url: String, headers: Map<String, String> = emptyMap()): Boolean {
-        val assHandler = (getPlayer() as? ExoPlayer)?.getAssHandlerCompat() ?: return false
+        val player = getPlayer() as? ExoPlayer ?: return false
+        val assHandler = player.getAssHandlerCompat() ?: return false
         libassSubtitleJob?.cancel()
-        libassSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
+        activeLibassExternalSubtitleKey = url
+        val loadJob = scope.launch(Dispatchers.Main.immediate, start = CoroutineStart.LAZY) {
+            val thisJob = coroutineContext[Job]
+            fun isCurrent() =
+                isActive &&
+                    libassSubtitleJob === thisJob &&
+                    activeLibassExternalSubtitleKey == url &&
+                    getPlayer() === player
             try {
                 val rawBody = withContext(Dispatchers.IO) {
                     httpGetTextWithHeaders(url = url, headers = headers)
                 }
-                val bytes = rawBody.toByteArray(Charsets.UTF_8)
-                withContext(Dispatchers.Default) {
+                if (!isCurrent()) return@launch
+                val appliedSize = withContext(Dispatchers.Default) {
+                    val bytes = rawBody.toByteArray(Charsets.UTF_8)
                     synchronized(assHandler) {
-                        if (isActive) assHandler.setExternalTrack(bytes)
+                        // Selecting a subtitle clears the external track first, so a track that
+                        // already exists for this key was written by AutoSync and is newer.
+                        if (!isCurrent() || assHandler.hasExternalTrack()) return@withContext null
+                        assHandler.setExternalTrack(bytes)
                     }
+                    bytes.size
                 }
-                Log.d(SIDECAR_TAG, "Libass addon subtitle ready bytes=${bytes.size} (buffer preserved)")
+                if (appliedSize != null) {
+                    Log.d(SIDECAR_TAG, "Libass addon subtitle ready bytes=$appliedSize (buffer preserved)")
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (!isCurrent()) return@launch
                 Log.w(SIDECAR_TAG, "Libass addon subtitle failed: ${e.message} (buffer preserved; no media reload)")
             }
         }
+        libassSubtitleJob = loadJob
+        loadJob.start()
         return true
     }
 
-    fun stopLibassAddonSubtitle() {
+    /** Stops the raw external ASS/SSA load without touching the track libass already shows. */
+    fun cancelLibassAddonSubtitleLoad() {
         libassSubtitleJob?.cancel()
         libassSubtitleJob = null
+    }
+
+    fun stopLibassAddonSubtitle() {
+        cancelLibassAddonSubtitleLoad()
+        // Cleared before taking the AssHandler monitor, so an AutoSync write still waiting for it
+        // sees no active key and backs off.
+        activeLibassExternalSubtitleKey = null
         (getPlayer() as? ExoPlayer)?.getAssHandlerCompat()?.clearExternalTrack()
     }
 
@@ -149,6 +191,9 @@ internal class SidecarSubtitleController(
         rawBodyLoader: (suspend () -> String)? = null,
     ): Boolean {
         if (!canAttachAddonSubtitleViaSidecar(url, useLibass)) return false
+        // The sidecar takes over the add-on subtitle: an external libass track would stay on
+        // screen next to it (libass ignores disabled text tracks while one is set).
+        stopLibassAddonSubtitle()
 
         val subtitleKey = url
         val urlMimeHint = PlayerSubtitleUtils.mimeTypeFromUrl(url)
