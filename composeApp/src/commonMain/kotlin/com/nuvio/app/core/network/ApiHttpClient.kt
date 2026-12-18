@@ -2,8 +2,8 @@ package com.nuvio.app.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.errors.IOException
 import io.ktor.utils.io.readAvailable
+import kotlinx.io.IOException
 
 internal expect fun createApiHttpClient(): HttpClient
 

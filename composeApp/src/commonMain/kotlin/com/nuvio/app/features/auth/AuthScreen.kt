@@ -30,7 +30,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -752,9 +762,7 @@ private fun AuthForm(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(
-                onDone = { onSubmit() },
-            ),
+            onKeyboardAction = { onSubmit() },
         )
 
         authError?.let { errorText ->
@@ -886,9 +894,47 @@ private fun AuthTextField(
     passwordVisible: Boolean = false,
     onPasswordVisibilityToggle: () -> Unit = {},
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val textState = rememberTextFieldState(value)
+    val latestValue by rememberUpdatedState(value)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    LaunchedEffect(value) {
+        if (textState.text.toString() != value) {
+            textState.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.collect { current ->
+            if (current != latestValue) latestOnValueChange(current)
+        }
+    }
+    val fieldTextStyle = MaterialTheme.typography.bodyLarge.copy(
+        color = AuthTextPrimary,
+        fontSize = (16f * scale).sp,
+        lineHeight = (22f * scale).sp,
+        fontWeight = FontWeight.Normal,
+    )
+    val fieldDecorator = TextFieldDecorator { innerTextField ->
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (textState.text.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        color = AuthTextMuted,
+                        fontSize = (16f * scale).sp,
+                        lineHeight = (22f * scale).sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                )
+            }
+            innerTextField()
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -905,47 +951,37 @@ private fun AuthTextField(
             tint = AuthTextMuted,
         )
         Spacer(modifier = Modifier.width(12.dp))
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                color = AuthTextPrimary,
-                fontSize = (16f * scale).sp,
-                lineHeight = (22f * scale).sp,
-                fontWeight = FontWeight.Normal,
-            ),
-            cursorBrush = SolidColor(AuthTextPrimary),
-            visualTransformation = if (isPassword && !passwordVisible) {
-                PasswordVisualTransformation()
-            } else {
-                VisualTransformation.None
-            },
-            keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            decorationBox = { innerTextField ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                color = AuthTextMuted,
-                                fontSize = (16f * scale).sp,
-                                lineHeight = (22f * scale).sp,
-                                fontWeight = FontWeight.Normal,
-                            ),
-                        )
-                    }
-                    innerTextField()
-                }
-            },
-        )
+        if (isPassword) {
+            BasicSecureTextField(
+                state = textState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                textStyle = fieldTextStyle,
+                cursorBrush = SolidColor(AuthTextPrimary),
+                textObfuscationMode = if (passwordVisible) {
+                    TextObfuscationMode.Visible
+                } else {
+                    TextObfuscationMode.Hidden
+                },
+                keyboardOptions = keyboardOptions,
+                onKeyboardAction = onKeyboardAction,
+                decorator = fieldDecorator,
+            )
+        } else {
+            BasicTextField(
+                state = textState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = fieldTextStyle,
+                cursorBrush = SolidColor(AuthTextPrimary),
+                keyboardOptions = keyboardOptions,
+                onKeyboardAction = onKeyboardAction,
+                decorator = fieldDecorator,
+            )
+        }
         if (isPassword) {
             Spacer(modifier = Modifier.width(12.dp))
             Box(

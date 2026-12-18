@@ -24,6 +24,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -63,14 +70,30 @@ internal fun CodeField(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val textState = rememberTextFieldState(code)
+    val latestCode by rememberUpdatedState(code)
+    val latestOnCodeChange by rememberUpdatedState(onCodeChange)
+    LaunchedEffect(code) {
+        if (textState.text.toString() != code) {
+            textState.setTextAndPlaceCursorAtEnd(code)
+        }
+    }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.collect { current ->
+            val next = normalizePartyCode(current).take(PARTY_CODE_LENGTH)
+            if (next != latestCode) latestOnCodeChange(next)
+        }
+    }
     BasicTextField(
-        value = TextFieldValue(code, selection = TextRange(code.length)),
-        onValueChange = { value ->
-            val next = normalizePartyCode(value.text).take(PARTY_CODE_LENGTH)
-            if (next != code) onCodeChange(next)
+        state = textState,
+        inputTransformation = InputTransformation {
+            val normalized = normalizePartyCode(asCharSequence().toString()).take(PARTY_CODE_LENGTH)
+            if (asCharSequence().toString() != normalized) {
+                replace(0, length, normalized)
+            }
         },
         enabled = enabled,
-        singleLine = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = TextStyle(color = Color.Transparent),
         cursorBrush = SolidColor(Color.Transparent),
         keyboardOptions = KeyboardOptions(
@@ -79,12 +102,12 @@ internal fun CodeField(
             keyboardType = KeyboardType.Ascii,
             imeAction = ImeAction.Done,
         ),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        onKeyboardAction = { onDone() },
         modifier = modifier
             .fillMaxWidth()
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused },
-        decorationBox = {
+        decorator = {
             CodeSlots(
                 code = code,
                 activeIndex = if (focused && enabled) code.length.coerceAtMost(PARTY_CODE_LENGTH - 1) else null,
