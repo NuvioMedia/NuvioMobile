@@ -8,6 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,12 +33,50 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.core.ui.LocalFold
+import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.features.cast.CastProtocol
+import com.nuvio.app.features.cast.castFailureText
+import com.nuvio.app.features.cast.DlnaCastRequest
+import com.nuvio.app.features.cast.SubtitleTrackInfo
+import com.nuvio.app.features.cast.UnifiedCastRepository
+import com.nuvio.app.features.cast.UnifiedCastState
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.p2p.P2pStreamingState
 import com.nuvio.app.features.party.PartyRepository
 import com.nuvio.app.features.p2p.formatP2pMegabytes
@@ -46,6 +86,7 @@ import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.streams.streamAddonInstanceId
 import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.isIos
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -325,6 +366,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
 
+        DisposableEffect(Unit) {
+            onDispose {
+                val state = UnifiedCastRepository.state.value
+                if (state is UnifiedCastState.Casting || state is UnifiedCastState.Connecting) {
+                    UnifiedCastRepository.stop()
+                }
+            }
+        }
+        // Casting overlay below modals so subtitle/audio sheets are usable (on top)
+        RenderCastingOverlay()
         RenderPlayerControls(
             displayedPositionMs = displayedPositionMs,
             isEpisode = isEpisode,
@@ -390,6 +441,11 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     modifier: Modifier,
 ) {
     val isInPip = rememberIsInPictureInPicture()
+    // Hide local controls when casting to TV - remote controls shown instead
+    val unifiedState by UnifiedCastRepository.state.collectAsState()
+    val isCastingLocal = unifiedState is UnifiedCastState.Casting
+    if (isCastingLocal) return
+
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
@@ -466,6 +522,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             },
             onSourcesClick = if (activeVideoId != null) { { openSourcesPanel() } } else null,
             onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
+            onCastClick = if (isIos) null else { { showCastSheet = true } },
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
             onOpenInExternalPlayer = args.onOpenInExternalPlayer
@@ -655,6 +712,71 @@ private fun BoxScope.RenderPlaybackOverlays(
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
+    // DLNA Cast sheet - respects iOS note: on iOS it just shows error via repository
+    if (showCastSheet) {
+        val p2pUrl = p2pResolvedSourceUrl
+        val effectiveUrl = if (activeTorrentInfoHash != null && p2pUrl != null) p2pUrl else activeSourceUrl
+        val codecHint = activeStreamTitle + " " + (activeStreamSubtitle ?: "") + " " + (selectedAddonSubtitle?.url ?: "")
+        // Subtitle for burn-in when transcode enabled
+        val subUrl = if (useCustomSubtitles) selectedAddonSubtitle?.url else null
+        val subHeaders = if (subUrl != null) {
+            // Find headers for this subtitle from externalSubtitles or addon list
+            (externalSubtitles.firstOrNull { it.url == subUrl }?.headers
+                ?: addonSubtitles.firstOrNull { it.url == subUrl }?.let { emptyMap() } // addon subs have no headers
+                ?: emptyMap())
+        } else {
+            emptyMap()
+        }
+        val subtitleTrackList = (externalSubtitles.map {
+            SubtitleTrackInfo(
+                url = it.url,
+                name = it.name ?: it.language,
+                lang = it.language,
+            )
+        } + addonSubtitles.map {
+            SubtitleTrackInfo(
+                url = it.url,
+                name = it.display,
+                lang = it.language,
+            )
+        })
+        val selectedSubName = if (useCustomSubtitles) selectedAddonSubtitle?.display else null
+        val selectedSubLang = if (useCustomSubtitles) selectedAddonSubtitle?.language else null
+        val selectedSubIndex = if (useCustomSubtitles && subUrl != null) {
+            subtitleTrackList.indexOfFirst { it.url == subUrl }.takeIf { it >= 0 }
+        } else {
+            null
+        }
+        val castRequest = DlnaCastRequest(
+            sourceUrl = effectiveUrl,
+            sourceHeaders = activeSourceHeaders,
+            title = title,
+            subtitle = activeStreamSubtitle,
+            mimeType = when {
+                effectiveUrl.contains(".m3u8", ignoreCase = true) -> "application/x-mpegURL"
+                effectiveUrl.contains(".mpd", ignoreCase = true) -> "application/dash+xml"
+                effectiveUrl.endsWith(".mkv", ignoreCase = true) -> "video/x-matroska"
+                else -> "video/mp4"
+            },
+            codecHint = codecHint,
+            durationMs = playbackSnapshot.durationMs.takeIf { it > 0 },
+            subtitleUrl = subUrl,
+            subtitleName = selectedSubName,
+            subtitleLanguage = selectedSubLang,
+            subtitles = subtitleTrackList,
+            selectedSubtitleIndex = selectedSubIndex,
+            subtitleHeaders = subHeaders,
+            startPositionMs = playbackSnapshot.positionMs,
+            posterUrl = poster,
+        )
+        com.nuvio.app.features.cast.CastBottomSheet(
+            isVisible = showCastSheet,
+            castRequest = castRequest,
+            onDismiss = { showCastSheet = false },
+            onDeviceSelected = { /* handled inside sheet */ },
+        )
+    }
+
     PlayerChaptersPanel(
         visible = showChaptersPanel && chapters.isNotEmpty(),
         chapters = chapters,
@@ -740,6 +862,9 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
                 }
                 if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
             }
+            if (UnifiedCastRepository.state.value is UnifiedCastState.Casting) {
+                UnifiedCastRepository.setActiveSubtitleTrack(if (index < 0) null else (index + 1).toLong())
+            }
         },
         onAddonSubtitleSelected = { addon ->
             isUserExplicitSubtitleSelection = true
@@ -750,6 +875,11 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             persistAddonSubtitlePreference(addon)
             attachSelectedAddonSubtitleWithAutoSync(addon.url) // AutoSync hook
             if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
+            if (UnifiedCastRepository.state.value is UnifiedCastState.Casting) {
+                val addonIdx = addonSubtitles.indexOfFirst { it.selectionKey == addon.selectionKey }
+                val trackId = if (addonIdx >= 0) (externalSubtitles.size + addonIdx + 1).toLong() else null
+                UnifiedCastRepository.setActiveSubtitleTrack(trackId)
+            }
         },
         onSubtitleStyleChanged = { style ->
             if (isAssSubtitleStyleActive) {
@@ -903,5 +1033,316 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             },
             onDismiss = { showSwitchEngineConfirm = false },
         )
+    }
+}
+
+@Composable
+private fun PlayerScreenRuntime.RenderCastingOverlay() {
+    val unifiedState by UnifiedCastRepository.state.collectAsState()
+    val isCasting = unifiedState is UnifiedCastState.Casting
+
+    // Show feedback if an error occurs while connecting/casting
+    val castErrorText = (unifiedState as? UnifiedCastState.Error)?.let { error ->
+        castFailureText(error.failure, error.deviceName)
+    }
+    LaunchedEffect(castErrorText) {
+        if (castErrorText != null) {
+            showGestureMessage(castErrorText)
+        }
+    }
+
+    var wasCasting by remember { mutableStateOf(false) }
+    // Pause local playback only after the TV confirms the load.
+    LaunchedEffect(isCasting) {
+        if (isCasting) {
+            wasCasting = true
+            shouldPlay = false
+            playerController?.pause()
+            controlsVisible = true
+        } else if (wasCasting) {
+            wasCasting = false
+            shouldPlay = true
+            playerController?.play()
+        }
+    }
+    if (!isCasting) return
+    val castingInfo = unifiedState as? UnifiedCastState.Casting ?: return
+    val castingDevice = castingInfo.device
+    val castingName = castingDevice.name
+    val castingProtocol = when (castingDevice.protocol) {
+        CastProtocol.CHROMECAST -> stringResource(Res.string.cast_chromecast_label)
+        CastProtocol.DLNA -> stringResource(Res.string.cast_dlna_label)
+        CastProtocol.DIAL -> "DIAL"
+        CastProtocol.AIRPLAY -> "AirPlay"
+    }
+
+    var remotePosMs by remember { mutableStateOf(playbackSnapshot.positionMs) }
+    val remoteDurationMs = playbackSnapshot.durationMs
+    var isRemotePaused by remember { mutableStateOf(false) }
+    var isScrubbingRemote by remember { mutableStateOf(false) }
+    var scrubRemoteMs by remember { mutableStateOf<Long?>(null) }
+    var remoteVolume by remember { mutableStateOf(UnifiedCastRepository.volume) }
+
+    // Poll position from TV every 1s for progress sync
+    val pollingDeviceId = castingDevice.id
+    LaunchedEffect(pollingDeviceId) {
+        var tickCount = 0
+        var missingTicks = 0
+        while (isCasting) {
+            try {
+                val (pos, playing) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    UnifiedCastRepository.getPosition() to UnifiedCastRepository.getIsPlaying()
+                }
+                if (playing != null) {
+                    isRemotePaused = !playing
+                }
+                if (pos != null && (pos > 0L || remotePosMs <= 0L)) {
+                    remotePosMs = pos
+                    playbackSnapshot = playbackSnapshot.copy(positionMs = pos)
+                    tickCount++
+                    if (tickCount % 5 == 0) {
+                        WatchProgressRepository.upsertPlaybackProgress(
+                            session = playbackSession,
+                            snapshot = playbackSnapshot,
+                            syncRemote = false,
+                        )
+                    }
+                }
+                missingTicks = if (pos == null && playing == null) missingTicks + 1 else 0
+                if (missingTicks >= 5) {
+                    UnifiedCastRepository.markConnectionLost()
+                    break
+                }
+            } catch (_: Exception) {}
+            delay(1000)
+        }
+    }
+
+    val stopCastingAndResume: () -> Unit = {
+        val resumePos = remotePosMs
+        wasCasting = false
+        UnifiedCastRepository.stop()
+        playbackSnapshot = playbackSnapshot.copy(positionMs = resumePos)
+        flushWatchProgress()
+        shouldPlay = true
+        playerController?.seekTo(resumePos)
+        playerController?.play()
+    }
+
+    PlatformBackHandler(enabled = isCasting, onBack = stopCastingAndResume)
+
+    val displayPos = scrubRemoteMs ?: remotePosMs
+    val duration = remoteDurationMs.coerceAtLeast(1L)
+
+    androidx.compose.animation.AnimatedVisibility(
+        visible = true,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = horizontalSafePadding + metrics.horizontalPadding, vertical = metrics.verticalPadding),
+        ) {
+            // Top bar
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.CastConnected, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Column {
+                        Text(
+                            text = "$castingProtocol • ${stringResource(Res.string.cast_playing_on_tv)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.7f),
+                        )
+                        Text(castingName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
+                    }
+                }
+                IconButton(onClick = stopCastingAndResume) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cast_cd_stop), tint = Color.White)
+                }
+            }
+
+            // Center controls
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2)
+                if (activeEpisodeTitle != null) {
+                    Text("S${activeSeasonNumber}E${activeEpisodeNumber} • $activeEpisodeTitle", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        val target = (displayPos - 10_000).coerceAtLeast(0)
+                        UnifiedCastRepository.seek(target)
+                        remotePosMs = target
+                        playbackSnapshot = playbackSnapshot.copy(positionMs = target)
+                    }) {
+                        Icon(Icons.Rounded.Replay10, contentDescription = stringResource(Res.string.cast_cd_rewind), tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                    Box(modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.White).padding(10.dp), contentAlignment = Alignment.Center) {
+                        IconButton(onClick = {
+                            if (isRemotePaused) {
+                                UnifiedCastRepository.resume()
+                                isRemotePaused = false
+                            } else {
+                                UnifiedCastRepository.pause()
+                                isRemotePaused = true
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (isRemotePaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                contentDescription = if (isRemotePaused) {
+                                    stringResource(Res.string.cast_cd_resume)
+                                } else {
+                                    stringResource(Res.string.cast_cd_pause)
+                                },
+                                tint = Color.Black,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                    }
+                    IconButton(onClick = {
+                        val target = (displayPos + 10_000).coerceAtMost(duration)
+                        UnifiedCastRepository.seek(target)
+                        remotePosMs = target
+                        playbackSnapshot = playbackSnapshot.copy(positionMs = target)
+                    }) {
+                        Icon(Icons.Rounded.Forward10, contentDescription = stringResource(Res.string.cast_cd_forward), tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                }
+                // Position Slider
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Slider(
+                        value = displayPos.toFloat(),
+                        onValueChange = {
+                            isScrubbingRemote = true
+                            scrubRemoteMs = it.toLong()
+                        },
+                        onValueChangeFinished = {
+                            val target = scrubRemoteMs ?: displayPos
+                            isScrubbingRemote = false
+                            scrubRemoteMs = null
+                            UnifiedCastRepository.seek(target)
+                            remotePosMs = target
+                            playbackSnapshot = playbackSnapshot.copy(positionMs = target)
+                            WatchProgressRepository.upsertPlaybackProgress(
+                                session = playbackSession,
+                                snapshot = playbackSnapshot,
+                                syncRemote = false,
+                            )
+                        },
+                        valueRange = 0f..duration.toFloat(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatPlaybackTime(displayPos), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                        Text(formatPlaybackTime(duration), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                    }
+                }
+                // Volume controls
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            val newVol = (remoteVolume - 0.05f).coerceIn(0f, 1f)
+                            remoteVolume = newVol
+                            UnifiedCastRepository.setVolume(newVol)
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeDown, contentDescription = stringResource(Res.string.cast_cd_volume_down), tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Slider(
+                        value = remoteVolume,
+                        onValueChange = { newVol ->
+                            remoteVolume = newVol
+                        },
+                        onValueChangeFinished = {
+                            UnifiedCastRepository.setVolume(remoteVolume)
+                        },
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = {
+                            val newVol = (remoteVolume + 0.05f).coerceIn(0f, 1f)
+                            remoteVolume = newVol
+                            UnifiedCastRepository.setVolume(newVol)
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = stringResource(Res.string.cast_cd_volume_up), tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+                // Subtitle / Audio / Stop actions
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (castingDevice.protocol == CastProtocol.CHROMECAST) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(
+                                onClick = {
+                                    refreshTracks()
+                                    showSubtitleModal = true
+                                },
+                                modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
+                            ) {
+                                Icon(Icons.Rounded.Subtitles, contentDescription = stringResource(Res.string.cast_cd_subtitles), tint = Color.White, modifier = Modifier.size(22.dp))
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (useCustomSubtitles) {
+                                    selectedAddonSubtitle?.language?.uppercase()
+                                        ?: stringResource(Res.string.cast_on)
+                                } else {
+                                    stringResource(Res.string.cast_off)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.8f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    // Stop button
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(
+                            onClick = stopCastingAndResume,
+                            modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = stringResource(Res.string.cast_cd_stop), tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(Res.string.cast_stop),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.8f),
+                            maxLines = 1
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(Res.string.cast_playing_on_tv),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+            }
+        }
     }
 }
