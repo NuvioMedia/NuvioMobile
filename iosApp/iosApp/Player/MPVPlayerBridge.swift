@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import AVFoundation
+import Metal
 import Libmpv
 import ComposeApp
 
@@ -381,9 +382,15 @@ final class MPVPlayerViewController: UIViewController {
         view.backgroundColor = .black
         view.layer.masksToBounds = true
 
+        metalLayer.device = MTLCreateSystemDefaultDevice()
         metalLayer.contentsGravity = .resize
         metalLayer.contentsScale = view.window?.screen.nativeScale ?? UIScreen.main.nativeScale
-        metalLayer.framebufferOnly = true
+        // libplacebo requests VK_IMAGE_USAGE_TRANSFER_DST_BIT, so MoltenVK sets
+        // framebufferOnly = false on swapchain init; pre-configure it on the main thread.
+        metalLayer.framebufferOnly = false
+        metalLayer.isOpaque = true
+        metalLayer.minificationFilter = .linear
+        metalLayer.magnificationFilter = .linear
         metalLayer.backgroundColor = UIColor.black.cgColor
         metalLayer.wantsExtendedDynamicRangeContent = true
         metalLayer.anchorPoint = CGPoint(x: 0, y: 0)
@@ -1096,6 +1103,12 @@ final class MPVPlayerViewController: UIViewController {
         nowPlayingController.invalidate()
         clearPlaybackError()
         deactivateAudioSession()
+        // Detach metalLayer from the window hierarchy before tearing down mpv while
+        // keeping self.metalLayer retained until mpv_terminate_destroy finishes.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        metalLayer.removeFromSuperlayer()
+        CATransaction.commit()
         guard let ctx = mpv else { return }
         mpv = nil  // nil first so event loop stops reading
         mpv_terminate_destroy(ctx)
