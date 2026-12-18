@@ -1,5 +1,7 @@
 package com.nuvio.app.features.home
 
+import com.nuvio.app.features.addons.AddonCatalog
+import com.nuvio.app.features.addons.AddonExtraProperty
 import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonResource
 import com.nuvio.app.features.addons.ManagedAddon
@@ -63,5 +65,43 @@ class HomeCatalogDefinitionTest {
         assertNotEquals(pendingSignature, failedSignature)
         assertNotEquals(pendingSignature, loadedSignature)
         assertNotEquals(failedSignature, loadedSignature)
+    }
+
+    @Test
+    fun `addon refresh signature tracks showInHome extraRequired and extra defaults`() {
+        fun signatureFor(catalog: AddonCatalog): List<String> =
+            buildAddonCatalogRefreshSignature(
+                listOf(
+                    ManagedAddon(
+                        manifestUrl = "https://example.test/manifest.json",
+                        manifest = AddonManifest(
+                            id = "addon",
+                            name = "Addon",
+                            description = "",
+                            version = "1.0.0",
+                            resources = listOf(AddonResource(name = "catalog", types = listOf("movie"))),
+                            types = listOf("movie"),
+                            catalogs = listOf(catalog),
+                            transportUrl = "https://example.test/manifest.json",
+                        ),
+                    ),
+                ),
+            )
+
+        val base = AddonCatalog(
+            type = "movie",
+            id = "by-genre",
+            name = "By genre",
+            extra = listOf(AddonExtraProperty(name = "genre", isRequired = true)),
+        )
+        val signatures = listOf(
+            base,
+            base.copy(extra = listOf(AddonExtraProperty(name = "genre", isRequired = true, defaultValue = "Action"))),
+            base.copy(extraRequired = listOf("genre")),
+            base.copy(showInHome = false),
+            base.copy(showInHome = true),
+        ).map(::signatureFor)
+
+        assertEquals(signatures.size, signatures.toSet().size)
     }
 }
