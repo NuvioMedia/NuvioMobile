@@ -5,6 +5,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.uikit.LocalUIViewController
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -72,14 +74,24 @@ internal actual object SubtitleFontStorage {
 
     actual fun remove(name: String) { NSFileManager.defaultManager.removeItemAtPath(path(name), null) }
 
-    actual fun fontFamily(id: String): FontFamily? = read(id)?.let { bytes ->
-        val data = Data.makeFromBytes(bytes)
-        try {
-            requireNotNull(FontMgr.default.makeFromData(data)).close()
-        } finally {
-            data.close()
+    actual fun fontFamily(id: String, members: List<SubtitleFontMember>): FontFamily? {
+        val entries = members.ifEmpty { listOf(SubtitleFontMember(id, 400, false)) }
+        val fonts = entries.mapNotNull { member ->
+            val bytes = read(member.id) ?: return@mapNotNull null
+            val data = Data.makeFromBytes(bytes)
+            try {
+                requireNotNull(FontMgr.default.makeFromData(data)).close()
+            } finally {
+                data.close()
+            }
+            Font(
+                identity = member.id,
+                data = bytes,
+                weight = FontWeight(member.weight),
+                style = if (member.italic) FontStyle.Italic else FontStyle.Normal,
+            )
         }
-        FontFamily(Font(identity = id, data = bytes))
+        return if (fonts.isEmpty()) null else FontFamily(fonts)
     }
 
     actual fun lineHeightEm(id: String): Float? = when (id) {
