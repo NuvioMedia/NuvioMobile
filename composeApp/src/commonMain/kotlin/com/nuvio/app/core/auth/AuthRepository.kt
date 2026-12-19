@@ -27,6 +27,8 @@ import org.jetbrains.compose.resources.getString
 
 private const val KEY_HAD_ACCOUNT_SESSION = "had_account_session"
 private const val KEY_SIGNED_OUT_NOTICE = "signed_out_notice"
+private const val KEY_CACHED_ACCOUNT_USER_ID = "cached_account_user_id"
+private const val KEY_CACHED_ACCOUNT_EMAIL = "cached_account_email"
 
 object AuthRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -40,6 +42,7 @@ object AuthRepository {
 
     private var initialized = false
     private var sessionStatusJob: Job? = null
+    private var sessionRecoveryJob: Job? = null
     private var validatedRemoteUserId: String? = null
     private val refreshMutex = Mutex()
 
@@ -54,6 +57,11 @@ object AuthRepository {
                 email = null,
                 isAnonymous = true,
             )
+        } else {
+            // Restore the cached account identity right away so a cold start
+            // without connectivity (expired access token, refresh pending)
+            // keeps the user signed in instead of dropping to login/loading.
+            restoreCachedAccountState()
         }
 
         sessionStatusJob = scope.launch {
@@ -69,6 +77,8 @@ object AuthRepository {
                         if (!validateRemoteSession(userId)) return@collect
                         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, true)
                         AuthStorage.saveFlag(KEY_SIGNED_OUT_NOTICE, false)
+                        AuthStorage.saveString(KEY_CACHED_ACCOUNT_USER_ID, userId)
+                        AuthStorage.saveString(KEY_CACHED_ACCOUNT_EMAIL, user?.email)
                         _state.value = AuthState.Authenticated(
                             userId = userId,
                             email = user?.email,
@@ -76,19 +86,95 @@ object AuthRepository {
                         )
                     }
                     is SessionStatus.NotAuthenticated -> {
-                        if (AuthStorage.loadFlag(KEY_HAD_ACCOUNT_SESSION)) {
-                            resetAfterLostSession()
-                        } else {
-                            _state.value = AuthState.Unauthenticated
+                        when (
+                            lostSessionAction(
+                                isSignOut = status.isSignOut,
+                                hadAccountSession = AuthStorage.loadFlag(KEY_HAD_ACCOUNT_SESSION),
+                            )
+                        ) {
+                            LostSessionAction.ResetLocalData -> resetAfterLostSession()
+                            LostSessionAction.KeepCachedSession -> keepCachedSession()
+                            LostSessionAction.ShowUnauthenticated ->
+                                _state.value = AuthState.Unauthenticated
                         }
                     }
                     is SessionStatus.Initializing -> {
-                        if (AuthStorage.loadAnonymousUserId() == null) {
+                        if (AuthStorage.loadAnonymousUserId() == null &&
+                            _state.value !is AuthState.Authenticated
+                        ) {
                             _state.value = AuthState.Loading
                         }
                     }
-                    is SessionStatus.RefreshFailure -> Unit
+                    is SessionStatus.RefreshFailure -> {
+                        // The access token expired and the refresh could not
+                        // complete (typically no connectivity). Supabase keeps
+                        // retrying the refresh and keeps the stored session,
+                        // so keep the cached authenticated state meanwhile
+                        // instead of logging the user out.
+                        if (AuthStorage.loadFlag(KEY_HAD_ACCOUNT_SESSION)) {
+                            restoreCachedAccountState()
+                        }
+                    }
                 }
+            }
+        }
+    }
+
+    /**
+     * Restores the last known account identity as the authenticated state.
+     * Used while Supabase has not (re)loaded a session yet, e.g. a cold start
+     * offline with an expired access token. Returns false when there is no
+     * cached identity to restore.
+     */
+    private fun restoreCachedAccountState(): Boolean {
+        if (!AuthStorage.loadFlag(KEY_HAD_ACCOUNT_SESSION)) return false
+        val userId = AuthStorage.loadString(KEY_CACHED_ACCOUNT_USER_ID)
+            ?.takeIf { it.isNotBlank() } ?: return false
+        val current = _state.value as? AuthState.Authenticated
+        if (current != null && !current.isAnonymous && current.userId == userId) return true
+        _state.value = AuthState.Authenticated(
+            userId = userId,
+            email = AuthStorage.loadString(KEY_CACHED_ACCOUNT_EMAIL),
+            isAnonymous = false,
+        )
+        return true
+    }
+
+    private fun clearCachedAccountIdentity() {
+        AuthStorage.saveString(KEY_CACHED_ACCOUNT_USER_ID, null)
+        AuthStorage.saveString(KEY_CACHED_ACCOUNT_EMAIL, null)
+    }
+
+    /**
+     * Supabase reported no session without an explicit sign-out while an
+     * account session existed before (e.g. the access token expired during a
+     * long offline period). Keep the cached authenticated state and local
+     * data, and try to recover the stored session; Supabase retries the
+     * token refresh on its own once connectivity returns. Only a refresh
+     * that the server actually rejects ends the session.
+     */
+    private fun keepCachedSession() {
+        log.w { "Supabase session not loaded without sign-out; keeping cached auth state" }
+        if (!restoreCachedAccountState() && _state.value !is AuthState.Authenticated) {
+            _state.value = AuthState.Loading
+        }
+        attemptSessionRecovery()
+    }
+
+    private fun attemptSessionRecovery() {
+        if (sessionRecoveryJob?.isActive == true) return
+        sessionRecoveryJob = scope.launch {
+            val loaded = try {
+                SupabaseProvider.client.auth.loadFromStorage()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log.w(e) { "Failed to reload stored Supabase session" }
+                false
+            }
+            if (!loaded && refreshRejected()) {
+                log.w { "Stored Supabase session was rejected by the server; clearing local auth" }
+                clearLocalSessionAfterRemoteInvalidation()
             }
         }
     }
@@ -157,6 +243,7 @@ object AuthRepository {
         val anonymousClear = runCatching { AuthStorage.clearAnonymousUserId() }
         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
         AuthStorage.saveFlag(KEY_SIGNED_OUT_NOTICE, false)
+        clearCachedAccountIdentity()
         validatedRemoteUserId = null
         val remoteSignOut = if (wasAnonymous) {
             Result.success(Unit)
@@ -196,6 +283,7 @@ object AuthRepository {
         _error.value = null
         val anonymousClear = runCatching { AuthStorage.clearAnonymousUserId() }
         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
+        clearCachedAccountIdentity()
         validatedRemoteUserId = null
         val sessionClear = runCatching { SupabaseProvider.client.auth.clearSession() }
         _state.value = AuthState.Unauthenticated
@@ -248,6 +336,7 @@ object AuthRepository {
     private suspend fun resetAfterLostSession() {
         val notice = runCatching { getString(Res.string.auth_notice_signed_out) }.getOrNull()
         AuthStorage.clearAnonymousUserId()
+        clearCachedAccountIdentity()
         validatedRemoteUserId = null
         val localCleanup = runCatching { LocalAccountDataCleaner.wipe() }
         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
@@ -263,6 +352,7 @@ object AuthRepository {
         _error.value = null
         SupabaseProvider.client.functions.invoke("delete-account")
         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
+        clearCachedAccountIdentity()
         SupabaseProvider.client.auth.signOut()
         validatedRemoteUserId = null
         try {
