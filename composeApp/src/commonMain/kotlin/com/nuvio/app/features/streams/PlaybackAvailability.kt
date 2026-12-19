@@ -26,15 +26,16 @@ internal fun hasCompatiblePlaybackSource(
     plugins: PluginsUiState,
     type: String,
     videoId: String,
-): Boolean = addons.any { it.enabled && it.manifest?.supportsStream(type, videoId) == true } ||
+    alternateVideoId: String? = null,
+): Boolean = addons.any { it.enabled && it.manifest?.supportsStreamOrAlternate(type, videoId, alternateVideoId) == true } ||
     (plugins.pluginsEnabled && plugins.scrapers.any { it.enabled && it.supportsType(type) })
 
 internal class PlaybackAvailability(
     private val addons: List<ManagedAddon>,
     private val plugins: PluginsUiState,
 ) {
-    fun canStream(type: String, videoId: String): Boolean =
-        hasCompatiblePlaybackSource(addons, plugins, type, videoId) ||
+    fun canStream(type: String, videoId: String, alternateVideoId: String? = null): Boolean =
+        hasCompatiblePlaybackSource(addons, plugins, type, videoId, alternateVideoId) ||
             MetaDetailsRepository.findEmbeddedStreams(videoId).isNotEmpty() ||
             ServerStreams.canServe(type, videoId) ||
             // Built-in sources are searched on play, so a title can play even with no addon installed.
@@ -46,7 +47,8 @@ internal class PlaybackAvailability(
         parentMetaId: String,
         seasonNumber: Int? = null,
         episodeNumber: Int? = null,
-    ): Boolean = canStream(type, videoId) || DownloadsRepository.findPlayableDownload(
+        alternateVideoId: String? = null,
+    ): Boolean = canStream(type, videoId, alternateVideoId) || DownloadsRepository.findPlayableDownload(
         parentMetaId = parentMetaId,
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,

@@ -178,6 +178,7 @@ import com.nuvio.app.features.streams.StreamAutoPlayPolicy
 import com.nuvio.app.features.streams.StreamLaunch
 import com.nuvio.app.features.streams.PlaybackAvailability
 import com.nuvio.app.features.streams.rememberPlaybackAvailability
+import com.nuvio.app.features.streams.resolveAlternateStreamVideoId
 import com.nuvio.app.features.streams.StreamLaunchStore
 import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.tracking.RewatchPromptHost
@@ -1053,7 +1054,13 @@ internal fun MainAppContent(
                 }
             }
 
-            if (!PlaybackAvailability.current().canStream(type, videoId)) {
+            if (
+                !PlaybackAvailability.current().canStream(
+                    type,
+                    videoId,
+                    resolveAlternateStreamVideoId(type, videoId, parentMetaId),
+                )
+            ) {
                 NuvioToastController.show(playbackUnavailableMessage)
                 return
             }
@@ -1229,11 +1236,16 @@ internal fun MainAppContent(
                 parentMetaId = item.parentMetaId,
                 seasonNumber = item.seasonNumber,
                 episodeNumber = item.episodeNumber,
+                alternateVideoId = resolveAlternateStreamVideoId(item.parentMetaType, item.videoId, item.parentMetaId),
             )
 
         fun canSelectContinueWatchingStreams(item: ContinueWatchingItem): Boolean =
             !item.isCloudLibraryContinueWatchingItem() &&
-                playbackAvailability.canStream(item.parentMetaType, item.videoId)
+                playbackAvailability.canStream(
+                    item.parentMetaType,
+                    item.videoId,
+                    resolveAlternateStreamVideoId(item.parentMetaType, item.videoId, item.parentMetaId),
+                )
 
         val openContinueWatching: (ContinueWatchingItem, Boolean, Boolean) -> Unit = { item, manualSelection, startFromBeginning ->
             resumePromptItem = null

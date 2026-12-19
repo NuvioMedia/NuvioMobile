@@ -207,16 +207,26 @@ object StreamsRepository {
             return
         }
 
+        val alternateStreamVideoId = resolveAlternateStreamVideoId(
+            type = type,
+            videoId = videoId,
+            parentMetaId = parentMetaId,
+        )
         val streamAddons = installedAddons
             .mapNotNull { addon ->
                 val manifest = addon.manifest ?: return@mapNotNull null
-                if (!manifest.supportsStream(type, videoId)) return@mapNotNull null
+                val streamVideoId = manifest.streamRequestVideoId(
+                    type = type,
+                    videoId = videoId,
+                    alternateVideoId = alternateStreamVideoId,
+                ) ?: return@mapNotNull null
 
                 InstalledStreamAddonTarget(
                     addonName = addon.displayTitle.ifBlank { manifest.name },
                     addonId = addon.streamAddonInstanceId(manifest.id),
                     manifest = manifest,
                     manifestUrl = addon.manifestUrl,
+                    streamVideoId = streamVideoId,
                 )
             }
 

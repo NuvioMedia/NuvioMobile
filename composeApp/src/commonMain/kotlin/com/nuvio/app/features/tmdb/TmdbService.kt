@@ -2,6 +2,8 @@ package com.nuvio.app.features.tmdb
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -11,8 +13,8 @@ import kotlinx.serialization.json.Json
 object TmdbService {
     private val log = Logger.withTag("TmdbService")
     private val json = Json { ignoreUnknownKeys = true }
-    private val imdbToTmdbCache = linkedMapOf<String, String>()
-    private val tmdbToImdbCache = linkedMapOf<String, String>()
+    private val imdbToTmdbCache = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val tmdbToImdbCache = MutableStateFlow<Map<String, String>>(emptyMap())
     private val cacheMutex = Mutex()
 
     suspend fun ensureTmdbId(videoId: String, mediaType: String, fallbackImdbId: String? = null): String? {
@@ -48,9 +50,7 @@ object TmdbService {
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
 
         val cacheKey = "$tmdbId:${normalizeMediaType(mediaType)}"
-        cacheMutex.withLock {
-            tmdbToImdbCache[cacheKey]?.let { return it }
-        }
+        tmdbToImdbCache.value[cacheKey]?.let { return it }
 
         val endpoint = when (normalizeMediaType(mediaType)) {
             "tv" -> "tv/$tmdbId/external_ids"
@@ -60,18 +60,20 @@ object TmdbService {
         val imdbId = body.imdbId?.trim()?.takeIf(String::isNotBlank) ?: return null
 
         cacheMutex.withLock {
-            tmdbToImdbCache[cacheKey] = imdbId
-            imdbToTmdbCache["$imdbId:${normalizeMediaType(mediaType)}"] = tmdbId.toString()
+            tmdbToImdbCache.update { it + (cacheKey to imdbId) }
+            imdbToTmdbCache.update { it + ("$imdbId:${normalizeMediaType(mediaType)}" to tmdbId.toString()) }
         }
         return imdbId
     }
 
+    /** The cached TMDB -> IMDb mapping, for callers that cannot suspend. */
+    fun cachedTmdbToImdb(tmdbId: Int, mediaType: String): String? =
+        tmdbToImdbCache.value["$tmdbId:${normalizeMediaType(mediaType)}"]
+
     private suspend fun imdbToTmdb(imdbId: String, mediaType: String, apiKey: String): String? {
         val normalizedType = normalizeMediaType(mediaType)
         val cacheKey = "$imdbId:$normalizedType"
-        cacheMutex.withLock {
-            imdbToTmdbCache[cacheKey]?.let { return it }
-        }
+        imdbToTmdbCache.value[cacheKey]?.let { return it }
 
         val body = fetch<TmdbFindResponse>(
             endpoint = "find/$imdbId",
@@ -87,8 +89,8 @@ object TmdbService {
 
         if (resultId != null) {
             cacheMutex.withLock {
-                imdbToTmdbCache[cacheKey] = resultId
-                tmdbToImdbCache["$resultId:$normalizedType"] = imdbId
+                imdbToTmdbCache.update { it + (cacheKey to resultId) }
+                tmdbToImdbCache.update { it + ("$resultId:$normalizedType" to imdbId) }
             }
         } else {
             log.d { "No TMDB ID found for $imdbId ($normalizedType)" }
