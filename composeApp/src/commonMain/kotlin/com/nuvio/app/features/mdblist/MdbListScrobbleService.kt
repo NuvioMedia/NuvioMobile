@@ -1,5 +1,8 @@
 package com.nuvio.app.features.mdblist
 
+import com.nuvio.app.core.build.AppVersionConfig
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
 
@@ -21,8 +24,8 @@ class MdbListScrobbleService(
             val nowEpochMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val response = try {
                 api.post(
-                    "/scrobble/${action.wireValue}",
-                    target.scrobbleBody(progress).toString(),
+                    "/v2/scrobble/${action.wireValue}",
+                    target.scrobbleBody(progress).withScrobbleApp().toString(),
                     scope,
                     query = mapOf(MDBLIST_MIN_PROGRESS_QUERY_KEY to completionThresholdPercent.toString())
                 )
@@ -70,3 +73,11 @@ class MdbListScrobbleService(
 }
 
 internal const val MDBLIST_MIN_PROGRESS_QUERY_KEY = "min_progress"
+internal const val MDBLIST_SCROBBLE_APP_NAME = "NuvioMobile"
+
+private fun JsonObject.withScrobbleApp(): JsonObject = JsonObject(
+    this + mapOf(
+        "app_name" to JsonPrimitive(MDBLIST_SCROBBLE_APP_NAME),
+        "app_version" to JsonPrimitive(AppVersionConfig.VERSION_NAME.ifBlank { "dev" })
+    )
+)
