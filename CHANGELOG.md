@@ -4,7 +4,14 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — swipe seeking, subtitle selection and CI reliability
+## Next build — Arabic subtitle editing and faster seeking
+
+- حسّن الترجمة من قائمة ترجمات الفيديو المحمّل على أندرويد. شارك الحوار والتعليمات مع تطبيق محادثة متوافق أو استخدم مفتاح Gemini API لتشغيل النتيجة تلقائيًا. قد تُطبّق رسوم.
+- استجابة أسرع للسحب الأفقي مع الحفاظ على مدى السحبة الكاملة.
+- On Android, share downloaded dialogue and editing instructions with a compatible chat app. Optional direct Arabic editing uses your Gemini API key and may incur charges. The player retains the reference timestamps.
+- Short and medium swipes seek further. Full-width reach stays the same.
+
+## Build 23 — swipe seeking, subtitle selection and CI reliability
 
 - Short horizontal swipes seek more responsively while retaining the range of long swipes.
 - Imported files and provider tracks stay distinct in the subtitle list. Browsing another language keeps the player's current choice until you select a track or turn subtitles off.

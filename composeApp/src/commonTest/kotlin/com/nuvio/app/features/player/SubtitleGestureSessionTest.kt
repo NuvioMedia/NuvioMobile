@@ -74,10 +74,10 @@ class PlayerGestureTuningTest {
 
     @Test
     fun shortSwipesSeekOnlyAFewSeconds() {
-        assertEquals(7_000L, horizontalSeekOffsetMs(dx = 240f, width = 2400f, durationMs = film))
-        assertEquals(-7_000L, horizontalSeekOffsetMs(dx = -240f, width = 2400f, durationMs = film))
-        assertEquals(51_000L, horizontalSeekOffsetMs(dx = 1200f, width = 2400f, durationMs = film))
-        assertEquals(4_000L, horizontalSeekOffsetMs(dx = 240f, width = 2400f, durationMs = episode))
+        assertEquals(9_000L, horizontalSeekOffsetMs(dx = 240f, width = 2400f, durationMs = film))
+        assertEquals(-9_000L, horizontalSeekOffsetMs(dx = -240f, width = 2400f, durationMs = film))
+        assertEquals(55_000L, horizontalSeekOffsetMs(dx = 1200f, width = 2400f, durationMs = film))
+        assertEquals(5_000L, horizontalSeekOffsetMs(dx = 240f, width = 2400f, durationMs = episode))
     }
 
     @Test

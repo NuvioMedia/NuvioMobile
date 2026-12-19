@@ -1903,6 +1903,23 @@
         "S21-01"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#176",
+      "state": "INCOMPLETE",
+      "area": "Build 24 Android downloaded subtitle editing and horizontal seek tuning.",
+      "tests_run": "Six focused JVM tests passed locally with Kotlin 2.4.10, including cue order, timing and seek offsets.",
+      "reusable": "Existing downloaded subtitle manifest, file provider, device track storage and attachment.",
+      "to_complete": "Verify receiving chat apps and direct Gemini playback on device, then complete CI and protected release checks.",
+      "requirements": [
+        "P1-02",
+        "P2-01",
+        "P5-05",
+        "P8-05",
+        "S20-02",
+        "S21-01"
+      ],
+      "changes_app_source": true
     }
   ]
 }
