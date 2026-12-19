@@ -958,6 +958,14 @@ internal fun settingsSearchEntries(
         pageLabel = notificationsPage,
         section = notificationsAlerts,
     )
+    addRow(
+        page = SettingsPage.Notifications,
+        key = "episode-release-profile-scope",
+        title = stringResource(Res.string.settings_notifications_profile_scope),
+        description = stringResource(Res.string.settings_notifications_profile_scope_dialog_description),
+        pageLabel = notificationsPage,
+        section = notificationsAlerts,
+    )
 
     addRow(
         page = SettingsPage.TraktAuthentication,

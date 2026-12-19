@@ -148,6 +148,11 @@ object ProfileRepository {
             if (_state.value.activeProfile != null) {
                 activeProfileIndex = _state.value.activeProfile!!.profileIndex
             }
+            if (profiles.isNotEmpty()) {
+                EpisodeReleaseNotificationsRepository.onProfilesUpdated(
+                    profiles.map { it.profileIndex }.toSet(),
+                )
+            }
             persist()
             profiles
         } catch (e: CancellationException) {
@@ -206,7 +211,7 @@ object ProfileRepository {
         com.nuvio.app.features.shuffle.EpisodeShuffleRepository.onProfileChanged()
         ContinueWatchingPreferencesRepository.onProfileChanged()
         com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache.onProfileChanged()
-        EpisodeReleaseNotificationsRepository.onProfileChanged()
+        EpisodeReleaseNotificationsRepository.onProfileChanged(profileIndex)
         TmdbSettingsRepository.onProfileChanged()
         MdbListSettingsRepository.onProfileChanged()
         SearchHistoryRepository.onProfileChanged()
@@ -343,6 +348,10 @@ object ProfileRepository {
             if (_state.value.activeProfile != null) {
                 activeProfileIndex = _state.value.activeProfile!!.profileIndex
             }
+            EpisodeReleaseNotificationsRepository.onProfileDeleted(
+                deletedProfileId = profileIndex,
+                remainingProfileIds = remaining.map { it.profileIndex }.toSet(),
+            )
             persist()
             return
         }
@@ -354,6 +363,13 @@ object ProfileRepository {
             SupabaseProvider.client.postgrest.rpc("sync_delete_profile_data", params)
             ServerRepository.removeProfile(profileIndex)
             UsenetRepository.removeProfile(profileIndex)
+            EpisodeReleaseNotificationsRepository.onProfileDeleted(
+                deletedProfileId = profileIndex,
+                remainingProfileIds = _state.value.profiles
+                    .filter { it.profileIndex != profileIndex }
+                    .map { it.profileIndex }
+                    .toSet(),
+            )
             pullProfiles()
         } catch (e: Throwable) {
             if (AuthRepository.signOutIfSessionInvalid(e, "Profile delete")) return

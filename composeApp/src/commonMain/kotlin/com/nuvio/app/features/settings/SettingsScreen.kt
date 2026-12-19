@@ -77,6 +77,7 @@ import com.nuvio.app.features.mdblist.MdbListTracker
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsUiState
 
+import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.simkl.SimklAuthRepository
 import com.nuvio.app.features.simkl.SimklAuthUiState
@@ -399,6 +400,8 @@ fun SettingsScreen(
                         onNavigateBack = ::navigateBack,
                         showInternalHeader = showInternalHeader,
                         rememberLastProfileEnabled = profileSettingsState.rememberLastProfileEnabled,
+                        profiles = profileSettingsState.profiles,
+                        activeProfileId = profileSettingsState.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId,
                         selectedTheme = selectedTheme,
                         onThemeSelected = ThemeSettingsRepository::setTheme,
                         amoledEnabled = amoledEnabled,
@@ -445,6 +448,8 @@ fun SettingsScreen(
                         onNavigateBack = ::navigateBack,
                         showInternalHeader = showInternalHeader,
                         rememberLastProfileEnabled = profileSettingsState.rememberLastProfileEnabled,
+                        profiles = profileSettingsState.profiles,
+                        activeProfileId = profileSettingsState.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId,
                         selectedTheme = selectedTheme,
                         onThemeSelected = ThemeSettingsRepository::setTheme,
                         amoledEnabled = amoledEnabled,
@@ -504,6 +509,8 @@ private fun MobileSettingsScreen(
     onNavigateBack: () -> Unit,
     showInternalHeader: Boolean,
     rememberLastProfileEnabled: Boolean,
+    profiles: List<NuvioProfile>,
+    activeProfileId: Int,
     selectedTheme: AppTheme,
     onThemeSelected: (AppTheme) -> Unit,
     amoledEnabled: Boolean,
@@ -728,6 +735,8 @@ private fun MobileSettingsScreen(
                 SettingsPage.Notifications -> notificationsSettingsContent(
                     isTablet = false,
                     uiState = episodeReleaseNotificationsUiState,
+                    profiles = profiles,
+                    activeProfileId = activeProfileId,
                 )
                 SettingsPage.ContinueWatching -> continueWatchingSettingsContent(
                     isTablet = false,
@@ -875,6 +884,8 @@ private fun TabletSettingsScreen(
     onNavigateBack: () -> Unit,
     showInternalHeader: Boolean,
     rememberLastProfileEnabled: Boolean,
+    profiles: List<NuvioProfile>,
+    activeProfileId: Int,
     selectedTheme: AppTheme,
     onThemeSelected: (AppTheme) -> Unit,
     amoledEnabled: Boolean,
@@ -1151,6 +1162,8 @@ private fun TabletSettingsScreen(
                     SettingsPage.Notifications -> notificationsSettingsContent(
                         isTablet = true,
                         uiState = episodeReleaseNotificationsUiState,
+                        profiles = profiles,
+                        activeProfileId = activeProfileId,
                     )
                     SettingsPage.ContinueWatching -> continueWatchingSettingsContent(
                         isTablet = true,
