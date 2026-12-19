@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.SkipInterval
+
 /**
  * Reads the chapters once per source, when it has loaded: libmpv lists them itself, ExoPlayer
  * reads them from the file (when allowed), so a rebuffer must not read them again. They always
@@ -73,4 +75,9 @@ internal fun PlayerScreenRuntime.clearChapterSkipState() {
 internal fun PlayerScreenRuntime.recomputeMergedSkipIntervals() {
     val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
     skipIntervals = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+}
+
+internal fun PlayerScreenRuntime.contentEndMarkerIntervals(): List<SkipInterval> {
+    val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
+    return mergeSkipIntervals(contentEndIntervals, chapterSkipIntervals, isMovie = isMovie)
 }
