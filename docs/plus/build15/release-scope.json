@@ -1,7 +1,7 @@
 {
-  "_about": "Build 23 release scope: retain the published Build 22 scope and require #172 (CI reliability) and #173 (player swipe seeking and subtitle selection). Publication requires checks on the exact release commit and protected approvals. #153 remains excluded.",
+  "_about": "Build 24 includes #176 on the published Build 23 baseline. Protected checks and approvals remain required.",
   "schema": 1,
-  "build": 23,
+  "build": 24,
   "branch": "custom-subtitles",
   "mandatory_requirements": [
     "C-01",
@@ -311,7 +311,8 @@
     170,
     171,
     172,
-    173
+    173,
+    176
   ],
   "excluded_pull_requests": {
     "153": "Native packaging experiment remains isolated."
@@ -327,7 +328,7 @@
   },
   "portkit_sha256": "146a1ebd771ca3fd6a1864337411d6a950dc66015338dd31196ea04bb19975dd",
   "published_baseline": {
-    "tag": "custom-22",
-    "commit": "f85d26c1d2ee816838c0190418f2f0236c24849a"
+    "tag": "custom-23",
+    "commit": "72f4bf623c4d5ad848c331a2ca5872f342320c3b"
   }
 }

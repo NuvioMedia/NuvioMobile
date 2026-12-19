@@ -13,3 +13,6 @@ internal actual object DeviceSubtitleStorage {
     actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean = false
     actual fun removeProfile(profileId: Int) = Unit
 }
+
+@Composable
+internal actual fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)? = null

@@ -70,3 +70,6 @@ internal fun localSubtitleFileExtension(displayName: String, text: String): Stri
     val detected = PlayerSubtitleCueParser.fileExtension(text, sourceUrl = "")
     return detected.takeIf { PlayerSubtitleCueParser.parse(text, "subtitle.$it").isNotEmpty() }
 }
+
+@Composable
+internal expect fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)?
