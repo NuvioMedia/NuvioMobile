@@ -19,7 +19,11 @@ private val editorClient by lazy {
 private const val modelEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
 private const val schema = """{"type":"ARRAY","items":{"type":"OBJECT","properties":{"id":{"type":"INTEGER"},"text":{"type":"STRING"}},"required":["id","text"]}}"""
 
-internal suspend fun SubtitleEditor.translate(key: String, progress: suspend (Int) -> Unit): String {
+internal suspend fun SubtitleEditor.translate(
+    key: String,
+    send: (suspend (Request) -> String)? = null,
+    progress: suspend (Int) -> Unit,
+): String {
     val lines = mutableListOf<String>()
     for (start in timeline.indices step 80) {
         currentCoroutineContext().ensureActive()
@@ -48,7 +52,7 @@ internal suspend fun SubtitleEditor.translate(key: String, progress: suspend (In
         val request = Request.Builder().url(modelEndpoint + "gemini-flash-latest:generateContent")
             .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        val candidate = Json.parseToJsonElement(sendEditorRequest(request)).jsonObject
+        val candidate = Json.parseToJsonElement(send?.invoke(request) ?: sendEditorRequest(request)).jsonObject
             .getValue("candidates").jsonArray.first().jsonObject
         require(candidate.getValue("finishReason").jsonPrimitive.content == "STOP")
         val text = candidate.getValue("content").jsonObject.getValue("parts").jsonArray

@@ -1,0 +1,9 @@
+<resources>
+    <string name="subtitle_improve">حسّن الترجمة</string>
+    <string name="editor_missing">لا توجد ترجمات محمّلة مطابقة لهذا الفيديو.</string>
+    <string name="editor_failure">تعذّر إكمال المهمة. تحقق من دعم التطبيق ومفتاح الخدمة وملفات الترجمة. بقيت الترجمة الأصلية.</string>
+    <string name="editor_notice">شارك عنوان العمل وحوار الترجمات المحمّلة مع التعليمات في ملف واحد. نستخدم توقيت الترجمة المحمّلة المحددة أو أول نسخة صالحة. استورد ملف SRT الناتج من الجهاز.</string>
+    <string name="editor_share">المشاركة مع تطبيق آخر</string>
+    <string name="editor_api">للتشغيل التلقائي بالعربية، يُرسل العنوان والحوار إلى Gemini على دفعات من ٨٠ مقطعًا. قد تُحسب رسوم API. يُستخدم المفتاح لهذه المهمة فقط، والإغلاق يلغيها.</string>
+    <string name="editor_apply">أرسل وشغّل</string>
+</resources>

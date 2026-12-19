@@ -1,0 +1,9 @@
+<resources>
+    <string name="subtitle_improve">Improve subtitles</string>
+    <string name="editor_missing">No matching downloaded subtitles for this video.</string>
+    <string name="editor_failure">Could not complete editing. Check app support, API access and subtitle files. Original subtitles kept.</string>
+    <string name="editor_notice">Share this title and downloaded dialogue in one file with the editing prompt. The selected downloaded track sets timing, otherwise the first usable track does. Import the returned SRT from your device.</string>
+    <string name="editor_share">Share with another app</string>
+    <string name="editor_api">For automatic Arabic playback, send the title and dialogue to Gemini in batches of 80 cues. API charges may apply. The key is used for this task only. Closing cancels.</string>
+    <string name="editor_apply">Send and play</string>
+</resources>
