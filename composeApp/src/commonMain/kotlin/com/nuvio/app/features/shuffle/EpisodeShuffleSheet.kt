@@ -47,6 +47,7 @@ import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaVideo
+import com.nuvio.app.features.streams.alternateStreamVideoId
 import com.nuvio.app.features.streams.rememberPlaybackAvailability
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import kotlinx.coroutines.Dispatchers
@@ -183,7 +184,8 @@ internal fun EpisodeShuffleSheet(
                 val resume = progress[preview.season to preview.episode]?.let {
                     !it.isEffectivelyCompleted && (it.lastPositionMs > 0 || it.progressFraction > 0)
                 } == true
-                val canPlay = availability.canPlay(meta.type, preview.id, meta.id, preview.season, preview.episode)
+                val alternateVideoId = meta.alternateStreamVideoId(meta.type, preview.id, parentMetaId = meta.id)
+                val canPlay = availability.canPlay(meta.type, preview.id, meta.id, preview.season, preview.episode, alternateVideoId)
                 NuvioPrimaryButton(
                     text = stringResource(when {
                         starting -> Res.string.shuffle_starting
@@ -199,7 +201,7 @@ internal fun EpisodeShuffleSheet(
                         Text(stringResource(Res.string.shuffle_again), modifier = Modifier.padding(start = 8.dp))
                     }
                 } else Text(stringResource(Res.string.shuffle_only_episode), style = MaterialTheme.typography.bodySmall)
-                if (onPlayManually != null && availability.canStream(meta.type, preview.id)) {
+                if (onPlayManually != null && availability.canStream(meta.type, preview.id, alternateVideoId)) {
                     TextButton(enabled = !starting, onClick = { play(onPlayManually) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(Res.string.play_manually))
                     }

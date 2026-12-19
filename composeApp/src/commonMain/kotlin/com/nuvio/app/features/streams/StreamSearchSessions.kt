@@ -60,7 +60,7 @@ internal class StreamSearchTargets(
     /** Changes whenever the queried sources or the debrid account change, so a search for an older setup is not reused. */
     val sourceConfiguration: String
         get() = buildList {
-            streamAddons.forEach { add("addon:${it.addonId}") }
+            streamAddons.forEach { add("addon:${it.addonId}:${it.streamVideoId}") }
             serverSources.forEach { add("server:${it.addonId}") }
             usenetSource?.let { add("usenet:${it.configurationKey}") }
             pluginProviderGroups.forEach { group ->
@@ -243,7 +243,7 @@ private fun CoroutineScope.launchStreamSearchTasks(
                 manifestUrl = addon.manifest.transportUrl,
                 resource = "stream",
                 type = targets.type,
-                id = targets.videoId,
+                id = addon.streamVideoId,
             )
             log.d { "Fetching streams from: $url" }
             val group = runCatchingUnlessCancelled {

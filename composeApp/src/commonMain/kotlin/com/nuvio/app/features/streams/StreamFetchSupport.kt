@@ -17,6 +17,8 @@ internal data class InstalledStreamAddonTarget(
     val manifest: AddonManifest,
     /** The installed addon's URL, which places built-in Usenet among the addons. */
     val manifestUrl: String = "",
+    /** The video id sent to this addon: the content's own id or its resolved IMDb equivalent. */
+    val streamVideoId: String = "",
 )
 
 internal fun ManagedAddon.streamAddonInstanceId(manifestId: String): String =

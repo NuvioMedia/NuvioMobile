@@ -23,9 +23,10 @@ import com.nuvio.app.features.streams.StreamSearchSessions
 import com.nuvio.app.features.streams.StreamSearchTargets
 import com.nuvio.app.features.streams.withoutPendingGroups
 import com.nuvio.app.features.streams.StreamsUiState
+import com.nuvio.app.features.streams.resolveAlternateStreamVideoId
 import com.nuvio.app.features.streams.sortedForGroupedDisplay
 import com.nuvio.app.features.streams.streamAddonInstanceId
-import com.nuvio.app.features.streams.supportsStream
+import com.nuvio.app.features.streams.streamRequestVideoId
 import com.nuvio.app.features.streams.toEmptyStateReason
 import com.nuvio.app.features.streams.toPluginProviderGroups
 import com.nuvio.app.features.usenet.BuiltInUsenetOrder
@@ -297,16 +298,26 @@ object PlayerStreamsRepository {
             return
         }
 
+        val alternateStreamVideoId = resolveAlternateStreamVideoId(
+            type = type,
+            videoId = videoId,
+            parentMetaId = parentMetaId,
+        )
         val streamAddons = installedAddons
             .mapNotNull { addon ->
                 val manifest = addon.manifest ?: return@mapNotNull null
-                if (!manifest.supportsStream(type, videoId)) return@mapNotNull null
+                val streamVideoId = manifest.streamRequestVideoId(
+                    type = type,
+                    videoId = videoId,
+                    alternateVideoId = alternateStreamVideoId,
+                ) ?: return@mapNotNull null
 
                 InstalledStreamAddonTarget(
                     addonName = addon.displayTitle.ifBlank { manifest.name },
                     addonId = addon.streamAddonInstanceId(manifest.id),
                     manifest = manifest,
                     manifestUrl = addon.manifestUrl,
+                    streamVideoId = streamVideoId,
                 )
             }
 
