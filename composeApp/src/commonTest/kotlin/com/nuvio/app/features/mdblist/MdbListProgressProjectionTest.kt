@@ -22,6 +22,17 @@ class MdbListProgressProjectionTest {
     }
 
     @Test
+    fun episodeWithoutItsOwnRuntimeDoesNotTakeTheRuntimeOfTheWholeShow() {
+        val playback = mdbListTestPlayback(3f).copy(
+            type = MdbListItemType.EPISODE, season = 1, episode = 6,
+            media = mdbListTestMovie().media.copy(runtimeMinutes = 414),
+        )
+        assertEquals(0, MdbListProgressProjection(MdbListSyncSnapshot(42, playback = listOf(playback))).progress.single().durationMs)
+        val withRuntime = playback.copy(runtimeMinutes = 60)
+        assertEquals(3_600_000, MdbListProgressProjection(MdbListSyncSnapshot(42, playback = listOf(withRuntime))).progress.single().durationMs)
+    }
+
+    @Test
     fun completedEpisodesProvideExactAliasesAndNextUpSeeds() {
         val record = mdbListTestEpisode(2, 4)
         val projection = MdbListProgressProjection(MdbListSyncSnapshot(42, watched = listOf(record)))
