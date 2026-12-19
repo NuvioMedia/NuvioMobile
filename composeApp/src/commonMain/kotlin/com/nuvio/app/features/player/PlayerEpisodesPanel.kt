@@ -220,11 +220,13 @@ private fun EpisodesListPanelContent(
             ) {
                 items(availableSeasons, key = { it }) { season ->
                     EpisodeSeasonChip(
-                        label = if (season == 0) {
-                            stringResource(Res.string.episodes_specials)
-                        } else {
-                            stringResource(Res.string.episodes_season, season)
-                        },
+                        label = groupedEpisodes[season]
+                            ?.firstNotNullOfOrNull { it.seasonName }
+                            ?: if (season == 0) {
+                                stringResource(Res.string.episodes_specials)
+                            } else {
+                                stringResource(Res.string.episodes_season, season)
+                            },
                         isSelected = selectedSeason == season,
                         onClick = {
                             selectedSeason = season
