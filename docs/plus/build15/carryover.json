@@ -1908,7 +1908,7 @@
       "source": "#176",
       "state": "INCOMPLETE",
       "area": "Build 24 Android downloaded subtitle editing and horizontal seek tuning.",
-      "tests_run": "Six focused JVM tests passed locally with Kotlin 2.4.10, including cue order, timing and seek offsets.",
+      "tests_run": "Eight focused JVM tests passed locally with Kotlin 2.4.10, including cue order, timing, seek offsets, simulated Gemini batching, truncation and cancellation.",
       "reusable": "Existing downloaded subtitle manifest, file provider, device track storage and attachment.",
       "to_complete": "Verify receiving chat apps and direct Gemini playback on device, then complete CI and protected release checks.",
       "requirements": [
