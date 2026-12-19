@@ -8,6 +8,7 @@ import com.nuvio.app.features.notifications.isSeriesLibraryType
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.simkl.SimklListStatus
 import com.nuvio.app.features.simkl.simklLibraryStatusDefinitions
+import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 
@@ -125,7 +126,8 @@ private val simklStatusByListKey = simklLibraryStatusDefinitions.associate { it.
 private fun LibraryItem.simklStatus(): SimklListStatus? = listKeys.firstNotNullOfOrNull(simklStatusByListKey::get)
 
 internal fun LibraryItem.isPausedOrDropped(): Boolean =
-    simklStatus() == SimklListStatus.DROPPED || simklStatus() == SimklListStatus.ON_HOLD
+    simklStatus() == SimklListStatus.DROPPED || simklStatus() == SimklListStatus.ON_HOLD ||
+        status == TrackingListStatus.DROPPED || status == TrackingListStatus.ON_HOLD
 
 private fun LibraryItem.followRank(): Int = when (simklStatus()) {
     SimklListStatus.WATCHING -> 0
