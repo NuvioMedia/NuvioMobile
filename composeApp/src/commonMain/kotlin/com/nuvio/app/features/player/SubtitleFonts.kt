@@ -39,23 +39,11 @@ internal object SubtitleFonts {
         val fonts = installed()
         val selected = fonts.firstOrNull { it.id == id || id in it.legacyIds } ?: return emptyList()
         val faces = mutableMapOf<String, SubtitleFontFace?>()
-        fun faceOf(font: SubtitleFont): SubtitleFontFace? = faces.getOrPut(font.id) {
-            runCatching { SubtitleFontStorage.read(font.id)?.let(::readSubtitleFontFace) }.getOrNull()
+        fun faceOf(fontId: String): SubtitleFontFace? = faces.getOrPut(fontId) {
+            runCatching { SubtitleFontStorage.read(fontId)?.let(::readSubtitleFontFace) }.getOrNull()
         }
-        val selectedFace = faceOf(selected) ?: SubtitleFontFace(null)
-        val familyKey = selectedFace.family?.let(::normalizeFontFamilyKey)
-        val candidates = if (familyKey == null) {
-            listOf(selected)
-        } else {
-            listOf(selected) + fonts.filter { font ->
-                font.id != selected.id && faceOf(font)?.family?.let(::normalizeFontFamilyKey) == familyKey
-            }
-        }
-        val seenFaces = mutableSetOf<Pair<Int, Boolean>>()
-        return candidates.mapNotNull { font ->
-            val face = if (font.id == selected.id) selectedFace else faceOf(font) ?: SubtitleFontFace(null)
-            if (!seenFaces.add(face.weight to face.italic)) return@mapNotNull null
-            SubtitleFontMember(font.id, face.weight, face.italic)
+        return subtitleFontFamilyFaces(selected.id, fonts, ::faceOf).map { member ->
+            SubtitleFontMember(member.id, member.face.weight, member.face.italic)
         }
     }
 
@@ -173,7 +161,10 @@ private val fontFamilyWhitespace = Regex("\\s+")
 private fun normalizeFontFamilyKey(family: String): String =
     family.trim().lowercase().replace(fontFamilyWhitespace, " ")
 
-/** Selected face plus uploaded siblings of the same family, so Compose resolves real italic/bold faces. */
+/**
+ * Selected face plus uploaded siblings when the regular face is selected, so Compose resolves
+ * real italic/bold faces. Selecting a bold/italic/semibold file keeps that face as the base.
+ */
 internal fun subtitleFontFamilyFaces(
     selectedId: String,
     fonts: List<SubtitleFont>,
@@ -181,7 +172,9 @@ internal fun subtitleFontFamilyFaces(
 ): List<SubtitleFontFaceRef> {
     val selected = fonts.firstOrNull { it.id == selectedId } ?: return emptyList()
     val selectedFace = faceOf(selected.id) ?: SubtitleFontFace(null)
-    val familyKey = selectedFace.family?.let(::normalizeFontFamilyKey)
+    val familyKey = selectedFace.family
+        ?.takeIf { selectedFace.weight == 400 && !selectedFace.italic }
+        ?.let(::normalizeFontFamilyKey)
     val candidates = if (familyKey == null) {
         listOf(selected)
     } else {

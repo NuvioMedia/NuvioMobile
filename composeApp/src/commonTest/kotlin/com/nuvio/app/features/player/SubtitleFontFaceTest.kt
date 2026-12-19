@@ -93,6 +93,25 @@ class SubtitleFontFaceTest {
     }
 
     @Test
+    fun selectingNonRegularFaceKeepsItAsTheBaseInsteadOfMixingInRegularSibling() {
+        val regular = SubtitleFont("custom-11111111-1111-8111-8111-111111111111", "GandhiSans-Regular")
+        val italic = SubtitleFont("custom-22222222-2222-8222-8222-222222222222", "GandhiSans-Italic")
+        val bold = SubtitleFont("custom-33333333-3333-8333-8333-333333333333", "GandhiSans-Bold")
+        val fonts = listOf(regular, italic, bold)
+        val faces = mapOf(
+            regular.id to SubtitleFontFace("Gandhi Sans", 400, false),
+            italic.id to SubtitleFontFace("Gandhi Sans", 400, true),
+            bold.id to SubtitleFontFace("Gandhi Sans", 700, false)
+        )
+
+        val boldMembers = subtitleFontFamilyFaces(bold.id, fonts) { faces[it] }
+        val italicMembers = subtitleFontFamilyFaces(italic.id, fonts) { faces[it] }
+
+        assertEquals(listOf(bold.id), boldMembers.map { it.id })
+        assertEquals(listOf(italic.id), italicMembers.map { it.id })
+    }
+
+    @Test
     fun keepsIsolatedFaceWhenFamilyNameIsUnavailable() {
         val selected = SubtitleFont("custom-11111111-1111-8111-8111-111111111111", "Unknown")
         val other = SubtitleFont("custom-22222222-2222-8222-8222-222222222222", "Other")
