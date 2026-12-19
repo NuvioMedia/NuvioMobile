@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -217,6 +218,27 @@ class MdbListScrobbleServiceTest {
         assertEquals(mapOf("min_progress" to "90"), harness.http.engine.requests.single().query)
         assertTrue(harness.repository.currentSnapshot()!!.watched.isEmpty())
         assertEquals(85f, harness.repository.currentSnapshot()!!.playback.single().progress, 0f)
+    }
+
+    @Test
+    fun `a conflict on a repeated stop counts as the recorded watch`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        harness.http.reply(status = 409, body = """{"error":"Item already scrobbled"}""")
+
+        service(harness).scrobble(harness.repository.currentScope(), TrackingScrobbleAction.STOP, event(95.0))
+
+        assertTrue(harness.repository.currentSnapshot()!!.watched.isNotEmpty())
+        assertTrue(harness.repository.currentSnapshot()!!.playback.isEmpty())
+    }
+
+    @Test
+    fun `a conflict on a pause is still an error`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        harness.http.reply(status = 409, body = """{"error":"conflict"}""")
+
+        assertFailsWith<MdbListApiException> {
+            service(harness).scrobble(harness.repository.currentScope(), TrackingScrobbleAction.PAUSE, event(95.0))
+        }
     }
 
     private fun service(harness: MdbListSyncTestHarness) = MdbListScrobbleService(harness.http.api, harness.repository)

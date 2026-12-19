@@ -469,6 +469,11 @@ internal fun PlayerScreenRuntime.emitStopScrobbleForCurrentProgress() {
     }
 }
 
+internal fun PlayerScreenRuntime.emitBackgroundStopScrobble() {
+    if (currentPlaybackProgressPercent() < TRACKING_COMPLETION_BAR_PERCENT.toFloat()) return
+    emitStopScrobbleForCurrentProgress()
+}
+
 /**
  * The stop of a playback that reached its natural end.
  *
