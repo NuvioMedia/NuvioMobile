@@ -26,7 +26,7 @@ internal class DeviceSubtitleStore(filesDir: File, rootName: String = "local-sub
     fun generation(profileId: Int): Long = profileGenerations[profileId] ?: 0L
 
     @Synchronized
-    fun save(target: LocalSubtitleTarget, text: String, extension: String, generation: Long = generation(target.profileId), retainedUrl: String? = null): String {
+    fun save(target: LocalSubtitleTarget, text: String, extension: String, generation: Long = generation(target.profileId), retainedUrl: String? = null, displayName: String? = null): String {
         check(generation == generation(target.profileId)) { "Subtitle import expired" }
         require(target.parentMetaId.isNotBlank() && target.videoId.isNotBlank())
         require(extension in LocalSubtitleExtensions)
@@ -51,7 +51,75 @@ internal class DeviceSubtitleStore(filesDir: File, rootName: String = "local-sub
             it.isFile && it != file && it != previous && it.extension in LocalSubtitleExtensions &&
                 it.nameWithoutExtension.matches(Regex("[0-9a-f]{64}"))
         }.sortedByDescending(File::lastModified).drop(6).forEach { it.delete() }
+        if (!displayName.isNullOrBlank()) {
+            val labels = readLabels(directory)
+            labels.keys().asSequence().toList().filterNot { File(directory, it).isFile }.forEach { labels.remove(it) }
+            labels.put(file.name, displayName.take(512))
+            File(directory, "labels.json").writeText(labels.toString())
+        }
         return Uri.fromFile(file).toString()
+    }
+
+    private fun catalog(profile: Int) = AtomicFile(File(profileDirectory(profile), "library.json"))
+
+    @Synchronized fun recordedVideos(profile: Int): List<LibraryVideo> = runCatching {
+        val entries = org.json.JSONArray(catalog(profile).readFully().decodeToString())
+        List(entries.length()) { i ->
+            val row = entries.getJSONObject(i)
+            LibraryVideo(LocalSubtitleTarget(profile, row.getString("work"), row.getString("video")),
+                row.getString("title"), row.optInt("season", -1).takeIf { it >= 0 },
+                row.optInt("episode", -1).takeIf { it >= 0 })
+        }
+    }.getOrDefault(emptyList())
+
+    @Synchronized fun recordVideo(video: LibraryVideo, epoch: Long) {
+        val profile = video.target.profileId
+        if (generation(profile) != epoch) return
+        val entries = recordedVideos(profile)
+        if (video in entries) return
+        // Navigation hints only. Never store provider URLs, headers or the original document URI.
+        runCatching {
+            val rows = org.json.JSONArray()
+            (listOf(video) + entries).distinctBy { it.target }.take(2000).forEach {
+                rows.put(org.json.JSONObject().put("work", it.target.parentMetaId).put("video", it.target.videoId)
+                    .put("title", it.name.take(256)).put("season", it.season).put("episode", it.episode))
+            }
+            val index = catalog(profile)
+            val out = index.startWrite()
+            try {
+                out.write(rows.toString().encodeToByteArray())
+                index.finishWrite(out)
+            } catch (error: Exception) {
+                index.failWrite(out)
+                throw error
+            }
+        }
+    }
+
+    private fun readLabels(dir: File) = runCatching {
+        org.json.JSONObject(File(dir, "labels.json").readText())
+    }.getOrElse { org.json.JSONObject() }
+
+    @Synchronized fun copies(target: LocalSubtitleTarget): List<PickedLocalSubtitle> {
+        val dir = videoDirectory(target)
+        val labels = readLabels(dir)
+        return dir.listFiles().orEmpty().filter {
+            it.isFile && it.extension in LocalSubtitleExtensions && it.nameWithoutExtension.matches(Regex("[0-9a-f]{64}"))
+        }.sortedByDescending(File::lastModified).map {
+            PickedLocalSubtitle(Uri.fromFile(it).toString(), labels.optString(it.name, "${it.name.take(8)}.${it.extension}"))
+        }
+    }
+
+    @Synchronized fun deleteCopy(target: LocalSubtitleTarget, url: String, generation: Long) {
+        check(generation == generation(target.profileId))
+        val copy = copies(target).single { it.url == url }
+        val file = File(URI(copy.url))
+        check(file.canonicalFile.parentFile == videoDirectory(target).canonicalFile && file.delete())
+        val dir = videoDirectory(target)
+        val labels = readLabels(dir)
+        labels.remove(file.name)
+        if (labels.length() == 0) File(dir, "labels.json").delete()
+        else File(dir, "labels.json").writeText(labels.toString())
     }
 
     // Compare only the recorded directory. A missing file can still belong to this video.

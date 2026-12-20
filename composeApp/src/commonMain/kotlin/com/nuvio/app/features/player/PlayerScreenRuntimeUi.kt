@@ -782,6 +782,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
             }
         },
         onLoadSubtitleFromDevice = pickDeviceSubtitle,
+        onSubtitleLibrary = rememberSubtitleLibrary(this),
         onImproveSubtitles = rememberSubtitleImprover(),
         onSubtitleStyleChanged = { style ->
             // Nuvio 1.1.0 keeps a separate style for ASS tracks rendered by the player; other

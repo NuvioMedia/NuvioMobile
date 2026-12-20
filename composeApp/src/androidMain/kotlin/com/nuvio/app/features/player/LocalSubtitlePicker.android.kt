@@ -77,7 +77,7 @@ internal actual fun rememberLocalSubtitlePicker(
                     require(PlayerSubtitleCueParser.parse(text, "subtitle.$extension").isNotEmpty()) { "Invalid subtitle" }
                     DeviceSubtitleCache.forProcess(context.cacheDir).removeOldCopies()
                     val store = DeviceSubtitleStorage.requireStore()
-                    val url = store.save(pickedTarget, text, extension, generation, retainedUrl)
+                    val url = store.save(pickedTarget, text, extension, generation, retainedUrl, displayName)
                     // Cleanup is deliberately skipped when the watch history or download snapshot is incomplete.
                     retained?.let { store.prune(pickedTarget.profileId, it, generation) }
                     PickedLocalSubtitle(url = url, fileName = displayName)

@@ -474,6 +474,14 @@ object SeasonDownloadQueue {
      */
     fun launch(block: suspend () -> Unit): Job = scope.launch { block() }
 
+    fun removePending(profile: Int, ids: Set<String>) {
+        if (profile != activeProfile || ids.isEmpty()) return
+        val pending = _entries.value.filter { it.profileId == profile && it.id in ids && it.downloadId == null }
+        pending.forEach { searchJobs.remove(it.id)?.cancel() }
+        update { rows -> rows - pending.toSet() }
+        pump()
+    }
+
     fun remove(entryId: String) {
         // Stop the search running for this episode only, so it is not downloaded afterwards.
         searchJobs.remove(entryId)?.cancel()

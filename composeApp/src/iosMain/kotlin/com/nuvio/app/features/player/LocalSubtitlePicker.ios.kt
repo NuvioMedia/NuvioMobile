@@ -16,3 +16,6 @@ internal actual object DeviceSubtitleStorage {
 
 @Composable
 internal actual fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)? = null
+
+@Composable
+internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -> Unit)? = null

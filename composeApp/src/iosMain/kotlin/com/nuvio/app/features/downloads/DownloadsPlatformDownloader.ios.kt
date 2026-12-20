@@ -154,6 +154,12 @@ internal actual object DownloadsPlatformDownloader {
             item
         }
 
+    actual suspend fun deleteOwned(item: DownloadItem): Boolean {
+        if (item.localFileUri != null && !removeFile(item.localFileUri)) return false
+        removePartialFile(item.fileName)
+        return true
+    }
+
     actual fun removeFile(localFileUri: String?): Boolean {
         if (localFileUri.isNullOrBlank()) return false
         val path = localFileUri.toLocalPath() ?: return false

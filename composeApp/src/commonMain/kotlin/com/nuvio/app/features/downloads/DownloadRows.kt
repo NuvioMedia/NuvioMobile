@@ -46,6 +46,7 @@ import nuvio.composeapp.generated.resources.downloads_speed
 import nuvio.composeapp.generated.resources.downloads_status_downloading
 import nuvio.composeapp.generated.resources.downloads_status_failed
 import nuvio.composeapp.generated.resources.downloads_status_paused
+import nuvio.composeapp.generated.resources.plus_finishing
 import nuvio.composeapp.generated.resources.episodes_cd_watched
 import nuvio.composeapp.generated.resources.home_continue_watching_watched
 import nuvio.composeapp.generated.resources.media_movie
@@ -82,7 +83,10 @@ internal fun ActiveDownloadRow(
             }
         },
         trailing = {
-            TransferButton(item = item, progress = progress, onClick = onToggle)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TransferButton(item = item, progress = progress, onClick = onToggle)
+                MoreActionsButton(onClick = onOpenActions)
+            }
         },
     )
 }
@@ -330,7 +334,8 @@ private fun activeStatusText(item: DownloadItem, speedBytesPerSecond: Long?): St
     if (item.status == DownloadStatus.Paused) {
         return stringResource(Res.string.downloads_status_paused, transferred)
     }
-    val percent = "${(item.progressFraction * 100f).toInt()}%"
+    if (total != null && item.downloadedBytes >= total) return stringResource(Res.string.plus_finishing)
+    val percent = "${(item.progressFraction * 100f).toInt().coerceAtMost(99)}%"
     val speed = speedBytesPerSecond?.takeIf { it > 0L }
     if (speed == null) {
         return if (total != null) {

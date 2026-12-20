@@ -4,7 +4,16 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Arabic subtitle editing and faster seeking
+## Next build — download recovery and subtitle library
+
+- افتح مكتبة الترجمات من التنزيلات أو المشغل لإضافة نسخة من الجهاز وإدارة ترجمات الحلقات والمواسم.
+- اختر «إدارة الموسم» أو «تحديد» لحذف حلقات متعددة بعد مراجعة عددها وحجمها، أو لإيقافها واستئنافها.
+- تحسّن استئناف الملفات المكتوبة بالكامل، وتظهر مرحلة التحقق قبل إعلان اكتمال التنزيل.
+- Manage device, season and offline subtitle copies from Downloads or the Android player.
+- Select episodes across seasons or manage one season. Review count and size before deleting.
+- Resume synced downloads after interrupted finalization and see a verification state before completion.
+
+## Build 24 — Arabic subtitle editing and faster seeking
 
 - حسّن الترجمة من قائمة ترجمات الفيديو المحمّل على أندرويد. شارك الحوار والتعليمات مع تطبيق محادثة متوافق أو استخدم مفتاح Gemini API لتشغيل النتيجة تلقائيًا. قد تُطبّق رسوم.
 - استجابة أسرع للسحب الأفقي مع الحفاظ على مدى السحبة الكاملة.

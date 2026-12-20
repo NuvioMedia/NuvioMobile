@@ -19,6 +19,8 @@ internal data class AndroidDownloadTransfer(
     val retryCount: Int = 0,
     /** Partial document being written in a picked folder; kept so the transfer can resume. */
     val documentUri: String? = null,
+    /** Recorded only after EOF, length validation and successful sync. */
+    val syncedBytes: Long? = null,
 )
 
 internal class AndroidDownloadStore(private val directory: File) {
@@ -38,6 +40,7 @@ internal class AndroidDownloadStore(private val directory: File) {
             generation = UUID.randomUUID().toString(),
             validator = previous?.validator,
             documentUri = previous?.documentUri,
+            syncedBytes = previous?.syncedBytes,
         )
         save(transfer)
         transfer

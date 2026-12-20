@@ -145,6 +145,31 @@ internal class AndroidDownloadScheduler(val context: Context) {
         paused?.let { DownloadsLiveStatusPlatform.notifyTransfer(it.item) }
     }
 
+    // Wait out a cancelled writer before deleting. A newer attempt must keep its files.
+    suspend fun deleteOwned(item: DownloadItem): Boolean = withContext(Dispatchers.IO) {
+        val name = item.fileName
+        if (name.isBlank() || name == "." || name == ".." || File(name).name != name) return@withContext false
+        val snapshot = store.get(name)
+        lock(name).withLock {
+            val record = store.get(name)
+            if (record?.generation != snapshot?.generation || (record != null &&
+                (record.item.id != item.id || record.item.status == DownloadStatus.Downloading))) return@withLock false
+            val uri = record?.item?.localFileUri ?: record?.documentUri ?: item.localFileUri
+            if (uri != null && DownloadDocuments.isDocumentUri(uri)) {
+                if (!DocumentDownloads.deleteDownload(context, uri)) return@withLock false
+            } else {
+                val file = File(directory, name)
+                if (file.exists() && !file.delete()) return@withLock false
+            }
+            val part = File(directory, "$name.part")
+            if (part.exists() && !part.delete()) return@withLock false
+            DownloadSubtitleStorage(File(directory, name).toURI().toString()).remove()
+            store.takeOwned(name, item.id)
+            DownloadsLiveStatusPlatform.removeNotification(item.id)
+            true
+        }
+    }
+
     fun remove(fileName: String) {
         val transfer = store.get(fileName)
         val partialDocument = transfer
@@ -230,14 +255,22 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 return@withLock false
             }
             var lastProgressAt = 0L
-            val partial = if (destination.isFile) destination else transferAndroidDownload(
+            val temp = File(directory, "$fileName.part")
+            val synced = store.get(fileName)?.syncedBytes
+            val partial = if (destination.isFile) {
+                check(destination.length() > 0 && (transfer.item.totalBytes == null ||
+                    destination.length() == transfer.item.totalBytes))
+                destination
+            } else if (synced != null && synced > 0 && temp.lengthOrZero() == synced) {
+                temp
+            } else transferAndroidDownload(
                 item = transfer.item,
                 directory = directory,
                 validator = transfer.validator,
                 client = client,
                 onHeaders = { total, validator ->
                     checkFreeSpace(transfer, total, File(directory, "${transfer.item.fileName}.part").lengthOrZero())
-                    updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                    updateActive(transfer) { it.copy(validator = validator, syncedBytes = null, item = it.item.copy(totalBytes = total, downloadedBytes = 0L)) }
                 },
                 onProgress = { bytes, total ->
                     val now = SystemClock.elapsedRealtime()
@@ -250,6 +283,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 },
             )
             currentCoroutineContext().ensureActive()
+            if (partial != destination) updateActive(transfer) { it.copy(syncedBytes = partial.length()) }
             updateActive(transfer) { current ->
                 if (partial != destination && !partial.renameTo(destination)) {
                     throw IOException("Could not finalize the downloaded file")
@@ -317,18 +351,21 @@ internal class AndroidDownloadScheduler(val context: Context) {
             val folder = DocumentDownloads.folderFor(context, transfer.item)
             val name = DocumentDownloads.uniqueName(context, transfer.item, folder, DocumentDownloads.displayName(transfer.item))
             val created = DownloadDocuments.createFile(context, folder, "$name.part", "application/octet-stream").toString()
-            updateActive(transfer) { it.copy(documentUri = created, validator = null) }
+            updateActive(transfer) { it.copy(documentUri = created, validator = null, syncedBytes = null) }
             created
         }
         var lastProgressAt = 0L
-        transferAndroidDownloadTo(
+        val sink = DocumentDownloadPartialSink(context, Uri.parse(documentUri))
+        if (resumable == null || current.syncedBytes == null || current.syncedBytes <= 0L ||
+            sink.length() != current.syncedBytes
+        ) transferAndroidDownloadTo(
             item = transfer.item,
-            sink = DocumentDownloadPartialSink(context, Uri.parse(documentUri)),
+            sink = sink,
             validator = if (resumable != null) current.validator else null,
             client = client,
             onHeaders = { total, validator ->
                 checkFreeSpace(transfer, total, DownloadDocuments.size(context, documentUri) ?: 0L)
-                updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                updateActive(transfer) { it.copy(validator = validator, syncedBytes = null, item = it.item.copy(totalBytes = total, downloadedBytes = 0L)) }
             },
             onProgress = { bytes, total ->
                 val now = SystemClock.elapsedRealtime()
@@ -341,11 +378,16 @@ internal class AndroidDownloadScheduler(val context: Context) {
             },
         )
         currentCoroutineContext().ensureActive()
+        val syncedSize = sink.length().takeIf { it > 0L }
+        updateActive(transfer) { it.copy(syncedBytes = syncedSize) }
+        if (!isActive(transfer)) return
         val partialName = DownloadDocuments.displayName(context, documentUri)
         val finalName = partialName?.removeSuffix(".part")?.takeIf { it.isNotBlank() }
             ?: DocumentDownloads.displayName(transfer.item)
         val finalUri = finishDocumentName(transfer, documentUri, finalName)
-        DocumentDownloads.finishSubtitles(context, transfer.item, internalAnchor, finalUri, finalName)
+        updateActive(transfer) { it.copy(documentUri = finalUri) }
+        runCatching { DocumentDownloads.finishSubtitles(context, transfer.item, internalAnchor, finalUri, finalName) }
+            .onFailure { downloadLog("Optional subtitles unavailable: ${it.javaClass.simpleName}") }
         val bytes = DownloadDocuments.size(context, finalUri)
         updateActive(transfer) { record ->
             record.copy(

@@ -23,6 +23,8 @@ internal expect object DownloadsPlatformDownloader {
 
     fun restoreItem(item: DownloadItem): DownloadItem
 
+    suspend fun deleteOwned(item: DownloadItem): Boolean
+
     fun removeFile(localFileUri: String?): Boolean
 
     fun removeDeletedProfileTransfer(item: DownloadItem)

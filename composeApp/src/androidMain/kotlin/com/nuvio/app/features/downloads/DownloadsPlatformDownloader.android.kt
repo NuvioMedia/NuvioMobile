@@ -75,6 +75,9 @@ internal actual object DownloadsPlatformDownloader {
         }
     }
 
+    actual suspend fun deleteOwned(item: DownloadItem): Boolean =
+        downloadScheduler?.deleteOwned(item) ?: false
+
     actual fun removeFile(localFileUri: String?): Boolean {
         if (localFileUri.isNullOrBlank()) return false
         if (DownloadDocuments.isDocumentUri(localFileUri)) {

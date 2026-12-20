@@ -60,7 +60,10 @@ import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
-import nuvio.composeapp.generated.resources.action_delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
 import nuvio.composeapp.generated.resources.action_delete_confirm_message
 import nuvio.composeapp.generated.resources.compose_settings_root_downloads_title
 import nuvio.composeapp.generated.resources.downloads_delete_message
@@ -114,6 +117,7 @@ fun DownloadsScreen(
     var actionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openSubtitleLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
     val speeds = rememberDownloadSpeeds(uiState.items)
     val watchStatusOf = remember(watchProgressState, watchedState) {
         { item: DownloadItem -> item.watchStatus(watchProgressState) }
@@ -123,6 +127,17 @@ fun DownloadsScreen(
         selectedShowId?.let { showId ->
             uiState.items.firstOrNull { it.isEpisode && it.parentMetaId == showId }?.title
         }
+    }
+    val profile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+    var manage by remember(profile, selectedShowId) { mutableStateOf(false) }
+    var selectedSeason by remember(profile, selectedShowId) { mutableStateOf<Int?>(null) }
+    val showEpisodes = remember(uiState.items, selectedShowId) {
+        uiState.items.filter { it.isEpisode && it.parentMetaId == selectedShowId }.sortedForSeriesDownloads()
+    }
+    if (manage && selectedShowId != null) {
+        ManageEpisodes(showEpisodes, selectedSeason, selectedShowTitle.orEmpty(), watchStatusOf,
+            queueEntries.filter { it.parentMetaId == selectedShowId && it.profileId == profile && it.downloadId == null },
+            onClose = { manage = false })
     }
     val onOpenActions: (DownloadItem) -> Unit = { actionsItemId = it.id }
 
@@ -146,6 +161,14 @@ fun DownloadsScreen(
                     }
                 },
                 actions = {
+                    if (selectedShowId == null && openSubtitleLibrary != null) {
+                        TextButton(onClick = openSubtitleLibrary) { Text(stringResource(Res.string.plus_library)) }
+                    }
+                    if (selectedShowId != null) {
+                        TextButton(onClick = { selectedSeason = null; manage = true }) {
+                            Text(stringResource(Res.string.plus_select))
+                        }
+                    }
                     IconButton(onClick = { showSettings = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -184,9 +207,8 @@ fun DownloadsScreen(
             )
         } else {
             downloadsShowContent(
-                episodes = uiState.items
-                    .filter { it.isEpisode && it.parentMetaId == showId }
-                    .sortedForSeriesDownloads(),
+                episodes = showEpisodes,
+                manageSeason = { selectedSeason = it; manage = true },
                 speeds = speeds,
                 watchStatusOf = watchStatusOf,
                 onPlay = onOpenDownload,
@@ -215,7 +237,7 @@ fun DownloadsScreen(
         DeleteDownloadDialog(
             item = deleteItem,
             onConfirm = {
-                DownloadsRepository.cancelDownload(deleteItem.id)
+                DownloadsRepository.deleteSelected(listOf(deleteItem))
                 deleteItemId = null
             },
             onDismiss = { deleteItemId = null },
@@ -601,6 +623,7 @@ private fun LazyListScope.seasonQueueEntries(pending: List<SeasonQueueEntry>) {
 }
 
 private fun LazyListScope.downloadsShowContent(
+    manageSeason: (Int) -> Unit,
     episodes: List<DownloadItem>,
     speeds: Map<String, Long>,
     watchStatusOf: (DownloadItem) -> DownloadWatchStatus,
@@ -632,6 +655,8 @@ private fun LazyListScope.downloadsShowContent(
         .forEach { (season, seasonEpisodes) ->
             item(key = "season_$season") {
                 SectionHeader(
+                    actionText = stringResource(Res.string.plus_manage),
+                    onAction = { manageSeason(season) },
                     title = if (season == 0) {
                         stringResource(Res.string.episodes_specials)
                     } else {
@@ -687,7 +712,10 @@ private fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NuvioSectionLabel(text = title)
+        Column(Modifier.weight(1f)) {
+            NuvioSectionLabel(text = title)
+            if (actionText != null && detail != null) Text(detail, style = MaterialTheme.nuvioTypeScale.bodySm)
+        }
         when {
             actionText != null -> NuvioActionLabel(text = actionText, onClick = onAction)
             detail != null -> Text(
@@ -813,4 +841,100 @@ internal fun DownloadItem.toggleTransfer() {
         DownloadStatus.Failed -> DownloadsRepository.retryDownload(id)
         DownloadStatus.Completed -> Unit
     }
+}
+
+@Composable
+private fun ManageEpisodes(
+    episodes: List<DownloadItem>,
+    season: Int?,
+    title: String,
+    status: (DownloadItem) -> DownloadWatchStatus,
+    pending: List<SeasonQueueEntry>,
+    onClose: () -> Unit,
+) {
+    val visible = episodes.filter { season == null || it.seasonNumber == season }
+    var ids by remember { mutableStateOf(visible.filter { season != null }.map { it.id }.toSet()) }
+    val chosen = visible.filter { it.id in ids }
+    val waiting = pending.filter { season != null && it.seasonNumber == season }
+    var cancelWaiting by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<List<DownloadItem>?>(null) }
+    var stopIds by remember { mutableStateOf(emptySet<String>()) }
+    val frozen = confirm
+    val heading = if (season == null) title else "$title · " + stringResource(Res.string.episodes_season, season)
+    if (frozen != null) {
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(heading) },
+            text = { Text(stringResource(Res.string.plus_confirm, frozen.size,
+                formatBytes(frozen.sumOf { it.sizeOnDiskBytes }), stopIds.size)) },
+            confirmButton = {
+                TextButton(onClick = { DownloadsRepository.deleteSelected(frozen, stopIds); onClose() }) {
+                    Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(heading, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                item {
+                    Row {
+                        TextButton(onClick = {
+                            ids = if (chosen.size == visible.size) emptySet() else visible.map { it.id }.toSet()
+                        }) { Text(stringResource(if (chosen.size == visible.size) Res.string.plus_none else Res.string.plus_all)) }
+                        TextButton(onClick = {
+                            ids = visible.filter { status(it).isWatched }.map { it.id }.toSet()
+                            cancelWaiting = false
+                        }) { Text(stringResource(Res.string.plus_watched)) }
+                    }
+                    if (waiting.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(cancelWaiting, { cancelWaiting = it })
+                        Text(stringResource(Res.string.plus_stop_waiting, waiting.size))
+                    }
+                    Row {
+                        if (chosen.any { it.status == DownloadStatus.Downloading }) {
+                            TextButton(onClick = {
+                                chosen.forEach { DownloadsRepository.pauseDownload(it.id) }
+                            }) { Text(stringResource(Res.string.compose_action_pause)) }
+                        }
+                        if (chosen.any { it.status == DownloadStatus.Paused || it.status == DownloadStatus.Failed }) {
+                            TextButton(onClick = {
+                                chosen.forEach { DownloadsRepository.resumeDownload(it.id) }
+                            }) { Text(stringResource(Res.string.action_resume)) }
+                        }
+                    }
+                }
+                items(visible, key = { it.id }) { episode ->
+                    val checked = episode.id in ids
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) {
+                            ids = if (it) ids + episode.id else ids - episode.id
+                        }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked, null)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text("S${episode.seasonNumber} · ${episode.episodeDisplayTitle()}", maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(formatBytes(episode.sizeOnDiskBytes), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = chosen.isNotEmpty() || (cancelWaiting && waiting.isNotEmpty()), onClick = {
+                stopIds = if (cancelWaiting) waiting.map { it.id }.toSet() else emptySet()
+                confirm = chosen
+            }) {
+                Text(stringResource(Res.string.action_delete) + " (${chosen.size}) · " +
+                    formatBytes(chosen.sumOf { it.sizeOnDiskBytes }), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.action_cancel)) } },
+    )
 }

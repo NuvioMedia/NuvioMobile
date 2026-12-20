@@ -58,6 +58,34 @@ class AndroidDownloadTransferTest {
     }
 
     @Test
+    fun fullPartialWithMatchingStrongTagFinishesWithoutSecondRequest(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            val tag = "\"v1\""
+            server.enqueue(MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */5").setHeader("ETag", tag))
+            server.enqueue(MockResponse().setResponseCode(500))
+            val directory = temporary.newFolder()
+            File(directory, "video.mkv.part").writeText("hello")
+            val item = downloadItem(server.url("/video").toString()).copy(totalBytes = 5, downloadedBytes = 5)
+            val file = transferAndroidDownload(item, directory, tag, onHeaders = { _, _ -> }, onProgress = { _, _ -> })
+            assertEquals("hello", file.readText())
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun firstRangeMustReachKnownEnd(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            for (range in listOf("bytes 0-4/*", "bytes 0-4/10")) {
+                server.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", range).setBody("hello"))
+                assertFailsWith<IOException> {
+                    transferAndroidDownload(downloadItem(server.url("/video").toString()), temporary.newFolder(),
+                        null, onHeaders = { _, _ -> }, onProgress = { _, _ -> })
+                }
+            }
+        }
+    }
+
+    @Test
     fun unsatisfiedRangeRetriesFromZero(): Unit = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(416))
