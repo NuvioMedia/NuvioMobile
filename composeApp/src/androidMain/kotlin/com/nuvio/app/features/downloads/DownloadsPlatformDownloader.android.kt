@@ -75,8 +75,16 @@ internal actual object DownloadsPlatformDownloader {
         }
     }
 
-    actual suspend fun deleteOwned(item: DownloadItem): Boolean =
-        downloadScheduler?.deleteOwned(item) ?: false
+    actual suspend fun deleteOwned(item: DownloadItem): Boolean {
+        downloadScheduler?.let { return it.deleteOwned(item) }
+        // A restored library can be open before any background downloader exists.
+        val uri = item.localFileUri ?: return false
+        if (item.status != DownloadStatus.Completed || DownloadDocuments.isDocumentUri(uri)) return false
+        val file = uri.toLocalFileOrNull() ?: return false
+        if (!file.isFile || file.name != item.fileName || !file.delete()) return false
+        DownloadSubtitleStorage(file.toURI().toString()).remove()
+        return true
+    }
 
     actual fun removeFile(localFileUri: String?): Boolean {
         if (localFileUri.isNullOrBlank()) return false

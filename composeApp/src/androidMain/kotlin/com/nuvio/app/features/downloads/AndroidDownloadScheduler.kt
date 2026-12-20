@@ -158,8 +158,12 @@ internal class AndroidDownloadScheduler(val context: Context) {
             if (uri != null && DownloadDocuments.isDocumentUri(uri)) {
                 if (!DocumentDownloads.deleteDownload(context, uri)) return@withLock false
             } else {
-                val file = File(directory, name)
-                if (file.exists() && !file.delete()) return@withLock false
+                val file = if (uri == null) File(directory, name) else if (uri.startsWith("file:")) {
+                    File(java.net.URI(uri))
+                } else File(uri)
+                if (file.name != name || !file.isAbsolute) return@withLock false
+                if (file.exists() && (!file.isFile || !file.delete())) return@withLock false
+                if (file.parentFile != directory) DownloadSubtitleStorage(file.toURI().toString()).remove()
             }
             val part = File(directory, "$name.part")
             if (part.exists() && !part.delete()) return@withLock false

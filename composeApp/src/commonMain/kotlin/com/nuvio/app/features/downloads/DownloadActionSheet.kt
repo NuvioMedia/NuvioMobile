@@ -93,12 +93,12 @@ internal fun DownloadActionSheet(
                 )
                 DownloadStatus.Paused -> NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.Download,
-                    title = stringResource(if (item.downloadedBytes > 0) Res.string.plus_repair else Res.string.action_resume),
+                    title = stringResource(if (item.downloadedBytes > 0 && item.downloadedBytes == item.totalBytes) Res.string.plus_repair else Res.string.action_resume),
                     onClick = { dismissAfter(onToggleTransfer) },
                 )
                 DownloadStatus.Failed -> NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.Refresh,
-                    title = stringResource(if (item.downloadedBytes > 0) Res.string.plus_repair else Res.string.action_retry),
+                    title = stringResource(if (item.downloadedBytes > 0 && item.downloadedBytes == item.totalBytes) Res.string.plus_repair else Res.string.action_retry),
                     onClick = { dismissAfter(onToggleTransfer) },
                 )
             }
