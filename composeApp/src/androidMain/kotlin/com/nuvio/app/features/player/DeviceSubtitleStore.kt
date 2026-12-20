@@ -51,13 +51,24 @@ internal class DeviceSubtitleStore(filesDir: File, rootName: String = "local-sub
             it.isFile && it != file && it != previous && it.extension in LocalSubtitleExtensions &&
                 it.nameWithoutExtension.matches(Regex("[0-9a-f]{64}"))
         }.sortedByDescending(File::lastModified).drop(6).forEach { it.delete() }
-        if (!displayName.isNullOrBlank()) {
+        val url = Uri.fromFile(file).toString()
+        if (displayName != null) labelCopy(target, PickedLocalSubtitle(url, displayName), generation)
+        return url
+    }
+
+    @Synchronized fun labelCopy(target: LocalSubtitleTarget, copy: PickedLocalSubtitle, epoch: Long) {
+        if (generation(target.profileId) != epoch || !ownsUrl(target, copy.url) || copy.fileName.isBlank()) return
+        val directory = videoDirectory(target)
+        val file = File(URI(copy.url))
+        if (!file.isFile || file.extension !in LocalSubtitleExtensions) return
+        runCatching {
             val labels = readLabels(directory)
-            labels.keys().asSequence().toList().filterNot { File(directory, it).isFile }.forEach { labels.remove(it) }
-            labels.put(file.name, displayName.take(512))
-            File(directory, "labels.json").writeText(labels.toString())
+            if (labels.optString(file.name) != copy.fileName) {
+                labels.keys().asSequence().toList().filterNot { File(directory, it).isFile }.forEach { labels.remove(it) }
+                labels.put(file.name, copy.fileName.take(512))
+                File(directory, "labels.json").writeText(labels.toString())
+            }
         }
-        return Uri.fromFile(file).toString()
     }
 
     private fun catalog(profile: Int) = AtomicFile(File(profileDirectory(profile), "library.json"))

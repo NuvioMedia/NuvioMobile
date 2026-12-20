@@ -5,7 +5,7 @@
     <string name="plus_no_copies">No saved subtitles yet.</string>
     <string name="plus_remove_copy">Remove this saved subtitle from Nuvio? Your original file and video will stay on your device.</string>
     <string name="plus_use">Use</string>
-    <string name="plus_confirm">Delete %1$d downloads (about %2$s) and cancel %3$d waiting requests? Other seasons and personal subtitles stay unchanged unless selected.</string>
+    <string name="plus_confirm">Delete %1$d downloads (about %2$s) and cancel %3$d waiting requests? Unselected episodes and personal subtitles stay unchanged.</string>
     <string name="plus_select">Select</string>
     <string name="plus_manage">Manage season</string>
     <string name="plus_all">Select all</string>

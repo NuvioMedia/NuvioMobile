@@ -10,7 +10,7 @@
     <string name="plus_manage">إدارة الموسم</string>
     <string name="plus_all">تحديد الكل</string>
     <string name="plus_none">إلغاء التحديد</string>
-    <string name="plus_watched">المشاهدة فقط</string>
+    <string name="plus_watched">الحلقات التي شاهدتها</string>
     <string name="plus_stop_waiting">إلغاء الطلبات المنتظرة أيضًا (%1$d)</string>
     <string name="plus_delete_failed">تعذّر حذف %1$d من العناصر. تحقق من إذن التخزين وأعد المحاولة.</string>
     <string name="plus_finishing">جارٍ التحقق من التنزيل…</string>

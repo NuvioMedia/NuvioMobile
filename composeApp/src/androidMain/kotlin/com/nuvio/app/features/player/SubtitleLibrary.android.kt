@@ -49,8 +49,14 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
     val generation = remember(profile, current) { device.generation(profile) }
     if (player != null && current != null && player.deviceSubtitleRestoreTarget == current.target &&
         player.deviceSubtitles.isNotEmpty()) {
-        LaunchedEffect(current, player.deviceSubtitles) {
-            withContext(Dispatchers.IO) { device.recordVideo(current, generation) }
+        val tracks = player.deviceSubtitles
+        LaunchedEffect(current, tracks) {
+            withContext(Dispatchers.IO) {
+                device.recordVideo(current, generation)
+                tracks.filterNot { it.isPersonalSubtitle }.forEach {
+                    device.labelCopy(current.target, PickedLocalSubtitle(it.url, it.display), generation)
+                }
+            }
         }
     }
     if (open && ProfileRepository.activeProfileId == profile) {
@@ -138,7 +144,10 @@ private fun LibraryDetails(
             subtitleType = PersistedSubtitleSelectionType.DEVICE, subtitleName = copy.fileName,
             subtitleLanguage = track.language, addonSubtitleUrl = copy.url))
         rememberVideo()
-        refresh++
+        scope.launch {
+            withContext(Dispatchers.IO) { device.labelCopy(target, copy, generation) }
+            refresh++
+        }
     }
     val pickFile = rememberLocalSubtitlePicker(target) { result ->
         result.onSuccess { use(it) }.onFailure { error = true }
