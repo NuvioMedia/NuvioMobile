@@ -32,6 +32,7 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
     controller.setAutoSyncContent(
         contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
         videoId = activeVideoId?.takeIf { it.isNotBlank() },
+        filename = (activeSourceFilename ?: activeTorrentFilename)?.takeIf { it.isNotBlank() },
     )
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
     controller.setAutoSyncOverrides(autoSyncOverrides.toMap())
@@ -76,10 +77,11 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
         preferredSubtitleSelectionApplied = false
         refreshTracks()
     }
-    LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId) {
+    LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId, activeSourceFilename, activeTorrentFilename) {
         playerController?.setAutoSyncContent(
             contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
             videoId = activeVideoId?.takeIf { it.isNotBlank() },
+            filename = (activeSourceFilename ?: activeTorrentFilename)?.takeIf { it.isNotBlank() },
         )
     }
     LaunchedEffect(playerController, externalSubtitles) {

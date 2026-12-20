@@ -7,8 +7,9 @@ import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
 internal fun PlayerEngineController.setAutoSyncContent(
     contentType: String?,
     videoId: String?,
+    filename: String? = null,
 ) {
-    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId)
+    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId, filename)
 }
 
 internal fun PlayerEngineController.setAutoSyncSubtitleCandidates(

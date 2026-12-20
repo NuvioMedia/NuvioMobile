@@ -344,6 +344,69 @@ class AsrMatchingTest {
     }
 
     @Test
+    fun strongBridgeConfirmsWithoutSpeechTimingOrSecondReference() {
+        val english = script(Random(24), 250)
+        val translation = english.map { (a, b, _) -> Triple(a + 2_000L, b + 2_000L, "linie") }
+        val target = SubtitleSpeechTrack.fromCues(translation)
+        val bridge = assertNotNull(SubtitleBridge.align(target, SubtitleSpeechTrack.fromCues(english)))
+        val locks = locksFromHeardWords(
+            english, target,
+            listOf(com.nuvio.app.features.audiosync.asr.ReferenceSubtitle("en", english, bridge)),
+            listOf(30..150, 500..700), SpeechTimeline(),
+        )
+        val final = assertNotNull(locks.lastOrNull { it.final }, "strong bridge did not confirm: $locks")
+        assertTrue(abs(final.segments.first().shiftMs + 2_000.0) < 300.0, "lock $final")
+    }
+
+    @Test
+    fun wideShiftMatchesHalfwayResumeAndMultiCutRegions() {
+        // Subtitle cues with unique words across an hour; playback is a re-cut 145 s shorter in
+        // the middle and 307 s shorter later (as a 53 min PBS edit vs a 59 min BBC subtitle).
+        val random = Random(41)
+        val cues = List(700) { line ->
+            val start = 20_000L + line * 5_000L
+            Triple(start, start + 3_000L, "word${line}a word${line}b word${line}c word${line}d")
+        }
+        val matcher = WordAnchorMatcher(cues)
+
+        // Short halfway-through resume (span < 180 s) with a -145 s offset (past the 60 s window).
+        val resumed = cues.withIndex()
+            .filter { (_, cue) -> cue.first in 850_000L..910_000L }
+            .flatMap { (line, cue) ->
+                val (start, end, text) = cue
+                val words = text.split(' ')
+                words.mapIndexedNotNull { k, word ->
+                    if (random.nextFloat() < 0.25f) return@mapIndexedNotNull null
+                    val mediaSec = (start + (end - start) * k / words.size) / 1_000.0 - 145.0
+                    HeardWord(mediaSec + random.nextDouble(-0.1, 0.1), word, line)
+                }
+            }
+        val resumedFit = assertNotNull(matcher.fit(resumed))
+        assertTrue(resumedFit.isConfident, "resumed fit $resumedFit")
+        assertTrue(abs(resumedFit.shiftSec + 145.0) < 0.4, "shift ${resumedFit.shiftSec}")
+
+        // Multi-cut spots at -145 s and -307 s: both regions must be recovered by localFits.
+        val lateSpot = cues.withIndex()
+            .filter { (_, cue) -> cue.first in 2_800_000L..2_860_000L }
+            .flatMap { (line, cue) ->
+                val (start, end, text) = cue
+                val words = text.split(' ')
+                words.mapIndexedNotNull { k, word ->
+                    if (random.nextFloat() < 0.25f) return@mapIndexedNotNull null
+                    val mediaSec = (start + (end - start) * k / words.size) / 1_000.0 - 307.0
+                    HeardWord(mediaSec + random.nextDouble(-0.1, 0.1), word, line)
+                }
+            }
+        val locals = matcher.localFits(resumed + lateSpot, scale = 1.0)
+        assertTrue(locals.any { abs(it.shiftSec + 145.0) < 0.4 }, "missing -145 s region: $locals")
+        assertTrue(locals.any { abs(it.shiftSec + 307.0) < 0.4 }, "missing -307 s region: $locals")
+        assertTrue(
+            locals.all { abs(it.shiftSec + 145.0) < 0.4 || abs(it.shiftSec + 307.0) < 0.4 },
+            "unexpected region offset: $locals",
+        )
+    }
+
+    @Test
     fun bridgesOfTwoReferencesThatAgreeConfirm() {
         // Two different English files (one 5 s later), each bridged on its own: both put the lines
         // in the same place, which confirms the sync even without speech timing.
