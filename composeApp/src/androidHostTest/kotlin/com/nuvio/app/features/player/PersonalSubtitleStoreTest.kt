@@ -23,6 +23,18 @@ class PersonalSubtitleStoreTest {
         PreparedPersonalSubtitle(episode, "S03E$episode.ar.srt",
             "1\n00:00:01,000 --> 00:00:02,000\n$text\n", "srt", "ar")
 
+    @Test fun removingOneEpisodeNeitherRemovesItsNeighbourNorAReplacement() {
+        val store = PersonalSubtitleStore(temp.newFolder())
+        val old = store.saveBatch(season, listOf(entry(17), entry(18)), 0)
+        val replaced = store.saveBatch(season, listOf(entry(17, "New")), 0)
+        assertFailsWith<IllegalStateException> {
+            store.deleteEpisode(season, 17, old.getValue(17).url, 0)
+        }
+        store.deleteEpisode(season, 17, replaced.getValue(17).url, 0)
+        assertNull(store.load(season.key(17)))
+        assertEquals(old[18], store.load(season.key(18)))
+    }
+
     @Test fun noManifestDoesNotDelayOrdinarySubtitleSelection() {
         val store = PersonalSubtitleStore(temp.newFolder())
         assertTrue(!store.hasSeason(season.key(17)))

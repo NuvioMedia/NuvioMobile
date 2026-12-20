@@ -35,6 +35,7 @@ import nuvio.composeapp.generated.resources.action_delete
 import nuvio.composeapp.generated.resources.action_play
 import nuvio.composeapp.generated.resources.action_resume
 import nuvio.composeapp.generated.resources.action_retry
+import nuvio.composeapp.generated.resources.plus_repair
 import nuvio.composeapp.generated.resources.compose_action_pause
 import nuvio.composeapp.generated.resources.cw_action_go_to_details
 import org.jetbrains.compose.resources.stringResource
@@ -92,12 +93,12 @@ internal fun DownloadActionSheet(
                 )
                 DownloadStatus.Paused -> NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.Download,
-                    title = stringResource(Res.string.action_resume),
+                    title = stringResource(if (item.downloadedBytes > 0 && item.downloadedBytes == item.totalBytes) Res.string.plus_repair else Res.string.action_resume),
                     onClick = { dismissAfter(onToggleTransfer) },
                 )
                 DownloadStatus.Failed -> NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.Refresh,
-                    title = stringResource(Res.string.action_retry),
+                    title = stringResource(if (item.downloadedBytes > 0 && item.downloadedBytes == item.totalBytes) Res.string.plus_repair else Res.string.action_retry),
                     onClick = { dismissAfter(onToggleTransfer) },
                 )
             }

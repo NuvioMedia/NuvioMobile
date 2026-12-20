@@ -732,7 +732,7 @@ private fun LibraryDownloadOverlays(
         DeleteDownloadDialog(
             item = deleteItem,
             onConfirm = {
-                DownloadsRepository.cancelDownload(deleteItem.id)
+                DownloadsRepository.deleteSelected(listOf(deleteItem))
                 onDeleteItemChange(null)
             },
             onDismiss = { onDeleteItemChange(null) },

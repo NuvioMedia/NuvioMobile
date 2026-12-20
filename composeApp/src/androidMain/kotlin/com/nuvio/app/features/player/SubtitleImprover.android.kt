@@ -71,7 +71,7 @@ internal actual fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)
                             }
                         }
                         if (!current()) return@launch
-                        val url = withContext(Dispatchers.IO) { store.save(target, srt, "srt", generation, retained) }
+                        val url = withContext(Dispatchers.IO) { store.save(target, srt, "srt", generation, retained, "Nuvio.ar.srt") }
                         if (!current() || generation != store.generation(target.profileId)) return@launch
                         attachDeviceSubtitle(PickedLocalSubtitle(url, "Nuvio.ar.srt").toAddonSubtitle(label))
                         showSubtitleModal = false

@@ -1,0 +1,18 @@
+<resources>
+    <string name="plus_library">مكتبة الترجمات</string>
+    <string name="plus_find">البحث في التنزيلات والسجل</string>
+    <string name="plus_empty">شغّل فيديو أو نزّله لإضافة ترجماته هنا.</string>
+    <string name="plus_no_copies">ما عندك ترجمات محفوظة لهذا العمل.</string>
+    <string name="plus_remove_copy">حذف هذه النسخة من نيفيو؟ سيبقى ملفك الأصلي والفيديو على جهازك.</string>
+    <string name="plus_use">استخدام</string>
+    <string name="plus_confirm">حذف %1$d من التنزيلات (حوالي %2$s) وإلغاء %3$d من الطلبات المنتظرة؟ ستبقى الترجمات الشخصية والحلقات غير المحددة.</string>
+    <string name="plus_select">تحديد</string>
+    <string name="plus_manage">إدارة الموسم</string>
+    <string name="plus_all">تحديد الكل</string>
+    <string name="plus_none">إلغاء التحديد</string>
+    <string name="plus_watched">الحلقات التي شاهدتها</string>
+    <string name="plus_stop_waiting">إلغاء الطلبات المنتظرة أيضًا (%1$d)</string>
+    <string name="plus_delete_failed">تعذّر حذف %1$d من العناصر. تحقق من إذن التخزين وأعد المحاولة.</string>
+    <string name="plus_finishing">جارٍ التحقق من التنزيل…</string>
+    <string name="plus_repair">فحص واستئناف</string>
+</resources>

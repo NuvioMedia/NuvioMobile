@@ -150,6 +150,17 @@ internal object DownloadSubtitles {
         }
     }
 
+    /** The caller supplies a completed download belonging to the active profile. */
+    fun removeLocalTrack(videoUri: String, url: String) {
+        require(videoUri.startsWith("file:") || videoUri.startsWith("content:"))
+        val storage = DownloadSubtitleStorage(videoUri)
+        val manifest = readManifest(storage)
+        val track = manifest.tracks.single { isSubtitleFileName(it.fileName) && storage.localFileUri(it.fileName) == url }
+        val kept = manifest.tracks.filterNot { it.fileName == track.fileName }
+        storage.write("manifest.json", json.encodeToString(manifest.copy(tracks = kept)))
+        storage.removeOrphans(kept.map { it.fileName }.toSet())
+    }
+
     private fun readManifest(storage: DownloadSubtitleStorage): SubtitleManifest =
         runCatching {
             storage.read("manifest.json")?.let { json.decodeFromString<SubtitleManifest>(it) }

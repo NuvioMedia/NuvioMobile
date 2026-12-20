@@ -1,0 +1,18 @@
+<resources>
+    <string name="plus_library">Subtitle library</string>
+    <string name="plus_find">Search downloads and history</string>
+    <string name="plus_empty">Play or download a video to add subtitles here.</string>
+    <string name="plus_no_copies">No saved subtitles yet.</string>
+    <string name="plus_remove_copy">Remove this saved subtitle from Nuvio? Your original file and video will stay on your device.</string>
+    <string name="plus_use">Use</string>
+    <string name="plus_confirm">Delete %1$d downloads (about %2$s) and cancel %3$d waiting requests? Unselected episodes and personal subtitles stay unchanged.</string>
+    <string name="plus_select">Select</string>
+    <string name="plus_manage">Manage season</string>
+    <string name="plus_all">Select all</string>
+    <string name="plus_none">Clear selection</string>
+    <string name="plus_watched">Watched only</string>
+    <string name="plus_stop_waiting">Also cancel waiting requests (%1$d)</string>
+    <string name="plus_delete_failed">Could not delete %1$d items. Check storage access and retry.</string>
+    <string name="plus_finishing">Checking download…</string>
+    <string name="plus_repair">Check and resume</string>
+</resources>

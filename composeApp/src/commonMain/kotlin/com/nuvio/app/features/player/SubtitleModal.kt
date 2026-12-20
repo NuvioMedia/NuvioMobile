@@ -54,6 +54,7 @@ import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.subtitle_preview
 import nuvio.composeapp.generated.resources.subtitle_improve
+import nuvio.composeapp.generated.resources.plus_library
 import nuvio.composeapp.generated.resources.subtitle_reset_appearance
 import nuvio.composeapp.generated.resources.secondary_subtitle_mpv
 import nuvio.composeapp.generated.resources.compose_player_subtitle_delay
@@ -87,6 +88,7 @@ fun SubtitleModal(
     onBuiltInTrackSelected: (Int) -> Unit,
     onAddonSubtitleSelected: (AddonSubtitle) -> Unit,
     onLoadFromDevice: (() -> Unit)? = null,
+    onSubtitleLibrary: (() -> Unit)? = null,
     onImproveSubtitles: (() -> Unit)? = null,
     secondaryController: PlayerEngineController? = null,
     onQuickDelay: (() -> Unit)? = null,
@@ -207,6 +209,9 @@ fun SubtitleModal(
                     SubtitleTextAction(stringResource(Res.string.subtitle_preview), onClick = { previewOpen = !previewOpen })
                     if (onQuickDelay != null) {
                         SubtitleTextAction(stringResource(Res.string.compose_player_subtitle_delay), onClick = onQuickDelay)
+                    }
+                    if (onSubtitleLibrary != null) {
+                        SubtitleTextAction(stringResource(Res.string.plus_library), onClick = onSubtitleLibrary)
                     }
                     if (onImproveSubtitles != null) {
                         SubtitleTextAction(stringResource(Res.string.subtitle_improve), onClick = onImproveSubtitles)

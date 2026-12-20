@@ -128,6 +128,9 @@
         "commonMain/kotlin/com/nuvio/app/features/player/LocalSubtitlePicker.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/SubtitleEditor.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SubtitleImprover.android.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/SubtitleLibrary.android.kt",
+        "commonMain/composeResources/values/plus_library_strings.xml",
+        "commonMain/composeResources/values-ar/plus_library_strings.xml",
         "androidMain/kotlin/com/nuvio/app/features/player/GeminiSubtitleEditor.kt",
         "commonMain/composeResources/values/plus_subtitle_editor_strings.xml",
         "commonMain/composeResources/values-ar/plus_subtitle_editor_strings.xml",
@@ -250,6 +253,7 @@
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/DownloadFreeSpaceTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/PlusWifiOnlySchedulingTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransferTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/downloads/AndroidDownloadLifecycleTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/ProfileDownloadsIsolationTest.kt",
         "androidApp/src/debug/kotlin/com/nuvio/android/BackgroundDownloadTestActivity.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/DownloadSubtitlesTest.kt"

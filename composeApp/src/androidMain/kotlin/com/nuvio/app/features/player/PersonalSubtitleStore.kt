@@ -84,6 +84,11 @@ internal class PersonalSubtitleStore(filesDir: File) {
             existing.put(entry.episode.toString(), JSONObject().put("url", url)
                 .put("name", entry.name).put("language", entry.language))
         }
+        writeIndex(season, existing)
+        return result
+    }
+
+    private fun writeIndex(season: PersonalSubtitleSeason, existing: JSONObject) {
         val manifest = index(season)
         val bytes = existing.toString().encodeToByteArray()
         require(bytes.size <= 1024 * 1024) { "Season index too large" }
@@ -98,7 +103,24 @@ internal class PersonalSubtitleStore(filesDir: File) {
         } finally {
             if (!committed) manifest.failWrite(out)
         }
-        return result
+    }
+
+    @Synchronized fun seasonRecords(season: PersonalSubtitleSeason): Map<Int, PersonalSubtitleRecord> {
+        val index = readIndex(season)
+        return index.keys().asSequence().mapNotNull { id ->
+            val episode = id.toIntOrNull() ?: return@mapNotNull null
+            val row = index.optJSONObject(id) ?: return@mapNotNull null
+            episode to PersonalSubtitleRecord(row.optString("url"), row.optString("name"), row.optString("language"))
+        }.toMap().toSortedMap()
+    }
+
+    @Synchronized fun deleteEpisode(season: PersonalSubtitleSeason, episode: Int, url: String, generation: Long) {
+        check(generation == files.generation(season.profileId))
+        val existing = readIndex(season)
+        check(existing.getJSONObject(episode.toString()).getString("url") == url)
+        existing.remove(episode.toString())
+        if (existing.length() == 0) index(season).delete() else writeIndex(season, existing)
+        files.removeTarget(season.key(episode).fileTarget)
     }
 
     @Synchronized fun deleteSeason(season: PersonalSubtitleSeason, generation: Long): Int {

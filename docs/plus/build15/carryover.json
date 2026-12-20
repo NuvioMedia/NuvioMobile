@@ -1920,6 +1920,24 @@
         "S21-01"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#177",
+      "state": "INCOMPLETE",
+      "area": "Build 25 download recovery, selective deletion and Android subtitle library.",
+      "tests_run": "Local Kotlin/JVM transfer and queue suites and isolated store tests using stand-ins for Android file APIs. Real device checks outstanding.",
+      "reusable": "Existing pickers, profile storage, queue and download manifest.",
+      "to_complete": "Confirm Android builds, regression suites, SAF and profile isolation, upgrade and protected approvals.",
+      "requirements": [
+        "P1-02",
+        "P2-01",
+        "P5-05",
+        "P5-07",
+        "P8-05",
+        "S20-02",
+        "S21-01"
+      ],
+      "changes_app_source": true
     }
   ]
 }

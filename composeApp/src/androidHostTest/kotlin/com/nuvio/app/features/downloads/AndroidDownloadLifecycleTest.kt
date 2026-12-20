@@ -115,6 +115,25 @@ class AndroidDownloadLifecycleTest {
     }
 
     @Test
+    fun syncedPartialSurvivesFailedFinalizationAndFinishesOffline(): Unit = runBlocking {
+        val scheduler = AndroidDownloadScheduler(RuntimeEnvironment.getApplication())
+        val item = downloadItem("http://127.0.0.1:1/unused").copy(fileName = "ready.mkv", totalBytes = 5L)
+        val first = scheduler.store.begin(item)
+        scheduler.directory.mkdirs()
+        File(scheduler.directory, "ready.mkv.part").writeText("video")
+        scheduler.store.update(item.fileName, first.generation) {
+            it.copy(syncedBytes = 5, item = item.copy(status = DownloadStatus.Failed))
+        }
+        val restored = scheduler.store.begin(item)
+        assertFalse(scheduler.execute(restored) { })
+        assertEquals(DownloadStatus.Completed, scheduler.store.get(item.fileName)?.item?.status)
+        assertEquals("video", File(scheduler.directory, item.fileName).readText())
+        assertFalse(scheduler.deleteOwned(item.copy(id = "other")))
+        assertTrue(scheduler.deleteOwned(item))
+        assertFalse(File(scheduler.directory, item.fileName).exists())
+    }
+
+    @Test
     fun completedRenameIsRecoveredAfterProcessDeathBeforeStateCommit(): Unit = runBlocking {
         val scheduler = AndroidDownloadScheduler(RuntimeEnvironment.getApplication())
         val transfer = scheduler.store.begin(downloadItem().copy(fileName = "finalized.mkv"))

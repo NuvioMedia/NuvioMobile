@@ -302,7 +302,7 @@ object DownloadsRepository {
     fun resumeDownload(downloadId: String, fromQueue: Boolean = false) {
         ensureLoaded()
         val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
-        if (item.status != DownloadStatus.Paused && item.status != DownloadStatus.Failed) return
+        if (downloadId in deleting || (item.status != DownloadStatus.Paused && item.status != DownloadStatus.Failed)) return
         if (!fromQueue && item.status == DownloadStatus.Paused && SeasonDownloadQueue.holdResume(downloadId)) return
         // Resumed on its own, even during "pause all": a later pause of it is the user's own.
         if (!fromQueue) SeasonDownloadQueue.releaseFromPauseAll(downloadId)
@@ -331,6 +331,38 @@ object DownloadsRepository {
         replaceItem(restored)
         persist()
         if (restored.status == DownloadStatus.Downloading) startDownload(restored)
+    }
+
+    private val deleting = mutableSetOf<String>()
+
+    internal fun deleteSelected(items: List<DownloadItem>, pending: Set<String> = emptySet()) {
+        val profile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+        val targets = items.distinctBy { it.id }.filter { deleting.add(it.id) }
+        SeasonDownloadQueue.launch {
+            try {
+                SeasonDownloadQueue.removePending(profile, pending)
+                var failed = 0
+                for (target in targets) {
+                    if (profile != com.nuvio.app.features.profiles.ProfileRepository.activeProfileId) break
+                    val item = uiState.value.items.firstOrNull { it.id == target.id && it.fileName == target.fileName }
+                        ?: continue
+                    pauseDownload(item.id)
+                    val deleted = try {
+                        DownloadsPlatformDownloader.deleteOwned(item)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) { false }
+                    if (profile != com.nuvio.app.features.profiles.ProfileRepository.activeProfileId) break
+                    if (deleted) {
+                        publish(uiState.value.items.filterNot { it.id == item.id && it.fileName == item.fileName })
+                        persist()
+                    } else failed++
+                }
+                if (failed > 0) com.nuvio.app.core.ui.NuvioToastController.show(getString(Res.string.plus_delete_failed, failed))
+            } finally {
+                deleting.removeAll(targets.map { it.id }.toSet())
+            }
+        }
     }
 
     fun cancelDownload(downloadId: String) {

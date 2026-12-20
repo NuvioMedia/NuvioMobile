@@ -73,3 +73,6 @@ internal fun localSubtitleFileExtension(displayName: String, text: String): Stri
 
 @Composable
 internal expect fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)?
+
+@Composable
+internal expect fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -> Unit)?

@@ -115,6 +115,18 @@ internal suspend fun transferAndroidDownloadTo(
                 var finished = false
                 call.execute().use { response ->
                     if (response.code == 416 && offset > 0L && !restarted) {
+                        val size = response.header("Content-Range")?.trim()
+                        if (size == "bytes */$offset" && item.totalBytes == offset &&
+                            item.downloadedBytes == offset && validator != null &&
+                            validator.startsWith('"') && validator.endsWith('"') &&
+                            response.header("ETag") == validator && sink.length() == offset
+                        ) {
+                            // A previous attempt may have stopped at sync, before committing the file.
+                            sink.open(append = true).use { it.sync() }
+                            check(sink.length() == offset)
+                            finished = true
+                            return@use
+                        }
                         offset = 0L
                         restarted = true
                         return@use
@@ -141,6 +153,8 @@ internal suspend fun transferAndroidDownloadTo(
                         }
                         throw IOException("Server cannot resume this download safely")
                     }
+                    if (resumed && !toTheEnd) throw IOException("Incomplete response range")
+                    if (!resumed && response.code != 200) throw DownloadHttpException(response.code)
                     val startingBytes = if (resumed) offset else 0L
                     val body = response.body ?: throw IOException("Download response is empty")
                     val contentLength = body.contentLength().takeIf { it >= 0L }
@@ -167,7 +181,7 @@ internal suspend fun transferAndroidDownloadTo(
                         }
                     }
                     ensureActive()
-                    if (totalBytes != null && downloaded != totalBytes) {
+                    if (downloaded == 0L || (totalBytes != null && downloaded != totalBytes)) {
                         throw IOException("Download ended before all bytes were received")
                     }
                     finished = true

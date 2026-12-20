@@ -251,6 +251,10 @@ private fun LibraryDownloadsSummary(
                 Text(stringResource(if (allPaused) Res.string.downloads_resume_all else Res.string.downloads_pause_all))
             }
         }
+        val openLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
+        if (openLibrary != null) {
+            TextButton(onClick = openLibrary) { Text(stringResource(Res.string.plus_library), maxLines = 1) }
+        }
         IconButton(onClick = onSettingsClick) {
             Icon(
                 imageVector = Icons.Rounded.Settings,

@@ -10,12 +10,32 @@ import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DeviceSubtitleStoreTest {
     @get:Rule val temp = TemporaryFolder()
+
+    @Test fun managedCopiesKeepTheirNamesAndCannotBeRemovedAcrossProfiles() {
+        val root = temp.newFolder()
+        val store = DeviceSubtitleStore(root)
+        val key = LocalSubtitleTarget(1, "show", "episode")
+        val url = store.save(key, "hello", "srt", displayName = "episode.ar.srt")
+        val video = LibraryVideo(key, "Show", 2, 3)
+        store.recordVideo(video, 0)
+        assertEquals(listOf(video), DeviceSubtitleStore(root).recordedVideos(1))
+        assertTrue(store.recordedVideos(2).isEmpty())
+        assertEquals("episode.ar.srt", store.copies(key).single().fileName)
+        assertFailsWith<NoSuchElementException> { store.deleteCopy(key.copy(profileId = 2), url, 0) }
+        assertTrue(store.validate(key, url))
+        store.deleteCopy(key, url, 0)
+        assertTrue(store.copies(key).isEmpty())
+        store.removeProfile(1)
+        store.recordVideo(video, 0)
+        assertTrue(store.recordedVideos(1).isEmpty())
+    }
 
     @Test fun persistentFilesAreContentAddressedAndIsolated() {
         val root = temp.newFolder()

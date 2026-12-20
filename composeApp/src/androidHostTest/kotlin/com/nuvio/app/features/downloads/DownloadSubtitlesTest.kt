@@ -155,6 +155,23 @@ class DownloadSubtitlesTest {
     }
 
     @Test
+    fun removingOneSavedTrackKeepsTheVideoAndOtherLanguage(): Unit = runBlocking {
+        val video = File(temporary.newFolder(), "movie.mkv").apply { writeText("video") }
+        val uri = video.toURI().toString()
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(MockResponse().setBody(srt)) }
+            DownloadSubtitles.prepare(downloadItem().copy(sourceSubtitles = listOf(
+                StreamSubtitle(server.url("/one").toString(), "en"),
+                StreamSubtitle(server.url("/two").toString(), "ar"))), uri)
+        }
+        val track = DownloadSubtitles.localSubtitles(uri).first { it.language == "ar" }
+        DownloadSubtitles.removeLocalTrack(uri, track.url)
+        assertTrue(!File(URI(track.url)).exists())
+        assertEquals("en", DownloadSubtitles.localSubtitles(uri).single().language)
+        assertEquals("video", video.readText())
+    }
+
+    @Test
     fun savedSubtitlesFollowVideoDirectoryMovesAndIgnoreMissingFiles(): Unit = runBlocking {
         val oldDirectory = temporary.newFolder("old")
         val video = File(oldDirectory, "movie.mkv")
