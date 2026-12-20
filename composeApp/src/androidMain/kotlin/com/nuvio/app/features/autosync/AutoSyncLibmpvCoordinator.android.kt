@@ -49,6 +49,12 @@ internal fun rememberLibmpvAutoSyncCoordinator(
             getSubtitleHeaders = subtitleHeaders,
             getPreferredLanguage = { latestPreferredLanguage.value },
             platform = AndroidAutoSyncMpvPlatform(context.applicationContext),
+            getPlaybackPositionMs = {
+                latestGetMpvHost.value()?.currentPlaybackSnapshot()?.positionMs?.coerceAtLeast(0L) ?: -1L
+            },
+            isPlaybackPaused = {
+                latestGetMpvHost.value()?.currentPlaybackSnapshot()?.isPlaying == false
+            },
             audioFallbackFactory = {
                 latestGetMpvHost.value()?.let { host ->
                     AudioSyncFallback.forMpv(
