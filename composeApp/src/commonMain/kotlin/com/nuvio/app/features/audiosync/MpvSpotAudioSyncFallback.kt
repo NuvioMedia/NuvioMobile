@@ -128,7 +128,7 @@ internal class MpvSpotAudioSyncFallback(
         }
     }
 
-    override fun setContent(contentType: String?, videoId: String?) {
+    override fun setContent(contentType: String?, videoId: String?, filename: String?) {
         this.contentType = contentType
         this.videoId = videoId
         if (armed) engine.setContent(contentType, videoId)
@@ -412,6 +412,6 @@ internal class MpvSpotAudioSyncFallback(
 
     private companion object {
         const val TICK_MS = 250L
-        const val UNMATCHED_REPORT_MS = 5 * 60_000L
+        const val UNMATCHED_REPORT_MS = 90_000L
     }
 }

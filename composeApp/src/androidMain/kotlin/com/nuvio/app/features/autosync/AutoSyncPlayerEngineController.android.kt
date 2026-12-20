@@ -68,8 +68,8 @@ internal class AutoSyncPlayerEngineController(
     private val coordinator: AutoSyncPlayerCoordinator,
 ) : PlayerEngineController by base, AutoSyncPlayerController {
 
-    override fun setAutoSyncContent(contentType: String?, videoId: String?) =
-        coordinator.setContent(contentType, videoId)
+    override fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String?) =
+        coordinator.setContent(contentType, videoId, filename)
 
     override fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>) =
         coordinator.setCandidates(candidates)

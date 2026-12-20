@@ -45,6 +45,7 @@ internal class AutoSyncPlayerCoordinator(
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
     private var contentType: String? = null
     private var videoId: String? = null
+    private var filename: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AudioSyncFallback? = null
     private var overrides: Map<String, AutoSyncOverride> = emptyMap()
@@ -52,10 +53,11 @@ internal class AutoSyncPlayerCoordinator(
     fun wrap(controller: PlayerEngineController): PlayerEngineController =
         AutoSyncPlayerEngineController(controller, this)
 
-    fun setContent(contentType: String?, videoId: String?) {
+    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {
         this.contentType = contentType
         this.videoId = videoId
-        audioFallback?.setContent(contentType, videoId)
+        this.filename = filename
+        audioFallback?.setContent(contentType, videoId, filename)
     }
 
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
@@ -113,7 +115,7 @@ internal class AutoSyncPlayerCoordinator(
             onSubtitleDelayChanged = onSubtitleDelayChanged,
             getAppliedListener = { appliedListener },
         )?.also { fallback ->
-            fallback.setContent(contentType, videoId)
+            fallback.setContent(contentType, videoId, filename)
             fallback.setCandidates(candidates)
             audioFallback = fallback
         }
