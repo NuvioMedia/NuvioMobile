@@ -253,6 +253,7 @@
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/DownloadFreeSpaceTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/PlusWifiOnlySchedulingTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/AndroidDownloadTransferTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/downloads/AndroidDownloadLifecycleTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/ProfileDownloadsIsolationTest.kt",
         "androidApp/src/debug/kotlin/com/nuvio/android/BackgroundDownloadTestActivity.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/downloads/DownloadSubtitlesTest.kt"
