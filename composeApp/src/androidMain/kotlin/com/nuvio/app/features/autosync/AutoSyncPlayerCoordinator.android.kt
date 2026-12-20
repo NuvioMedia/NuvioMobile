@@ -7,6 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import com.nuvio.app.features.audiosync.AudioSyncFallback
+import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
@@ -46,6 +47,7 @@ internal class AutoSyncPlayerCoordinator(
     private var videoId: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AudioSyncFallback? = null
+    private var overrides: Map<String, AutoSyncOverride> = emptyMap()
 
     fun wrap(controller: PlayerEngineController): PlayerEngineController =
         AutoSyncPlayerEngineController(controller, this)
@@ -63,6 +65,21 @@ internal class AutoSyncPlayerCoordinator(
 
     fun setAppliedListener(listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?) {
         appliedListener = listener
+    }
+
+    fun setOverrides(value: Map<String, AutoSyncOverride>) {
+        overrides = value.toMap()
+    }
+
+    fun canSyncToAudio(url: String): Boolean {
+        if (!AudioSyncSettings.fallbackEnabled.value) return false
+        val useLibass = getUseLibass()
+        if (useLibass && player.getAssHandlerCompat() != null &&
+            PlayerSubtitleUtils.mimeTypeFromUrl(url) == MimeTypes.TEXT_SSA
+        ) {
+            return false
+        }
+        return sidecar.canAttachAddonSubtitleViaSidecar(url, useLibass)
     }
 
     fun cancel() {
@@ -134,6 +151,13 @@ internal class AutoSyncPlayerCoordinator(
             fallbackAttach(url)
             return
         }
+        val override = overrides[url]
+        if (override == AutoSyncOverride.DISABLED) {
+            fallbackAttach(url)
+            AutoSyncSyncedSubtitle.mark(url, AutoSyncState.DISABLED)
+            return
+        }
+        val forceAudio = override == AutoSyncOverride.AUDIO
 
         val useLibass = getUseLibass()
         val subtitleHeaders = getSubtitleHeaders(url)
@@ -206,10 +230,10 @@ internal class AutoSyncPlayerCoordinator(
                         } else null,
                         onAnalysisOutcome = { outcome = it },
                     )
-                var resolved = search(candidateScope)
+                var resolved = if (forceAudio) null else search(candidateScope)
                 // The restored subtitle does not fit: look for another one that does.
                 if (
-                    resolved == null && token == operationToken &&
+                    resolved == null && !forceAudio && token == operationToken &&
                     candidateScope.searchAfterSelectedFailed(outcome)
                 ) {
                     resolved = search(AutoSyncCandidateScope.STARTUP_SEARCH)
@@ -261,6 +285,7 @@ internal class AutoSyncPlayerCoordinator(
                 onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
                 onSubtitleDelayChanged(0)
                 appliedListener?.invoke(chosenUrl, 0)
+                AutoSyncSyncedSubtitle.publish(resolved.timeline.toAutoSyncDetails(chosenUrl, applied = !withinTolerance))
                 AutoSyncSyncedSubtitle.mark(
                     chosenUrl,
                     if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
@@ -362,6 +387,7 @@ internal class AutoSyncPlayerCoordinator(
                     onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
                     onSubtitleDelayChanged(0)
                     appliedListener?.invoke(chosenUrl, 0)
+                    AutoSyncSyncedSubtitle.publish(resolved.timeline.toAutoSyncDetails(chosenUrl, applied = true))
                     AutoSyncSyncedSubtitle.mark(chosenUrl, AutoSyncState.SYNCED)
                     return@launch
                 }
@@ -424,6 +450,7 @@ internal class AutoSyncPlayerCoordinator(
                 }
                 onSubtitleDelayChanged(0)
                 appliedListener?.invoke(chosenUrl, 0)
+                AutoSyncSyncedSubtitle.publish(resolved.timeline.toAutoSyncDetails(chosenUrl, applied = !withinTolerance))
                 AutoSyncSyncedSubtitle.mark(
                     chosenUrl,
                     if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,

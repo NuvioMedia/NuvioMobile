@@ -1,5 +1,6 @@
 package com.nuvio.app.features.autosync
 
+import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.player.PlayerEngineController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,7 @@ internal class AutoSyncMpvCoordinator(
     private val getPreferredLanguage: () -> String?,
     private val platform: AutoSyncMpvPlatform,
     private val audioFallbackFactory: (() -> AutoSyncMpvAudioFallback?)? = null,
+    private val canUseAudioFallback: () -> Boolean = { true },
 ) {
     private var job: Job? = null
     private var operationToken = 0L
@@ -57,6 +59,7 @@ internal class AutoSyncMpvCoordinator(
     private var videoId: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AutoSyncMpvAudioFallback? = null
+    private var overrides: Map<String, AutoSyncOverride> = emptyMap()
 
     /**
      * [replaceExternalSubtitle] loads a local file in place of the external track that was loaded
@@ -83,6 +86,13 @@ internal class AutoSyncMpvCoordinator(
         appliedListener = listener
         audioFallback?.setAppliedListener(listener)
     }
+
+    fun setOverrides(value: Map<String, AutoSyncOverride>) {
+        overrides = value.toMap()
+    }
+
+    fun canSyncToAudio(): Boolean =
+        audioFallbackFactory != null && AudioSyncSettings.fallbackEnabled.value && canUseAudioFallback()
 
     fun cancel(restoreAudioSyncOriginal: Boolean = false) {
         operationToken++
@@ -126,6 +136,12 @@ internal class AutoSyncMpvCoordinator(
         ) {
             return
         }
+        val override = overrides[url]
+        if (override == AutoSyncOverride.DISABLED) {
+            AutoSyncSyncedSubtitle.mark(url, AutoSyncState.DISABLED)
+            return
+        }
+        val forceAudio = override == AutoSyncOverride.AUDIO
 
         val subtitleHeaders = getSubtitleHeaders(url)
         val subtitleLanguage = candidates.firstOrNull { it.url == url }?.language
@@ -154,10 +170,10 @@ internal class AutoSyncMpvCoordinator(
                         onAnalysisOutcome = { outcome = it },
                         allowLiveReference = false,
                     )
-                var resolved = search(candidateScope)
+                var resolved = if (forceAudio) null else search(candidateScope)
                 // The restored subtitle does not fit: look for another one that does.
                 if (
-                    resolved == null && token == operationToken &&
+                    resolved == null && !forceAudio && token == operationToken &&
                     candidateScope.searchAfterSelectedFailed(outcome)
                 ) {
                     resolved = search(AutoSyncCandidateScope.STARTUP_SEARCH)
@@ -189,6 +205,7 @@ internal class AutoSyncMpvCoordinator(
                 }
                 base.setSubtitleDelayMs(0)
                 appliedListener?.invoke(chosenUrl, 0)
+                AutoSyncSyncedSubtitle.publish(resolved.timeline.toAutoSyncDetails(chosenUrl, applied = !withinTolerance))
                 AutoSyncSyncedSubtitle.mark(
                     chosenUrl,
                     if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
@@ -264,6 +281,11 @@ internal open class AutoSyncMpvEngineController(
     override fun setAutoSyncAppliedListener(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
     ) = coordinator.setAppliedListener(listener)
+
+    override fun setAutoSyncOverrides(overrides: Map<String, AutoSyncOverride>) =
+        coordinator.setOverrides(overrides)
+
+    override fun canSyncToAudio(url: String): Boolean = coordinator.canSyncToAudio()
 
     override fun setSubtitleUri(url: String) {
         coordinator.cancel()
