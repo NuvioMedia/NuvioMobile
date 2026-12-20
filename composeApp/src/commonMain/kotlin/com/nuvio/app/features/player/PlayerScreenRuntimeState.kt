@@ -317,6 +317,8 @@ internal class PlayerScreenRuntime(
     var centerMixAvailable by mutableStateOf(false)
     var subtitleAutoSyncState by mutableStateOf(SubtitleAutoSyncUiState())
 
+    var showCastSheet by mutableStateOf(false)
+
     var lastSyncedSettingsResizeMode: PlayerResizeMode? = null
     var lastResetPlaybackIdentity: PlaybackKey? = null
     var lastResetSourcePlaybackIdentity: PlaybackKey? = null
