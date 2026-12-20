@@ -63,6 +63,9 @@ object TrackingSettingsRepository {
     fun setSimklWatchedThresholdPercent(percent: Int) =
         TraktSettingsRepository.setSimklWatchedThresholdPercent(percent)
 
+    fun setMdbListWatchedThresholdPercent(percent: Int) =
+        TraktSettingsRepository.setMdbListWatchedThresholdPercent(percent)
+
     fun setRatingSource(source: TrackingProviderId?) =
         TraktSettingsRepository.setRatingSource(source)
 }
