@@ -1045,6 +1045,7 @@ fun HomeScreen(
         listState = homeListState,
         profileId = activeProfileId,
         showHeroSlot = showHeroSlot,
+        firstCatalogKey = if (showHeroSlot) null else homeUiState.sections.firstOrNull()?.key,
     )
     val showHeroSkeleton = showHeroSlot &&
         homeUiState.heroItems.isEmpty() &&
