@@ -63,12 +63,16 @@ internal suspend fun loadHomeCatalogs(
     var hasVisibleRows = false
     while (pending.isNotEmpty()) {
         collectNext()
-        // Give simultaneous replies one frame to arrive. Once a row is visible, batch
-        // for longer. Neither deadline moves when more results come in.
+        // Group the first replies for up to one frame, ending early when a full
+        // group is ready. Later updates use a longer window that never resets.
         if (pending.isNotEmpty()) {
             val window = if (hasVisibleRows) CATALOG_PUBLISH_WINDOW_MS else FIRST_ROWS_WINDOW_MS
             withTimeoutOrNull(window) {
-                while (pending.isNotEmpty()) collectNext()
+                var collected = 1
+                while (pending.isNotEmpty() && (hasVisibleRows || collected < MAX_CONCURRENT_CATALOGS)) {
+                    collectNext()
+                    collected++
+                }
             }
         }
         ensureActive()

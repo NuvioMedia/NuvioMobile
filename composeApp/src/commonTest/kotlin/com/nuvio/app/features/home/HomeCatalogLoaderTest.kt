@@ -79,6 +79,24 @@ class HomeCatalogLoaderTest {
     }
 
     @Test
+    fun aFullGroupOfFastRowsDoesNotWaitForAnotherCatalogOrATimer() = runTest {
+        val updates = mutableListOf<HomeCatalogUpdate>()
+        val job = launch {
+            loadHomeCatalogs(requests, emptyMap(), settings, fetch = { request ->
+                delay(10)
+                request.section()
+            }, publish = { updates.add(it) })
+        }
+
+        advanceTimeBy(11)
+        assertEquals(4, updates.single().sections.size)
+        assertTrue(updates.single().isLoading)
+        job.join()
+        assertEquals(6, updates.last().sections.size)
+        assertFalse(updates.last().isLoading)
+    }
+
+    @Test
     fun emptyAndFailedResponsesCannotHoldBackLaterRowsOrEraseCachedData() = runTest {
         val slow = CompletableDeferred<Unit>()
         val updates = mutableListOf<HomeCatalogUpdate>()
@@ -156,13 +174,11 @@ class HomeCatalogLoaderTest {
                 }
             }, publish = { updates.add(it) })
         }
-        advanceTimeBy(25)
-        val before = updates.toList()
+        runCurrent()
         job.cancelAndJoin()
         advanceTimeBy(500)
         assertEquals(listOf("3", "4", "5", "6"), stopped.sorted())
-        assertEquals(before, updates)
-        assertTrue(updates.all { it.isLoading })
+        assertTrue(updates.isEmpty())
     }
 
     @Test
