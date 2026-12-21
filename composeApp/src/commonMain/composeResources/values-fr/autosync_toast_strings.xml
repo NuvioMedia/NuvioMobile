@@ -8,4 +8,25 @@
     <string name="autosync_status_no_fit">Peut ne pas correspondre</string>
     <string name="autosync_status_no_reference">Aucun sous-titre intégré</string>
     <string name="autosync_status_failed">Échoué</string>
+    <string name="autosync_status_disabled">Désactivé</string>
+    <string name="subtitle_sync_panel_title">Synchronisation des sous-titres</string>
+    <string name="subtitle_sync_force_audio">Synchroniser avec l’audio</string>
+    <string name="subtitle_sync_force_audio_desc">Ignorer les sous-titres intégrés et aligner ce sous-titre sur les dialogues.</string>
+    <string name="subtitle_sync_use_embedded">Synchroniser avec les sous-titres intégrés</string>
+    <string name="subtitle_sync_use_embedded_desc">Revenir au minutage aligné sur les sous-titres intégrés à la vidéo.</string>
+    <string name="subtitle_sync_disable">Désactiver la synchronisation automatique</string>
+    <string name="subtitle_sync_disable_desc">Afficher ce sous-titre avec son minutage d’origine.</string>
+    <string name="subtitle_sync_enable">Activer la synchronisation automatique</string>
+    <string name="subtitle_sync_enable_desc">Synchroniser de nouveau ce sous-titre.</string>
+    <string name="subtitle_sync_stat_source">Synchronisé avec</string>
+    <string name="subtitle_sync_source_embedded">Sous-titres intégrés</string>
+    <string name="subtitle_sync_source_audio">Audio</string>
+    <string name="subtitle_sync_stat_offset">Décalage actuel</string>
+    <string name="subtitle_sync_stat_offset_kept">Décalage mesuré (non appliqué)</string>
+    <string name="subtitle_sync_stat_speed">Correction de vitesse</string>
+    <string name="subtitle_sync_stat_segments">Parties avec des décalages différents</string>
+    <string name="subtitle_sync_stat_coverage">Lignes correspondantes</string>
+    <string name="subtitle_sync_stat_user_delay">Votre délai</string>
+    <string name="player_subtitles_turned_on">Sous-titres activés.</string>
+    <string name="player_subtitles_turned_off">Sous-titres désactivés.</string>
 </resources>
