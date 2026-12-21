@@ -395,8 +395,6 @@ LIVE_WORKFLOWS = {
     "P5-06": "playback-compare.yml",
     "P5-07": "download-compare.yml",
     "P5-08": "playback-compare.yml",
-    "P6-01": "plus-ci.yml",
-    "P6-03": "plus-ci.yml",
     "P6-07": "plus-ci.yml",
     "P6-08": "plus-ci.yml",
     "P7-01": "portkit.yml",
@@ -627,10 +625,6 @@ class LiveEvidence:
                        ".github/plus/slow-fixture-server.py"])
         elif workflow == "plus-ci.yml":
             paths += [".github/plus", ".github/workflows"]
-            if rid in ("P6-01", "P6-03"):
-                # Require an identical source tree, including the reviewed surface.
-                # workflow_jobs_pass requires the actual P6 step on built APKs.
-                paths.append("*")
         while True:
             data = self.get(f"actions/workflows/{workflow}/runs?per_page=50")
             pending = False

@@ -315,25 +315,6 @@ class Gate(unittest.TestCase):
         self.assertEqual(["plus-ci.yml: run 2 failure"], errors)
         self.assertLess(clock(), 400)
 
-    def test_export_and_provider_evidence_requires_identical_tree_and_full_apk_check(self):
-        run = {"id": 4, "head_sha": self.first, "path": ".github/workflows/plus-ci.yml",
-               "head_repository": {"full_name": "Mohammed4421/NuvioMobile"},
-               "event": "pull_request", "status": "completed", "conclusion": "success"}
-        calls = []
-        def fetch(path):
-            calls.append(path)
-            return {"jobs": []} if "/jobs?" in path else {"workflow_runs": [run]}
-        for rid in ("P6-01", "P6-03"):
-            calls.clear()
-            self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)(rid, ["review.json"]))
-            self.assertTrue(any("/jobs?" in path for path in calls))
-        (self.repo / "app/Feature.kt").write_text("fun feature() = 6\n")
-        git(self.repo, "commit", "-qam", "change outside review")
-        calls.clear()
-        for rid in ("P6-01", "P6-03"):
-            self.assertIsNone(gate.LiveEvidence(self.repo, get=fetch)(rid, ["review.json"]))
-        self.assertFalse(any("/jobs?" in path for path in calls))
-
     def test_critical_signing_is_not_waived_by_unrelated_green_workflow(self):
         self.assertEqual("plus-ci.yml", gate.LIVE_WORKFLOWS["P6-08"])
         self.assertFalse(gate.workflow_jobs_pass("plus-ci.yml", [

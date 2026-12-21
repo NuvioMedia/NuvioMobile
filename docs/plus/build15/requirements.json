@@ -2306,6 +2306,13 @@
           "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
           "result": "PASS",
           "what": "PR #166: Nuvio Plus checks built and installed the APKs on this exact head; the security surface check accepted Nuvio's gold launcher alias (same kind as the other app-icon aliases) and found nothing else new."
+        },
+        {
+          "kind": "ci-run",
+          "run": 50883245043,
+          "commit": "196e813630cdf81f2d484653d8cd98fb0264809c",
+          "result": "PASS",
+          "what": "PR #178 Build 26. All 3285 unit tests passed including deep links and add-on confirmation. APK security surface passed with reviewed SRT/ZIP SEND and VIEW on MainActivity. No additional provider, path or permission."
         }
       ],
       "untested": [],
@@ -2374,6 +2381,13 @@
           "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
           "result": "PASS",
           "what": "PR #166: Nuvio Plus checks passed on this exact head after Nuvio's manifest changes (gold launcher alias, optional Wi-Fi feature); deep-link and add-on link confirmation tests pass."
+        },
+        {
+          "kind": "ci-run",
+          "run": 50883245043,
+          "commit": "196e813630cdf81f2d484653d8cd98fb0264809c",
+          "result": "PASS",
+          "what": "PR #178 Build 26. All 3285 unit tests passed including deep links and add-on confirmation. APK security surface passed with reviewed SRT/ZIP SEND and VIEW on MainActivity. No additional provider, path or permission."
         }
       ],
       "untested": [
@@ -2441,6 +2455,13 @@
           "commit": "40300bb20b291ba9beeddb7442e3f2b7276becd5",
           "result": "PASS",
           "what": "PR #166: Nuvio Plus checks passed on this exact head; the security surface (exported components) was checked against the APK and the only new entry, Nuvio's gold launcher alias, was reviewed and accepted."
+        },
+        {
+          "kind": "ci-run",
+          "run": 50883245043,
+          "commit": "196e813630cdf81f2d484653d8cd98fb0264809c",
+          "result": "PASS",
+          "what": "PR #178 Build 26. All 3285 unit tests passed including deep links and add-on confirmation. APK security surface passed with reviewed SRT/ZIP SEND and VIEW on MainActivity. No additional provider, path or permission."
         }
       ],
       "untested": [],
