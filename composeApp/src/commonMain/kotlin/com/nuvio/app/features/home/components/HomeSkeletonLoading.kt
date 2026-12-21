@@ -112,17 +112,7 @@ fun HomeSkeletonHero(
                     Spacer(modifier = Modifier.height(12.dp))
                     SkeletonBlock(width = 156.dp, height = 10.dp)
                 }
-                if (!layout.isTablet) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SkeletonBlock(
-                        width = 160.dp,
-                        height = 48.dp,
-                        cornerRadius = 40.dp,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                } else {
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
+                Spacer(modifier = Modifier.height(if (layout.isTablet) 14.dp else 12.dp))
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
