@@ -18,6 +18,23 @@ import kotlin.test.assertTrue
 class DeviceSubtitleStoreTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun editorRequestsAreScopedSurviveRestartAndExpireOnDeletion() {
+        val root = temp.newFolder()
+        val key = LocalSubtitleTarget(1, "show", "episode")
+        DeviceSubtitleStore(root).markEditor(key, 0, "clock")
+        val store = DeviceSubtitleStore(root)
+        store.saveEditorTerms(key, 0, "اسم")
+        assertEquals("اسم", store.editorTerms(key.copy(videoId = "another")))
+        assertEquals("", store.editorTerms(key.copy(profileId = 2)))
+        assertTrue(store.matchesEditor(key, "clock"))
+        assertFalse(store.matchesEditor(key, "other"))
+        assertFalse(store.matchesEditor(key.copy(profileId = 2), "clock"))
+        assertFalse(store.matchesEditor(key.copy(videoId = "other"), "clock"))
+        store.removeProfile(1)
+        assertFalse(store.matchesEditor(key, "clock"))
+        assertFailsWith<IllegalStateException> { store.markEditor(key, 0, "clock") }
+    }
+
     @Test fun managedCopiesKeepTheirNamesAndCannotBeRemovedAcrossProfiles() {
         val root = temp.newFolder()
         val store = DeviceSubtitleStore(root)

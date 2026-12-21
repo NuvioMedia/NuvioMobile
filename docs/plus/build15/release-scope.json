@@ -1,7 +1,7 @@
 {
-  "_about": "Build 25 includes #177 on the published Build 24 baseline. Protected checks and approvals remain required.",
+  "_about": "Build 26 includes #178 on the published Build 25 baseline. Protected checks and approvals remain required.",
   "schema": 1,
-  "build": 25,
+  "build": 26,
   "branch": "custom-subtitles",
   "mandatory_requirements": [
     "C-01",
@@ -313,7 +313,8 @@
     172,
     173,
     176,
-    177
+    177,
+    178
   ],
   "excluded_pull_requests": {
     "153": "Native packaging experiment remains isolated."
@@ -329,7 +330,7 @@
   },
   "portkit_sha256": "146a1ebd771ca3fd6a1864337411d6a950dc66015338dd31196ea04bb19975dd",
   "published_baseline": {
-    "tag": "custom-24",
-    "commit": "36680d172f21f37f6d5dcabe303c9f7d2e07620b"
+    "tag": "custom-25",
+    "commit": "d019ba294bf8e80329a262e18e85a9b46dd2afc0"
   }
 }

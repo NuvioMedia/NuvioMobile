@@ -1,9 +1,20 @@
 <resources>
     <string name="subtitle_improve">حسّن الترجمة</string>
-    <string name="editor_missing">لا توجد ترجمات محمّلة مطابقة لهذا الفيديو.</string>
+    <string name="editor_missing">لا توجد ملفات مؤهلة. راجع الترجمات المحمّلة وخيار التخطي.</string>
     <string name="editor_failure">تعذّر إكمال المهمة. تحقق من دعم التطبيق ومفتاح الخدمة وملفات الترجمة. بقيت الترجمة الأصلية.</string>
-    <string name="editor_notice">شارك عنوان العمل وحوار الترجمات المحمّلة مع التعليمات في ملف واحد. نستخدم توقيت الترجمة المحمّلة المحددة أو أول نسخة صالحة. استورد ملف SRT الناتج من الجهاز.</string>
+    <string name="editor_notice">شارك العنوان والترجمات مع التطبيق المختار. نعتمد توقيت النسخة الصالحة المحددة أو أول نسخة متاحة. شارك ملف SRT أو ZIP الناتج مع نيفيو خلال ٧ أيام.</string>
     <string name="editor_share">المشاركة مع تطبيق آخر</string>
-    <string name="editor_api">للتشغيل التلقائي بالعربية، يُرسل العنوان والحوار إلى Gemini على دفعات من ٨٠ مقطعًا. قد تُحسب رسوم API. يُستخدم المفتاح لهذه المهمة فقط، والإغلاق يلغيها.</string>
-    <string name="editor_apply">أرسل وشغّل</string>
+    <string name="editor_api">حفظ تلقائي عبر Gemini API. يُرسل العنوان والحوار على دفعات وقد تُحسب رسوم لكل حلقة. المفتاح لهذه المهمة فقط. الإغلاق يوقف العمل.</string>
+    <string name="editor_apply">تحسين وحفظ</string>
+    <string name="editor_season">حلقات الموسم المحمّلة</string>
+    <string name="editor_online">ابحث عن اللغة الأصلية في TMDB واجلب المراجع الناقصة من الإضافات</string>
+    <string name="editor_skip">تخطّ الملفات المحفوظة باسم النتيجة</string>
+    <string name="editor_pause">إيقاف مؤقت</string>
+    <string name="editor_resume">استئناف</string>
+    <string name="editor_return">هل تريد فحص الملفات مقابل طلبات هذا الملف الشخصي وتفعيل الترجمات المطابقة؟ تبقى النسخ السابقة ضمن حدود المكتبة.</string>
+    <string name="editor_import">فحص وتطبيق</string>
+    <string name="editor_mismatch">تحقّق من الملف الشخصي والاسم والتوقيت والمحتوى. يجب أن يحتوي ZIP على ملفات SRT المطابقة فقط.</string>
+    <string name="editor_done">تم حفظ</string>
+    <string name="editor_ready">جُهّز للمشاركة</string>
+    <string name="editor_terms">قاموس العمل · اختياري، يُحفظ ويُشارك</string>
 </resources>

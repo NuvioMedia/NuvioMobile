@@ -4,7 +4,15 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — download recovery and subtitle library
+## Next build — Arabic subtitle editing for downloaded seasons
+
+- حسّن ترجمة حلقة أو حلقات الموسم المحمّلة من مكتبة الترجمات. سمّ الملفات باسم العمل والحلقة واحتفظ بتوقيت المسار المرجعي.
+- فعّل البحث الاختياري عن اللغة الأصلية والمراجع الناقصة. راجع الأسماء والسياق والنكات والمصطلحات بتعليمات تحرير أشمل.
+- شارك النتيجة من تطبيق متوافق مع نيفيو بصيغة SRT أو ZIP ثم أكّد المطابقة. يدعم Gemini API الحفظ المباشر وقد تُحسب رسوم.
+- Improve one download or a downloaded season with named files, fixed reference timing and expanded Arabic editing instructions.
+- Optionally look up the original language and missing subtitle references. Share SRT or ZIP back from compatible apps and confirm, or save directly via Gemini API. Charges may apply.
+
+## Build 25 — download recovery and subtitle library
 
 - افتح مكتبة الترجمات من التنزيلات أو المشغل لإضافة نسخة من الجهاز وإدارة ترجمات الحلقات والمواسم.
 - اختر «إدارة الموسم» أو «تحديد» لحذف حلقات متعددة بعد مراجعة عددها وحجمها، أو لإيقافها واستئنافها.

@@ -19,3 +19,6 @@ internal actual fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)
 
 @Composable
 internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -> Unit)? = null
+
+@androidx.compose.runtime.Composable
+internal actual fun EditorReturnHost(profile: Int) = Unit

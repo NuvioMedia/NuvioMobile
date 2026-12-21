@@ -151,6 +151,35 @@ internal class DeviceSubtitleStore(filesDir: File, rootName: String = "local-sub
         expected == digest(file.readBytes())
     }.getOrDefault(false)
 
+    @Synchronized fun editorTerms(target: LocalSubtitleTarget): String {
+        val file = File(workDirectory(target), "editor-terms.txt")
+        return if (file.isFile) file.readText().take(1500) else ""
+    }
+
+    @Synchronized fun saveEditorTerms(target: LocalSubtitleTarget, epoch: Long, terms: String) {
+        check(epoch == generation(target.profileId))
+        val file = File(workDirectory(target), "editor-terms.txt")
+        if (terms.isBlank()) file.delete() else {
+            file.parentFile?.mkdirs()
+            file.writeText(terms.take(1500))
+        }
+    }
+
+    @Synchronized fun markEditor(target: LocalSubtitleTarget, epoch: Long, clock: String?) {
+        check(epoch == generation(target.profileId))
+        val file = File(videoDirectory(target), "editor.clock")
+        if (clock == null) file.delete() else {
+            file.parentFile?.mkdirs()
+            file.writeText(clock)
+        }
+    }
+
+    @Synchronized fun matchesEditor(target: LocalSubtitleTarget, clock: String): Boolean {
+        val file = File(videoDirectory(target), "editor.clock")
+        return file.isFile && System.currentTimeMillis() - file.lastModified() in 0L..604800000L &&
+            file.readText() == clock
+    }
+
     /** Only called with a complete retained-work snapshot; all downloads and the current work are kept. */
     @Synchronized
     fun prune(profileId: Int, retainedWorks: Set<String>, generation: Long = generation(profileId)) {

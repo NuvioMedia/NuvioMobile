@@ -703,6 +703,7 @@ internal fun MainAppContent(
     var resumePromptItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastExternalPlayerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
+    if (ownsAppRuntime && rootContentReady) com.nuvio.app.features.player.EditorReturnHost(activePlaybackProfileId)
     val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
         // Back from the external player: nothing plays its Usenet session any more.
         UsenetPlayback.release(lastExternalPlayerLaunch?.sourceUrl)

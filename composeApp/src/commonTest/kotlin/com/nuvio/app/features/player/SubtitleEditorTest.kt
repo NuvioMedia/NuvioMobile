@@ -8,6 +8,15 @@ class SubtitleEditorTest {
     private val editor = SubtitleEditor("Test S1 E4", listOf(track, track))
     private val answer = """[{"id":0,"text":"أهلًا"},{"id":1,"text":"وداعًا"}]"""
 
+    @Test fun carriesReferenceMetadataIntoBothDestinations() {
+        val job = SubtitleEditor("Film", listOf(track), "es", "nombre")
+        for (payload in listOf(job.chat("Film.ar.srt"), job.batch(0..1, emptyList()))) {
+            assertTrue("nombre" in payload)
+            assertTrue("originalLanguage" in payload)
+        }
+        assertTrue("Film.ar.srt" in job.chat("Film.ar.srt"))
+    }
+
     @Test fun timestampsAreOwnedByThePlayer() {
         val result = editor.render(editor.validated(0..1, answer))
         assertTrue("00:00:00,999 --> 00:00:02,245" in result)
@@ -28,5 +37,13 @@ class SubtitleEditorTest {
         assertFalse("Bye" in editor.batch(0..0, emptyList()))
         assertTrue("أهلًا" in editor.batch(1..1, listOf("أهلًا")))
         assertEquals(listOf("وداعًا"), editor.validated(1..1, """[{"id":1,"text":"وداعًا"}]"""))
+    }
+}
+
+class EditorNamingTest {
+    @Test fun safeWorkAndEpisodeNames() {
+        assertEquals("Film (2021).ar.srt", editorName("Film (2021)", null, null, null))
+        assertEquals("Dark - S01E04 - Double Lives.ar.srt", editorName("Dark", 1, 4, "Double Lives"))
+        assertFalse('/' in editorName("../One", 2, 12, "A/B"))
     }
 }
