@@ -1,5 +1,5 @@
 {
- "note": "Reviewed attack surface of the Nuvio Plus release APK (P6-01, P6-03, P6-05). Checked against every built APK by .github/plus/security-surface.py; any new or removed line fails until reviewed here. Taken from the published Build 14 x86_64 APK.",
+ "note": "Reviewed attack surface of the Nuvio Plus release APK (P6-01, P6-03, P6-05). Checked against every built APK by .github/plus/security-surface.py; any new or removed line fails until reviewed here. Build 14 baseline with Build 26 subtitle return filters reviewed against all four APKs in run 50879854874.",
  "surface": [
   {
    "line": "application allowBackup=false",
@@ -14,8 +14,8 @@
    "reason": "Deep links nuvio://, stremio:// and https://nuvio.tv (sign-in callback, add-on and content links). Its links take the same path as LinkActivity (handleAppUrl); installing an add-on from a link asks the user first (P6-02)."
   },
   {
-   "line": "exported activity com.nuvio.app.MainActivity permission=None",
-   "reason": "Upstream Nuvio; started by the launcher icons (subclasses) and by LinkActivity with an explicit intent. Its links take the same path as LinkActivity (handleAppUrl); installing an add-on from a link asks the user first (P6-02)."
+   "line": "exported activity com.nuvio.app.MainActivity permission=None filters=[android.intent.action.SEND,android.intent.action.VIEW]",
+   "reason": "Launcher and explicit links retain handleAppUrl and add-on confirmation. Build 26 accepts SRT/ZIP sharing and opening. EditorReturn requires an external content URI, visible confirmation and an active profile with matching recent request, exact name and timeline. EditorArchive bounds decompression and parses in memory without writing archive paths. No new permission, provider or FileProvider path."
   },
   {
    "line": "exported activity com.nuvio.app.launcher.AppIconArcticBlue permission=None filters=[android.intent.action.MAIN]",
