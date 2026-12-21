@@ -61,3 +61,33 @@ class GeminiSubtitleEditorTest {
         }
     }
 }
+
+class EditorArchiveTest {
+    private val text = "1\n00:00:00,999 --> 00:00:02,245\nأهلًا"
+    @Test fun checksArabicOrderAndTiming() {
+        val name = "A.ar.srt"
+        assertEquals(text, readEditorResults(text.byteInputStream(), name)[name])
+        for (bad in listOf("no", text.replace("أهلًا","..."), text + "\n\n" + text, text.replace("1\n", "2\n"))) {
+            assertFails { readEditorResults(bad.byteInputStream(), name) }
+        }
+        assertNotEquals(PlayerSubtitleCueParser.parse(text, name).clockId(),
+            PlayerSubtitleCueParser.parse(text.replace("999","998"), name).clockId())
+    }
+
+    @Test fun zipMatchesByBasenameAndRejectsAmbiguity() {
+        fun bundle(second: String): java.io.InputStream {
+            val bytes = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(bytes).use { zip ->
+                for (name in listOf("season/A.srt", second)) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(text.encodeToByteArray())
+                    zip.closeEntry()
+                }
+            }
+            return bytes.toByteArray().inputStream()
+        }
+        assertEquals(2, readEditorResults(bundle("B.srt"), "A.zip").size)
+        assertFails { readEditorResults(bundle("A.srt"), "A.zip") }
+        assertFails { readEditorResults(bundle("B.exe"), "A.zip") }
+    }
+}

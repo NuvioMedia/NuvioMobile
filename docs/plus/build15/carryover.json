@@ -1938,6 +1938,20 @@
         "S21-01"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#178",
+      "state": "INCOMPLETE",
+      "area": "Build 26 Android subtitle editing and validated season returns.",
+      "tests_run": "Local editor, archive and storage tests. Storage uses Android stand-ins.",
+      "reusable": "Existing private copies, offline subtitle tracks and Gemini transport.",
+      "to_complete": "Android CI, real sharing apps and protected release checks.",
+      "requirements": [
+        "P1-02",
+        "P5-05",
+        "S20-02"
+      ],
+      "changes_app_source": true
     }
   ]
 }

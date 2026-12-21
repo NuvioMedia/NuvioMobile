@@ -40,6 +40,15 @@ private data class LibraryRow(
 internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -> Unit)? {
     val profile = player?.profileId ?: ProfileRepository.activeProfileId
     val current = player?.let { LibraryVideo(it.localSubtitleTarget, it.title, it.activeSeasonNumber, it.activeEpisodeNumber) }
+    if (player != null && current != null) {
+        val improved = stringResource(Res.string.subtitle_improve)
+        LaunchedEffect(player, current) {
+            editorApplied.collect { (key, copy) ->
+                if (key == player.localSubtitleTarget && key.profileId == ProfileRepository.activeProfileId)
+                    player.attachDeviceSubtitle(copy.toAddonSubtitle(improved))
+            }
+        }
+    }
     var open by remember(profile, current) { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val device = remember(context) {
@@ -211,6 +220,8 @@ private fun LibraryDetails(
             finally { busy = false }
         }
     }
+    var editing by remember(video) { mutableStateOf(false) }
+    if (editing) EditorDialog(video, player, uri) { editing = false; refresh++ }
     val pending = confirm
     if (pending != null) {
         AlertDialog(
@@ -229,6 +240,9 @@ private fun LibraryDetails(
                 if (busy) LinearProgressIndicator()
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     item {
+                        if (uri != null || season != null) TextButton(enabled = !busy, onClick = { editing = true }) {
+                            Text(stringResource(Res.string.subtitle_improve))
+                        }
                         if (pickFile != null) TextButton(enabled = !busy, onClick = pickFile) { Text(stringResource(Res.string.subtitle_load_from_device)) }
                         if (addSeason != null) TextButton(enabled = !busy, onClick = addSeason) { Text(stringResource(Res.string.personal_subtitle_import)) }
                         if (rows.isEmpty()) Text(stringResource(Res.string.plus_no_copies))

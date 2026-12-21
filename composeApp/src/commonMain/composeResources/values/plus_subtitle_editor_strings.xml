@@ -1,9 +1,20 @@
 <resources>
     <string name="subtitle_improve">Improve subtitles</string>
-    <string name="editor_missing">No matching downloaded subtitles for this video.</string>
+    <string name="editor_missing">No eligible files. Check downloaded subtitles and skip settings.</string>
     <string name="editor_failure">Could not complete editing. Check app support, API access and subtitle files. Original subtitles kept.</string>
-    <string name="editor_notice">Share this title and downloaded dialogue in one file with the editing prompt. The selected downloaded track sets timing, otherwise the first usable track does. Import the returned SRT from your device.</string>
+    <string name="editor_notice">Share the title and subtitles with the chosen app. Timing follows the selected usable file or the first available track. Share the returned SRT or ZIP back to Nuvio within 7 days.</string>
     <string name="editor_share">Share with another app</string>
-    <string name="editor_api">For automatic Arabic playback, send the title and dialogue to Gemini in batches of 80 cues. API charges may apply. The key is used for this task only. Closing cancels.</string>
-    <string name="editor_apply">Send and play</string>
+    <string name="editor_api">Automatic save via Gemini API. Title and dialogue are sent in batches. Charges may apply per episode. Key used for this task only. Closing stops the task.</string>
+    <string name="editor_apply">Improve and save</string>
+    <string name="editor_season">Downloaded episodes in this season</string>
+    <string name="editor_online">Look up original language on TMDB and fetch missing references from add-ons</string>
+    <string name="editor_skip">Skip files already saved with the output name</string>
+    <string name="editor_pause">Pause</string>
+    <string name="editor_resume">Resume</string>
+    <string name="editor_return">Check the shared files against recent requests in this profile and use matching translations? Previous copies are retained within library limits.</string>
+    <string name="editor_import">Check and apply</string>
+    <string name="editor_mismatch">Check the profile, original filename, timing and contents. A ZIP must contain only matching SRT files.</string>
+    <string name="editor_done">Saved</string>
+    <string name="editor_ready">Prepared for sharing</string>
+    <string name="editor_terms">Work glossary · optional, saved and shared</string>
 </resources>

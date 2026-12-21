@@ -76,3 +76,6 @@ internal expect fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)
 
 @Composable
 internal expect fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -> Unit)?
+
+@androidx.compose.runtime.Composable
+internal expect fun EditorReturnHost(profile: Int)
