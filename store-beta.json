@@ -20,6 +20,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.1.0-beta.10",
+          "buildVersion": "168",
+          "date": "2026-12-21T13:17:56Z",
+          "localizedDescription": "> [!IMPORTANT]\r\n> **Beta builds are for testing purposes and may contain bugs, regressions, or unexpected issues.** If you prefer a reliable experience, we recommend staying on the **Stable** channel.\r\n\r\n- c4c2b2475 remove the view details button from the home hero @tapframe  \r\n- [i18n(pt-BR): consolidated pt-BR catalog from the fork (#3081)](https://github.com/NuvioMedia/NuvioMobile/pull/3081) @jhojhocraazy  \r\n- [feat(mdblist): send the completion threshold with scrobbles (#3055)](https://github.com/NuvioMedia/NuvioMobile/pull/3055) @skoruppa  \r\n- [fix(mdblist): drop paused playback when marking items watched (#3073)](https://github.com/NuvioMedia/NuvioMobile/pull/3073) @skoruppa  \r\n- [fix(subtitles): fix external add-on ASS sync, duplicates and visibility (#3068)](https://github.com/NuvioMedia/NuvioMobile/pull/3068) @kernexshadow  \r\n- [i18n(it): add missing Italian strings (#3070)](https://github.com/NuvioMedia/NuvioMobile/pull/3070) @WhiteGiso  \r\n- [fix(home): honor showInHome and required extras for home catalogs (#3069)](https://github.com/NuvioMedia/NuvioMobile/pull/3069) @Niklaus1911  \r\n- [i18n(pt-BR): consolidated pt-BR catalog from the fork (#3063)](https://github.com/NuvioMedia/NuvioMobile/pull/3063) @jhojhocraazy  \r\n- [fix(calendar): leave out dropped and paused series of the Nuvio library (#3061)](https://github.com/NuvioMedia/NuvioMobile/pull/3061) @skoruppa  \r\n- [i18n: add French strings for rewatch tracking and library statuses (#3047)](https://github.com/NuvioMedia/NuvioMobile/pull/3047) @SK-Gits  \r\n- [i18n(el): sync the Greek locale with 1.1.0-beta.9 (rewatch tracking, library badge, catalogs, formatter) (#3059)](https://github.com/NuvioMedia/NuvioMobile/pull/3059) @nosvasedis  \r\n- [Update Hungarian translation (Simkl rewatch tracking, formatter preset, rating order) (#3056)](https://github.com/NuvioMedia/NuvioMobile/pull/3056) @emgeje  \r\n- [i18n(vi): update strings, mdblist, ratings, and usenet (#3054)](https://github.com/NuvioMedia/NuvioMobile/pull/3054) @blueocean2308  \r\n- [fix: Preserve scraper logos on plugin streams (#3053)](https://github.com/NuvioMedia/NuvioMobile/pull/3053) @WhiteGiso  \r\n- [fix(mdblist): do not use the show runtime as the episode duration (#3051)](https://github.com/NuvioMedia/NuvioMobile/pull/3051) @skoruppa  \r\n- [feat(player): subtitle sync panel and subtitle toggle on the subtitles button (#2969)](https://github.com/NuvioMedia/NuvioMobile/pull/2969) @skoruppa  \r\n",
+          "downloadURL": "https://github.com/NuvioMedia/NuvioMobile/releases/download/1.1.0-beta.10/nuvio-1.1.0-beta.10-full-release.ipa",
+          "size": 93103064,
+          "sha256": "7e8a9fdfba4db1a3bad30c0234c14e76705ce436f8265536321c4049f593571c",
+          "minOSVersion": "16.1"
+        },
+        {
           "version": "1.1.0-beta.9",
           "buildVersion": "167",
           "date": "2026-12-16T04:45:04Z",
