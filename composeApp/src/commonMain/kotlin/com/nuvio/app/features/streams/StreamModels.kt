@@ -238,6 +238,10 @@ data class StreamBehaviorHints(
     val proxyHeaders: StreamProxyHeaders? = null,
     // ClearKey DRM pairs as `kid:key,kid:key` (hex), see [toStreamClearKeys].
     val clearKeys: String? = null,
+    // Fixed offset of the stream's audio, added to the device delay and never saved with it.
+    val audioDelayMs: Int? = null,
+    // When set, audioDelayMs only applies to the audio and embedded subtitle tracks in this language.
+    val audioDelayLanguage: String? = null,
 )
 
 data class StreamProxyHeaders(

@@ -310,7 +310,10 @@ internal class PlayerScreenRuntime(
     var autoFetchedAddonSubtitlesForKey by mutableStateOf<String?>(null)
     var trackPreferenceRestoreApplied by mutableStateOf(false)
     var subtitleDelayMs by mutableStateOf(0)
-    var audioDelayMs by mutableStateOf(0)
+    var audioDelayParts by mutableStateOf(AudioDelayParts())
+    val audioDelayMs: Int get() = audioDelayParts.totalMs
+    /** Offset of the selected embedded subtitle, kept apart from the user's delay, which is saved per video. */
+    var streamSubtitleOffsetMs by mutableStateOf(0)
     /** Output the audio delay is remembered for; null while that setting is off. */
     var audioOutputKey: String? = null
     var audioAmplificationDb by mutableStateOf(0)

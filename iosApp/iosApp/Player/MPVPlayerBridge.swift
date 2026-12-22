@@ -181,6 +181,7 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func clearExternalSubtitle() { playerVC?.removeExternalSubtitles() }
     func clearExternalSubtitleAndSelect(trackId: Int32) { playerVC?.removeExternalSubtitlesAndSelect(Int(trackId)) }
     func setSubtitleDelayMs(delayMs: Int32) { playerVC?.setSubtitleDelayMs(Int(delayMs)) }
+    func setAudioDelayMs(delayMs: Int32) { playerVC?.setAudioDelayMs(Int(delayMs)) }
     func setSubtitleTextHandler(handler: SubtitleTextHandler?) {
         ensurePlayerViewController().subtitleTextHandler = handler
     }
@@ -548,6 +549,9 @@ final class MPVPlayerViewController: UIViewController {
 
     // MARK: - MPV Setup
 
+    // Kept here because the delay can arrive before the view loads and mpv exists.
+    private var audioDelaySeconds = 0.0
+
     private func setupMpv() {
         mpv = mpv_create()
         guard mpv != nil else {
@@ -584,6 +588,7 @@ final class MPVPlayerViewController: UIViewController {
         checkError(mpv_set_option_string(mpv, "hdr-compute-peak", "yes"))
 
         checkError(mpv_initialize(mpv))
+        applyAudioDelay()
         applyAudioLanguagePreferences(preferredAudioLanguages)
 
         // Observe properties
@@ -996,6 +1001,16 @@ final class MPVPlayerViewController: UIViewController {
         guard mpv != nil else { return }
         var delaySeconds = Double(max(-60_000, min(60_000, delayMs))) / 1000.0
         checkError(mpv_set_property(mpv, "sub-delay", MPV_FORMAT_DOUBLE, &delaySeconds))
+    }
+
+    func setAudioDelayMs(_ delayMs: Int) {
+        audioDelaySeconds = Double(max(-60_000, min(60_000, delayMs))) / 1000.0
+        applyAudioDelay()
+    }
+
+    private func applyAudioDelay() {
+        guard mpv != nil else { return }
+        checkError(mpv_set_property(mpv, "audio-delay", MPV_FORMAT_DOUBLE, &audioDelaySeconds))
     }
 
     func applySubtitleStyle(

@@ -33,6 +33,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import com.nuvio.app.features.streams.toStreamAudioDelayLanguage
+import com.nuvio.app.features.streams.toStreamAudioDelayMs
 import com.nuvio.app.features.streams.toStreamClearKeys
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.generic_unknown
@@ -246,6 +248,8 @@ internal object PluginRuntime {
                     headers = headers,
                     subtitles = subtitles,
                     clearKeys = (item["behaviorHints"] as? JsonObject)?.get("clearKeys").toStreamClearKeys(),
+                    audioDelayMs = (item["behaviorHints"] as? JsonObject)?.get("audioDelayMs").toStreamAudioDelayMs(),
+                    audioDelayLanguage = (item["behaviorHints"] as? JsonObject)?.get("audioDelayLanguage").toStreamAudioDelayLanguage(),
                 )
             }.filter { it.url.isNotBlank() }
         }.getOrElse { emptyList() }
