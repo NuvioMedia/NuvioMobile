@@ -250,10 +250,18 @@ private fun TrailerCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        val year = trailer.publishedAt?.take(4).orEmpty()
-        if (year.isNotBlank()) {
+        val subtitle = trailer.description
+            ?.lines()
+            ?.map(String::trim)
+            ?.filter(String::isNotBlank)
+            ?.joinToString(" • ")
+            ?.takeIf(String::isNotBlank)
+            ?: trailer.publishedAt?.take(4).orEmpty()
+        if (subtitle.isNotBlank()) {
             Text(
-                text = year,
+                text = subtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = metaFontSize),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
