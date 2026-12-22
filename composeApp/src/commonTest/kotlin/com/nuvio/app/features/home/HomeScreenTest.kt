@@ -698,6 +698,39 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `next up outside the continue watching window is dropped`() {
+        val recentSeed = completedSeriesCandidate(1).copy(markedAtEpochMs = 60L * MILLIS_PER_DAY)
+        val oldSeed = completedSeriesCandidate(2).copy(markedAtEpochMs = 60L * MILLIS_PER_DAY - 1L)
+        val seeds = listOf(recentSeed, oldSeed)
+        val nextUpItems = seeds.associate { seed ->
+            seed.content.id to (
+                seed.markedAtEpochMs to continueWatchingItem(
+                    videoId = "${seed.content.id}:1:${seed.episodeNumber + 1}",
+                    subtitle = "Next Up • S1E${seed.episodeNumber + 1}",
+                    seedSeasonNumber = seed.seasonNumber,
+                    seedEpisodeNumber = seed.episodeNumber,
+                )
+            )
+        }
+
+        fun visibleNextUpIds(cutoffEpochMs: Long?): Set<String> =
+            filterNextUpItemsByCurrentSeeds(
+                nextUpItemsBySeries = nextUpItems,
+                activeSeedContentIds = filterHomeNextUpCandidatesForContinueWatchingWindow(
+                    candidates = seeds,
+                    cutoffEpochMs = cutoffEpochMs,
+                ).mapTo(mutableSetOf()) { seed -> seed.content.id },
+                currentSeedByContentId = seeds.associate { seed ->
+                    seed.content.id to (seed.seasonNumber to seed.episodeNumber)
+                },
+                shouldDropItemsWithoutActiveSeed = true,
+            ).keys
+
+        assertEquals(setOf("show-1", "show-2"), visibleNextUpIds(cutoffEpochMs = null))
+        assertEquals(setOf("show-1"), visibleNextUpIds(cutoffEpochMs = 60L * MILLIS_PER_DAY))
+    }
+
+    @Test
     fun `home next up waits for the selected seed source before resolving or clearing cache`() {
         assertFalse(
             isHomeNextUpSeedSourceLoaded(

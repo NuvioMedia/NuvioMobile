@@ -304,8 +304,8 @@ fun HomeScreen(
         )
     }
 
-    val activeNextUpSeedContentIds = remember(allNextUpSeedCandidates) {
-        allNextUpSeedCandidates.mapTo(mutableSetOf()) { candidate -> candidate.content.id }
+    val activeNextUpSeedContentIds = remember(recentNextUpSeedCandidates) {
+        recentNextUpSeedCandidates.mapTo(mutableSetOf()) { candidate -> candidate.content.id }
     }
 
     val currentNextUpSeedByContentId = remember(allNextUpSeedCandidates) {
