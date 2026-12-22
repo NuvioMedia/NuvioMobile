@@ -9,6 +9,9 @@ class MetalLayer: CAMetalLayer {
     private var consumesVideo = false
     private var presentationGeneration: UInt = 0
     private var presentationObserver: (generation: UInt, callback: (TimeInterval) -> Void)?
+    private let drawableSizeLock = NSLock()
+    private var drawableSizeWrites: UInt = 0
+    private var pendingDrawableSize: (write: UInt, value: CGSize)?
     private let colorspaceLock = NSLock()
     private var colorspaceWrites: UInt = 0
     private var pendingColorspace: (write: UInt, value: CGColorSpace?)?
@@ -98,15 +101,26 @@ class MetalLayer: CAMetalLayer {
         get { return super.drawableSize }
         set {
             guard Int(newValue.width) > 1 && Int(newValue.height) > 1 else { return }
+            drawableSizeLock.lock()
+            defer { drawableSizeLock.unlock() }
             if Thread.isMainThread {
+                // The player resized the layer (rotation); drop a change that is still waiting.
+                pendingDrawableSize = nil
                 super.drawableSize = newValue
                 return
             }
-            let replaced = super.drawableSize
-            guard replaced != newValue else { return }
+            let current = pendingDrawableSize?.value ?? super.drawableSize
+            guard newValue != current else { return }
+            drawableSizeWrites &+= 1
+            let write = drawableSizeWrites
+            pendingDrawableSize = (write, newValue)
             applyOnMain {
-                // The player may have resized the layer (rotation) in the meantime; its size wins.
-                if super.drawableSize == replaced { super.drawableSize = newValue }
+                self.drawableSizeLock.lock()
+                defer { self.drawableSizeLock.unlock() }
+                // Only the newest change counts, and only if the player hasn't resized the layer since.
+                guard self.pendingDrawableSize?.write == write else { return }
+                self.pendingDrawableSize = nil
+                super.drawableSize = newValue
             }
         }
     }
