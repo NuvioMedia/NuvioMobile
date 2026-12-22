@@ -148,7 +148,8 @@ object WatchedRepository {
     private var hasLoaded = false
     private var currentProfileId: Int = 1
     private var profileGeneration: Long = 0L
-    private var activeSource: WatchProgressSource = WatchProgressSource.NUVIO_SYNC
+    internal var activeSource: WatchProgressSource = WatchProgressSource.NUVIO_SYNC
+        private set
     private var sourceGeneration: Long = 0L
     private val itemsStore = WatchedItemsStore()
     private var nuvioFullyWatchedSeriesKeys: Set<String> = emptySet()
