@@ -2121,9 +2121,9 @@
     <string name="media_series">Séries</string>
     <string name="media_tv">TV</string>
     <string name="notifications_episode_release_body_code">%1$s est maintenant disponible.</string>
-    <string name="notifications_episode_release_body_code_title">%1$s • %2$s est maintenant disponible</string>
+    <string name="notifications_episode_release_body_code_title">%1$s • %2$s est maintenant disponible.</string>
     <string name="notifications_episode_release_body_generic">Un nouvel épisode est maintenant disponible.</string>
-    <string name="notifications_episode_release_body_title">%1$s est maintenant disponible</string>
+    <string name="notifications_episode_release_body_title">%1$s est maintenant disponible.</string>
     <string name="notifications_channel_episode_releases_name">Sorties d’épisodes</string>
     <string name="parental_alcohol">Alcool / drogues</string>
     <string name="parental_frightening">Scènes effrayantes</string>
