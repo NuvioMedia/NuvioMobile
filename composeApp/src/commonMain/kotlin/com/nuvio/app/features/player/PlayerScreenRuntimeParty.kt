@@ -268,7 +268,7 @@ internal fun PlayerScreenRuntime.BindPartyEffects() {
                 val targetMs = if (isPartyControlLocked) ownSeekTarget(positionMs) else positionMs
                 if (targetMs != null) {
                     playerController?.seekTo(targetMs)
-                    scheduleProgressSyncAfterSeek()
+                    scheduleProgressSyncAfterSeek(targetMs)
                     publishPartyPlayback(positionMs = targetMs)
                 }
                 return true

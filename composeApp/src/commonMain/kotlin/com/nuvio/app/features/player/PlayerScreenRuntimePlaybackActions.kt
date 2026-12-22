@@ -46,7 +46,8 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     } else {
         reported
     }
-    playbackSnapshot = timed.withEarlyEnd()
+    if (playbackSnapshotKey != playbackKey) reachedPosition.onLoad(activeInitialPositionMs.coerceAtLeast(0L))
+    playbackSnapshot = reachedPosition.resolve(timed)
     playbackSnapshotKey = playbackKey
     playbackSnapshotMark = TimeSource.Monotonic.markNow()
     val targetPositionMs = scrubbingPositionMs ?: return true
@@ -59,18 +60,6 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     }
     return true
 }
-
-/**
- * An engine also reports its end when the stream dies mid-way (an expired link, a server that stops
- * answering). Below the completion bar that only interrupts the viewing: it is a stop where it
- * happened, and nothing that follows a finished playback may run. An unknown duration is left as it is.
- */
-internal fun PlayerPlaybackSnapshot.withEarlyEnd(): PlayerPlaybackSnapshot =
-    if (isEnded && durationMs > 0L && positionMs * 100.0 / durationMs < TRACKING_COMPLETION_BAR_PERCENT) {
-        copy(isEnded = false, endedEarly = true)
-    } else {
-        this
-    }
 
 internal val PlayerScreenRuntime.activePlaybackIdentity: String
     get() = activeTorrentInfoHash
@@ -682,7 +671,8 @@ internal fun PlayerScreenRuntime.currentContentEndPercent(): Double? =
     contentEndMarkerIntervals().contentEndPercent(playbackSnapshot.durationMs)
         .contentEndWithTolerance(playbackSnapshot.durationMs)
 
-internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek() {
+internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek(targetMs: Long) {
+    reachedPosition.onSeek(targetMs)
     val shouldRestartScrobbleAfterSeek = shouldPlay || playbackSnapshot.isPlaying
     seekProgressSyncJob?.cancel()
     seekProgressSyncJob = scope.launch {

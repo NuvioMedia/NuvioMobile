@@ -185,7 +185,7 @@ class PlayerAutoPlayTest {
     @Test
     fun endedAndThresholdUpdatesKeepASingleAutoPlayRequest() {
         val runtime = startRuntime()
-        compose.runOnIdle { runtime.updatePlaybackSnapshot(nearEnd) }
+        compose.runOnIdle { runtime.updatePlaybackSnapshot(nearEnd.copy(isPlaying = true)) }
         val job = compose.runOnIdle { runtime.nextEpisodeAutoPlayJob }
         compose.runOnIdle { runtime.updatePlaybackSnapshot(nearEnd.copy(isEnded = true)) }
         compose.runOnIdle {
@@ -316,12 +316,70 @@ class PlayerAutoPlayTest {
         )
         compose.runOnIdle { runtime.updatePlaybackSnapshot(playing) }
         compose.runOnIdle {
-            runtime.updatePlaybackSnapshot(playing.copy(isPlaying = false, isEnded = true, positionMs = 1_199_000L))
+            runtime.updatePlaybackSnapshot(playing.copy(positionMs = 1_199_000L))
+            runtime.updatePlaybackSnapshot(playing.copy(isPlaying = false, isEnded = true, positionMs = 1_199_500L))
         }
         compose.runOnIdle {
             assertTrue(runtime.hasSentCompletionScrobbleForCurrentItem)
             assertTrue(WatchProgressRepository.uiState.value.entries.single().isCompleted)
             assertTrue(runtime.nextEpisodeAutoPlaySearching)
+        }
+    }
+
+    @Test
+    fun aSeekThatFindsNoDataDoesNotFinishThePlayback() {
+        val runtime = startRuntime()
+        val playing = PlayerPlaybackSnapshot(
+            isLoading = false, isPlaying = true, positionMs = 240_000L, durationMs = 1_200_000L,
+        )
+        compose.runOnIdle { runtime.updatePlaybackSnapshot(playing) }
+        compose.runOnIdle {
+            runtime.seekBy(360_000L)
+            // With no frame to show at the target, mpv with keep-open moves to the end of the file.
+            runtime.updatePlaybackSnapshot(playing.copy(isPlaying = false, isEnded = true, positionMs = 1_200_000L))
+        }
+        compose.runOnIdle {
+            assertFalse(runtime.hasRequestedScrobbleStartForCurrentItem)
+            assertFalse(runtime.hasSentCompletionScrobbleForCurrentItem)
+            assertEquals(20f, runtime.currentPlaybackProgressPercent())
+            val progress = WatchProgressRepository.uiState.value.entries.single()
+            assertEquals(240_000L, progress.lastPositionMs)
+            assertFalse(progress.isCompleted)
+            assertFalse(runtime.showNextEpisodeCard)
+            assertFalse(runtime.nextEpisodeAutoPlaySearching)
+        }
+    }
+
+    @Test
+    fun aSeekToTheEndStillFinishesThePlayback() {
+        val runtime = startRuntime()
+        val playing = PlayerPlaybackSnapshot(
+            isLoading = false, isPlaying = true, positionMs = 240_000L, durationMs = 1_200_000L,
+        )
+        compose.runOnIdle { runtime.updatePlaybackSnapshot(playing) }
+        compose.runOnIdle {
+            runtime.seekBy(1_200_000L)
+            runtime.updatePlaybackSnapshot(playing.copy(isPlaying = false, isEnded = true, positionMs = 1_200_000L))
+        }
+        compose.runOnIdle {
+            assertTrue(runtime.hasSentCompletionScrobbleForCurrentItem)
+            assertTrue(WatchProgressRepository.uiState.value.entries.single().isCompleted)
+        }
+    }
+
+    @Test
+    fun anEndWithoutAnyPlaybackDoesNotFinishTheItem() {
+        val runtime = startRuntime()
+        compose.runOnIdle {
+            runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(
+                isLoading = false, isEnded = true, positionMs = 1_200_000L, durationMs = 1_200_000L,
+            ))
+        }
+        compose.runOnIdle {
+            assertFalse(runtime.hasSentCompletionScrobbleForCurrentItem)
+            assertTrue(WatchProgressRepository.uiState.value.entries.isEmpty())
+            assertFalse(runtime.showNextEpisodeCard)
+            assertFalse(runtime.nextEpisodeAutoPlaySearching)
         }
     }
 
