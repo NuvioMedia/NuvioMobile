@@ -288,6 +288,44 @@ class PlayerAutoPlayTest {
     }
 
     @Test
+    fun anEndReportedMidWayStopsAtTheRealPosition() {
+        val runtime = startRuntime()
+        val playing = PlayerPlaybackSnapshot(
+            isLoading = false, isPlaying = true, positionMs = 420_000L, durationMs = 1_200_000L,
+        )
+        compose.runOnIdle { runtime.updatePlaybackSnapshot(playing) }
+        compose.runOnIdle { assertTrue(runtime.hasRequestedScrobbleStartForCurrentItem) }
+        compose.runOnIdle { runtime.updatePlaybackSnapshot(playing.copy(isPlaying = false, isEnded = true)) }
+        compose.runOnIdle {
+            assertFalse(runtime.hasRequestedScrobbleStartForCurrentItem)
+            assertFalse(runtime.hasSentCompletionScrobbleForCurrentItem)
+            assertEquals(35f, runtime.currentPlaybackProgressPercent())
+            val progress = WatchProgressRepository.uiState.value.entries.single()
+            assertEquals(420_000L, progress.lastPositionMs)
+            assertFalse(progress.isCompleted)
+            assertFalse(runtime.showNextEpisodeCard)
+            assertFalse(runtime.nextEpisodeAutoPlaySearching)
+        }
+    }
+
+    @Test
+    fun theRealEndCompletesThePlaybackAndStartsAutoPlay() {
+        val runtime = startRuntime()
+        val playing = PlayerPlaybackSnapshot(
+            isLoading = false, isPlaying = true, positionMs = 420_000L, durationMs = 1_200_000L,
+        )
+        compose.runOnIdle { runtime.updatePlaybackSnapshot(playing) }
+        compose.runOnIdle {
+            runtime.updatePlaybackSnapshot(playing.copy(isPlaying = false, isEnded = true, positionMs = 1_199_000L))
+        }
+        compose.runOnIdle {
+            assertTrue(runtime.hasSentCompletionScrobbleForCurrentItem)
+            assertTrue(WatchProgressRepository.uiState.value.entries.single().isCompleted)
+            assertTrue(runtime.nextEpisodeAutoPlaySearching)
+        }
+    }
+
+    @Test
     fun savedProgressInsideTheMinutesThresholdImmediatelyStartsAutoPlay() {
         val runtime = startRuntime(PlayerSettingsUiState(
             skipIntroEnabled = false,

@@ -578,8 +578,12 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             isLoading = playbackSnapshot.isLoading,
             isEnded = playbackSnapshot.isEnded,
         )
-        if (playbackSnapshot.isEnded) {
-            flushWatchProgress(TrackingScrobbleAction.STOP, completionPercent = 100f)
+        if (playbackSnapshot.isEnded || playbackSnapshot.endedEarly) {
+            // The end counts as 100%; a stream that died mid-way stops at its real position.
+            flushWatchProgress(
+                TrackingScrobbleAction.STOP,
+                completionPercent = 100f.takeIf { playbackSnapshot.isEnded },
+            )
             previousIsPlaying = false
             pendingSeekScrobbleRestart = false
             return@LaunchedEffect

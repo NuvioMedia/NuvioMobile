@@ -41,11 +41,12 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
 ): Boolean {
     if (playbackKey != activePlaybackKey) return false
     val reported = if (partyRateNudge != null) snapshot.copy(playbackSpeed = partyBaseRate()) else snapshot
-    playbackSnapshot = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
+    val timed = if (reported.durationMs <= 0L && playbackSnapshotKey == playbackKey) {
         reported.copy(durationMs = playbackSnapshot.durationMs)
     } else {
         reported
     }
+    playbackSnapshot = timed.withEarlyEnd()
     playbackSnapshotKey = playbackKey
     playbackSnapshotMark = TimeSource.Monotonic.markNow()
     val targetPositionMs = scrubbingPositionMs ?: return true
@@ -58,6 +59,18 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     }
     return true
 }
+
+/**
+ * An engine also reports its end when the stream dies mid-way (an expired link, a server that stops
+ * answering). Below the completion bar that only interrupts the viewing: it is a stop where it
+ * happened, and nothing that follows a finished playback may run. An unknown duration is left as it is.
+ */
+internal fun PlayerPlaybackSnapshot.withEarlyEnd(): PlayerPlaybackSnapshot =
+    if (isEnded && durationMs > 0L && positionMs * 100.0 / durationMs < TRACKING_COMPLETION_BAR_PERCENT) {
+        copy(isEnded = false, endedEarly = true)
+    } else {
+        this
+    }
 
 internal val PlayerScreenRuntime.activePlaybackIdentity: String
     get() = activeTorrentInfoHash
