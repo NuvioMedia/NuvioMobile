@@ -3,7 +3,7 @@ package com.nuvio.app.features.player
 import com.nuvio.app.features.tracking.TRACKING_COMPLETION_BAR_PERCENT
 import kotlin.math.abs
 
-/** A seek this close to the end can finish before a playing position is read. */
+/** A seek this close to the end can finish before a position is read there. */
 private const val SEEK_TO_END_MS = 5_000L
 
 /** How close to the duration an engine can report the end of the file. */
@@ -18,37 +18,41 @@ internal fun hasReachedPlaybackEnd(positionMs: Long, durationMs: Long): Boolean 
 /**
  * Tells the real end of a playback from the one an engine reports when the stream dies.
  *
- * An expired link or a server that stops answering ends the file mid-way. When a seek lands on such a
- * stream there is no frame to show, and mpv with `keep-open` moves to the end of the file: it reports
- * a position that never played. The end is judged by what really played.
+ * An expired link or a server that stops answering ends the file mid-way. After a seek the engines
+ * report its target before anything shows there, and when that seek finds no data, mpv with
+ * `keep-open` even moves to the end of the file. What counts is where playback really got to.
  */
 internal class ReachedPlaybackPosition {
-    private var playedMs = 0L
+    private var reachedMs = 0L
     private var seekTargetMs: Long? = null
-    private var hasPlayed = false
+    private var hasRendered = false
+
+    /** What to keep while a seek is on its way: never ahead of what played. */
+    private val beforeArrivalMs: Long
+        get() = seekTargetMs?.let { minOf(it, reachedMs) } ?: reachedMs
 
     fun onLoad(startMs: Long) {
-        playedMs = startMs
+        reachedMs = startMs
         seekTargetMs = null
-        hasPlayed = false
+        hasRendered = false
     }
 
     fun onSeek(targetMs: Long) {
         seekTargetMs = targetMs
-        // Before anything has played, a seek only moves the start.
-        if (!hasPlayed) playedMs = targetMs
+        // Before anything has shown, a seek only moves the start.
+        if (!hasRendered) reachedMs = targetMs
     }
 
     /** [snapshot] with an end that came early marked as such, at the position playback got to. */
     fun resolve(snapshot: PlayerPlaybackSnapshot): PlayerPlaybackSnapshot {
         val durationMs = snapshot.durationMs
-        if (snapshot.isPlaying && !snapshot.isLoading && !snapshot.isEnded) {
-            onPlaying(snapshot.positionMs)
+        if (!snapshot.isEnded && !snapshot.isOnItsWay) {
+            onReached(snapshot.positionMs)
             return snapshot
         }
         if (!snapshot.isEnded && snapshot.positionMs < durationMs - NEAR_END_MS) return snapshot
         val positionMs = atEnd(snapshot.positionMs, durationMs)
-        val endedEarly = snapshot.isEnded && !(hasPlayed && hasReachedPlaybackEnd(positionMs, durationMs))
+        val endedEarly = snapshot.isEnded && !(hasRendered && hasReachedPlaybackEnd(positionMs, durationMs))
         return snapshot.copy(
             positionMs = positionMs,
             isEnded = snapshot.isEnded && !endedEarly,
@@ -56,22 +60,23 @@ internal class ReachedPlaybackPosition {
         )
     }
 
-    private fun onPlaying(positionMs: Long) {
+    /** A resolved [snapshot] at the position to save or to report as watched: a seek target only once it shows. */
+    fun reached(snapshot: PlayerPlaybackSnapshot): PlayerPlaybackSnapshot =
+        if (snapshot.isOnItsWay) snapshot.copy(positionMs = beforeArrivalMs) else snapshot
+
+    private val PlayerPlaybackSnapshot.isOnItsWay: Boolean
+        get() = isLoading || isOpening
+
+    private fun onReached(positionMs: Long) {
         // A position read just before the seek runs is still the old one: it does not reach the target.
-        seekTargetMs = seekTargetMs?.takeIf { abs(positionMs - it) > abs(positionMs - playedMs) }
-        playedMs = positionMs
-        hasPlayed = true
+        seekTargetMs = seekTargetMs?.takeIf { abs(positionMs - it) > abs(positionMs - reachedMs) }
+        reachedMs = positionMs
+        hasRendered = true
     }
 
     private fun atEnd(reportedMs: Long, durationMs: Long): Long {
-        val target = seekTargetMs
-        val reachedMs = when {
-            target == null -> playedMs
-            target >= durationMs - SEEK_TO_END_MS -> target
-            else -> minOf(target, playedMs)
-        }
-        val neverPlayedThere =
-            hasReachedPlaybackEnd(reportedMs, durationMs) && !hasReachedPlaybackEnd(reachedMs, durationMs)
-        return if (neverPlayedThere) reachedMs else reportedMs
+        val endMs = seekTargetMs?.takeIf { it >= durationMs - SEEK_TO_END_MS } ?: beforeArrivalMs
+        val endedEarly = hasReachedPlaybackEnd(reportedMs, durationMs) && !hasReachedPlaybackEnd(endMs, durationMs)
+        return if (endedEarly) endMs else reportedMs
     }
 }

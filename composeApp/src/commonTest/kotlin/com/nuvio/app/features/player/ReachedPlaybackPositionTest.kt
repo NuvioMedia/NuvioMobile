@@ -52,6 +52,21 @@ class ReachedPlaybackPositionTest {
     }
 
     @Test
+    fun aSeekTargetIsNotKeptBeforeItShows() {
+        reached.resolve(playing(120_000L))
+        reached.onSeek(570_000L)
+        val seeking = PlayerPlaybackSnapshot(isLoading = true, positionMs = 570_000L, durationMs = DURATION_MS)
+        assertEquals(120_000L, reached.reached(reached.resolve(seeking)).positionMs)
+
+        // Shown while paused.
+        val shown = PlayerPlaybackSnapshot(isLoading = false, positionMs = 570_100L, durationMs = DURATION_MS)
+        assertEquals(570_100L, reached.reached(reached.resolve(shown)).positionMs)
+
+        reached.onSeek(60_000L)
+        assertEquals(60_000L, reached.reached(reached.resolve(seeking.copy(positionMs = 60_000L))).positionMs)
+    }
+
+    @Test
     fun thePositionWhileSeekingIsKeptAwayFromTheEnd() {
         reached.resolve(playing(120_000L))
         reached.onSeek(540_000L)

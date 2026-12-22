@@ -23,6 +23,7 @@ import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_engine_switching_automatic_message
 import nuvio.composeapp.generated.resources.player_engine_switching_manual_message
@@ -212,8 +213,12 @@ internal fun PlayerScreenRuntime.resetAddonSubtitlesIfSourceChanged() {
     autoFetchedAddonSubtitlesForKey = null
 }
 
+/** The snapshot to save or to report as watched. [playbackSnapshot] is at a seek's target before it shows. */
+internal val PlayerScreenRuntime.reachedSnapshot: PlayerPlaybackSnapshot
+    get() = reachedPosition.reached(playbackSnapshot)
+
 internal fun PlayerScreenRuntime.currentPlaybackProgressPercent(
-    snapshot: PlayerPlaybackSnapshot = playbackSnapshot,
+    snapshot: PlayerPlaybackSnapshot = reachedSnapshot,
 ): Float {
     val duration = snapshot.durationMs.takeIf { it > 0L } ?: return 0f
     return ((snapshot.positionMs.toFloat() / duration.toFloat()) * 100f)
@@ -656,7 +661,7 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
     }
     WatchProgressRepository.flushPlaybackProgress(
         session = playbackSession,
-        snapshot = playbackSnapshot,
+        snapshot = reachedSnapshot,
         contentEndPercent = currentContentEndPercent(),
     )
 }
@@ -677,10 +682,14 @@ internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek(targetMs: Long) {
     seekProgressSyncJob?.cancel()
     seekProgressSyncJob = scope.launch {
         delay(PlayerSeekProgressSyncDebounceMs)
+        // The target is progress only once it shows, which a dead stream never does.
+        withTimeoutOrNull(PlayerSeekArrivalTimeoutMs) {
+            while (playbackSnapshot.isLoading) delay(PlayerSeekArrivalPollMs)
+        }
         if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return@launch
         WatchProgressRepository.upsertPlaybackProgress(
             session = playbackSession,
-            snapshot = playbackSnapshot,
+            snapshot = reachedSnapshot,
             contentEndPercent = currentContentEndPercent(),
         )
         resendAddonPlayerStateAfterSeek()
@@ -735,7 +744,7 @@ internal fun PlayerScreenRuntime.persistPlaybackProgressTick() {
     lastProgressPersistEpochMs = now
     WatchProgressRepository.upsertPlaybackProgress(
         session = playbackSession,
-        snapshot = playbackSnapshot,
+        snapshot = reachedSnapshot,
         syncRemote = false,
         contentEndPercent = currentContentEndPercent(),
     )
