@@ -2,7 +2,7 @@ package com.nuvio.app.features.addons
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.nuvio.app.core.build.AppVersionConfig
+import com.nuvio.app.core.build.appUserAgent
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.app.core.network.API_RESPONSE_MAX_BYTES
 import com.nuvio.app.core.network.IPv4FirstDns
@@ -116,10 +116,7 @@ private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
             if (request.header("User-Agent") == null) {
                 chain.proceed(
                     request.newBuilder()
-                        .header(
-                            "User-Agent",
-                            "Nuvio/${AppVersionConfig.VERSION_NAME.ifBlank { "dev" }}",
-                        )
+                        .header("User-Agent", appUserAgent)
                         .build(),
                 )
             } else {
