@@ -1485,7 +1485,7 @@
     <string name="tracking_watch_progress_simkl_selected">Vir napredka gledanja je nastavljen na Simkl</string>
     <string name="tracking_watch_progress_dialog_subtitle">Izberite storitev, iz katere Nuvio bere za nadaljevanje in Nadaljuj z ogledom. Beleženje ogledov ostane aktivno za vse povezane storitve.</string>
     <string name="trakt_library_source_title">Vir knjižnice</string>
-    <string name="trakt_library_source_subtitle">Izberite, katero knjižnico želite uporabiti za shranjevanje in ogled svoje zbirke</string>
+    <string name="trakt_library_source_subtitle">Izberite vir, iz katerega Nuvio bere podatke za vašo knjižnico</string>
     <string name="trakt_library_source_dialog_title">Vir knjižnice</string>
     <string name="trakt_library_source_dialog_subtitle">Izberite storitev, iz katere Nuvio bere vašo Knjižnico. Predvajanje se beleži v vsaki povezani storitvi.</string>
     <string name="trakt_library_source_trakt">Trakt</string>

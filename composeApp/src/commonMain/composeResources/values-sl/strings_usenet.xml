@@ -12,7 +12,7 @@
     <string name="usenet_builtin_enabled">Išči po vgrajenih indekserjih</string>
     <string name="usenet_builtin_description">Poiščite NZB-je in jih predvajajte neposredno prek svojih ponudnikov. Poverilnice ostanejo v tej napravi, v tem profilu.</string>
     <string name="usenet_notice_title">Vgrajeni Usenet</string>
-    <string name="usenet_notice_body">Nuvio se poveže z vašimi indekserji in ponudniki Usenet neposredno iz te naprave z vašimi lastnimi računi. Nič ne gre prek strežnika Nuvio ali deljenega strežnika.\n\n• Vaši indekserji in ponudniki vidijo IP naslov te naprave, tako kot pri kateri koli drugi aplikaciji doma.\n• Ključi API in prijave ostanejo v tej napravi, v tem profilu.\n• Vsako iskanje porabi zahteve API pri vsakem omogočenem indekserju. Za indekserje z nizkimi omejitvami nastavite nižjo prioriteto in vklopite Išči po nižjih prioritetah samo kot rezervo.\n• Vsak indekser in ponudnik še vedno uveljavlja svoja pravila in omejitve.</string>
+    <string name="usenet_notice_body">Nuvio se poveže z vašimi indekserji in ponudniki Usenet neposredno iz te naprave z vašimi lastnimi računi. Nič ne gre prek strežnika Nuvio ali deljenega strežnika.\n\n• Vaši indekserji in ponudniki vidijo naslov IP te naprave, tako kot pri drugih aplikacijah, ki jih uporabljate.\n• Ključi API in prijave ostanejo v tej napravi, v tem profilu.\n• Vsako iskanje porabi zahteve API pri vsakem omogočenem indekserju. Za indekserje z nizkimi omejitvami nastavite nižjo prioriteto in vklopite Išči po nižjih prioritetah samo kot rezervo.\n• Vsak indekser in ponudnik še vedno uveljavlja svoja pravila in omejitve.</string>
     <string name="usenet_notice_turn_on">Vklopi</string>
     <string name="usenet_sources_needed">Za iskanje dodajte in omogočite vsaj enega ponudnika in en indekser.</string>
     <string name="usenet_sources_save_error">Virov Usenet ni bilo mogoče naložiti ali shraniti. Preverite shrambo naprave in poskusite znova.</string>
@@ -51,7 +51,7 @@
     <string name="usenet_provider_priority_hint">Ponudniki z enako prioriteto si delijo promet. Nižje prioritete se uporabljajo samo za članke, ki pri višjih manjkajo.</string>
     <string name="usenet_indexer_priority_hint">Prioriteta razvrsti vaše indekserje. Določa, katera kopija ponovljene izdaje se ohrani pri vklopljenem Skrij ponovljene izdaje in kateri indekserji se preiščejo najprej pri vklopljenem Išči po nižjih prioritetah samo kot rezervo.</string>
     <string name="usenet_fetch_limit">Omejitev pridobivanja</string>
-    <string name="usenet_fetch_limit_description">Rezultati, pridobljeni na poizvedbo s tega indekserja pred filtriranjem. Neomejeno prebere vse razpoložljive strani ter lahko traja dlje in porabi več zahtev API. Hydra šteje kot en indekser.</string>
+    <string name="usenet_fetch_limit_description">Rezultati, pridobljeni na poizvedbo s tega indekserja pred filtriranjem. Neomejeno prebere vse razpoložljive strani ter lahko traja dlje in porabi več zahtev API.</string>
     <string name="usenet_fetch_default">Uporabi globalno nastavitev</string>
     <string name="usenet_fetch_unlimited">Neomejeno</string>
     <string name="usenet_provider_test">Preizkusi ponudnika</string>
@@ -77,7 +77,7 @@
     <string name="usenet_indexer_hits_left">Še %1$d zahtev API (ob %2$s)</string>
     <string name="usenet_ranking_title">Profil razvrščanja</string>
     <string name="usenet_ranking_original">Trenutno razvrščanje</string>
-    <string name="usenet_ranking_original_desc">Ohrani obstoječi vrstni red razvrščanja in omejitve iskanja.</string>
+    <string name="usenet_ranking_original_desc">Razvrsti po spodaj izbranem vrstnem redu.</string>
     <string name="usenet_ranking_balanced">Uravnoteženo</string>
     <string name="usenet_ranking_balanced_desc">Razredi kakovosti in zaupanja vredne skupine izdajateljev s prednostjo za filme pod 30 GB in epizode pod 5 GB. Večje izdaje ostanejo na voljo.</string>
     <string name="usenet_ranking_best">Najboljša kakovost</string>
@@ -103,7 +103,7 @@
     <string name="usenet_result_limit">Največ rezultatov</string>
     <string name="usenet_result_limit_description">Skupno število prikazanih rezultatov vseh indekserjev po filtriranju in razvrščanju. Ne spremeni izrecne omejitve pridobivanja.</string>
     <string name="usenet_indexer_results">Privzeta omejitev pridobivanja</string>
-    <string name="usenet_indexer_results_description">Število rezultatov na poizvedbo, razen če indekser te nastavitve ne preglasi. Vsaka stran porabi zahtevo API. Samodejno sledi Največ rezultatom, ko je več kot 200, do 1000.</string>
+    <string name="usenet_indexer_results_description">Število rezultatov na poizvedbo, razen če je za posamezni indekser nastavljeno drugače. Vsaka stran porabi eno zahtevo API.</string>
     <string name="usenet_no_limit">Brez omejitve</string>
     <string name="usenet_days">%1$d dni</string>
     <string name="usenet_gb">%1$d GB</string>
@@ -121,7 +121,7 @@
     <string name="usenet_progressive_results">Prikaži rezultate ob odgovoru vsakega indekserja</string>
     <string name="usenet_progressive_results_description">Izklopljeno: seznam se prikaže, ko odgovori vsak indekser, ali po 5 sekundah, če je kateri počasen, in se nato dopolnjuje. Vklopljeno: raste in se prerazporeja ob vsakem odgovoru indekserja.</string>
     <string name="usenet_available_first">Najprej prikaži razpoložljive izdaje</string>
-    <string name="usenet_available_first_description">Izdaje z oznako NA VOLJO so se nedavno predvajale pri vaših ponudnikih, tukaj ali v drugi epizodi istega paketa. Vklopljeno: prikazane so prve ne glede na razvrščanje in rezerva jih najprej preizkusi. Izklopljeno: ohranijo svoje mesto.</string>
+    <string name="usenet_available_first_description">Izdaje z oznako NA VOLJO so se nedavno predvajale pri vaših ponudnikih, tukaj ali v drugi epizodi istega paketa. Vklopljeno: prikazane so prve ne glede na razvrščanje. Izklopljeno: ohranijo svoje mesto.</string>
     <string name="usenet_profile">Profil zmogljivosti</string>
     <string name="usenet_profile_description">Prednastavitve pomnilnika in pretakanja. Spremembe veljajo za naslednji vir.</string>
     <string name="usenet_low_memory">Malo pomnilnika</string>
@@ -135,7 +135,7 @@
     <string name="usenet_fast_nzb">Hiter prenos NZB</string>
     <string name="usenet_fast_nzb_description">Zahtevaj stisnjene metapodatke NZB za zmanjšanje zakasnitve zagona. Velja za naslednji vir.</string>
     <string name="usenet_cache_nzb">Predpomni datoteke NZB</string>
-    <string name="usenet_cache_nzb_description">Predpomni datoteke NZB do 64 MiB posamezno, z največ 256 MiB prostora. Datoteke potečejo po 14 dneh neuporabe; najstareje uporabljene se odstranijo po potrebi. Deluje z nestisnjenimi NZB in med ponovnimi zagoni aplikacije. Izklop počisti predpomnilnik.</string>
+    <string name="usenet_cache_nzb_description">Prenesene datoteke NZB hrani 14 dni do skupne velikosti 256 MiB, da jih pri ponovnem predvajanju izdaje ni treba znova prenesti. Ob izklopu se predpomnilnik počisti.</string>
     <string name="usenet_self_hosted">Dovoli samostojno gostovane strežnike</string>
     <string name="usenet_self_hosted_description">Dovoli naslove NZB in ponudnikov iz dodatkov v vašem lokalnem omrežju ali tej napravi. Omogočite samo za zaupanja vredne dodatke in samostojno gostovane storitve. Naslovi link-local ostanejo blokirani. Velja za naslednji vir.</string>
     <string name="usenet_hole_filling">Zapolni manjkajoče članke</string>
@@ -196,10 +196,10 @@
     <string name="usenet_error_empty_release">Ta izdaja ne vsebuje pravega videa. Poskusite z drugo izdajo.</string>
     <string name="compose_settings_page_usenet_sorting">Razvrščanje po meri</string>
     <string name="usenet_ranking_custom">Profil po meri</string>
-    <string name="usenet_ranking_custom_desc">Vaši razredi kakovosti, prioritete in pogojna pravila točkovanja. Urejajte in pregledujte jih na telefonu.</string>
-    <string name="usenet_ranking_customize">Prilagodi</string>
+    <string name="usenet_ranking_custom_desc">Vaši razredi kakovosti, prioritete in pogojna pravila točkovanja.</string>
+    <string name="usenet_ranking_customize">Prilagodi razvrščanje</string>
     <string name="usenet_ranking_customize_desc">Uredite razrede kakovosti, prioritete in pravila točkovanja ter si pred shranjevanjem oglejte predogled vrstnega reda.</string>
-    <string name="usenet_ranking_intro">Razvrstite rezultate vgrajenega Useneta s prednastavitvijo in izbirnim prednostnim jezikom. Odprite Prilagodi za več nadzora. Shrani uveljavi za ta TV profil; Predogled ne shrani. Drugi viri ohranijo svoj vrstni red.</string>
+    <string name="usenet_ranking_intro">Prilagodite razvrščanje rezultatov vgrajenega Useneta. Z možnostjo »Shrani« spremembe uveljavite za ta profil. Predogled sprememb ne shrani. Drugi viri ohranijo svoj vrstni red.</string>
     <string name="usenet_ranking_draft">Neshranjene spremembe</string>
     <string name="usenet_ranking_saved">Profil razvrščanja shranjen</string>
     <string name="usenet_ranking_discard">Zavrzi spremembe</string>
@@ -224,7 +224,7 @@
     <string name="usenet_ranking_add_priority">Dodaj prioriteto</string>
     <string name="usenet_ranking_add_condition">Dodaj pogoj</string>
     <string name="usenet_ranking_preview">Predogled razvrščanja</string>
-    <string name="usenet_ranking_preview_hint">Ena izdaja na vrstico: ime izdaje | velikost v GB | starost v dnevih | indekser. Velikost, starost in indekser so izbirni. To prikaže le predogled profila; omejitve iskanja na televizorju še vedno veljajo za prave rezultate.</string>
+    <string name="usenet_ranking_preview_hint">Ena izdaja na vrstico: ime izdaje | velikost v GB | starost v dnevih | indekser. Velikost, starost in indekser so izbirni. To je le predogled profila. Za dejanske rezultate še vedno veljajo vaši iskalni filtri.</string>
     <string name="usenet_ranking_samples">Vzorčne izdaje</string>
     <string name="usenet_ranking_movies">Filmi</string>
     <string name="usenet_ranking_episodes">Epizode</string>
@@ -235,9 +235,9 @@
     <string name="usenet_ranking_score">Točke</string>
     <string name="usenet_ranking_score_value">Točke: %1$s</string>
     <string name="usenet_ranking_import_export">Uvoz / izvoz profila</string>
-    <string name="usenet_ranking_import_hint">Delite izvorne profile Nuvio brez gesel ponudnikov ali ključev indekserjev. Uvoz naloži osnutek; preglejte in pritisnite Shrani za uveljavitev.</string>
-    <string name="usenet_ranking_export">Izvozi</string>
-    <string name="usenet_ranking_import">Uvozi</string>
+    <string name="usenet_ranking_import_hint">Delite izvorne profile Nuvio v isti obliki, kot jo uporablja NuvioTV, brez gesel ponudnikov ali ključev indekserjev. Z možnostjo »Kopiraj profil« profil kopirate v odložišče, z možnostjo »Prilepi profil« pa ga naložite kot osnutek. Preglejte ga in izberite »Shrani«, da ga uveljavite.</string>
+    <string name="usenet_ranking_export">Kopiraj profil</string>
+    <string name="usenet_ranking_import">Prilepi profil</string>
     <string name="usenet_ranking_copied">Profil razvrščanja kopiran</string>
     <string name="usenet_ranking_clipboard_empty">V odložišču ni profila razvrščanja</string>
     <string name="usenet_ranking_imported">Profil je uvožen kot osnutek. Oglejte si predogled ali pritisnite Shrani za uveljavitev.</string>
@@ -401,7 +401,7 @@
     <string name="usenet_provider_tune_description">Poiščite omejitev povezav, vrata in dovoljeno število povezav, ki najbolje delujejo v tem omrežju</string>
     <string name="usenet_provider_tune_data_warning">Porabi veliko podatkov: pogosto več kot 1 GB, na hitri liniji pa do okoli 4 GB. To se šteje v kvoto paketnih (block) računov, pri mobilnih podatkih pa v vaš paket.</string>
     <string name="usenet_provider_tune_title">Uglasi %1$s</string>
-    <string name="usenet_provider_tune_intro">Preveri, koliko povezav račun sprejme, nato izmeri hitrost prenosa na vratih ponudnika in z vse več povezavami. Traja približno dve minuti in prenese veliko testnih podatkov: pogosto več kot 1 GB, na hitri liniji pa do okoli 4 GB. To se šteje v kvoto paketnih (block) računov. Medtem ničesar ne predvajajte. Druge naprave, ki hkrati uporabljajo ta račun, znižajo najdeno omejitev. Nič se ne shrani, dokler ne uveljavite rezultata.</string>
+    <string name="usenet_provider_tune_intro">Preveri, koliko povezav sprejme račun, nato pa izmeri hitrost prenosa na vratih ponudnika s čedalje več povezavami. Preizkus traja približno dve minuti. Aplikacijo pustite odprto in medtem ne predvajajte ničesar. Če isti račun hkrati uporabljajo druge naprave, bo izmerjena omejitev nižja. Dokler ne uveljavite rezultata, se nič ne shrani.</string>
     <string name="usenet_provider_tune_start">Začni</string>
     <string name="usenet_provider_tune_stop">Ustavi</string>
     <string name="usenet_provider_tune_stopped">Ustavljeno. Nič ni bilo spremenjeno.</string>
