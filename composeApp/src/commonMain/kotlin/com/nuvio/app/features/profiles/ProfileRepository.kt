@@ -138,6 +138,7 @@ object ProfileRepository {
         return try {
             val result = SupabaseProvider.client.postgrest.rpc("sync_pull_profiles")
             val profiles = result.decodeList<NuvioProfile>().sortedBy { it.profileIndex }
+                .ifEmpty { listOf(defaultPrimaryProfile()) }
             if (AuthRepository.state.value != authState) return null
             _state.value = _state.value.copy(
                 profiles = profiles,
@@ -162,6 +163,10 @@ object ProfileRepository {
             null
         }
     }
+
+    /** A new account has no profile record on the server until one is saved. TV and web show this one too. */
+    private suspend fun defaultPrimaryProfile() =
+        NuvioProfile(profileIndex = 1, name = getString(Res.string.profile_label_number, 1))
 
     suspend fun preload(profileIndex: Int) {
         coroutineScope {
@@ -390,6 +395,7 @@ object ProfileRepository {
         }
 
         return runCatching {
+            saveDefaultPrimaryProfile()
             val params = buildJsonObject {
                 put("p_profile_id", profileIndex)
                 put("p_pin", pin)
@@ -404,6 +410,13 @@ object ProfileRepository {
         }.getOrElse {
             PinVerifyResult(unlocked = false, message = getString(Res.string.profile_pin_set_failed))
         }
+    }
+
+    /** The server keeps the PIN on the profile record, which [defaultPrimaryProfile] doesn't have yet. */
+    private suspend fun saveDefaultPrimaryProfile() {
+        if (AuthRepository.state.value.isAnonymous || _state.value.profiles.none { it.id.isEmpty() }) return
+        val unsaved = pullProfiles()?.singleOrNull { it.id.isEmpty() } ?: return
+        pushProfiles(listOf(ProfilePushPayload(unsaved.profileIndex, unsaved.name, unsaved.avatarColorHex)))
     }
 
     suspend fun clearPin(profileIndex: Int, currentPin: String? = null): PinVerifyResult {
