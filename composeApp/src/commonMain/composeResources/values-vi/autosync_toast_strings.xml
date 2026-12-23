@@ -8,4 +8,25 @@
     <string name="autosync_status_no_fit">Có thể không khớp</string>
     <string name="autosync_status_no_reference">Không có phụ đề nhúng</string>
     <string name="autosync_status_failed">Không thành công</string>
+    <string name="autosync_status_disabled">Đã tắt</string>
+    <string name="subtitle_sync_panel_title">Đồng bộ phụ đề</string>
+    <string name="subtitle_sync_force_audio">Đồng bộ theo âm thanh</string>
+    <string name="subtitle_sync_force_audio_desc">Bỏ qua phụ đề nhúng và khớp phụ đề này với lời thoại</string>
+    <string name="subtitle_sync_use_embedded">Đồng bộ theo phụ đề nhúng</string>
+    <string name="subtitle_sync_use_embedded_desc">Quay lại mốc thời gian đã khớp với phụ đề trong video</string>
+    <string name="subtitle_sync_disable">Tắt tự động đồng bộ</string>
+    <string name="subtitle_sync_disable_desc">Hiển thị phụ đề theo thời gian gốc</string>
+    <string name="subtitle_sync_enable">Bật tự động đồng bộ</string>
+    <string name="subtitle_sync_enable_desc">Đồng bộ lại phụ đề này</string>
+    <string name="subtitle_sync_stat_source">Đã đồng bộ theo</string>
+    <string name="subtitle_sync_source_embedded">Phụ đề nhúng</string>
+    <string name="subtitle_sync_source_audio">Âm thanh</string>
+    <string name="subtitle_sync_stat_offset">Độ lệch hiện tại</string>
+    <string name="subtitle_sync_stat_offset_kept">Độ lệch đo được (chưa áp dụng)</string>
+    <string name="subtitle_sync_stat_speed">Hiệu chỉnh tốc độ</string>
+    <string name="subtitle_sync_stat_segments">Các phần có độ lệch khác nhau</string>
+    <string name="subtitle_sync_stat_coverage">Số dòng đã khớp</string>
+    <string name="subtitle_sync_stat_user_delay">Độ trễ của bạn</string>
+    <string name="player_subtitles_turned_on">Đã bật phụ đề</string>
+    <string name="player_subtitles_turned_off">Đã tắt phụ đề</string>
 </resources>
