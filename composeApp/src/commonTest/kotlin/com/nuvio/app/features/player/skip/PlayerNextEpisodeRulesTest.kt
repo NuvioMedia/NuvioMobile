@@ -73,6 +73,14 @@ class PlayerNextEpisodeRulesTest {
     }
 
     @Test
+    fun aZonedReleaseTimestampIsComparedAsAnInstant() {
+        val release = "2026-03-10T01:00:00.000Z"
+        val releaseMs = 1_773_104_400_000L
+        assertFalse(PlayerNextEpisodeRules.hasEpisodeAired(release, nowEpochMs = releaseMs - 1))
+        assertTrue(PlayerNextEpisodeRules.hasEpisodeAired(release, nowEpochMs = releaseMs))
+    }
+
+    @Test
     fun aShortHeuristicTailAfterAnOutroShowsNoCard() {
         assertFalse(shouldShowWithOutro(positionMs = 2_540_000L, durationMs = 2_550_000L))
     }

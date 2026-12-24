@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player.skip
 
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.core.time.parseZonedIsoDateTimeToEpochMs
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 
@@ -124,8 +126,13 @@ object PlayerNextEpisodeRules {
             }
             .minOfOrNull { (it.startTime * 1_000.0).toLong() }
 
-    fun hasEpisodeAired(raw: String?): Boolean {
+    fun hasEpisodeAired(
+        raw: String?,
+        nowEpochMs: Long = EpisodeReleaseDatePlatform.nowEpochMs(),
+    ): Boolean {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return true
+        // A timestamp with a zone is an exact instant. Its date is not the viewer's local date.
+        parseZonedIsoDateTimeToEpochMs(value)?.let { releaseEpochMs -> return releaseEpochMs <= nowEpochMs }
         val dateStr = when {
             value.length >= 10 -> value.substring(0, 10)
             else -> return true
