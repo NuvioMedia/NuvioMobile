@@ -72,4 +72,21 @@ class AddonManifestParserCatalogTest {
 
         assertEquals(listOf("genre"), catalog.extraRequired)
     }
+
+    @Test
+    fun `ignores behaviorHints that are not an object`() {
+        listOf("null", "[]").forEach { behaviorHints ->
+            val manifest = AddonManifestParser.parse(
+                manifestUrl = "https://example.test/manifest.json",
+                payload = """
+                    {
+                      "id": "test.addon", "name": "Test", "version": "1.0.0",
+                      "resources": ["stream"], "types": ["movie"], "behaviorHints": $behaviorHints
+                    }
+                """.trimIndent(),
+            )
+
+            assertEquals(AddonBehaviorHints(), manifest.behaviorHints)
+        }
+    }
 }

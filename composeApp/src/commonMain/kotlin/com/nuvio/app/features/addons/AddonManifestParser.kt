@@ -92,7 +92,7 @@ internal object AddonManifestParser {
         }
 
     private fun JsonObject.behaviorHints(): AddonBehaviorHints {
-        val hints = this["behaviorHints"]?.jsonObject ?: return AddonBehaviorHints()
+        val hints = this["behaviorHints"] as? JsonObject ?: return AddonBehaviorHints()
         return AddonBehaviorHints(
             configurable = hints.boolean("configurable"),
             configurationRequired = hints.boolean("configurationRequired"),
