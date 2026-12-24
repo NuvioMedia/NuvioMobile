@@ -470,7 +470,8 @@ object TmdbMetadataService {
             ),
             rails = rails,
         )
-        entityBrowseCache[cacheKey] = data
+        // Failed title requests also come back empty, so an empty page is requested again next time.
+        if (rails.isNotEmpty()) entityBrowseCache[cacheKey] = data
         data
     }
 
