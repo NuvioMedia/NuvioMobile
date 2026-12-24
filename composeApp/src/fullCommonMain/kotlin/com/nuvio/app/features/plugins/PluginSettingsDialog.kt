@@ -20,6 +20,25 @@ import com.nuvio.app.core.ui.MenuItem
 import com.nuvio.app.core.ui.NuvioInputField
 import kotlinx.serialization.json.*
 
+internal data class PluginSettingOption(val label: String, val value: String)
+
+/** Plugins return the layout as free-form JSON, so entries of an unexpected type are left out. */
+internal fun pluginSettingOptions(options: JsonElement?): List<PluginSettingOption> =
+    (options as? JsonArray).orEmpty().mapNotNull { option ->
+        if (option is JsonObject) {
+            PluginSettingOption(
+                label = option["label"].textOrNull() ?: "",
+                value = option["value"].textOrNull() ?: "",
+            )
+        } else {
+            option.textOrNull()?.let { PluginSettingOption(label = it, value = it) }
+        }
+    }
+
+internal fun JsonElement?.textOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+internal fun JsonElement?.booleanOrNull(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull
+
 @Composable
 fun PluginSettingsDialog(
     scraperId: String,
@@ -50,11 +69,11 @@ fun PluginSettingsDialog(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             layout.forEach { element ->
-                val field = element.jsonObject
-                val type = field["type"]?.jsonPrimitive?.content ?: "info"
-                val key = field["key"]?.jsonPrimitive?.content ?: ""
-                val label = field["label"]?.jsonPrimitive?.content ?: ""
-                val description = field["description"]?.jsonPrimitive?.content
+                val field = element as? JsonObject ?: return@forEach
+                val type = field["type"].textOrNull() ?: "info"
+                val key = field["key"].textOrNull() ?: ""
+                val label = field["label"].textOrNull() ?: ""
+                val description = field["description"].textOrNull()
 
                 when (type) {
                     "header" -> {
@@ -73,14 +92,13 @@ fun PluginSettingsDialog(
                         )
                     }
                     "text" -> {
-                        val value = currentSettings[key]?.jsonPrimitive?.content ?: ""
-                        val isPassword = field["isPassword"]?.jsonPrimitive?.boolean ?: false
+                        val value = currentSettings[key].textOrNull() ?: ""
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(text = label, style = MaterialTheme.typography.labelLarge)
                             NuvioInputField(
                                 value = value,
                                 onValueChange = { currentSettings[key] = JsonPrimitive(it) },
-                                placeholder = field["placeholder"]?.jsonPrimitive?.content ?: ""
+                                placeholder = field["placeholder"].textOrNull() ?: ""
                             )
                             description?.let {
                                 Text(
@@ -92,9 +110,9 @@ fun PluginSettingsDialog(
                         }
                     }
                     "select" -> {
-                        val options = field["options"]?.jsonArray ?: JsonArray(emptyList())
-                        val defaultValue = field["defaultValue"]?.jsonPrimitive?.content ?: ""
-                        val currentValue = currentSettings[key]?.jsonPrimitive?.content ?: defaultValue
+                        val options = pluginSettingOptions(field["options"])
+                        val defaultValue = field["defaultValue"].textOrNull() ?: ""
+                        val currentValue = currentSettings[key].textOrNull() ?: defaultValue
                         
                         var expanded by remember { mutableStateOf(false) }
 
@@ -112,9 +130,7 @@ fun PluginSettingsDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        val selectedLabel = options.find { 
-                                            it.jsonObject["value"]?.jsonPrimitive?.content == currentValue 
-                                        }?.jsonObject?.get("label")?.jsonPrimitive?.content ?: currentValue
+                                        val selectedLabel = options.find { it.value == currentValue }?.label ?: currentValue
                                         
                                         Text(text = selectedLabel.ifBlank { "Select option" })
                                         Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
@@ -125,10 +141,7 @@ fun PluginSettingsDialog(
                                     onDismissRequest = { expanded = false },
                                     modifier = Modifier.fillMaxWidth(0.8f)
                                 ) {
-                                    options.forEach { optionElement ->
-                                        val option = optionElement.jsonObject
-                                        val optionLabel = option["label"]?.jsonPrimitive?.content ?: ""
-                                        val optionValue = option["value"]?.jsonPrimitive?.content ?: ""
+                                    options.forEach { (optionLabel, optionValue) ->
                                         MenuItem(
                                             text = optionLabel,
                                             selected = optionValue == currentValue,
@@ -150,7 +163,7 @@ fun PluginSettingsDialog(
                         }
                     }
                     "toggle" -> {
-                        val value = currentSettings[key]?.jsonPrimitive?.boolean ?: field["defaultValue"]?.jsonPrimitive?.boolean ?: false
+                        val value = currentSettings[key].booleanOrNull() ?: field["defaultValue"].booleanOrNull() ?: false
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
