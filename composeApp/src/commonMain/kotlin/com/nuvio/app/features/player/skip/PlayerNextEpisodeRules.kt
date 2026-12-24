@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player.skip
 
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.core.time.isEpisodeReleaseAired
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 
@@ -124,31 +126,10 @@ object PlayerNextEpisodeRules {
             }
             .minOfOrNull { (it.startTime * 1_000.0).toLong() }
 
-    fun hasEpisodeAired(raw: String?): Boolean {
-        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return true
-        val dateStr = when {
-            value.length >= 10 -> value.substring(0, 10)
-            else -> return true
-        }
-        // Parse YYYY-MM-DD
-        val parts = dateStr.split("-")
-        if (parts.size != 3) return true
-        val year = parts[0].toIntOrNull() ?: return true
-        val month = parts[1].toIntOrNull() ?: return true
-        val day = parts[2].toIntOrNull() ?: return true
-
-        val today = currentDateComponents()
-        return compareDate(year, month, day, today.year, today.month, today.day) <= 0
-    }
-
-    private fun compareDate(
-        y1: Int, m1: Int, d1: Int,
-        y2: Int, m2: Int, d2: Int,
-    ): Int {
-        if (y1 != y2) return y1.compareTo(y2)
-        if (m1 != m2) return m1.compareTo(m2)
-        return d1.compareTo(d2)
-    }
+    fun hasEpisodeAired(
+        raw: String?,
+        nowEpochMs: Long = EpisodeReleaseDatePlatform.nowEpochMs(),
+    ): Boolean = isEpisodeReleaseAired(raw, nowEpochMs) ?: true
 
     val OUTRO_SEGMENT_TYPES = setOf("outro", "ed", "mixed-ed")
 
@@ -197,7 +178,3 @@ object PlayerNextEpisodeRules {
         }
     }
 }
-
-internal expect fun currentDateComponents(): DateComponents
-
-data class DateComponents(val year: Int, val month: Int, val day: Int)
