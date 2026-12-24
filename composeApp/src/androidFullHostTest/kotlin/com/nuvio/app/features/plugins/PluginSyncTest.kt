@@ -8,6 +8,7 @@ import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.AddonStorage
 import com.russhwolf.settings.SettingsInitializer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -133,6 +134,21 @@ class PluginSyncTest {
             assertEquals("GET", assertNotNull(server.takeRequest(5, TimeUnit.SECONDS)).method)
         }
         assertNull(server.takeRequest(750, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun refreshCancelledByAProfileSwitchKeepsTheNextProfilesPlugins(): Unit = runBlocking {
+        seedPlugins()
+        val nextProfileState = assertNotNull(PluginStorage.loadState(1))
+        PluginStorage.saveState(2, nextProfileState)
+        server.enqueue(MockResponse().setBody("{}").setHeadersDelay(500, TimeUnit.MILLISECONDS))
+
+        PluginRepository.refreshAll()
+        assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        PluginRepository.onProfileChanged(2)
+        delay(1_500)
+
+        assertEquals(nextProfileState, PluginStorage.loadState(2))
     }
 
     @Test

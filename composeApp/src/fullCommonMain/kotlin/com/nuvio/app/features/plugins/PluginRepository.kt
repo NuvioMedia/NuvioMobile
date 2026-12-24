@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -262,6 +263,9 @@ actual object PluginRepository {
                     val previous = _uiState.value.scrapers.associateBy { it.id }
                     fetchRepositoryData(manifestUrl, previous)
                 }
+                // runCatching also holds the cancellation from a profile switch. By then the state and
+                // profile id belong to the next profile, and persisting would overwrite its plugins.
+                ensureActive()
 
                 _uiState.update { state ->
                     if (state.repositories.none { it.manifestUrl == manifestUrl }) return@update state
