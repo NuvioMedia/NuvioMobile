@@ -266,6 +266,7 @@ actual object PluginRepository {
                 // runCatching also holds the cancellation from a profile switch. By then the state and
                 // profile id belong to the next profile, and persisting would overwrite its plugins.
                 ensureActive()
+                if (_uiState.value.repositories.none { it.manifestUrl == manifestUrl }) return@launch
 
                 _uiState.update { state ->
                     if (state.repositories.none { it.manifestUrl == manifestUrl }) return@update state

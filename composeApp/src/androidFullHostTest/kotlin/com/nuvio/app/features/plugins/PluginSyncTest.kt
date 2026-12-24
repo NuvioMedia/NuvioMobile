@@ -14,14 +14,17 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -141,11 +144,18 @@ class PluginSyncTest {
         seedPlugins()
         val nextProfileState = assertNotNull(PluginStorage.loadState(1))
         PluginStorage.saveState(2, nextProfileState)
-        server.enqueue(MockResponse().setBody("{}").setHeadersDelay(500, TimeUnit.MILLISECONDS))
+        val profileSwitched = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                profileSwitched.await(5, TimeUnit.SECONDS)
+                return MockResponse().setBody("{}")
+            }
+        }
 
         PluginRepository.refreshAll()
         assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         PluginRepository.onProfileChanged(2)
+        profileSwitched.countDown()
         delay(1_500)
 
         assertEquals(nextProfileState, PluginStorage.loadState(2))
