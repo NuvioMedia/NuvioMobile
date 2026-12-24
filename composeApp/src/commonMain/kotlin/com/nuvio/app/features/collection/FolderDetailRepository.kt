@@ -391,7 +391,8 @@ object FolderDetailRepository {
                     tab.copy(
                         isLoading = false,
                         isLoadingMore = false,
-                        nextSkip = if (reset) null else tab.nextSkip,
+                        // Keeping the page would make the grid request it again at once, without end.
+                        nextSkip = null,
                         error = error.message,
                     )
                 }
