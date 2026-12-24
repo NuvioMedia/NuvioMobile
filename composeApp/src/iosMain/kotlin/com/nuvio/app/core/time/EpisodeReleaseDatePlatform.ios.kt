@@ -1,5 +1,7 @@
 package com.nuvio.app.core.time
 
+import platform.Foundation.NSCalendar
+import platform.Foundation.NSCalendarIdentifierGregorian
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
@@ -9,6 +11,7 @@ import platform.Foundation.timeIntervalSince1970
 // Without a fixed locale the device's calendar and digits are used, such as the Buddhist year 2569.
 internal fun isoDateFormatter(pattern: String): NSDateFormatter = NSDateFormatter().apply {
     locale = NSLocale(localeIdentifier = "en_US_POSIX")
+    calendar = NSCalendar(calendarIdentifier = NSCalendarIdentifierGregorian)
     dateFormat = pattern
 }
 
