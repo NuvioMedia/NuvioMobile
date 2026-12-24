@@ -26,10 +26,9 @@ internal data class PluginSettingOption(val label: String, val value: String)
 internal fun pluginSettingOptions(options: JsonElement?): List<PluginSettingOption> =
     (options as? JsonArray).orEmpty().mapNotNull { option ->
         if (option is JsonObject) {
-            PluginSettingOption(
-                label = option["label"].textOrNull() ?: "",
-                value = option["value"].textOrNull() ?: "",
-            )
+            val label = option["label"].textOrNull()
+            val value = option["value"].textOrNull()
+            (label ?: value)?.let { PluginSettingOption(label = it, value = value ?: "") }
         } else {
             option.textOrNull()?.let { PluginSettingOption(label = it, value = it) }
         }

@@ -9,7 +9,7 @@ class PluginSettingsLayoutTest {
     @Test
     fun optionsAcceptObjectsAndPlainValuesAndSkipTheRest() {
         val options = Json.parseToJsonElement(
-            """[{"label":"Full HD","value":"1080p"},"720p",480,null,["x"],{"label":null,"value":{}}]""",
+            """[{"label":"Full HD","value":"1080p"},"720p",480,null,["x"],{"value":"4K"},{"label":"Auto"},{"label":null,"value":{}}]""",
         )
 
         assertEquals(
@@ -17,7 +17,8 @@ class PluginSettingsLayoutTest {
                 PluginSettingOption("Full HD", "1080p"),
                 PluginSettingOption("720p", "720p"),
                 PluginSettingOption("480", "480"),
-                PluginSettingOption("", ""),
+                PluginSettingOption("4K", "4K"),
+                PluginSettingOption("Auto", ""),
             ),
             pluginSettingOptions(options),
         )
@@ -29,7 +30,10 @@ class PluginSettingsLayoutTest {
     fun valuesOfAnotherTypeAreIgnored() {
         assertNull(Json.parseToJsonElement("null").booleanOrNull())
         assertNull(Json.parseToJsonElement("\"1080p\"").booleanOrNull())
+        assertNull(Json.parseToJsonElement("{}").booleanOrNull())
         assertNull(Json.parseToJsonElement("{}").textOrNull())
+        assertNull(Json.parseToJsonElement("null").textOrNull())
+        assertEquals(true, Json.parseToJsonElement("\"true\"").booleanOrNull())
         assertEquals(true, Json.parseToJsonElement("true").booleanOrNull())
     }
 }
