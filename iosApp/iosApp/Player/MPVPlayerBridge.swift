@@ -306,6 +306,7 @@ final class MPVPlayerViewController: UIViewController {
     private var appliedAssBold: Bool?
     private var appliedSubPos: Int?
     private var pictureInPictureController: PlayerPictureInPictureController?
+    private var resumesOnForeground = false
     var systemControlHandler: PlayerSystemControlHandler?
     var keepsPlaybackInBackground: Bool { pictureInPictureController?.keepsPlaybackAlive == true }
     private var lastAppliedDrawableSize: CGSize = .zero
@@ -631,6 +632,8 @@ final class MPVPlayerViewController: UIViewController {
 
     @objc private func enterBackground() {
         guard mpv != nil else { return }
+        // The pause flag rather than isPlayerPlaying, which is false while a stream is still opening.
+        resumesOnForeground = !getFlag("pause")
         if pictureInPictureController?.enteredBackground() == true { return }
         pauseBackgroundPlayback()
     }
@@ -649,7 +652,7 @@ final class MPVPlayerViewController: UIViewController {
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()
-        playPlayback()
+        if resumesOnForeground { playPlayback() }
     }
 
     // MARK: - Playback API
@@ -738,7 +741,13 @@ final class MPVPlayerViewController: UIViewController {
 
     // Requests from PiP and Now Playing go to the session controller when one handles them.
     func requestSystemPlaying(_ playing: Bool) {
-        if systemControlHandler?.handleSetPlaying(playing: playing) == true { return }
+        if systemControlHandler?.handleSetPlaying(playing: playing) == true {
+            // The controller may refuse the request, so check that it was applied.
+            if getFlag("pause") != playing { resumesOnForeground = playing }
+            return
+        }
+        // A choice made on the lock screen counts when the app returns.
+        resumesOnForeground = playing
         if playing { playPlayback() } else { pausePlayback() }
     }
 
