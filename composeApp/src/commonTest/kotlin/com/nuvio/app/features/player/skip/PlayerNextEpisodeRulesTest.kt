@@ -81,6 +81,18 @@ class PlayerNextEpisodeRulesTest {
     }
 
     @Test
+    fun aPlainReleaseDateUsesTheSameRuleAsTheRestOfTheApp() {
+        val utcMidnight = 1_773_100_800_000L
+        assertFalse(PlayerNextEpisodeRules.hasEpisodeAired("2026-03-10", nowEpochMs = utcMidnight - 1))
+        assertTrue(PlayerNextEpisodeRules.hasEpisodeAired("2026-03-10", nowEpochMs = utcMidnight))
+    }
+
+    @Test
+    fun anUnknownReleaseDateCountsAsAired() {
+        listOf(null, " ", "soon").forEach { assertTrue(PlayerNextEpisodeRules.hasEpisodeAired(it, nowEpochMs = 0L)) }
+    }
+
+    @Test
     fun aShortHeuristicTailAfterAnOutroShowsNoCard() {
         assertFalse(shouldShowWithOutro(positionMs = 2_540_000L, durationMs = 2_550_000L))
     }
