@@ -1,7 +1,6 @@
 package com.nuvio.app.features.downloads
 
 import com.nuvio.app.features.addons.AddonRepository
-import com.nuvio.app.features.addons.supportsExtra
 import com.nuvio.app.features.catalog.fetchCatalogPage
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
@@ -216,7 +215,9 @@ object LocalMediaMetadataFetcher {
             if (!addon.enabled) continue
             val manifest = addon.manifest ?: continue
             val searchCatalog = manifest.catalogs.firstOrNull { catalog ->
-                catalog.type.equals(type, ignoreCase = true) && catalog.supportsExtra("search")
+                catalog.type.equals(type, ignoreCase = true) &&
+                    catalog.extra.any { it.name == "search" } &&
+                    catalog.extra.none { it.isRequired && it.name != "search" }
             } ?: continue
 
             val page = withTimeoutOrNull(METADATA_SEARCH_TIMEOUT_MS) {
