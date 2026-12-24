@@ -1,0 +1,138 @@
+package com.nuvio.app.features.downloads
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.uikit.LocalUIViewController
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileSize
+import platform.Foundation.NSURL
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerMode
+import platform.UIKit.UIDocumentPickerViewController
+import platform.darwin.NSObject
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+internal actual fun rememberLocalMediaFileImporter(
+    onResult: (List<LocalMediaImportSource>) -> Unit,
+): () -> Unit = rememberIosMediaPicker(
+    documentTypes = listOf("public.movie", "public.audiovisual-content", "public.data"),
+    allowsMultipleSelection = true,
+) { urls ->
+    urls.flatMap { collectSourcesFromUrl(it) }.also(onResult)
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+internal actual fun rememberLocalMediaFolderImporter(
+    onResult: (SelectedLocalFolder) -> Unit,
+): () -> Unit = rememberIosMediaPicker(
+    documentTypes = listOf("public.folder"),
+    allowsMultipleSelection = false,
+) { urls ->
+    val url = urls.firstOrNull() ?: return@rememberIosMediaPicker
+    val folderUri = url.absoluteString ?: url.path ?: return@rememberIosMediaPicker
+    val displayName = url.lastPathComponent?.takeIf { it.isNotBlank() } ?: folderUri
+    onResult(
+        SelectedLocalFolder(
+            uri = folderUri,
+            displayName = displayName,
+            initialSources = collectSourcesFromUrl(url),
+        ),
+    )
+}
+
+internal actual object LocalMediaFolderScanner {
+    actual suspend fun scanFolder(folderUri: String): List<LocalMediaImportSource> =
+        withContext(Dispatchers.Default) {
+            val url = NSURL.URLWithString(folderUri) ?: NSURL.fileURLWithPath(folderUri)
+            collectSourcesFromUrl(url)
+        }
+
+    actual fun releaseFolderPermission(folderUri: String) {
+        // Security-scoped access on iOS is scoped per scan call.
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+private fun rememberIosMediaPicker(
+    documentTypes: List<String>,
+    allowsMultipleSelection: Boolean,
+    onUrlsPicked: (List<NSURL>) -> Unit,
+): () -> Unit {
+    val presenter = LocalUIViewController.current
+    val scope = rememberCoroutineScope()
+    val latestHandler = rememberUpdatedState(onUrlsPicked)
+    val delegate = remember {
+        object : NSObject(), UIDocumentPickerDelegateProtocol {
+            override fun documentPicker(
+                controller: UIDocumentPickerViewController,
+                didPickDocumentsAtURLs: List<*>,
+            ) {
+                val urls = didPickDocumentsAtURLs.filterIsInstance<NSURL>()
+                if (urls.isEmpty()) return
+                scope.launch {
+                    withContext(Dispatchers.Default) {
+                        latestHandler.value(urls)
+                    }
+                }
+            }
+        }
+    }
+    return {
+        val picker = UIDocumentPickerViewController(
+            documentTypes = documentTypes,
+            inMode = UIDocumentPickerMode.UIDocumentPickerModeOpen,
+        )
+        picker.allowsMultipleSelection = allowsMultipleSelection
+        picker.delegate = delegate
+        presenter.presentViewController(picker, animated = true, completion = null)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun collectSourcesFromUrl(url: NSURL): List<LocalMediaImportSource> {
+    val accessed = url.startAccessingSecurityScopedResource()
+    return try {
+        val path = url.path ?: return emptyList()
+        val fileManager = NSFileManager.defaultManager
+        val enumerator = fileManager.enumeratorAtPath(path)
+        if (enumerator != null) {
+            val results = mutableListOf<LocalMediaImportSource>()
+            while (true) {
+                val relative = enumerator.nextObject() as? String ?: break
+                val name = relative.substringAfterLast('/')
+                if (!LocalMediaMetadataParser.isSupportedVideoFile(name)) continue
+                val fullPath = "$path/$relative"
+                val fileUrl = NSURL.fileURLWithPath(fullPath)
+                val size = (fileManager.attributesOfItemAtPath(fullPath, null)?.get(NSFileSize) as? Number)?.toLong()
+                results += LocalMediaImportSource(
+                    fileName = name,
+                    localFileUri = fileUrl.absoluteString ?: fullPath,
+                    sizeBytes = size?.takeIf { it > 0L },
+                )
+            }
+            results
+        } else {
+            val name = url.lastPathComponent ?: return emptyList()
+            if (!LocalMediaMetadataParser.isSupportedVideoFile(name)) return emptyList()
+            val size = (fileManager.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? Number)?.toLong()
+            listOf(
+                LocalMediaImportSource(
+                    fileName = name,
+                    localFileUri = url.absoluteString ?: path,
+                    sizeBytes = size?.takeIf { it > 0L },
+                ),
+            )
+        }
+    } finally {
+        if (accessed) url.stopAccessingSecurityScopedResource()
+    }
+}

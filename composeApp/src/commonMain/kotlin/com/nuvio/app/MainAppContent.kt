@@ -114,6 +114,7 @@ import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.downloads.PlaybackSourceChoiceSheet
 import com.nuvio.app.features.home.ContinueWatchingRewatchMarks
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
@@ -367,6 +368,7 @@ internal fun MainAppContent(
         DownloadsRepository.ensureLoaded()
         DownloadsRepository.uiState
     }.collectMappedAsState { it.completedItems }
+    var pendingPlaybackChoice by remember { mutableStateOf<PendingPlaybackSourceChoice?>(null) }
     val networkCondition by NetworkStatusRepository.uiState.collectMappedAsState { it.condition }
     val playbackAvailability = rememberPlaybackAvailability()
     val playbackUnavailableMessage = stringResource(Res.string.playback_unavailable_message)
@@ -1008,6 +1010,41 @@ internal fun MainAppContent(
             val targetResumePositionMs = if (startFromBeginning) 0L else (resumePositionMs ?: 0L)
             val targetResumeProgressFraction = if (startFromBeginning) null else resumeProgressFraction
 
+            val launchLocalPlayback: (DownloadItem, String) -> Unit = { downloadedItem, localSourceUrl ->
+                val playerLaunch = PlayerLaunch(
+                    profileId = activePlaybackProfileId,
+                    title = title,
+                    sourceUrl = localSourceUrl,
+                    sourceHeaders = emptyMap(),
+                    sourceResponseHeaders = emptyMap(),
+                    externalSubtitles = DownloadSubtitles.localSubtitles(localSourceUrl),
+                    logo = logo,
+                    poster = poster,
+                    background = background,
+                    seasonNumber = seasonNumber,
+                    episodeNumber = episodeNumber,
+                    episodeTitle = episodeTitle,
+                    episodeThumbnail = episodeThumbnail,
+                    streamTitle = downloadedItem.streamTitle.ifBlank { title },
+                    streamSubtitle = downloadedItem.streamSubtitle,
+                    pauseDescription = pauseDescription,
+                    providerName = downloadedItem.providerName.ifBlank { downloadedProviderLabel },
+                    providerAddonId = downloadedItem.providerAddonId,
+                    contentType = type,
+                    videoId = videoId,
+                    parentMetaId = parentMetaId,
+                    parentMetaType = parentMetaType,
+                    initialPositionMs = targetResumePositionMs,
+                    initialProgressFraction = targetResumeProgressFraction,
+                )
+                if (playerSettingsUiState.externalPlayerEnabled) {
+                    coroutineScope.launch { openExternalPlayback(playerLaunch) }
+                } else {
+                    val launchId = PlayerLaunchStore.put(playerLaunch)
+                    navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))
+                }
+            }
+
             if (!manualSelection) {
                 val downloadedItem = DownloadsRepository.findPlayableDownload(
                     parentMetaId = parentMetaId,
@@ -1016,39 +1053,46 @@ internal fun MainAppContent(
                     videoId = videoId,
                 )
                 val localSourceUrl = downloadedItem?.let(DownloadsRepository::playableLocalFileUri)
-                if (!localSourceUrl.isNullOrBlank()) {
-                    val playerLaunch = PlayerLaunch(
-                        profileId = activePlaybackProfileId,
-                        title = title,
-                        sourceUrl = localSourceUrl,
-                        sourceHeaders = emptyMap(),
-                        sourceResponseHeaders = emptyMap(),
-                        externalSubtitles = DownloadSubtitles.localSubtitles(localSourceUrl),
-                        logo = logo,
-                        poster = poster,
-                        background = background,
-                        seasonNumber = seasonNumber,
-                        episodeNumber = episodeNumber,
-                        episodeTitle = episodeTitle,
-                        episodeThumbnail = episodeThumbnail,
-                        streamTitle = downloadedItem.streamTitle.ifBlank { title },
-                        streamSubtitle = downloadedItem.streamSubtitle,
-                        pauseDescription = pauseDescription,
-                        providerName = downloadedItem.providerName.ifBlank { downloadedProviderLabel },
-                        providerAddonId = downloadedItem.providerAddonId,
-                        contentType = type,
-                        videoId = videoId,
-                        parentMetaId = parentMetaId,
-                        parentMetaType = parentMetaType,
-                        initialPositionMs = targetResumePositionMs,
-                        initialProgressFraction = targetResumeProgressFraction,
-                    )
-                    if (playerSettingsUiState.externalPlayerEnabled) {
-                        coroutineScope.launch { openExternalPlayback(playerLaunch) }
+                if (downloadedItem != null && !localSourceUrl.isNullOrBlank()) {
+                    if (PlaybackAvailability.current().canStream(type, videoId)) {
+                        val episodeLabel = if (seasonNumber != null && episodeNumber != null) {
+                            listOfNotNull(
+                                "S${seasonNumber.toString().padStart(2, '0')}E${episodeNumber.toString().padStart(2, '0')}",
+                                episodeTitle?.takeIf { it.isNotBlank() },
+                            ).joinToString(" • ")
+                        } else {
+                            null
+                        }
+                        pendingPlaybackChoice = PendingPlaybackSourceChoice(
+                            downloadedItem = downloadedItem,
+                            title = title,
+                            episodeLabel = episodeLabel,
+                            onPlayDownloaded = { launchLocalPlayback(downloadedItem, localSourceUrl) },
+                            onStreamOnline = {
+                                launchPlaybackWithDownloadPreference(
+                                    type = type,
+                                    videoId = videoId,
+                                    parentMetaId = parentMetaId,
+                                    parentMetaType = parentMetaType,
+                                    title = title,
+                                    logo = logo,
+                                    poster = poster,
+                                    background = background,
+                                    seasonNumber = seasonNumber,
+                                    episodeNumber = episodeNumber,
+                                    episodeTitle = episodeTitle,
+                                    episodeThumbnail = episodeThumbnail,
+                                    pauseDescription = pauseDescription,
+                                    resumePositionMs = resumePositionMs,
+                                    resumeProgressFraction = resumeProgressFraction,
+                                    manualSelection = true,
+                                    startFromBeginning = startFromBeginning,
+                                )
+                            },
+                        )
                         return
                     }
-                    val launchId = PlayerLaunchStore.put(playerLaunch)
-                    navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))
+                    launchLocalPlayback(downloadedItem, localSourceUrl)
                     return
                 }
             }
@@ -1171,6 +1215,24 @@ internal fun MainAppContent(
                     )
                 }
                 NuvioToastController.show(message)
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            if (!ownsAppRuntime) return@LaunchedEffect
+            DownloadsRepository.ensureLoaded()
+            val downloadsState = DownloadsRepository.uiState.value
+            if (downloadsState.localLibraryEnabled && downloadsState.watchedFolders.isNotEmpty()) {
+                val summary = DownloadsRepository.rescanWatchedFolders()
+                if (summary != null && summary.importedCount > 0) {
+                    NuvioToastController.show(
+                        getString(
+                            Res.string.downloads_import_done,
+                            summary.importedCount,
+                            summary.matchedOnlineCount,
+                        ),
+                    )
+                }
             }
         }
 
@@ -1729,11 +1791,37 @@ internal fun MainAppContent(
                     )
                 }
                 entry<DownloadsRoute> { route ->
+                    val onStreamDownload: (DownloadItem) -> Unit = { item ->
+                        val resumeEntry = item.videoId
+                            .takeIf { it.isNotBlank() }
+                            ?.let(WatchProgressRepository::progressForVideo)
+                            ?.takeIf { it.isResumable }
+                        launchPlaybackWithDownloadPreference(
+                            type = item.contentType,
+                            videoId = item.videoId,
+                            parentMetaId = item.parentMetaId,
+                            parentMetaType = item.parentMetaType,
+                            title = item.title,
+                            logo = item.logo,
+                            poster = item.poster,
+                            background = item.background,
+                            seasonNumber = item.seasonNumber,
+                            episodeNumber = item.episodeNumber,
+                            episodeTitle = item.episodeTitle,
+                            episodeThumbnail = item.episodeThumbnail,
+                            pauseDescription = null,
+                            resumePositionMs = resumeEntry?.lastPositionMs?.takeIf { it > 0L },
+                            resumeProgressFraction = resumeEntry?.progressFraction?.takeIf { it > 0f },
+                            manualSelection = true,
+                            startFromBeginning = false,
+                        )
+                    }
                     DownloadsDestination(
                         route = route,
                         navController = navController,
                         useNativeNavigation = useNativeNavigation,
                         onOpenDownload = ::openDownloadedItem,
+                        onStreamDownload = onStreamDownload,
                     )
                 }
                 entry<CalendarRoute> { route ->
@@ -1744,6 +1832,31 @@ internal fun MainAppContent(
                         route = route,
                         navController = navController,
                         onOpenDownload = ::openDownloadedItem,
+                        onStreamDownload = { item ->
+                            val resumeEntry = item.videoId
+                                .takeIf { it.isNotBlank() }
+                                ?.let(WatchProgressRepository::progressForVideo)
+                                ?.takeIf { it.isResumable }
+                            launchPlaybackWithDownloadPreference(
+                                type = item.contentType,
+                                videoId = item.videoId,
+                                parentMetaId = item.parentMetaId,
+                                parentMetaType = item.parentMetaType,
+                                title = item.title,
+                                logo = item.logo,
+                                poster = item.poster,
+                                background = item.background,
+                                seasonNumber = item.seasonNumber,
+                                episodeNumber = item.episodeNumber,
+                                episodeTitle = item.episodeTitle,
+                                episodeThumbnail = item.episodeThumbnail,
+                                pauseDescription = null,
+                                resumePositionMs = resumeEntry?.lastPositionMs?.takeIf { it > 0L },
+                                resumeProgressFraction = resumeEntry?.progressFraction?.takeIf { it > 0f },
+                                manualSelection = true,
+                                startFromBeginning = false,
+                            )
+                        },
                     )
                 }
                 entry<AddonsSettingsRoute> { route ->
@@ -2215,6 +2328,23 @@ internal fun MainAppContent(
                     .zIndex(15f),
             )
 
+            PlaybackSourceChoiceSheet(
+                downloadedItem = pendingPlaybackChoice?.downloadedItem,
+                title = pendingPlaybackChoice?.title.orEmpty(),
+                episodeLabel = pendingPlaybackChoice?.episodeLabel,
+                onDismiss = { pendingPlaybackChoice = null },
+                onPlayDownloaded = {
+                    val choice = pendingPlaybackChoice
+                    pendingPlaybackChoice = null
+                    choice?.onPlayDownloaded?.invoke()
+                },
+                onStreamOnline = {
+                    val choice = pendingPlaybackChoice
+                    pendingPlaybackChoice = null
+                    choice?.onStreamOnline?.invoke()
+                },
+            )
+
             NuvioToastHost(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -2224,6 +2354,14 @@ internal fun MainAppContent(
             }
         }
 }
+
+private data class PendingPlaybackSourceChoice(
+    val downloadedItem: DownloadItem,
+    val title: String,
+    val episodeLabel: String?,
+    val onPlayDownloaded: () -> Unit,
+    val onStreamOnline: () -> Unit,
+)
 
 private fun AppRoute?.drawsUnderVerticalBar(selectedTab: AppScreenTab): Boolean =
     when (this) {

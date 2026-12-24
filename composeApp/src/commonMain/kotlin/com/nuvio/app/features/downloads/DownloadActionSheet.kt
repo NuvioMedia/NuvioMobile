@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
@@ -37,6 +38,7 @@ import nuvio.composeapp.generated.resources.action_resume
 import nuvio.composeapp.generated.resources.action_retry
 import nuvio.composeapp.generated.resources.compose_action_pause
 import nuvio.composeapp.generated.resources.cw_action_go_to_details
+import nuvio.composeapp.generated.resources.downloads_action_stream_online
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +48,7 @@ internal fun DownloadActionSheet(
     watchStatus: DownloadWatchStatus,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
+    onStreamOnline: (() -> Unit)? = null,
     onToggleTransfer: () -> Unit,
     onOpenDetails: () -> Unit,
     onDelete: () -> Unit,
@@ -78,13 +81,22 @@ internal fun DownloadActionSheet(
             DownloadSheetHeader(item = item, watchStatus = watchStatus)
             NuvioBottomSheetDivider()
             when (item.status) {
-                DownloadStatus.Completed -> NuvioBottomSheetActionRow(
-                    icon = Icons.Rounded.PlayArrow,
-                    title = stringResource(
-                        if (watchStatus.progress > 0f) Res.string.action_resume else Res.string.action_play,
-                    ),
-                    onClick = { dismissAfter(onPlay) },
-                )
+                DownloadStatus.Completed -> {
+                    NuvioBottomSheetActionRow(
+                        icon = Icons.Rounded.PlayArrow,
+                        title = stringResource(
+                            if (watchStatus.progress > 0f) Res.string.action_resume else Res.string.action_play,
+                        ),
+                        onClick = { dismissAfter(onPlay) },
+                    )
+                    if (onStreamOnline != null) {
+                        NuvioBottomSheetActionRow(
+                            icon = Icons.Rounded.CloudQueue,
+                            title = stringResource(Res.string.downloads_action_stream_online),
+                            onClick = { dismissAfter(onStreamOnline) },
+                        )
+                    }
+                }
                 DownloadStatus.Downloading -> NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.Pause,
                     title = stringResource(Res.string.compose_action_pause),
