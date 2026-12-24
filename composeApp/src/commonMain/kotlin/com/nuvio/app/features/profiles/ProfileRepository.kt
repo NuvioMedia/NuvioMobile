@@ -211,7 +211,7 @@ object ProfileRepository {
         EpisodeReleaseNotificationsRepository.onProfileChanged()
         TmdbSettingsRepository.onProfileChanged()
         DebridSettingsRepository.onProfileChanged()
-        CloudLibraryRepository.onProfileChanged()
+        CloudLibraryRepository.onProfileChanged(profileIndex)
         MdbListSettingsRepository.onProfileChanged()
         SearchHistoryRepository.onProfileChanged()
         SearchRepository.reset()
