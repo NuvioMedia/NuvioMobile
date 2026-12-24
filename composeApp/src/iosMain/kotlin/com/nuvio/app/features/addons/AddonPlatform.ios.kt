@@ -88,6 +88,10 @@ private val addonHttpClient = HttpClient(Darwin) {
     }
 }
 
+private val addonHttpClientWithoutRedirects by lazy {
+    addonHttpClient.config { followRedirects = false }
+}
+
 actual suspend fun httpGetText(url: String): String =
     addonHttpClient
         .get(url) {
@@ -178,7 +182,7 @@ actual suspend fun httpRequestRaw(
     maxResponseBodyBytes: Int,
     bodyBytes: ByteArray?,
 ): RawHttpResponse =
-    addonHttpClient
+    (if (followRedirects) addonHttpClient else addonHttpClientWithoutRedirects)
         .request {
             url(url)
             this.method = HttpMethod.parse(method.uppercase())
