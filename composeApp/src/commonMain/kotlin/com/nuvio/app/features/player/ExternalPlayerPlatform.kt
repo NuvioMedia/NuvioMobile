@@ -57,7 +57,7 @@ internal fun externalPlayerResumePositionMs(
     durationMs: Long?,
 ): Long {
     if (positionMs > 0L) return positionMs
-    val fraction = progressFraction?.takeIf { it > 0f }?.coerceAtMost(1f) ?: return 0L
+    val fraction = progressFraction?.takeIf { it > 0f && it < 1f } ?: return 0L
     return (fraction.toDouble() * (durationMs?.takeIf { it > 0L } ?: return 0L)).toLong()
 }
 

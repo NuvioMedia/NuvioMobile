@@ -26,6 +26,13 @@ class ExternalPlayerResumePositionTest {
     }
 
     @Test
+    fun doesNotStartAtTheEndOfTheVideo() {
+        listOf(1f, 1.5f, Float.POSITIVE_INFINITY, Float.NaN).forEach { fraction ->
+            assertEquals(0L, externalPlayerResumePositionMs(0L, fraction, 7_200_000L))
+        }
+    }
+
+    @Test
     fun runtimeComesFromTheEpisodeThenTheTitle() {
         val meta = MetaDetails(
             id = "tt1",

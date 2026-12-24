@@ -21,6 +21,7 @@ import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.navigation.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -105,9 +106,15 @@ internal suspend fun PlayerLaunch.toExternalPlayerPlaybackRequest(): ExternalPla
     // The runtime from the metadata is only close to the length of the file, so it sets the start
     // position but is not passed on as the duration, which decides when playback counts as watched.
     val resumeDurationMs = durationMs ?: if (hasOnlyFraction) {
-        withTimeoutOrNull(ExternalPlayerRuntimeLookupTimeoutMs) {
-            MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId)
-        }?.playbackRuntimeMs(seasonNumber, episodeNumber)
+        try {
+            withTimeoutOrNull(ExternalPlayerRuntimeLookupTimeoutMs) {
+                MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId)
+            }?.playbackRuntimeMs(seasonNumber, episodeNumber)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
     } else {
         null
     }
