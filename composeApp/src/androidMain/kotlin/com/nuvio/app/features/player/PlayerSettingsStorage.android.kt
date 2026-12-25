@@ -68,6 +68,9 @@ actual object PlayerSettingsStorage {
     private const val persistAudioAmplificationKey = "persist_audio_amplification"
     private const val audioAmplificationDbKey = "audio_amplification_db"
     private const val downmixEnabledKey = "downmix_enabled"
+    private const val spatialAudioModeKey = "spatial_audio_mode"
+    private const val useSystemDolbyDecodersKey = "use_system_dolby_decoders"
+    private const val dolbyDecoderFailurePolicyKey = "dolby_decoder_failure_policy"
     private const val audioOutputChannelsKey = "audio_output_channels"
     private const val maintainOriginalAudioOnDownmixKey = "maintain_original_audio_on_downmix"
     private const val centerMixLevelDbKey = "center_mix_level_db"
@@ -230,6 +233,7 @@ actual object PlayerSettingsStorage {
     fun initialize(context: Context) {
         appContext = context.applicationContext
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        SpatialAudioPlatform.checkPreviousCrashOnStartup()
     }
 
     internal fun applicationContext(): Context? = appContext
@@ -973,6 +977,43 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putBoolean(ProfileScopedKey.of("downmix_on_bluetooth"), enabled)
+            ?.apply()
+    }
+
+    actual fun loadSpatialAudioMode(): String? =
+        preferences?.getString(ProfileScopedKey.of(spatialAudioModeKey), null)
+
+    actual fun saveSpatialAudioMode(mode: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(spatialAudioModeKey), mode)
+            ?.apply()
+    }
+
+    actual fun loadUseSystemDolbyDecoders(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(useSystemDolbyDecodersKey)
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getBoolean(key, false)
+            } else {
+                null
+            }
+        }
+
+    actual fun saveUseSystemDolbyDecoders(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(useSystemDolbyDecodersKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadDolbyDecoderFailurePolicy(): String? =
+        preferences?.getString(ProfileScopedKey.of(dolbyDecoderFailurePolicyKey), null)
+
+    actual fun saveDolbyDecoderFailurePolicy(policy: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(dolbyDecoderFailurePolicyKey), policy)
             ?.apply()
     }
 

@@ -42,13 +42,16 @@ jobs:
             touch local.properties
           fi
 
-      - name: Build fullDebug APK
-        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore -Pnuvio.android.abiFilter=arm64-v8a --stacktrace
+      - name: Build Nuvio APK
+        run: |
+          ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore -Pnuvio.android.abiFilter=arm64-v8a --stacktrace
+          cp androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk androidApp/build/outputs/apk/full/debug/Nuvio-arm64-v8a.apk
 
-      - name: Upload fullDebug APK
+      - name: Upload Nuvio APK
         uses: actions/upload-artifact@v7
         with:
-          path: androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk
+          name: Nuvio-arm64-v8a
+          path: androidApp/build/outputs/apk/full/debug/Nuvio-arm64-v8a.apk
           archive: false
           if-no-files-found: error
           retention-days: 7

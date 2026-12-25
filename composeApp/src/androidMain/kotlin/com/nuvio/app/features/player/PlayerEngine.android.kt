@@ -267,6 +267,7 @@ private fun ExoPlayerSurface(
 
     val playerSettings = remember {
         PlayerSettingsRepository.ensureLoaded()
+        PlayerSettingsRepository.refreshSystemDolbyStatus()
         PlayerSettingsRepository.uiState.value
     }
 
@@ -460,6 +461,53 @@ private fun ExoPlayerSurface(
         }
     }
 
+    val liveAudioRouting = rememberLiveAudioRoutingState(context)
+    val latestLiveAudioRouting = rememberUpdatedState(liveAudioRouting)
+    var dolbyFallbackForSession by remember(playerSourceKey) { mutableStateOf(false) }
+    var pauseAfterAudioReload by remember(playerSourceKey) { mutableStateOf(false) }
+    val activeAudioDecoderName = remember(playerSourceKey) { AtomicReference<String?>(null) }
+    val dolbyProbeActiveForSession = remember(playerSourceKey) { AtomicBoolean(false) }
+    var isPlayingForDolbyGuard by remember(playerSourceKey) { mutableStateOf(false) }
+
+    val dolbyStatus = playerSettings.systemDolbyStatus
+    val systemDolbyPermittedByGuard =
+        dolbyStatus.isSupported &&
+        playerSettings.useSystemDolbyDecoders &&
+        !dolbyFallbackForSession &&
+        (
+            playerSettings.dolbyDecoderFailurePolicy == DolbyDecoderFailurePolicy.KEEP_TRYING ||
+                dolbyStatus.autoDisabledReason == null
+        )
+
+    val downmixBluetoothNow = liveAudioRouting.isBluetooth && when (playerSettings.spatialAudioMode) {
+        SpatialAudioMode.OFF -> true
+        SpatialAudioMode.ON -> false
+        SpatialAudioMode.AUTO -> !liveAudioRouting.isSpatializerActive
+    }
+    val desiredDownmix = when {
+        downmixBluetoothNow -> FfmpegAudioDownmix(
+            channels = AudioOutputChannels.CHANNELS_2_0,
+            normalize = !playerSettings.maintainOriginalAudioOnDownmix,
+        )
+        playerSettings.effectiveDownmixEnabled -> FfmpegAudioDownmix(
+            channels = playerSettings.audioOutputChannels,
+            normalize = !playerSettings.maintainOriginalAudioOnDownmix,
+        )
+        else -> null
+    }
+    val desiredAllowSystemDolby =
+        playerSettings.spatialAudioMode != SpatialAudioMode.OFF &&
+        desiredDownmix == null &&
+        systemDolbyPermittedByGuard
+
+    val desiredAudioConfig = ExoAudioPipelineConfig(
+        spatialMode = playerSettings.spatialAudioMode,
+        downmixBluetooth = downmixBluetoothNow,
+        audioDownmix = desiredDownmix,
+        allowSystemDolby = desiredAllowSystemDolby,
+    )
+    var activeAudioConfig by remember(playerSourceKey) { mutableStateOf(desiredAudioConfig) }
+
     val exoPlayer = remember(
         sourceUrl,
         sourceAudioUrl,
@@ -478,27 +526,21 @@ private fun ExoPlayerSurface(
         playerSettings.bufferForPlaybackAfterRebufferMs,
         playerSettings.backBufferDurationMs,
         playerSettings.targetBufferSizeMb,
-        playerSettings.downmixOnBluetooth,
+        activeAudioConfig,
         videoEffectsNeeded,
     ) {
         applyExoPlayerNativeMemory(playerSettings.exoNativeMemoryEnabled)
-        // Bluetooth headphones and speakers are stereo: when enabled, decode audio with FFmpeg and mix
-        // surround down to a clean 2.0, so dialogue keeps its level against music and effects.
-        // Turning off downmixOnBluetooth lets multi-channel audio pass to Samsung 360 Audio / Spatializer.
-        val bluetoothOutput = context.isMediaOutputBluetooth()
-        val downmixBluetooth = bluetoothOutput && playerSettings.downmixOnBluetooth
-        val audioDownmix = when {
-            downmixBluetooth -> FfmpegAudioDownmix(
-                channels = AudioOutputChannels.CHANNELS_2_0,
-                normalize = !playerSettings.maintainOriginalAudioOnDownmix,
-            )
-            playerSettings.effectiveDownmixEnabled -> FfmpegAudioDownmix(
-                channels = playerSettings.audioOutputChannels,
-                normalize = !playerSettings.maintainOriginalAudioOnDownmix,
-            )
-            else -> null
-        }
-        Log.i(TAG, "Audio downmix: ${audioDownmix?.channels?.settingValue ?: "off"} (bluetooth=$bluetoothOutput, downmixOnBluetooth=${playerSettings.downmixOnBluetooth})")
+        activeAudioDecoderName.set(null)
+        dolbyProbeActiveForSession.set(false)
+        val audioDownmix = activeAudioConfig.audioDownmix
+        val playerAudioAttributes = playbackAudioAttributesForSpatialMode(activeAudioConfig.spatialMode)
+        Log.i(
+            TAG,
+            "Audio pipeline: downmix=${audioDownmix?.channels?.settingValue ?: "off"} " +
+                "(bt=${liveAudioRouting.isBluetooth}, spatializerActive=${liveAudioRouting.isSpatializerActive}, " +
+                "spatialMode=${activeAudioConfig.spatialMode.settingValue}, " +
+                "allowSystemDolby=${activeAudioConfig.allowSystemDolby})",
+        )
         val renderersFactory = SubtitleOffsetRenderersFactory(
             context = context,
             subtitleDelayUsProvider = { latestSubtitleDelayMs.value.toLong() * 1_000L },
@@ -506,7 +548,12 @@ private fun ExoPlayerSurface(
             audioAmplificationDbProvider = audioAmplificationDb::get,
             nightModeProvider = nightMode::get,
             audioDownmix = audioDownmix,
-            preferAppAudioDecoder = downmixBluetooth,
+            preferAppAudioDecoder = activeAudioConfig.downmixBluetooth || audioDownmix != null,
+            allowSystemDolby = activeAudioConfig.allowSystemDolby,
+            onDolbyCodecSelected = { codecName ->
+                dolbyProbeActiveForSession.set(true)
+                SpatialAudioPlatform.markDolbyProbeStarted(codecName)
+            },
             centerMixLevelDbProvider = centerMixLevelDb::get,
             onFfmpegAudioRenderer = ffmpegAudioRenderer::set,
             shouldNormalizeCuePositionProvider = {
@@ -532,6 +579,9 @@ private fun ExoPlayerSurface(
         val trackSelector = DefaultTrackSelector(context).apply {
             var parameters = buildUponParameters()
                 .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
+            if (activeAudioConfig.spatialMode == SpatialAudioMode.ON) {
+                parameters = parameters.setConstrainAudioChannelCountToDeviceCapabilities(false)
+            }
             if (playerSettings.tunnelingEnabled) {
                 parameters = parameters.setTunnelingEnabled(true)
             }
@@ -572,9 +622,10 @@ private fun ExoPlayerSurface(
         )
 
         // Audio focus is handled by PlayerAudioFocus, so a denied request (e.g. during a call)
-        // doesn't stop playback.
+        // doesn't stop playback. Becoming noisy pauses playback automatically when headphones unplug.
         val playerBuilder = ExoPlayer.Builder(context)
-            .setAudioAttributes(playbackAudioAttributes, false)
+            .setAudioAttributes(playerAudioAttributes, false)
+            .setHandleAudioBecomingNoisy(true)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
 
@@ -670,12 +721,13 @@ private fun ExoPlayerSurface(
         onDispose { nowPlayingController.release() }
     }
 
-    val audioFocus = remember(context, exoPlayer) {
+    val audioFocus = remember(context, exoPlayer, activeAudioConfig.spatialMode) {
         PlayerAudioFocus(
             context = context,
             playWhenReady = { exoPlayer.playWhenReady },
             pause = exoPlayer::pause,
             resume = exoPlayer::play,
+            audioAttributes = playbackAudioAttributesForSpatialMode(activeAudioConfig.spatialMode),
         )
     }
 
@@ -757,6 +809,36 @@ private fun ExoPlayerSurface(
         Log.d(TAG, "$reason: preserving audio track index=${selection.index} id=${selection.id}")
     }
 
+    LaunchedEffect(desiredAudioConfig) {
+        if (desiredAudioConfig != activeAudioConfig) {
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            if (pos > 0L) {
+                fallbackStartPositionMs = pos
+            }
+            // If ACTION_AUDIO_BECOMING_NOISY already paused playback on headphone disconnect,
+            // keep it paused across the pipeline reload instead of blasting phone speakers.
+            pauseAfterAudioReload = !exoPlayer.playWhenReady
+            preserveAudioSelectionForReload("audio routing/spatial config changed")
+            Log.i(
+                TAG,
+                "Applying live audio config change: downmixBt=${desiredAudioConfig.downmixBluetooth}, " +
+                    "spatial=${desiredAudioConfig.spatialMode.settingValue}, " +
+                    "systemDolby=${desiredAudioConfig.allowSystemDolby}",
+            )
+            activeAudioConfig = desiredAudioConfig
+        }
+    }
+
+    LaunchedEffect(exoPlayer, isPlayingForDolbyGuard) {
+        if (isPlayingForDolbyGuard && dolbyProbeActiveForSession.get()) {
+            delay(3_000L)
+            if (exoPlayer.isPlaying && dolbyProbeActiveForSession.compareAndSet(true, false)) {
+                Log.i(TAG, "System Dolby decoder verified stable; clearing crash guard probe")
+                SpatialAudioPlatform.markDolbyProbeSucceeded()
+            }
+        }
+    }
+
     DisposableEffect(exoPlayer) {
         PlayerPictureInPictureManager.registerPausePlaybackCallback {
             exoPlayer.pause()
@@ -772,7 +854,45 @@ private fun ExoPlayerSurface(
             }
         }
 
+        fun isLikelyDolbyDecoderError(error: PlaybackException): Boolean {
+            if (!activeAudioConfig.allowSystemDolby) return false
+            if (
+                !error.isDecoderFailure() &&
+                error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+            ) {
+                return false
+            }
+            val activeDecoder = activeAudioDecoderName.get().orEmpty()
+            val audioMime = exoPlayer.audioFormat?.sampleMimeType.orEmpty()
+            val diagText = "${error.message.orEmpty()} ${diagnosticThrowableChain(error)}"
+            return activeDecoder.contains("dolby", ignoreCase = true) ||
+                dolbyProbeActiveForSession.get() ||
+                isDolbyAudioMime(audioMime) ||
+                diagText.contains("dolby", ignoreCase = true) ||
+                diagText.contains("eac3", ignoreCase = true) ||
+                diagText.contains("ac3", ignoreCase = true)
+        }
+
         fun reportPlayerError(error: PlaybackException) {
+            if (isLikelyDolbyDecoderError(error)) {
+                val failedDecoder = activeAudioDecoderName.get() ?: "system Dolby decoder"
+                val reason = "${error.errorCodeName} ($failedDecoder)"
+                Log.w(TAG, "System Dolby decoder failed ($reason); falling back to FFmpeg", error)
+                dolbyProbeActiveForSession.set(false)
+                if (playerSettings.dolbyDecoderFailurePolicy == DolbyDecoderFailurePolicy.FALLBACK_TO_FFMPEG) {
+                    SpatialAudioPlatform.recordDolbyDecoderFailure(reason)
+                    PlayerSettingsRepository.refreshSystemDolbyStatus()
+                } else {
+                    SpatialAudioPlatform.markDolbyProbeSucceeded()
+                }
+                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                if (pos > 0L) fallbackStartPositionMs = pos
+                preserveAudioSelectionForReload("dolby decoder fallback")
+                dolbyFallbackForSession = true
+                activeAudioConfig = activeAudioConfig.copy(allowSystemDolby = false)
+                latestOnError.value(null)
+                return
+            }
             if (
                 playerSettings.decoderPriority == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON &&
                 effectiveDecoderPriority != DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER &&
@@ -891,9 +1011,15 @@ private fun ExoPlayerSurface(
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) audioFocus.request()
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+                    Log.i(TAG, "Audio output became noisy; paused playback")
+                    syncPlayerViewKeepScreenOn()
+                    dispatchExoPlayerSnapshot()
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                isPlayingForDolbyGuard = isPlaying
                 Log.i(
                     PLAYER_DIAGNOSTIC_TAG,
                     "isPlaying=$isPlaying attempt=${playbackDiagnostics.attempt} " +
@@ -1023,9 +1149,37 @@ private fun ExoPlayerSurface(
                 UsenetPlayback.markStartup(sourceUrl, "decoder_ready")
                 UsenetPlayback.markStartupValue(sourceUrl, "decoder_init_duration", initializationDurationMs)
             }
+
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long,
+            ) {
+                activeAudioDecoderName.set(decoderName)
+                Log.i(TAG, "Audio decoder initialized: $decoderName (${initializationDurationMs}ms)")
+                if (decoderName.contains("dolby", ignoreCase = true)) {
+                    dolbyProbeActiveForSession.set(true)
+                    SpatialAudioPlatform.markDolbyProbeStarted(decoderName)
+                }
+            }
+
+            override fun onAudioCodecError(
+                eventTime: AnalyticsListener.EventTime,
+                audioCodecError: Exception,
+            ) {
+                Log.w(
+                    TAG,
+                    "Audio codec error (decoder=${activeAudioDecoderName.get() ?: "unknown"}): ${audioCodecError.message}",
+                    audioCodecError,
+                )
+            }
         }
         exoPlayer.addAnalyticsListener(usenetStartupListener)
         onDispose {
+            if (dolbyProbeActiveForSession.compareAndSet(true, false)) {
+                SpatialAudioPlatform.markDolbyProbeSucceeded()
+            }
             PlayerPictureInPictureManager.registerPausePlaybackCallback(null)
             PlayerPictureInPictureManager.registerTogglePlaybackCallback(null)
             exoPlayer.removeListener(listener)
@@ -1089,7 +1243,13 @@ private fun ExoPlayerSurface(
     }
 
     LaunchedEffect(exoPlayer, playWhenReady) {
-        exoPlayer.playWhenReady = latestPlayWhenReady.value && !fractionResume.isHolding
+        val shouldPlay = if (pauseAfterAudioReload) {
+            pauseAfterAudioReload = false
+            false
+        } else {
+            latestPlayWhenReady.value && !fractionResume.isHolding
+        }
+        exoPlayer.playWhenReady = shouldPlay
         syncPlayerViewKeepScreenOn()
         dispatchExoPlayerSnapshot()
     }
@@ -1157,6 +1317,20 @@ private fun ExoPlayerSurface(
                 override suspend fun getMediaInfo(): PlayerMediaInfo {
                     val video = exoPlayer.videoFormat
                     val audio = exoPlayer.audioFormat
+                    val activeDecoder = activeAudioDecoderName.get()
+                    val manualDownmix = activeAudioConfig.audioDownmix
+                    val spatializerActive = latestLiveAudioRouting.value.isSpatializerActive
+                    val outputModeLabel = when {
+                        activeAudioConfig.downmixBluetooth -> "2.0 Downmix (Bluetooth)"
+                        manualDownmix != null -> "${manualDownmix.channels.settingValue} Downmix (FFmpeg)"
+                        activeAudioConfig.spatialMode == SpatialAudioMode.OFF -> "Direct (Spatial Off)"
+                        spatializerActive &&
+                            activeDecoder?.contains("dolby", ignoreCase = true) == true &&
+                            audio?.sampleMimeType == MimeTypes.AUDIO_E_AC3_JOC -> "Spatial Audio (Dolby Atmos)"
+                        spatializerActive -> "Spatial Audio (Multi-Channel)"
+                        activeAudioConfig.spatialMode == SpatialAudioMode.ON -> "Multi-Channel (Forced Spatial)"
+                        else -> "Direct Multi-Channel"
+                    }
                     return PlayerMediaInfo(
                         videoCodec = exoVideoCodec(video),
                         videoWidth = video?.width?.takeIf { it > 0 },
@@ -1166,6 +1340,8 @@ private fun ExoPlayerSurface(
                         audioCodec = CustomDefaultTrackNameProvider.formatNameFromMime(audio?.sampleMimeType),
                         audioChannels = audio?.channelCount?.takeIf { it > 0 },
                         audioSampleRate = audio?.sampleRate?.takeIf { it > 0 },
+                        audioDecoder = activeDecoder,
+                        audioOutputMode = outputModeLabel,
                         audioProfiles = exoAudioProfiles(audio),
                         hdr = video?.hdrFormats().orEmpty(),
                         bitDepth = video?.exoBitDepth(),
@@ -3484,6 +3660,13 @@ private fun PlayerView.videoBoundsFraction(aspectRatio: Float): RectF? {
     )
 }
 
+private data class ExoAudioPipelineConfig(
+    val spatialMode: SpatialAudioMode,
+    val downmixBluetooth: Boolean,
+    val audioDownmix: FfmpegAudioDownmix?,
+    val allowSystemDolby: Boolean,
+)
+
 /**
  * Layout the app's FFmpeg audio decoder mixes surround audio down to. [normalize] lowers the mix
  * so it cannot clip, at the cost of overall volume.
@@ -3502,6 +3685,8 @@ private class SubtitleOffsetRenderersFactory(
     private val nightModeProvider: () -> NightMode,
     private val audioDownmix: FfmpegAudioDownmix?,
     private val preferAppAudioDecoder: Boolean,
+    private val allowSystemDolby: Boolean,
+    private val onDolbyCodecSelected: (String) -> Unit,
     private val centerMixLevelDbProvider: () -> Int,
     private val onFfmpegAudioRenderer: (FfmpegAudioRenderer?) -> Unit,
     private val shouldNormalizeCuePositionProvider: () -> Boolean,
@@ -3539,10 +3724,24 @@ private class SubtitleOffsetRenderersFactory(
         out: ArrayList<Renderer>,
     ) {
         val startIndex = out.size
+        val effectiveAudioExtensionMode = when {
+            preferAppAudioDecoder -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+            allowSystemDolby && extensionRendererMode == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER ->
+                DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+            else -> extensionRendererMode
+        }
+        val audioCodecSelector = if (allowSystemDolby) {
+            DolbyProbeMediaCodecSelector(
+                delegate = mediaCodecSelector,
+                onDolbyCodecSelected = onDolbyCodecSelected,
+            )
+        } else {
+            DolbyFreeMediaCodecSelector(mediaCodecSelector)
+        }
         super.buildAudioRenderers(
             context,
-            if (preferAppAudioDecoder) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else extensionRendererMode,
-            DolbyFreeMediaCodecSelector(mediaCodecSelector),
+            effectiveAudioExtensionMode,
+            audioCodecSelector,
             enableDecoderFallback,
             audioSink,
             eventHandler,
@@ -3590,6 +3789,40 @@ private class SubtitleOffsetRenderersFactory(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun isDolbyAudioMime(mimeType: String): Boolean =
+    mimeType == MimeTypes.AUDIO_AC3 ||
+        mimeType == MimeTypes.AUDIO_E_AC3 ||
+        mimeType == MimeTypes.AUDIO_E_AC3_JOC
+
+/**
+ * Allows platform Dolby decoders (for Atmos JOC metadata) while recording a crash-guard probe
+ * before MediaCodec instantiation so native crashes auto-recover to FFmpeg on next launch.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+private class DolbyProbeMediaCodecSelector(
+    private val delegate: MediaCodecSelector,
+    private val onDolbyCodecSelected: (String) -> Unit,
+) : MediaCodecSelector {
+    override fun getDecoderInfos(
+        mimeType: String,
+        requiresSecureDecoder: Boolean,
+        requiresTunnelingDecoder: Boolean,
+    ): List<MediaCodecInfo> {
+        val decoderInfos = delegate.getDecoderInfos(
+            mimeType,
+            requiresSecureDecoder,
+            requiresTunnelingDecoder,
+        )
+        if (isDolbyAudioMime(mimeType)) {
+            decoderInfos.firstOrNull { it.name.contains("dolby", ignoreCase = true) }?.let { codec ->
+                onDolbyCodecSelected(codec.name)
+            }
+        }
+        return decoderInfos
+    }
+}
+
 /**
  * Hides the crashing platform Dolby decoders (e.g. `c2.dolby.eac3.decoder.eac3`) from the
  * MediaCodec audio renderer so the bundled ffmpeg extension renderer handles AC-3/E-AC-3
@@ -3609,10 +3842,7 @@ private class DolbyFreeMediaCodecSelector(
             requiresSecureDecoder,
             requiresTunnelingDecoder,
         )
-        if (mimeType != MimeTypes.AUDIO_AC3 &&
-            mimeType != MimeTypes.AUDIO_E_AC3 &&
-            mimeType != MimeTypes.AUDIO_E_AC3_JOC
-        ) {
+        if (!isDolbyAudioMime(mimeType)) {
             return decoderInfos
         }
         return decoderInfos.filterNot { it.name.contains("dolby", ignoreCase = true) }

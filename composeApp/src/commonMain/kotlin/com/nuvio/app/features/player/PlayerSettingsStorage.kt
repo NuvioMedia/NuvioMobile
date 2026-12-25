@@ -103,6 +103,12 @@ internal expect object PlayerSettingsStorage {
     fun saveDownmixEnabled(enabled: Boolean)
     fun loadDownmixOnBluetooth(): Boolean?
     fun saveDownmixOnBluetooth(enabled: Boolean)
+    fun loadSpatialAudioMode(): String?
+    fun saveSpatialAudioMode(mode: String)
+    fun loadUseSystemDolbyDecoders(): Boolean?
+    fun saveUseSystemDolbyDecoders(enabled: Boolean)
+    fun loadDolbyDecoderFailurePolicy(): String?
+    fun saveDolbyDecoderFailurePolicy(policy: String)
     fun loadAudioOutputChannels(): String?
     fun saveAudioOutputChannels(value: String)
     fun loadMaintainOriginalAudioOnDownmix(): Boolean?
