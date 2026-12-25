@@ -111,8 +111,8 @@ internal expect object PlayerSettingsStorage {
     fun saveNightMode(value: String)
     fun loadDecoderPriority(): Int?
     fun saveDecoderPriority(priority: Int)
-    fun loadMapDV7ToHevc(): Boolean?
-    fun saveMapDV7ToHevc(enabled: Boolean)
+    fun loadDolbyVision(): DolbyVisionSettings
+    fun saveDolbyVision(value: DolbyVisionSettings)
     fun loadTunnelingEnabled(): Boolean?
     fun saveTunnelingEnabled(enabled: Boolean)
     fun loadExoNativeMemoryEnabled(): Boolean?

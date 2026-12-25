@@ -113,6 +113,11 @@ internal fun StreamInfoOverlay(
                             mediaInfo.videoBitrate?.let(::formatBitrate),
                         )
                     }
+                    mediaInfo.dolbyVision?.let { description ->
+                        StreamInfoRow {
+                            StreamInfoItem(stringResource(Res.string.dv7_handling_title), description)
+                        }
+                    }
                 }
             }
 

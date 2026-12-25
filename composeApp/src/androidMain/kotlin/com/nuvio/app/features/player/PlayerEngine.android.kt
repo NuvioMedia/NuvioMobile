@@ -280,7 +280,6 @@ private fun ExoPlayerSurface(
         normalizeStreamType(streamType)
     }
     val useLibass = playerSettings.useLibass
-    val libassRenderMode = playerSettings.libassRenderMode
     val playerSourceKey = listOf(
         sourceUrl,
         sourceAudioUrl.orEmpty(),
@@ -301,6 +300,12 @@ private fun ExoPlayerSurface(
     // Tracks whether an ASS track was actively selected and video effects need activation.
     // When this flips to true, the player remember key changes and player rebuilds with effects.
     var videoEffectsNeeded by remember(playerSourceKey) { mutableStateOf(false) }
+    var dolbyVisionSelected by remember(playerSourceKey) { mutableStateOf(false) }
+    val libassRenderMode = effectiveLibassRenderMode(
+        playerSettings.libassRenderMode,
+        dolbyVisionSelected,
+        playerSettings.tunnelingEnabled,
+    )
     val playbackDiagnostics = remember(playerSourceKey) { PlaybackDiagnostics() }
     var subtitleDelayMs by remember(playerSourceKey) { mutableStateOf(0) }
     var selectedExternalSubtitleMimeType by remember(playerSourceKey) { mutableStateOf<String?>(null) }
@@ -339,6 +344,10 @@ private fun ExoPlayerSurface(
         FractionResumeHold(initialProgressFraction.resumeStartFraction(initialPositionMs ?: 0L))
     }
     val effectiveDecoderPriority = decoderPriorityOverride ?: playerSettings.decoderPriority
+    var dvRetry by remember(playerSourceKey, playerSettings.dolbyVision) { mutableStateOf(DvRetry.INITIAL) }
+    val dvPlayback = remember(playerSourceKey, playerSettings.dolbyVision, dvRetry, effectiveDecoderPriority, videoEffectsNeeded) {
+        DolbyVisionPlayback(context, playerSettings.dolbyVision, dvRetry)
+    }
 
     var resolvedMediaItem by remember(playerSourceKey, externalSubtitles) {
         mutableStateOf(
@@ -461,6 +470,7 @@ private fun ExoPlayerSurface(
     }
 
     val exoPlayer = remember(
+        dvPlayback,
         sourceUrl,
         sourceAudioUrl,
         sanitizedSourceHeaders,
@@ -524,7 +534,7 @@ private fun ExoPlayerSurface(
         )
             .setExtensionRendererMode(effectiveDecoderPriority)
             .setEnableDecoderFallback(true)
-            .setMapDV7ToHevc(playerSettings.mapDV7ToHevc)
+            .setVideoSampleProcessorFactory(dvPlayback)
 
         val trackSelector = DefaultTrackSelector(context).apply {
             var parameters = buildUponParameters()
@@ -600,14 +610,11 @@ private fun ExoPlayerSurface(
                 // On first init videoEffectsNeeded is false. When onTracksChanged
                 // detects a selected ASS track, it flips to true which triggers a
                 // player rebuild via the remember key.
-                if (videoEffectsNeeded) {
-                    val effectiveMode = if (playerSettings.tunnelingEnabled) "OVERLAY" else playerSettings.libassRenderMode
-                    if (effectiveMode != "OVERLAY") {
-                        builtPlayer.getAssHandlerCompat()?.let { handler ->
-                            builtPlayer.setVideoEffects(
-                                listOf(com.nuvio.tv.libass.media.effect.AssVideoEffectAsync(handler))
-                            )
-                        }
+                if (videoEffectsNeeded && libassRenderMode != "OVERLAY") {
+                    builtPlayer.getAssHandlerCompat()?.let { handler ->
+                        builtPlayer.setVideoEffects(
+                            listOf(com.nuvio.tv.libass.media.effect.AssVideoEffectAsync(handler))
+                        )
                     }
                 }
             }
@@ -770,6 +777,21 @@ private fun ExoPlayerSurface(
         }
 
         fun reportPlayerError(error: PlaybackException) {
+            // The selected track retains the source profile even after decoder format mapping.
+            val videoGroup = exoPlayer.currentTracks.groups.firstOrNull {
+                it.type == C.TRACK_TYPE_VIDEO && it.isSelected
+            }
+            val video = videoGroup?.let { group ->
+                (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
+            }
+            dvPlayback.nextRetry(error, video)?.let { retry ->
+                Log.w(TAG, "DV7 decoder failure (${error.errorCodeName}), retrying with $retry")
+                preserveAudioSelectionForReload("DV7 retry")
+                fallbackStartPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                dvRetry = retry
+                latestOnError.value(null)
+                return
+            }
             if (
                 playerSettings.decoderPriority == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON &&
                 effectiveDecoderPriority != DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER &&
@@ -968,23 +990,32 @@ private fun ExoPlayerSurface(
                         exoPlayer.selectTrackByIndex(C.TRACK_TYPE_TEXT, idx)
                     }
                 }
-                // Trigger player rebuild with video effects when ASS track becomes selected
-                // and render mode is VIDEO_EFFECT.
-                if (!videoEffectsNeeded && useLibass && libassRenderMode != "OVERLAY") {
+                // Keep the overlay and the external ASS loader in sync even when no text
+                // track is selected yet. Preserve the route during transient empty track lists.
+                if (useLibass) {
+                    val video = tracks.groups.firstOrNull { it.isSelected && it.type == C.TRACK_TYPE_VIDEO }
+                    if (video != null) {
+                        dolbyVisionSelected = (0 until video.length).any { i ->
+                            video.isTrackSelected(i) &&
+                                video.getTrackFormat(i).sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
+                        }
+                    }
+                    val needsOverlay = effectiveLibassRenderMode(
+                        playerSettings.libassRenderMode,
+                        dolbyVisionSelected,
+                        playerSettings.tunnelingEnabled,
+                    ) == "OVERLAY"
                     val hasSelectedAss = tracks.groups.any { group ->
                         group.isSelected && group.type == C.TRACK_TYPE_TEXT &&
                             (0 until group.length).any { i ->
                                 group.isTrackSelected(i) && group.getTrackFormat(i).isAssSubtitleFormat()
                             }
                     }
-                    val hasDvVideo = tracks.groups.any { group ->
-                        group.isSelected && group.type == C.TRACK_TYPE_VIDEO &&
-                            (0 until group.length).any { i ->
-                                group.getTrackFormat(i).sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
-                            }
-                    }
-                    if (hasSelectedAss && !hasDvVideo) {
-                        Log.d(TAG, "onTracksChanged: ASS track selected, triggering video effect rebuild")
+                    // Rebuild only to attach an effect or to remove one after switching to DV.
+                    if ((hasSelectedAss && !needsOverlay && !videoEffectsNeeded) ||
+                        (needsOverlay && videoEffectsNeeded)
+                    ) {
+                        Log.d(TAG, "onTracksChanged: rebuilding ASS renderer, overlay=$needsOverlay")
                         // Save current subtitle selection to restore after rebuild.
                         // Find the selected text track index in the current tracks.
                         var selectedSubIdx = -1
@@ -1003,7 +1034,7 @@ private fun ExoPlayerSurface(
                             pendingSubtitleTrackIndex.add(selectedSubIdx)
                         }
                         fallbackStartPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                        videoEffectsNeeded = true
+                        videoEffectsNeeded = !needsOverlay
                     }
                 }
                 dispatchExoPlayerSnapshot()
@@ -1018,6 +1049,7 @@ private fun ExoPlayerSurface(
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
+                dvPlayback.decoderName = decoderName
                 UsenetPlayback.markStartup(sourceUrl, "decoder_ready")
                 UsenetPlayback.markStartupValue(sourceUrl, "decoder_init_duration", initializationDurationMs)
             }
@@ -1166,6 +1198,7 @@ private fun ExoPlayerSurface(
                         audioSampleRate = audio?.sampleRate?.takeIf { it > 0 },
                         audioProfiles = exoAudioProfiles(audio),
                         hdr = video?.hdrFormats().orEmpty(),
+                        dolbyVision = dvPlayback.description(video),
                         bitDepth = video?.exoBitDepth(),
                     )
                 }

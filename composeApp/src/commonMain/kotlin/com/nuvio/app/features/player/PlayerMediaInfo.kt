@@ -12,6 +12,7 @@ data class PlayerMediaInfo(
     val audioProfiles: List<String> = emptyList(),
     val hdr: List<String> = emptyList(),
     val bitDepth: Int? = null,
+    val dolbyVision: String? = null,
 )
 
 internal fun mpvMediaInfo(property: (String) -> String?): PlayerMediaInfo =

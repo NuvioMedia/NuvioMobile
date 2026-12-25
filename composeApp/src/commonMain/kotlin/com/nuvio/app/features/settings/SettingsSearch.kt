@@ -671,7 +671,10 @@ internal fun settingsSearchEntries(
             rows = listOf(
                 PlaybackSearchRow("auto-switch-engine", stringResource(Res.string.settings_playback_auto_switch_engine_on_error), stringResource(Res.string.settings_playback_auto_switch_engine_on_error_description), page = SettingsPage.PlaybackPlayer),
                 PlaybackSearchRow("decoder-priority", stringResource(Res.string.settings_playback_decoder_priority)),
-                PlaybackSearchRow("dv7-hevc", stringResource(Res.string.settings_playback_map_dv7_to_hevc), stringResource(Res.string.settings_playback_map_dv7_to_hevc_description)),
+                PlaybackSearchRow("dv7-hevc", stringResource(Res.string.dv7_handling_title), stringResource(Res.string.dv7_mode_auto_desc)),
+                PlaybackSearchRow("dv5", stringResource(Res.string.dv5_conversion)),
+                PlaybackSearchRow("dv-l5", stringResource(Res.string.dv_zero_l5)),
+                PlaybackSearchRow("hdr10-plus", stringResource(Res.string.dv_strip_hdr10plus)),
                 PlaybackSearchRow("tunneled-playback", stringResource(Res.string.settings_playback_tunneled_playback), stringResource(Res.string.settings_playback_tunneled_playback_description)),
                 PlaybackSearchRow("exo-native-memory", stringResource(Res.string.settings_playback_exo_native_memory), stringResource(Res.string.settings_playback_exo_native_memory_description), page = SettingsPage.PlaybackBuffer),
                 PlaybackSearchRow("custom-buffers", stringResource(Res.string.settings_playback_buffer_custom), stringResource(Res.string.settings_playback_buffer_custom_description), page = SettingsPage.PlaybackBuffer),

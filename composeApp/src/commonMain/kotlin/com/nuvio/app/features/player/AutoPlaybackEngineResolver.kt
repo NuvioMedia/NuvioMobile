@@ -44,7 +44,7 @@ internal fun resolveAutoPlaybackEngine(
     return AndroidPlaybackEngine.ExoPlayer
 }
 
-private val HDR_OR_DOLBY_VISION_REGEX = Regex("""(?i)\b(hdr|hdr10\+?|dv|dolby\s*vision)\b""")
+private val HDR_OR_DOLBY_VISION_REGEX = Regex("""(?i)\b(hdr|hdr10\+?|dv(?:[578](?:\.[14])?)?|dovi|dvhe|dvh1|dolby\s*vision)\b""")
 
 // TMDB enrichment rewrites `country` as comma-joined ISO codes ("US, GB"), addon metadata as
 // full names ("Japan") — match whole comma-separated tokens.

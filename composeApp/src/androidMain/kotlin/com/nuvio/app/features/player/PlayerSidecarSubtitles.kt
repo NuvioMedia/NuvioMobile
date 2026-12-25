@@ -90,7 +90,9 @@ internal class SidecarSubtitleController(
         useLibass: Boolean,
         canRenderExternalTrack: Boolean,
     ): Boolean {
-        if (!useLibass || !canRenderExternalTrack) return false
+        // The direct libass loader fetches HTTP text. Local files and content URIs
+        // need Media3's URI-aware subtitle data source instead.
+        if (!useLibass || !canRenderExternalTrack || url.isLocalSubtitleUri()) return false
         if (PlayerSubtitleUtils.mimeTypeFromUrl(url) != MimeTypes.TEXT_SSA) return false
         return (getPlayer() as? ExoPlayer)?.getAssHandlerCompat() != null
     }

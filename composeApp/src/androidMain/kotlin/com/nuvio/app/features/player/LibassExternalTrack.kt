@@ -11,3 +11,10 @@ internal fun canRenderLibassExternalTrack(
     tunnelingEnabled: Boolean,
     hasActiveAssVideoEffect: Boolean,
 ): Boolean = libassRenderMode == "OVERLAY" || tunnelingEnabled || hasActiveAssVideoEffect
+
+/** Video effects are bypassed for Dolby Vision and tunneled output. Keep ASS on its own surface. */
+internal fun effectiveLibassRenderMode(
+    configured: String,
+    dolbyVisionSelected: Boolean,
+    tunnelingEnabled: Boolean,
+): String = if (dolbyVisionSelected || tunnelingEnabled) "OVERLAY" else configured
