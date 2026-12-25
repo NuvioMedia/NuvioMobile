@@ -189,4 +189,44 @@ class LocalMediaMetadataParserTest {
         assertEquals(8, item.episodeNumber)
         assertEquals("1080p • ATVP • WEB-DL • x265", item.streamTitle)
     }
+
+    @Test
+    fun parsesFromParentFolderWhenFileNameIsShort() {
+        val parsed = assertNotNull(
+            LocalMediaMetadataParser.parse(
+                rawFileName = "S01E08.mkv",
+                parentFolderPath = "TV Shows/Foundation (2021)/Season 1",
+            ),
+        )
+        assertEquals("Foundation", parsed.title)
+        assertEquals(2021, parsed.year)
+        assertEquals(1, parsed.seasonNumber)
+        assertEquals(8, parsed.episodeNumber)
+        assertEquals("series", parsed.contentType)
+
+        val epOnly = assertNotNull(
+            LocalMediaMetadataParser.parse(
+                rawFileName = "Episode 08.mkv",
+                parentFolderPath = "Foundation (2021)/Season 1",
+            ),
+        )
+        assertEquals("Foundation", epOnly.title)
+        assertEquals(2021, epOnly.year)
+        assertEquals(1, epOnly.seasonNumber)
+        assertEquals(8, epOnly.episodeNumber)
+    }
+
+    @Test
+    fun matchesSidecarSubtitlesAndInfersLanguage() {
+        val video = "Foundation (2021) - S01E08 - The Missing Piece (1080p ATVP WEB-DL x265 t3nzin).mkv"
+        val exactSub = "Foundation (2021) - S01E08 - The Missing Piece (1080p ATVP WEB-DL x265 t3nzin).srt"
+        val enSub = "Foundation (2021) - S01E08 - The Missing Piece (1080p ATVP WEB-DL x265 t3nzin).en.srt"
+        val otherSub = "Foundation (2021) - S01E07 - Other.en.srt"
+
+        assertTrue(LocalMediaMetadataParser.isSidecarSubtitleMatch(video, exactSub))
+        assertTrue(LocalMediaMetadataParser.isSidecarSubtitleMatch(video, enSub))
+        assertFalse(LocalMediaMetadataParser.isSidecarSubtitleMatch(video, otherSub))
+        assertEquals("und", LocalMediaMetadataParser.inferSubtitleLanguage(video, exactSub))
+        assertEquals("en", LocalMediaMetadataParser.inferSubtitleLanguage(video, enSub))
+    }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import com.nuvio.app.features.streams.StreamSubtitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,10 +55,15 @@ internal actual fun rememberLocalMediaFolderImporter(
         scope.launch {
             val selected = withContext(Dispatchers.IO) {
                 takePersistableReadPermission(context.contentResolver, treeUri)
+                val folderName = resolveFolderDisplayName(context.contentResolver, treeUri)
                 SelectedLocalFolder(
                     uri = treeUri.toString(),
-                    displayName = resolveFolderDisplayName(context.contentResolver, treeUri),
-                    initialSources = scanDocumentTree(context.contentResolver, treeUri),
+                    displayName = folderName,
+                    initialSources = scanDocumentTree(
+                        resolver = context.contentResolver,
+                        treeUri = treeUri,
+                        rootDisplayName = folderName,
+                    ),
                 )
             }
             latestResult.value(selected)
@@ -73,7 +79,12 @@ internal actual object LocalMediaFolderScanner {
         withContext(Dispatchers.IO) {
             val context = DownloadsPlatformDownloader.contextOrNull() ?: return@withContext emptyList()
             val treeUri = runCatching { Uri.parse(folderUri) }.getOrNull() ?: return@withContext emptyList()
-            scanDocumentTree(context.contentResolver, treeUri)
+            val folderName = resolveFolderDisplayName(context.contentResolver, treeUri)
+            scanDocumentTree(
+                resolver = context.contentResolver,
+                treeUri = treeUri,
+                rootDisplayName = folderName,
+            )
         }
 
     actual fun releaseFolderPermission(folderUri: String) {
@@ -142,11 +153,22 @@ private fun queryImportSource(resolver: ContentResolver, uri: Uri): LocalMediaIm
     }.getOrNull()
 }
 
-private fun scanDocumentTree(resolver: ContentResolver, treeUri: Uri): List<LocalMediaImportSource> {
+private data class ScannedDirEntry(
+    val docId: String,
+    val name: String,
+    val size: Long?,
+)
+
+private fun scanDocumentTree(
+    resolver: ContentResolver,
+    treeUri: Uri,
+    rootDisplayName: String,
+): List<LocalMediaImportSource> {
     val results = mutableListOf<LocalMediaImportSource>()
+    val treeUriString = treeUri.toString()
     val rootDocumentId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return results
-    val queue = ArrayDeque<Pair<String, Int>>()
-    queue.addLast(rootDocumentId to 0)
+    val queue = ArrayDeque<Triple<String, String, Int>>()
+    queue.addLast(Triple(rootDocumentId, rootDisplayName, 0))
 
     val projection = arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -156,10 +178,13 @@ private fun scanDocumentTree(resolver: ContentResolver, treeUri: Uri): List<Loca
     )
 
     while (queue.isNotEmpty() && results.size < MAX_SCANNED_FILES) {
-        val (parentDocId, depth) = queue.removeFirst()
+        val (parentDocId, parentPath, depth) = queue.removeFirst()
         val childrenUri = runCatching {
             DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
         }.getOrNull() ?: continue
+
+        val dirVideos = mutableListOf<ScannedDirEntry>()
+        val dirSubtitles = mutableListOf<ScannedDirEntry>()
 
         runCatching {
             resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
@@ -168,26 +193,52 @@ private fun scanDocumentTree(resolver: ContentResolver, treeUri: Uri): List<Loca
                 val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                 val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
 
-                while (cursor.moveToNext() && results.size < MAX_SCANNED_FILES) {
+                while (cursor.moveToNext()) {
                     val docId = if (idIdx >= 0) cursor.getString(idIdx) else continue
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx) else continue
                     val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else ""
                     val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else null
 
-                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        if (depth < MAX_SCAN_DEPTH) {
-                            queue.addLast(docId to (depth + 1))
+                    when {
+                        mime == DocumentsContract.Document.MIME_TYPE_DIR -> {
+                            if (depth < MAX_SCAN_DEPTH) {
+                                val childPath = if (parentPath.isBlank()) name else "$parentPath/$name"
+                                queue.addLast(Triple(docId, childPath, depth + 1))
+                            }
                         }
-                    } else if (LocalMediaMetadataParser.isSupportedVideoFile(name)) {
-                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                        results += LocalMediaImportSource(
-                            fileName = name,
-                            localFileUri = docUri.toString(),
-                            sizeBytes = size?.takeIf { it > 0L },
-                        )
+                        LocalMediaMetadataParser.isSupportedVideoFile(name) -> {
+                            dirVideos += ScannedDirEntry(docId, name, size)
+                        }
+                        LocalMediaMetadataParser.isSupportedSubtitleFile(name) -> {
+                            dirSubtitles += ScannedDirEntry(docId, name, size)
+                        }
                     }
                 }
             }
+        }
+
+        for (video in dirVideos) {
+            if (results.size >= MAX_SCANNED_FILES) break
+            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, video.docId)
+            val matchedSubs = dirSubtitles
+                .filter { sub -> LocalMediaMetadataParser.isSidecarSubtitleMatch(video.name, sub.name) }
+                .map { sub ->
+                    val subUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, sub.docId)
+                    val lang = LocalMediaMetadataParser.inferSubtitleLanguage(video.name, sub.name)
+                    StreamSubtitle(
+                        url = subUri.toString(),
+                        language = lang,
+                        name = sub.name,
+                    )
+                }
+            results += LocalMediaImportSource(
+                fileName = video.name,
+                localFileUri = docUri.toString(),
+                sizeBytes = video.size?.takeIf { it > 0L },
+                parentFolderPath = parentPath,
+                sourceFolderUri = treeUriString,
+                sidecarSubtitles = matchedSubs,
+            )
         }
     }
 

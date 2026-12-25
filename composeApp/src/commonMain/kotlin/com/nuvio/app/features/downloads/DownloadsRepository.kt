@@ -399,6 +399,42 @@ object DownloadsRepository {
         persist()
     }
 
+    fun setOfflinePlaybackPreference(preference: OfflinePlaybackPreference) {
+        ensureLoaded()
+        if (_uiState.value.offlinePlaybackPreference == preference) return
+        _uiState.update { it.copy(offlinePlaybackPreference = preference) }
+        persist()
+    }
+
+    fun updateLocalItemMetadata(updated: DownloadItem) {
+        ensureLoaded()
+        val current = _uiState.value.items
+        if (current.none { it.id == updated.id }) return
+        val next = current.map { if (it.id == updated.id) updated else it }
+        publish(next)
+        persist()
+    }
+
+    fun cancelDownloadsForSeason(parentMetaId: String, seasonNumber: Int): Int {
+        ensureLoaded()
+        val normalizedId = parentMetaId.trim()
+        val toRemove = _uiState.value.items.filter { item ->
+            item.parentMetaId.trim() == normalizedId && item.seasonNumber == seasonNumber
+        }
+        if (toRemove.isEmpty()) return 0
+        val removeIds = toRemove.map { it.id }.toSet()
+        toRemove.forEach { item ->
+            activeHandles.remove(item.id)?.cancel()
+            if (!item.isLocalImport) {
+                DownloadsPlatformDownloader.removeFile(playableLocalFileUri(item) ?: item.localFileUri)
+                DownloadsPlatformDownloader.removePartialFile(item.fileName)
+            }
+        }
+        publish(_uiState.value.items.filterNot { it.id in removeIds })
+        persist()
+        return toRemove.size
+    }
+
     suspend fun rescanWatchedFolders(minIntervalMs: Long = 0L): LocalFolderScanSummary? {
         ensureLoaded()
         if (!_uiState.value.localLibraryEnabled) return null
@@ -421,13 +457,46 @@ object DownloadsRepository {
         return try {
             val newSources = mutableListOf<LocalMediaImportSource>()
             val seenUris = mutableSetOf<String>()
+            val scannedFileCountByFolder = mutableMapOf<String, Int>()
+            val presentUrisByFolder = mutableMapOf<String, Set<String>>()
+            val refreshedSubtitlesByUri = mutableMapOf<String, List<com.nuvio.app.features.streams.StreamSubtitle>>()
+
             foldersToScan.forEach { folder ->
                 val scanned = LocalMediaFolderScanner.scanFolder(folder.uri)
+                scannedFileCountByFolder[folder.uri] = scanned.size
+                presentUrisByFolder[folder.uri] = scanned.map { it.localFileUri }.toSet()
                 scanned.forEach { source ->
                     if (!hasImportedLocalUri(source.localFileUri) && seenUris.add(source.localFileUri)) {
                         newSources += source
+                    } else if (source.sidecarSubtitles.isNotEmpty()) {
+                        refreshedSubtitlesByUri[source.localFileUri] = source.sidecarSubtitles
                     }
                 }
+            }
+
+            // Refresh sidecar subtitles for existing imported items & prune missing files from scanned folders.
+            val currentItems = _uiState.value.items
+            var removedCount = 0
+            var itemsChanged = false
+            val cleanedItems = currentItems.mapNotNull { item ->
+                val folderUri = item.sourceFolderUri
+                val presentInFolder = if (item.isLocalImport && folderUri != null) presentUrisByFolder[folderUri] else null
+                if (presentInFolder != null && item.localFileUri !in presentInFolder) {
+                    removedCount += 1
+                    itemsChanged = true
+                    null
+                } else {
+                    val refreshedSubs = item.localFileUri?.let(refreshedSubtitlesByUri::get)
+                    if (refreshedSubs != null && refreshedSubs != item.sourceSubtitles) {
+                        itemsChanged = true
+                        item.copy(sourceSubtitles = refreshedSubs)
+                    } else {
+                        item
+                    }
+                }
+            }
+            if (itemsChanged) {
+                publish(cleanedItems)
             }
 
             var importedCount = 0
@@ -453,7 +522,10 @@ object DownloadsRepository {
                 state.copy(
                     watchedFolders = state.watchedFolders.map { folder ->
                         if (folder.uri in scannedUris) {
-                            folder.copy(lastScannedAtEpochMs = finishedAt)
+                            folder.copy(
+                                lastScannedAtEpochMs = finishedAt,
+                                fileCount = scannedFileCountByFolder[folder.uri] ?: folder.fileCount,
+                            )
                         } else {
                             folder
                         }
@@ -467,6 +539,7 @@ object DownloadsRepository {
                 newFilesFound = newSources.size,
                 importedCount = importedCount,
                 matchedOnlineCount = matchedCount,
+                removedCount = removedCount,
             )
         } finally {
             _isScanningFolders.value = false
@@ -515,6 +588,7 @@ object DownloadsRepository {
             items = normalized,
             watchedFolders = decoded.watchedFolders,
             localLibraryEnabled = decoded.localLibraryEnabled,
+            offlinePlaybackPreference = decoded.offlinePlaybackPreference,
         )
         notifyLiveStatusPlatform()
         if (shouldPersistNormalized) {
@@ -633,6 +707,7 @@ object DownloadsRepository {
                 items = state.items,
                 watchedFolders = state.watchedFolders,
                 localLibraryEnabled = state.localLibraryEnabled,
+                offlinePlaybackPreference = state.offlinePlaybackPreference,
             ),
         )
     }
@@ -672,6 +747,7 @@ private data class StoredDownloadsPayload(
     val items: List<DownloadItem> = emptyList(),
     val watchedFolders: List<WatchedLocalFolder> = emptyList(),
     val localLibraryEnabled: Boolean = true,
+    val offlinePlaybackPreference: OfflinePlaybackPreference = OfflinePlaybackPreference.AlwaysAsk,
 )
 
 private object DownloadsCodec {
@@ -689,12 +765,14 @@ private object DownloadsCodec {
         items: Collection<DownloadItem>,
         watchedFolders: Collection<WatchedLocalFolder>,
         localLibraryEnabled: Boolean,
+        offlinePlaybackPreference: OfflinePlaybackPreference,
     ): String =
         json.encodeToString(
             StoredDownloadsPayload(
                 items = items.toList(),
                 watchedFolders = watchedFolders.toList(),
                 localLibraryEnabled = localLibraryEnabled,
+                offlinePlaybackPreference = offlinePlaybackPreference,
             ),
         )
 }

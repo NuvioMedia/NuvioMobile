@@ -6,6 +6,7 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.streams.StreamSubtitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,9 @@ data class LocalMediaImportSource(
     val fileName: String,
     val localFileUri: String,
     val sizeBytes: Long? = null,
+    val parentFolderPath: String? = null,
+    val sourceFolderUri: String? = null,
+    val sidecarSubtitles: List<StreamSubtitle> = emptyList(),
 )
 
 data class LocalMediaImportResult(
@@ -34,7 +38,8 @@ object LocalMediaMetadataFetcher {
         source: LocalMediaImportSource,
         existingId: String? = null,
     ): LocalMediaImportResult? = withContext(Dispatchers.Default) {
-        val parsed = LocalMediaMetadataParser.parse(source.fileName) ?: return@withContext null
+        val parsed = LocalMediaMetadataParser.parse(source.fileName, source.parentFolderPath)
+            ?: return@withContext null
         val match = findBestMatch(parsed)
         val details = match?.let { candidate ->
             withTimeoutOrNull(METADATA_FETCH_TIMEOUT_MS) {
@@ -56,6 +61,66 @@ object LocalMediaMetadataFetcher {
             item = item,
             matchedOnline = match != null,
             parsed = parsed,
+        )
+    }
+
+    suspend fun searchCandidates(query: String, type: String): List<MetaPreview> =
+        withContext(Dispatchers.Default) {
+            val normalizedQuery = query.trim()
+            if (normalizedQuery.isBlank()) return@withContext emptyList()
+            val results = linkedMapOf<String, MetaPreview>()
+            searchEnabledAddons(query = normalizedQuery, type = type).forEach {
+                results.putIfAbsent("${it.type}:${it.id}", it)
+            }
+            searchCinemeta(query = normalizedQuery, type = type).forEach {
+                results.putIfAbsent("${it.type}:${it.id}", it)
+            }
+            results.values.toList()
+        }
+
+    suspend fun applyManualMatch(
+        existing: DownloadItem,
+        match: MetaPreview,
+    ): DownloadItem = withContext(Dispatchers.Default) {
+        val details = withTimeoutOrNull(METADATA_FETCH_TIMEOUT_MS) {
+            runCatching { MetaDetailsRepository.fetch(type = match.type, id = match.id) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+        }
+        val parsed = LocalMediaMetadataParser.parse(existing.fileName)
+        val seasonNumber = existing.seasonNumber ?: parsed?.seasonNumber
+        val episodeNumber = existing.episodeNumber ?: parsed?.episodeNumber
+        val isSeriesMatch = match.type.equals("series", ignoreCase = true) || (seasonNumber != null && episodeNumber != null)
+        val matchedVideo = if (isSeriesMatch) {
+            findMatchingVideo(details, seasonNumber, episodeNumber)
+        } else {
+            null
+        }
+        val resolvedType = details?.type?.takeIf { it.isNotBlank() } ?: match.type
+        val resolvedMetaId = details?.id?.takeIf { it.isNotBlank() } ?: match.id
+        val resolvedVideoId = when {
+            matchedVideo != null && matchedVideo.id.isNotBlank() -> matchedVideo.id
+            isSeriesMatch && seasonNumber != null && episodeNumber != null -> "$resolvedMetaId:$seasonNumber:$episodeNumber"
+            else -> details?.defaultVideoId?.takeIf { it.isNotBlank() } ?: resolvedMetaId
+        }
+        existing.copy(
+            contentType = resolvedType,
+            parentMetaId = resolvedMetaId,
+            parentMetaType = resolvedType,
+            videoId = resolvedVideoId,
+            title = details?.name?.takeIf { it.isNotBlank() } ?: match.name,
+            logo = details?.logo ?: match.logo,
+            poster = details?.poster ?: match.poster,
+            background = details?.background ?: match.banner,
+            seasonNumber = if (isSeriesMatch) seasonNumber else null,
+            episodeNumber = if (isSeriesMatch) episodeNumber else null,
+            episodeTitle = if (isSeriesMatch) {
+                matchedVideo?.title?.takeIf { it.isNotBlank() } ?: existing.episodeTitle
+            } else {
+                null
+            },
+            episodeThumbnail = if (isSeriesMatch) matchedVideo?.thumbnail else null,
+            updatedAtEpochMs = DownloadsClock.nowEpochMs(),
         )
     }
 
@@ -178,6 +243,7 @@ object LocalMediaMetadataFetcher {
             providerName = LOCAL_PROVIDER_LABEL,
             providerAddonId = null,
             sourceUrl = source.localFileUri,
+            sourceSubtitles = source.sidecarSubtitles,
             localFileUri = source.localFileUri,
             fileName = source.fileName,
             status = DownloadStatus.Completed,
@@ -187,6 +253,7 @@ object LocalMediaMetadataFetcher {
             createdAtEpochMs = nowEpochMs,
             updatedAtEpochMs = nowEpochMs,
             isLocalImport = true,
+            sourceFolderUri = source.sourceFolderUri,
         )
     }
 

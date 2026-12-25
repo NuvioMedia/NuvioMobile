@@ -132,6 +132,9 @@ import com.nuvio.app.features.details.components.TabletArtworkBackdropAlignment
 import com.nuvio.app.features.details.components.TabletDetailBackdrop
 import com.nuvio.app.features.details.components.TabletDetailHero
 import com.nuvio.app.features.details.components.TrailerPlayerPopup
+import com.nuvio.app.features.downloads.DownloadItem
+import com.nuvio.app.features.downloads.DownloadStatus
+import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
@@ -275,6 +278,12 @@ fun MetaDetailsScreen(
     var episodeToRate by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
     val episodeOverlayHazeState = rememberHazeState()
     var selectedSeasonForActions by remember(type, id) { mutableStateOf<Int?>(null) }
+    val downloadsUiState by remember {
+        DownloadsRepository.ensureLoaded()
+        DownloadsRepository.uiState
+    }.collectAsStateWithLifecycle()
+    var pendingEpisodeDownloadDelete by remember(type, id) { mutableStateOf<DownloadItem?>(null) }
+    var pendingSeasonDownloadDelete by remember(type, id) { mutableStateOf<Pair<Int, Int>?>(null) }
     val commentsEnabled by remember {
         TraktCommentsSettings.ensureLoaded()
         TraktCommentsSettings.enabled
@@ -1511,6 +1520,17 @@ fun MetaDetailsScreen(
                                 )
                             }
                             val selectedEpisodeRewatches = rememberRewatchedEpisodes(meta.id)
+                            val downloadedEpisodeItem = remember(downloadsUiState.items, downloadsUiState.localLibraryEnabled, meta.id, selectedEpisode) {
+                                val allowLocal = downloadsUiState.localLibraryEnabled
+                                downloadsUiState.items.firstOrNull { item ->
+                                    item.status == DownloadStatus.Completed &&
+                                        (allowLocal || !item.isLocalImport) &&
+                                        (item.videoId == selectedEpisode.id ||
+                                            (item.parentMetaId == meta.id &&
+                                                item.seasonNumber == selectedEpisode.season &&
+                                                item.episodeNumber == selectedEpisode.episode))
+                                }
+                            }
                             EpisodeWatchedActionSheet(
                                 episode = selectedEpisode,
                                 seasonLabel = selectedEpisode.season?.let {
@@ -1551,6 +1571,9 @@ fun MetaDetailsScreen(
                                 hasActiveRewatch = selectedEpisodeRewatches.isNotEmpty(),
                                 onMarkRewatched = { EpisodeRewatchActions.markRewatched(meta, selectedEpisode) },
                                 onUnmarkRewatched = { EpisodeRewatchActions.unmarkRewatched(meta, selectedEpisode) },
+                                onDeleteDownload = downloadedEpisodeItem?.let { item ->
+                                    { pendingEpisodeDownloadDelete = item }
+                                },
                             )
                         }
 
@@ -1588,6 +1611,15 @@ fun MetaDetailsScreen(
                                     )
                                 }
                             }
+                            val downloadedSeasonCount = remember(downloadsUiState.items, downloadsUiState.localLibraryEnabled, meta.id, selectedSeason) {
+                                val allowLocal = downloadsUiState.localLibraryEnabled
+                                downloadsUiState.items.count { item ->
+                                    item.status == DownloadStatus.Completed &&
+                                        (allowLocal || !item.isLocalImport) &&
+                                        item.parentMetaId == meta.id &&
+                                        item.seasonNumber == selectedSeason
+                                }
+                            }
                             SeasonWatchedActionSheet(
                                 seasonLabel = seasonLabel,
                                 isSeasonWatched = isSeasonWatched,
@@ -1607,6 +1639,62 @@ fun MetaDetailsScreen(
                                         areCurrentlyWatched = false,
                                     )
                                 },
+                                downloadedEpisodeCount = downloadedSeasonCount,
+                                onDeleteSeasonDownloads = if (downloadedSeasonCount > 0) {
+                                    { pendingSeasonDownloadDelete = selectedSeason to downloadedSeasonCount }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+
+                        pendingEpisodeDownloadDelete?.let { deleteItem ->
+                            val epCode = if (deleteItem.seasonNumber != null && deleteItem.episodeNumber != null) {
+                                "S${deleteItem.seasonNumber.toString().padStart(2, '0')}E${deleteItem.episodeNumber.toString().padStart(2, '0')}"
+                            } else {
+                                ""
+                            }
+                            val name = listOf(deleteItem.title, epCode).filter { it.isNotBlank() }.joinToString(" ")
+                            com.nuvio.app.core.ui.NuvioStatusModal(
+                                title = stringResource(Res.string.downloads_delete_title, name),
+                                message = if (deleteItem.isLocalImport) {
+                                    stringResource(Res.string.downloads_delete_local_message)
+                                } else {
+                                    stringResource(Res.string.action_delete_confirm_message)
+                                },
+                                isVisible = true,
+                                destructive = true,
+                                confirmText = stringResource(Res.string.action_delete),
+                                dismissText = stringResource(Res.string.action_cancel),
+                                onConfirm = {
+                                    DownloadsRepository.cancelDownload(deleteItem.id)
+                                    pendingEpisodeDownloadDelete = null
+                                },
+                                onDismiss = { pendingEpisodeDownloadDelete = null },
+                            )
+                        }
+
+                        pendingSeasonDownloadDelete?.let { (seasonNumber, count) ->
+                            val seasonLabel = selectedSeasonLabel(seasonNumber)
+                            com.nuvio.app.core.ui.NuvioStatusModal(
+                                title = stringResource(Res.string.downloads_delete_season_title, seasonLabel),
+                                message = stringResource(Res.string.downloads_delete_season_message, count),
+                                isVisible = true,
+                                destructive = true,
+                                confirmText = stringResource(Res.string.action_delete),
+                                dismissText = stringResource(Res.string.action_cancel),
+                                onConfirm = {
+                                    val removed = DownloadsRepository.cancelDownloadsForSeason(meta.id, seasonNumber)
+                                    pendingSeasonDownloadDelete = null
+                                    if (removed > 0) {
+                                        detailsScope.launch {
+                                            com.nuvio.app.core.ui.NuvioToastController.show(
+                                                getString(Res.string.downloads_delete_season_done, removed),
+                                            )
+                                        }
+                                    }
+                                },
+                                onDismiss = { pendingSeasonDownloadDelete = null },
                             )
                         }
 

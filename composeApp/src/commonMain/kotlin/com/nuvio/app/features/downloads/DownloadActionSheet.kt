@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -38,6 +39,7 @@ import nuvio.composeapp.generated.resources.action_resume
 import nuvio.composeapp.generated.resources.action_retry
 import nuvio.composeapp.generated.resources.compose_action_pause
 import nuvio.composeapp.generated.resources.cw_action_go_to_details
+import nuvio.composeapp.generated.resources.downloads_action_fix_match
 import nuvio.composeapp.generated.resources.downloads_action_stream_online
 import org.jetbrains.compose.resources.stringResource
 
@@ -49,6 +51,7 @@ internal fun DownloadActionSheet(
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onStreamOnline: (() -> Unit)? = null,
+    onFixMatch: (() -> Unit)? = null,
     onToggleTransfer: () -> Unit,
     onOpenDetails: () -> Unit,
     onDelete: () -> Unit,
@@ -94,6 +97,13 @@ internal fun DownloadActionSheet(
                             icon = Icons.Rounded.CloudQueue,
                             title = stringResource(Res.string.downloads_action_stream_online),
                             onClick = { dismissAfter(onStreamOnline) },
+                        )
+                    }
+                    if (onFixMatch != null && item.isLocalImport) {
+                        NuvioBottomSheetActionRow(
+                            icon = Icons.Rounded.Edit,
+                            title = stringResource(Res.string.downloads_action_fix_match),
+                            onClick = { dismissAfter(onFixMatch) },
                         )
                     }
                 }

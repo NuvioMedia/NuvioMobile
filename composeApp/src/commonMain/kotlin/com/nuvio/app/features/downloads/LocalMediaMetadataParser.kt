@@ -55,13 +55,33 @@ object LocalMediaMetadataParser {
         "3gp",
     )
 
+    val SUPPORTED_SUBTITLE_EXTENSIONS = setOf(
+        "srt",
+        "ass",
+        "ssa",
+        "vtt",
+    )
+
     private val EPISODE_SXXEXX_REGEX = Regex(
         pattern = """(?:^|[\s._\-\[(])S(\d{1,2})[\s._\-]*E(\d{1,3})(?:[\s._\-]*E\d{1,3})?(?=$|[\s._\-\])])""",
+        option = RegexOption.IGNORE_CASE,
+    )
+    private val EPISODE_ONLY_REGEX = Regex(
+        pattern = """^(?:episode|ep|e)?[\s._\-]*(\d{1,3})(?=$|[\s._\-\])])""",
+        option = RegexOption.IGNORE_CASE,
+    )
+    private val SEASON_FOLDER_REGEX = Regex(
+        pattern = """^(?:season|s|series)[\s._\-]*(\d{1,2})(?:\b|$)""",
         option = RegexOption.IGNORE_CASE,
     )
     private val EPISODE_X_REGEX = Regex(
         pattern = """(?:^|[\s._\-\[(])(\d{1,2})x(\d{1,3})(?=$|[\s._\-\])])""",
         option = RegexOption.IGNORE_CASE,
+    )
+    private val GENERIC_PARENT_FOLDERS = setOf(
+        "movies", "movie", "films", "film", "tv", "tv shows", "tvshows", "shows",
+        "series", "downloads", "download", "videos", "video", "media", "storage",
+        "emulated", "0", "sdcard", "internal", "external", "nuvio", "specials",
     )
     private val YEAR_PAREN_REGEX = Regex("""\((\d{4})\)""")
     private val YEAR_TOKEN_REGEX = Regex("""(?:^|[\s._\-])((?:19|20)\d{2})(?=$|[\s._\-\])])""")
@@ -81,7 +101,40 @@ object LocalMediaMetadataParser {
         return ext in SUPPORTED_VIDEO_EXTENSIONS
     }
 
-    fun parse(rawFileName: String): ParsedLocalMedia? {
+    fun isSupportedSubtitleFile(fileName: String): Boolean {
+        val ext = fileName.substringAfterLast('.', missingDelimiterValue = "").lowercase().trim()
+        return ext in SUPPORTED_SUBTITLE_EXTENSIONS
+    }
+
+    fun isSidecarSubtitleMatch(videoFileName: String, subtitleFileName: String): Boolean {
+        if (!isSupportedSubtitleFile(subtitleFileName)) return false
+        val videoStem = videoFileName.substringAfterLast('/').substringAfterLast('\\')
+            .substringBeforeLast('.').trim().lowercase()
+        val subStem = subtitleFileName.substringAfterLast('/').substringAfterLast('\\')
+            .substringBeforeLast('.').trim().lowercase()
+        if (videoStem.isBlank() || subStem.isBlank()) return false
+        if (subStem == videoStem) return true
+        return subStem.startsWith("$videoStem.") ||
+            subStem.startsWith("$videoStem-") ||
+            subStem.startsWith("${videoStem}_") ||
+            subStem.startsWith("$videoStem ")
+    }
+
+    fun inferSubtitleLanguage(videoFileName: String, subtitleFileName: String): String {
+        val videoStem = videoFileName.substringAfterLast('/').substringAfterLast('\\')
+            .substringBeforeLast('.').trim()
+        val subStem = subtitleFileName.substringAfterLast('/').substringAfterLast('\\')
+            .substringBeforeLast('.').trim()
+        val suffix = if (subStem.length > videoStem.length && subStem.lowercase().startsWith(videoStem.lowercase())) {
+            subStem.substring(videoStem.length).trimStart('.', '-', '_', ' ')
+        } else {
+            ""
+        }
+        val tag = suffix.split('.', '-', '_', ' ').firstOrNull { it.length in 2..5 && it.all(Char::isLetter) }
+        return tag?.lowercase()?.ifBlank { "und" } ?: "und"
+    }
+
+    fun parse(rawFileName: String, parentFolderPath: String? = null): ParsedLocalMedia? {
         val fileName = rawFileName.substringAfterLast('/').substringAfterLast('\\').trim()
         if (fileName.isBlank()) return null
 
@@ -92,11 +145,86 @@ object LocalMediaMetadataParser {
         val techInfo = extractTechnicalInfo(stem)
 
         val episodeMatch = EPISODE_SXXEXX_REGEX.find(stem) ?: EPISODE_X_REGEX.find(stem)
-        return if (episodeMatch != null) {
+        val parsed = if (episodeMatch != null) {
             parseSeries(fileName, extension, stem, episodeMatch, techInfo)
         } else {
             parseMovie(fileName, extension, stem, techInfo)
         }
+        val effectivePath = parentFolderPath?.takeIf { it.isNotBlank() }
+            ?: rawFileName.substringBeforeLast('/', missingDelimiterValue = "")
+                .takeIf { it != rawFileName && it.isNotBlank() }
+        return if (effectivePath != null) {
+            enrichFromParentFolders(parsed, stem, effectivePath)
+        } else {
+            parsed
+        }
+    }
+
+    private fun enrichFromParentFolders(
+        parsed: ParsedLocalMedia,
+        stem: String,
+        parentFolderPath: String,
+    ): ParsedLocalMedia {
+        val segments = parentFolderPath
+            .replace('\\', '/')
+            .split('/')
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.endsWith(':') }
+        if (segments.isEmpty()) return parsed
+
+        val seasonFromFolder = segments
+            .asReversed()
+            .firstNotNullOfOrNull { seg ->
+                val lower = seg.lowercase()
+                if (lower == "specials") 0
+                else SEASON_FOLDER_REGEX.find(seg)?.groupValues?.get(1)?.toIntOrNull()
+            }
+
+        val showFolder = segments
+            .asReversed()
+            .firstOrNull { seg ->
+                val lower = seg.lowercase()
+                lower !in GENERIC_PARENT_FOLDERS &&
+                    !SEASON_FOLDER_REGEX.matches(seg) &&
+                    !lower.startsWith("season ")
+            }
+
+        var title = parsed.title
+        var year = parsed.year
+        var season = parsed.seasonNumber
+        var episode = parsed.episodeNumber
+        var episodeTitle = parsed.episodeTitle
+
+        if (season == null && episode == null && seasonFromFolder != null) {
+            val epOnly = EPISODE_ONLY_REGEX.find(stem.trim())?.groupValues?.get(1)?.toIntOrNull()
+            if (epOnly != null) {
+                season = seasonFromFolder
+                episode = epOnly
+                val cleanedTitle = parsed.title.trim().lowercase()
+                if (cleanedTitle.isBlank() || cleanedTitle.startsWith("episode") || cleanedTitle.startsWith("ep ") || cleanedTitle.all(Char::isDigit)) {
+                    title = ""
+                }
+            }
+        }
+
+        if (showFolder != null && (title.isBlank() || year == null)) {
+            val (folderTitleRaw, folderYear) = extractTitleAndYear(showFolder)
+            val folderTitle = cleanSegment(folderTitleRaw)
+            if (title.isBlank() && folderTitle.isNotBlank()) {
+                title = folderTitle
+            }
+            if (year == null && folderYear != null && (title.equals(folderTitle, ignoreCase = true) || parsed.title.isBlank())) {
+                year = folderYear
+            }
+        }
+
+        return parsed.copy(
+            title = title,
+            year = year,
+            seasonNumber = season,
+            episodeNumber = episode,
+            episodeTitle = episodeTitle,
+        )
     }
 
     private fun parseSeries(

@@ -21,10 +21,12 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -73,6 +75,8 @@ import nuvio.composeapp.generated.resources.downloads_delete_title
 import nuvio.composeapp.generated.resources.downloads_empty_message
 import nuvio.composeapp.generated.resources.downloads_empty_title
 import nuvio.composeapp.generated.resources.downloads_episodes
+import nuvio.composeapp.generated.resources.downloads_folder_status_files
+import nuvio.composeapp.generated.resources.downloads_folder_status_never
 import nuvio.composeapp.generated.resources.downloads_import_action
 import nuvio.composeapp.generated.resources.downloads_import_done
 import nuvio.composeapp.generated.resources.downloads_import_files
@@ -80,6 +84,7 @@ import nuvio.composeapp.generated.resources.downloads_import_files_subtitle
 import nuvio.composeapp.generated.resources.downloads_import_folder
 import nuvio.composeapp.generated.resources.downloads_import_folder_subtitle
 import nuvio.composeapp.generated.resources.downloads_import_none_found
+import nuvio.composeapp.generated.resources.downloads_import_removed
 import nuvio.composeapp.generated.resources.downloads_import_remove_folder
 import nuvio.composeapp.generated.resources.downloads_import_rescan_all
 import nuvio.composeapp.generated.resources.downloads_import_rescan_all_subtitle
@@ -88,6 +93,7 @@ import nuvio.composeapp.generated.resources.downloads_import_saved_folders
 import nuvio.composeapp.generated.resources.downloads_import_scanning
 import nuvio.composeapp.generated.resources.downloads_import_sheet_title
 import nuvio.composeapp.generated.resources.downloads_local_library_disabled_message
+import nuvio.composeapp.generated.resources.downloads_local_library_manage_action
 import nuvio.composeapp.generated.resources.downloads_local_library_revoke_action
 import nuvio.composeapp.generated.resources.downloads_local_library_revoke_message
 import nuvio.composeapp.generated.resources.downloads_local_library_revoke_subtitle
@@ -95,6 +101,10 @@ import nuvio.composeapp.generated.resources.downloads_local_library_revoke_title
 import nuvio.composeapp.generated.resources.downloads_local_library_revoked_toast
 import nuvio.composeapp.generated.resources.downloads_local_library_subtitle
 import nuvio.composeapp.generated.resources.downloads_local_library_title
+import nuvio.composeapp.generated.resources.downloads_playback_pref_ask
+import nuvio.composeapp.generated.resources.downloads_playback_pref_offline
+import nuvio.composeapp.generated.resources.downloads_playback_pref_streaming
+import nuvio.composeapp.generated.resources.downloads_playback_preference_label
 import nuvio.composeapp.generated.resources.downloads_open_directory
 import nuvio.composeapp.generated.resources.downloads_open_directory_failed
 import nuvio.composeapp.generated.resources.downloads_pause_all
@@ -161,6 +171,7 @@ fun DownloadsScreen(
     var selectedShowId by rememberSaveable(initialShowId) { mutableStateOf(initialShowId) }
     var actionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fixMatchItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var showImportSheet by rememberSaveable { mutableStateOf(false) }
     var showRevokeDialog by rememberSaveable { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
@@ -232,10 +243,17 @@ fun DownloadsScreen(
             coroutineScope.launch {
                 val summary = DownloadsRepository.rescanWatchedFolders(minIntervalMs = 0L)
                 if (summary != null) {
-                    val message = if (summary.importedCount > 0) {
-                        getString(Res.string.downloads_import_done, summary.importedCount, summary.matchedOnlineCount)
-                    } else {
-                        getString(Res.string.downloads_import_rescan_up_to_date)
+                    val message = when {
+                        summary.importedCount > 0 -> getString(
+                            Res.string.downloads_import_done,
+                            summary.importedCount,
+                            summary.matchedOnlineCount,
+                        )
+                        summary.removedCount > 0 -> getString(
+                            Res.string.downloads_import_removed,
+                            summary.removedCount,
+                        )
+                        else -> getString(Res.string.downloads_import_rescan_up_to_date)
                     }
                     NuvioToastController.show(message)
                 }
@@ -342,6 +360,7 @@ fun DownloadsScreen(
                     onNavigateToShow?.invoke(item.parentMetaId, item.title) ?: run { selectedShowId = item.parentMetaId }
                 },
                 onOpenActions = onOpenActions,
+                onOpenLocalLibrary = { showImportSheet = true },
             )
         } else {
             downloadsShowContent(
@@ -360,9 +379,11 @@ fun DownloadsScreen(
         ImportLocalMediaSheet(
             localLibraryEnabled = uiState.localLibraryEnabled,
             hasLocalImports = hasLocalImports,
+            offlinePlaybackPreference = uiState.offlinePlaybackPreference,
             watchedFolders = uiState.watchedFolders,
             onDismiss = { showImportSheet = false },
             onToggleLocalLibrary = DownloadsRepository::setLocalLibraryEnabled,
+            onPlaybackPreferenceChange = DownloadsRepository::setOfflinePlaybackPreference,
             onImportFiles = { launchFileImporter() },
             onImportFolder = { launchFolderImporter() },
             onRescanFolders = handleRescanFolders,
@@ -399,9 +420,18 @@ fun DownloadsScreen(
         onStreamOnline = onStreamDownload?.let { callback ->
             actionsItem?.let { target -> { callback(target) } }
         },
+        onFixMatch = actionsItem?.takeIf { it.isLocalImport }?.let { target ->
+            { fixMatchItemId = target.id }
+        },
         onToggleTransfer = { actionsItem?.toggleTransfer() },
         onOpenDetails = { actionsItem?.let(onOpenDetails) },
         onDelete = { deleteItemId = actionsItem?.id },
+    )
+
+    val fixMatchItem = fixMatchItemId?.let { id -> uiState.items.firstOrNull { it.id == id } }
+    FixMatchSheet(
+        item = fixMatchItem,
+        onDismiss = { fixMatchItemId = null },
     )
 
     val deleteItem = deleteItemId?.let { id -> uiState.items.firstOrNull { it.id == id } }
@@ -424,12 +454,14 @@ private fun LazyListScope.downloadsRootContent(
     onPlay: (DownloadItem) -> Unit,
     onOpenShow: (DownloadItem) -> Unit,
     onOpenActions: (DownloadItem) -> Unit,
+    onOpenLocalLibrary: () -> Unit,
 ) {
     if (items.isEmpty()) {
         item(key = "empty") {
             DownloadsEmptyState(
                 title = stringResource(Res.string.downloads_empty_title),
                 message = stringResource(Res.string.downloads_empty_message),
+                onOpenLocalLibrary = onOpenLocalLibrary,
             )
         }
         return
@@ -607,6 +639,7 @@ private fun SectionHeader(
 private fun DownloadsEmptyState(
     title: String,
     message: String? = null,
+    onOpenLocalLibrary: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     Column(
@@ -645,6 +678,19 @@ private fun DownloadsEmptyState(
                 textAlign = TextAlign.Center,
             )
         }
+        if (onOpenLocalLibrary != null) {
+            OutlinedButton(
+                onClick = onOpenLocalLibrary,
+                modifier = Modifier.padding(top = NuvioTokens.Space.s8),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CreateNewFolder,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = NuvioTokens.Space.s6),
+                )
+                Text(stringResource(Res.string.downloads_local_library_manage_action))
+            }
+        }
     }
 }
 
@@ -677,9 +723,11 @@ private fun DeleteDownloadDialog(
 private fun ImportLocalMediaSheet(
     localLibraryEnabled: Boolean,
     hasLocalImports: Boolean,
+    offlinePlaybackPreference: OfflinePlaybackPreference,
     watchedFolders: List<WatchedLocalFolder>,
     onDismiss: () -> Unit,
     onToggleLocalLibrary: (Boolean) -> Unit,
+    onPlaybackPreferenceChange: (OfflinePlaybackPreference) -> Unit,
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
     onRescanFolders: () -> Unit,
@@ -753,6 +801,35 @@ private fun ImportLocalMediaSheet(
                 )
             }
             NuvioBottomSheetDivider()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = tokens.spacing.screenHorizontal, vertical = NuvioTokens.Space.s8),
+                verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
+            ) {
+                NuvioSectionLabel(text = stringResource(Res.string.downloads_playback_preference_label))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = offlinePlaybackPreference == OfflinePlaybackPreference.AlwaysAsk,
+                        onClick = { onPlaybackPreferenceChange(OfflinePlaybackPreference.AlwaysAsk) },
+                        label = { Text(stringResource(Res.string.downloads_playback_pref_ask)) },
+                    )
+                    FilterChip(
+                        selected = offlinePlaybackPreference == OfflinePlaybackPreference.PreferOffline,
+                        onClick = { onPlaybackPreferenceChange(OfflinePlaybackPreference.PreferOffline) },
+                        label = { Text(stringResource(Res.string.downloads_playback_pref_offline)) },
+                    )
+                    FilterChip(
+                        selected = offlinePlaybackPreference == OfflinePlaybackPreference.PreferStreaming,
+                        onClick = { onPlaybackPreferenceChange(OfflinePlaybackPreference.PreferStreaming) },
+                        label = { Text(stringResource(Res.string.downloads_playback_pref_streaming)) },
+                    )
+                }
+            }
+            NuvioBottomSheetDivider()
             if (localLibraryEnabled) {
                 ImportOptionRow(
                     icon = Icons.Rounded.VideoFile,
@@ -782,6 +859,12 @@ private fun ImportLocalMediaSheet(
                         ),
                     )
                     watchedFolders.forEach { folder ->
+                        val statusText = listOfNotNull(
+                            stringResource(Res.string.downloads_folder_status_files, folder.fileCount)
+                                .takeIf { folder.fileCount > 0 },
+                            formatLastScanned(folder.lastScannedAtEpochMs)
+                                ?: stringResource(Res.string.downloads_folder_status_never),
+                        ).joinToString(DownloadTextSeparator)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -799,14 +882,22 @@ private fun ImportLocalMediaSheet(
                                 contentDescription = null,
                                 tint = tokens.colors.textSecondary,
                             )
-                            Text(
-                                text = folder.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = tokens.colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = folder.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = tokens.colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.nuvioTypeScale.bodySm,
+                                    color = tokens.colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             IconButton(onClick = { onRemoveFolder(folder.uri) }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -931,5 +1022,19 @@ private fun DownloadItem.toggleTransfer() {
         DownloadStatus.Paused -> DownloadsRepository.resumeDownload(id)
         DownloadStatus.Failed -> DownloadsRepository.retryDownload(id)
         DownloadStatus.Completed -> Unit
+    }
+}
+
+private fun formatLastScanned(epochMs: Long?): String? {
+    if (epochMs == null || epochMs <= 0L) return null
+    val elapsedMs = (DownloadsClock.nowEpochMs() - epochMs).coerceAtLeast(0L)
+    val minutes = elapsedMs / 60_000L
+    val hours = minutes / 60L
+    val days = hours / 24L
+    return when {
+        minutes < 1L -> "Just now"
+        minutes < 60L -> "${minutes}m ago"
+        hours < 24L -> "${hours}h ago"
+        else -> "${days}d ago"
     }
 }

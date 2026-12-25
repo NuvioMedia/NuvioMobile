@@ -903,7 +903,8 @@ internal fun MainAppContent(
                 sourceUrl = sourceUrl,
                 sourceHeaders = emptyMap(),
                 sourceResponseHeaders = emptyMap(),
-                externalSubtitles = DownloadSubtitles.localSubtitles(sourceUrl),
+                externalSubtitles = (DownloadSubtitles.localSubtitles(sourceUrl) + item.sourceSubtitles)
+                    .distinctBy { it.url },
                 streamType = null,
                 logo = item.logo,
                 poster = item.poster,
@@ -1017,7 +1018,8 @@ internal fun MainAppContent(
                     sourceUrl = localSourceUrl,
                     sourceHeaders = emptyMap(),
                     sourceResponseHeaders = emptyMap(),
-                    externalSubtitles = DownloadSubtitles.localSubtitles(localSourceUrl),
+                    externalSubtitles = (DownloadSubtitles.localSubtitles(localSourceUrl) + downloadedItem.sourceSubtitles)
+                        .distinctBy { it.url },
                     logo = logo,
                     poster = poster,
                     background = background,
@@ -1054,46 +1056,55 @@ internal fun MainAppContent(
                 )
                 val localSourceUrl = downloadedItem?.let(DownloadsRepository::playableLocalFileUri)
                 if (downloadedItem != null && !localSourceUrl.isNullOrBlank()) {
-                    if (PlaybackAvailability.current().canStream(type, videoId)) {
-                        val episodeLabel = if (seasonNumber != null && episodeNumber != null) {
-                            listOfNotNull(
-                                "S${seasonNumber.toString().padStart(2, '0')}E${episodeNumber.toString().padStart(2, '0')}",
-                                episodeTitle?.takeIf { it.isNotBlank() },
-                            ).joinToString(" • ")
-                        } else {
-                            null
+                    val canStreamOnline = PlaybackAvailability.current().canStream(type, videoId)
+                    val pref = DownloadsRepository.uiState.value.offlinePlaybackPreference
+                    when {
+                        !canStreamOnline || pref == com.nuvio.app.features.downloads.OfflinePlaybackPreference.PreferOffline -> {
+                            launchLocalPlayback(downloadedItem, localSourceUrl)
+                            return
                         }
-                        pendingPlaybackChoice = PendingPlaybackSourceChoice(
-                            downloadedItem = downloadedItem,
-                            title = title,
-                            episodeLabel = episodeLabel,
-                            onPlayDownloaded = { launchLocalPlayback(downloadedItem, localSourceUrl) },
-                            onStreamOnline = {
-                                launchPlaybackWithDownloadPreference(
-                                    type = type,
-                                    videoId = videoId,
-                                    parentMetaId = parentMetaId,
-                                    parentMetaType = parentMetaType,
-                                    title = title,
-                                    logo = logo,
-                                    poster = poster,
-                                    background = background,
-                                    seasonNumber = seasonNumber,
-                                    episodeNumber = episodeNumber,
-                                    episodeTitle = episodeTitle,
-                                    episodeThumbnail = episodeThumbnail,
-                                    pauseDescription = pauseDescription,
-                                    resumePositionMs = resumePositionMs,
-                                    resumeProgressFraction = resumeProgressFraction,
-                                    manualSelection = true,
-                                    startFromBeginning = startFromBeginning,
-                                )
-                            },
-                        )
-                        return
+                        pref == com.nuvio.app.features.downloads.OfflinePlaybackPreference.PreferStreaming -> {
+                            // Fall through to stream selection below.
+                        }
+                        else -> {
+                            val episodeLabel = if (seasonNumber != null && episodeNumber != null) {
+                                listOfNotNull(
+                                    "S${seasonNumber.toString().padStart(2, '0')}E${episodeNumber.toString().padStart(2, '0')}",
+                                    episodeTitle?.takeIf { it.isNotBlank() },
+                                ).joinToString(" • ")
+                            } else {
+                                null
+                            }
+                            pendingPlaybackChoice = PendingPlaybackSourceChoice(
+                                downloadedItem = downloadedItem,
+                                title = title,
+                                episodeLabel = episodeLabel,
+                                onPlayDownloaded = { launchLocalPlayback(downloadedItem, localSourceUrl) },
+                                onStreamOnline = {
+                                    launchPlaybackWithDownloadPreference(
+                                        type = type,
+                                        videoId = videoId,
+                                        parentMetaId = parentMetaId,
+                                        parentMetaType = parentMetaType,
+                                        title = title,
+                                        logo = logo,
+                                        poster = poster,
+                                        background = background,
+                                        seasonNumber = seasonNumber,
+                                        episodeNumber = episodeNumber,
+                                        episodeTitle = episodeTitle,
+                                        episodeThumbnail = episodeThumbnail,
+                                        pauseDescription = pauseDescription,
+                                        resumePositionMs = resumePositionMs,
+                                        resumeProgressFraction = resumeProgressFraction,
+                                        manualSelection = true,
+                                        startFromBeginning = startFromBeginning,
+                                    )
+                                },
+                            )
+                            return
+                        }
                     }
-                    launchLocalPlayback(downloadedItem, localSourceUrl)
-                    return
                 }
             }
 

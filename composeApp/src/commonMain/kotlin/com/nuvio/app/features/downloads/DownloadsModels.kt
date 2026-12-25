@@ -54,6 +54,7 @@ data class DownloadItem(
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val isLocalImport: Boolean = false,
+    val sourceFolderUri: String? = null,
 ) {
     val isEpisode: Boolean
         get() = seasonNumber != null && episodeNumber != null
@@ -81,11 +82,19 @@ data class DownloadItem(
 }
 
 @Serializable
+enum class OfflinePlaybackPreference {
+    AlwaysAsk,
+    PreferOffline,
+    PreferStreaming,
+}
+
+@Serializable
 data class WatchedLocalFolder(
     val uri: String,
     val displayName: String,
     val addedAtEpochMs: Long,
     val lastScannedAtEpochMs: Long? = null,
+    val fileCount: Int = 0,
 )
 
 data class LocalFolderScanSummary(
@@ -93,12 +102,14 @@ data class LocalFolderScanSummary(
     val newFilesFound: Int,
     val importedCount: Int,
     val matchedOnlineCount: Int,
+    val removedCount: Int = 0,
 )
 
 data class DownloadsUiState(
     val items: List<DownloadItem> = emptyList(),
     val watchedFolders: List<WatchedLocalFolder> = emptyList(),
     val localLibraryEnabled: Boolean = true,
+    val offlinePlaybackPreference: OfflinePlaybackPreference = OfflinePlaybackPreference.AlwaysAsk,
 ) {
     val activeItems: List<DownloadItem>
         get() = items.filter { it.status != DownloadStatus.Completed }
