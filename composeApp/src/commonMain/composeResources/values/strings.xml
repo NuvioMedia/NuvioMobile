@@ -1390,7 +1390,9 @@
     <string name="settings_playback_remember_audio_delay_description">Restore the audio delay set in the player whenever the same output plays again, such as the phone speaker, wired headphones or each Bluetooth device</string>
     <string name="settings_playback_downmix_section">Downmix</string>
     <string name="settings_playback_downmix">Enable Downmix</string>
-    <string name="settings_playback_downmix_description">Mixes surround audio down to the number of channels below with the app’s FFmpeg decoder. Needs the Video decoder priority “Prefer app decoders (FFmpeg)”. Bluetooth output always gets a 2.0 downmix.</string>
+    <string name="settings_playback_downmix_description">Mixes surround audio down to the number of channels below with the app’s FFmpeg decoder. Needs the Video decoder priority “Prefer app decoders (FFmpeg)”.</string>
+    <string name="settings_playback_downmix_bluetooth">Downmix Surround on Bluetooth</string>
+    <string name="settings_playback_downmix_bluetooth_description">Forces a 2.0 stereo mix via FFmpeg for Bluetooth devices so dialogue stays balanced. Turn off to pass multi-channel audio through for Samsung 360 Audio or Spatial Audio.</string>
     <string name="settings_playback_downmix_channels">Number of Channels</string>
     <string name="settings_playback_downmix_maintain_volume">Maintain Original Audio on Downmix</string>
     <string name="settings_playback_downmix_maintain_volume_description">When off, downmix normalization can lower the overall volume.</string>

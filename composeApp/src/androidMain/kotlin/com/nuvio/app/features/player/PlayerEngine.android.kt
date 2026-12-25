@@ -478,14 +478,17 @@ private fun ExoPlayerSurface(
         playerSettings.bufferForPlaybackAfterRebufferMs,
         playerSettings.backBufferDurationMs,
         playerSettings.targetBufferSizeMb,
+        playerSettings.downmixOnBluetooth,
         videoEffectsNeeded,
     ) {
         applyExoPlayerNativeMemory(playerSettings.exoNativeMemoryEnabled)
-        // Bluetooth headphones and speakers are stereo: decode audio with FFmpeg and mix surround
-        // down to a clean 2.0, so dialogue keeps its level against music and effects.
+        // Bluetooth headphones and speakers are stereo: when enabled, decode audio with FFmpeg and mix
+        // surround down to a clean 2.0, so dialogue keeps its level against music and effects.
+        // Turning off downmixOnBluetooth lets multi-channel audio pass to Samsung 360 Audio / Spatializer.
         val bluetoothOutput = context.isMediaOutputBluetooth()
+        val downmixBluetooth = bluetoothOutput && playerSettings.downmixOnBluetooth
         val audioDownmix = when {
-            bluetoothOutput -> FfmpegAudioDownmix(
+            downmixBluetooth -> FfmpegAudioDownmix(
                 channels = AudioOutputChannels.CHANNELS_2_0,
                 normalize = !playerSettings.maintainOriginalAudioOnDownmix,
             )
@@ -495,7 +498,7 @@ private fun ExoPlayerSurface(
             )
             else -> null
         }
-        Log.i(TAG, "Audio downmix: ${audioDownmix?.channels?.settingValue ?: "off"} (bluetooth=$bluetoothOutput)")
+        Log.i(TAG, "Audio downmix: ${audioDownmix?.channels?.settingValue ?: "off"} (bluetooth=$bluetoothOutput, downmixOnBluetooth=${playerSettings.downmixOnBluetooth})")
         val renderersFactory = SubtitleOffsetRenderersFactory(
             context = context,
             subtitleDelayUsProvider = { latestSubtitleDelayMs.value.toLong() * 1_000L },
@@ -503,7 +506,7 @@ private fun ExoPlayerSurface(
             audioAmplificationDbProvider = audioAmplificationDb::get,
             nightModeProvider = nightMode::get,
             audioDownmix = audioDownmix,
-            preferAppAudioDecoder = bluetoothOutput,
+            preferAppAudioDecoder = downmixBluetooth,
             centerMixLevelDbProvider = centerMixLevelDb::get,
             onFfmpegAudioRenderer = ffmpegAudioRenderer::set,
             shouldNormalizeCuePositionProvider = {

@@ -103,6 +103,16 @@ internal fun PlaybackAudioSettings(
             ) {
                 SettingsGroup(isTablet = isTablet) {
                     SettingsSwitchRow(
+                        title = stringResource(Res.string.settings_playback_downmix_bluetooth),
+                        description = stringResource(Res.string.settings_playback_downmix_bluetooth_description),
+                        checked = settings.downmixOnBluetooth,
+                        enabled = !settings.externalPlayerEnabled &&
+                            settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv,
+                        isTablet = isTablet,
+                        onCheckedChange = PlayerSettingsRepository::setDownmixOnBluetooth,
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
                         title = stringResource(Res.string.settings_playback_downmix),
                         description = stringResource(Res.string.settings_playback_downmix_description),
                         checked = settings.effectiveDownmixEnabled,

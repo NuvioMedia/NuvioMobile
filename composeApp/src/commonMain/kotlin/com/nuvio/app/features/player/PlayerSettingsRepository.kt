@@ -69,6 +69,7 @@ data class PlayerSettingsUiState(
     val persistAudioAmplification: Boolean = false,
     val audioAmplificationDb: Int = 0,
     val downmixEnabled: Boolean = false,
+    val downmixOnBluetooth: Boolean = true,
     val audioOutputChannels: AudioOutputChannels = AudioOutputChannels.default,
     val maintainOriginalAudioOnDownmix: Boolean = true,
     val centerMixLevelDb: Int = 0,
@@ -189,6 +190,7 @@ object PlayerSettingsRepository {
     private var persistAudioAmplification = false
     private var audioAmplificationDb = 0
     private var downmixEnabled = false
+    private var downmixOnBluetooth = true
     private var audioOutputChannels = AudioOutputChannels.default
     private var maintainOriginalAudioOnDownmix = true
     private var centerMixLevelDb = 0
@@ -296,6 +298,7 @@ object PlayerSettingsRepository {
         persistAudioAmplification = false
         audioAmplificationDb = 0
         downmixEnabled = false
+        downmixOnBluetooth = true
         audioOutputChannels = AudioOutputChannels.default
         maintainOriginalAudioOnDownmix = true
         centerMixLevelDb = 0
@@ -443,6 +446,7 @@ object PlayerSettingsRepository {
         audioAmplificationDb = (PlayerSettingsStorage.loadAudioAmplificationDb() ?: 0)
             .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
         downmixEnabled = PlayerSettingsStorage.loadDownmixEnabled() ?: false
+        downmixOnBluetooth = PlayerSettingsStorage.loadDownmixOnBluetooth() ?: true
         audioOutputChannels = AudioOutputChannels.fromSettingValue(PlayerSettingsStorage.loadAudioOutputChannels())
         maintainOriginalAudioOnDownmix = PlayerSettingsStorage.loadMaintainOriginalAudioOnDownmix() ?: true
         centerMixLevelDb = (PlayerSettingsStorage.loadCenterMixLevelDb() ?: 0)
@@ -898,6 +902,14 @@ object PlayerSettingsRepository {
         downmixEnabled = enabled
         publish()
         PlayerSettingsStorage.saveDownmixEnabled(enabled)
+    }
+
+    fun setDownmixOnBluetooth(enabled: Boolean) {
+        ensureLoaded()
+        if (downmixOnBluetooth == enabled) return
+        downmixOnBluetooth = enabled
+        publish()
+        PlayerSettingsStorage.saveDownmixOnBluetooth(enabled)
     }
 
     fun setAudioOutputChannels(channels: AudioOutputChannels) {
@@ -1499,6 +1511,7 @@ object PlayerSettingsRepository {
             persistAudioAmplification = persistAudioAmplification,
             audioAmplificationDb = audioAmplificationDb,
             downmixEnabled = downmixEnabled,
+            downmixOnBluetooth = downmixOnBluetooth,
             audioOutputChannels = audioOutputChannels,
             maintainOriginalAudioOnDownmix = maintainOriginalAudioOnDownmix,
             centerMixLevelDb = centerMixLevelDb,

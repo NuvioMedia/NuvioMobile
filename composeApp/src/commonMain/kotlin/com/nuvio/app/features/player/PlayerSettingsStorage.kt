@@ -101,6 +101,8 @@ internal expect object PlayerSettingsStorage {
     fun saveAudioAmplificationDb(db: Int)
     fun loadDownmixEnabled(): Boolean?
     fun saveDownmixEnabled(enabled: Boolean)
+    fun loadDownmixOnBluetooth(): Boolean?
+    fun saveDownmixOnBluetooth(enabled: Boolean)
     fun loadAudioOutputChannels(): String?
     fun saveAudioOutputChannels(value: String)
     fun loadMaintainOriginalAudioOnDownmix(): Boolean?

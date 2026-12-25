@@ -959,6 +959,23 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadDownmixOnBluetooth(): Boolean? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of("downmix_on_bluetooth")
+            if (sharedPreferences.contains(key)) {
+                sharedPreferences.getBoolean(key, true)
+            } else {
+                null
+            }
+        }
+
+    actual fun saveDownmixOnBluetooth(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of("downmix_on_bluetooth"), enabled)
+            ?.apply()
+    }
+
     actual fun loadAudioOutputChannels(): String? =
         preferences?.getString(ProfileScopedKey.of(audioOutputChannelsKey), null)
 
