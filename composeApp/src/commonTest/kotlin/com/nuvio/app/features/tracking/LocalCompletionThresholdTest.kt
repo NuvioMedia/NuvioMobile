@@ -22,7 +22,7 @@ class LocalCompletionThresholdTest {
     }
 
     @Test
-    fun `a higher source bar raises the local one, never past the whole scale`() {
+    fun `a higher source threshold raises the local threshold up to the full scale`() {
         assertEquals(0.96, localCompletionThresholdFor(96.0)!!, 0.0001)
         assertEquals(1.0, localCompletionThresholdFor(100.0)!!, 0.0)
         assertEquals(1.0, localCompletionThresholdFor(140.0)!!, 0.0)
