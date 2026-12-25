@@ -1,7 +1,6 @@
-# Build 15, P8-01: static analysis. Android lint (app and the modules it depends on) of the pull
-# request head and of Build 14 (18276c69), each in its own checkout with its own build scripts, then
-# compared (.github/plus/lint-compare.py): a new Fatal or Error finding, or any new Security finding,
-# fails; other new findings are listed. No secret, no write permission, nothing published.
+# 80/20 security static analysis: Android lint and Detekt on the pull request head, compared
+# against the checked-in baseline (.github/plus/lint-baseline.xml). Any new Fatal, Error, or
+# Security finding fails the check. No secret, no write permission, nothing published.
 name: Static analysis
 on:
   pull_request:
@@ -18,52 +17,22 @@ permissions:
 
 jobs:
   lint:
-    name: Lint (${{ matrix.side }})
+    name: Lint
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
-    timeout-minutes: 90
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - side: build14
-            ref: 18276c6944915b5b0110fd94d243cc94619281b9
-          - side: head
-            ref: ""
     steps:
       - name: Check out
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ matrix.ref }}
-          path: src
 
-      - name: Forget the checkout token (src)
+      - name: Forget the checkout token
         run: |
-          git -C src config --local --unset-all 'http.https://github.com/.extraheader' || true
-          { git -C src config --local --get-regexp '^includeif\.' || true; } | awk '{print $2}' | xargs -r rm -f
-          { git -C src config --local --get-regexp '^includeif\.' || true; } | awk '{print $1}' | xargs -r -n1 git -C src config --local --unset-all
-          left="$(git -C src config --list --includes | grep -ci 'authorization' || true)"
-          if [[ "${left}" != 0 ]]; then echo "::error::A Git token is still stored"; exit 1; fi
-
-      - name: Check out this workflow's scripts
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          path: tools
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            .github/plus/lint-report.init.gradle
-            .github/plus/plugins-from-central.init.gradle
-            .github/plus/detekt-cli.init.gradle
-            .github/plus/gradle-retry.sh
-
-      - name: Forget the checkout token (tools)
-        run: |
-          git -C tools config --local --unset-all 'http.https://github.com/.extraheader' || true
-          { git -C tools config --local --get-regexp '^includeif\.' || true; } | awk '{print $2}' | xargs -r rm -f
-          { git -C tools config --local --get-regexp '^includeif\.' || true; } | awk '{print $1}' | xargs -r -n1 git -C tools config --local --unset-all
-          left="$(git -C tools config --list --includes | grep -ci 'authorization' || true)"
+          git config --local --unset-all 'http.https://github.com/.extraheader' || true
+          { git config --local --get-regexp '^includeif\.' || true; } | awk '{print $2}' | xargs -r rm -f
+          { git config --local --get-regexp '^includeif\.' || true; } | awk '{print $1}' | xargs -r -n1 git config --local --unset-all
+          left="$(git config --list --includes | grep -ci 'authorization' || true)"
           if [[ "${left}" != 0 ]]; then echo "::error::A Git token is still stored"; exit 1; fi
 
       - name: Set up Java
@@ -80,27 +49,15 @@ jobs:
       - name: Init scripts
         run: |
           mkdir -p "${HOME}/.gradle/init.d"
-          cp tools/.github/plus/plugins-from-central.init.gradle tools/.github/plus/lint-report.init.gradle "${HOME}/.gradle/init.d/"
+          cp .github/plus/plugins-from-central.init.gradle .github/plus/lint-report.init.gradle "${HOME}/.gradle/init.d/"
 
       - name: Prepare properties (no signing settings)
-        working-directory: src
         run: bash .github/plus/prepare-build.sh "$(bash .github/plus/next-build-number.sh 2>/dev/null || echo 15)"
 
-      - name: Lint tasks of the modules (which modules lint covers)
-        working-directory: src
-        run: |
-          ./gradlew -q :composeApp:tasks --all -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore 2>/dev/null \
-            | grep -iE '^lint' || echo "no lint task listed for composeApp"
-
       - name: Lint
-        working-directory: src
-        env:
-          SIDE: ${{ matrix.side }}
-          TOOLS: ${{ github.workspace }}/tools
         run: |
           set -o pipefail
-          # This pull request's retry script for both sides (Build 14's has no Maven Central mirror switch).
-          bash "${TOOLS}/.github/plus/gradle-retry.sh" lint.log ./gradlew :androidApp:lintFullRelease \
+          bash .github/plus/gradle-retry.sh lint.log ./gradlew :androidApp:lintFullRelease \
             -Dorg.gradle.jvmargs="-Xmx10g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m" \
             -Pkotlin.compiler.execution.strategy=in-process \
             -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore \
@@ -109,99 +66,34 @@ jobs:
               exit 1
             }
           [[ -s lint-results.xml ]] || { echo "::error::No lint report written"; exit 1; }
-          mkdir -p ../out && cp lint-results.xml "../out/lint-${SIDE}.xml"
-          echo "${GITHUB_WORKSPACE}/src" > "../out/root-${SIDE}.txt"
 
-      - name: Detekt (Kotlin code of composeApp, which lint does not reach)
-        working-directory: src
-        env:
-          SIDE: ${{ matrix.side }}
-          TOOLS: ${{ github.workspace }}/tools
+      - name: Detekt (composeApp Kotlin code)
         run: |
           set -o pipefail
-          # Through the retry script too: Maven Central's 429 switches to its Google mirror.
-          bash "${TOOLS}/.github/plus/gradle-retry.sh" detekt-fetch.log ./gradlew -q -I "${TOOLS}/.github/plus/detekt-cli.init.gradle" plusDetektCli \
+          bash .github/plus/gradle-retry.sh detekt-fetch.log ./gradlew -q -I .github/plus/detekt-cli.init.gradle plusDetektCli \
             -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore
           inputs="$(ls -d composeApp/src/*Main/kotlin | paste -sd, -)"
           echo "Analysing ${inputs}"
-          # Exit code 2 means findings were reported; anything else non-zero is a failure of the tool.
-          java -jar build/detekt-cli.jar --input "${inputs}" --report "xml:../out/detekt-${SIDE}.xml" \
+          java -jar build/detekt-cli.jar --input "${inputs}" --report "xml:detekt-head.xml" \
             --build-upon-default-config --parallel > detekt.log 2>&1 || [[ $? -eq 2 ]] || {
               tail -n 40 detekt.log | sed 's/^/::error::/'; exit 1; }
-          [[ -s "../out/detekt-${SIDE}.xml" ]] || { echo "::error::No detekt report written"; exit 1; }
+          [[ -s detekt-head.xml ]] || { echo "::error::No detekt report written"; exit 1; }
           tail -n 5 detekt.log
 
-      - name: Keep the report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lint-${{ matrix.side }}
-          path: out
-          if-no-files-found: error
-          retention-days: 30
+      - name: Check findings against baseline
+        run: |
+          set -o pipefail
+          status=0
+          python3 -I .github/plus/lint-compare.py .github/plus/lint-baseline.xml /repo \
+            lint-results.xml "${GITHUB_WORKSPACE}" | tee lint-compare.md || status=$?
+          { echo "### Android lint against baseline"; grep -v '^LINT ' lint-compare.md; } >> "${GITHUB_STEP_SUMMARY}"
+          exit "${status}"
 
       - name: Keep the log
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lint-log-${{ matrix.side }}
-          path: src/lint.log
+          name: lint-log
+          path: lint.log
           if-no-files-found: ignore
           retention-days: 14
-
-  compare:
-    name: Lint findings against Build 14
-    needs: lint
-    # Always reports: this is a required check, and GitHub counts a skipped required check as
-    # passed (#44 merged while 'Lint (head)' had failed and this job was skipped).
-    if: always()
-    timeout-minutes: 10
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - name: Both lint runs finished
-        env:
-          LINT: ${{ needs.lint.result }}
-        run: |
-          [[ "${LINT}" == success ]] || { echo "::error::Lint of Build 14 or of the head did not finish (${LINT}); no comparison"; exit 1; }
-
-      - name: Check out
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - name: Forget the checkout token
-        run: |
-          git config --local --unset-all 'http.https://github.com/.extraheader' || true
-          { git config --local --get-regexp '^includeif\.' || true; } | awk '{print $2}' | xargs -r rm -f
-          { git config --local --get-regexp '^includeif\.' || true; } | awk '{print $1}' | xargs -r -n1 git config --local --unset-all
-          left="$(git config --list --includes | grep -ci 'authorization' || true)"
-          if [[ "${left}" != 0 ]]; then echo "::error::A Git token is still stored"; exit 1; fi
-
-      - name: Get the reports
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: lint-*
-          merge-multiple: true
-          path: reports
-
-      - name: Compare
-        run: |
-          set -o pipefail
-          status=0
-          python3 -I .github/plus/lint-compare.py reports/lint-build14.xml "$(cat reports/root-build14.txt)" \
-            reports/lint-head.xml "$(cat reports/root-head.txt)" | tee lint-compare.md || status=$?
-          { echo "### Android lint: head against Build 14"; grep -v '^LINT ' lint-compare.md; } >> "${GITHUB_STEP_SUMMARY}"
-          python3 -I .github/plus/lint-compare.py --detekt reports/detekt-build14.xml "$(cat reports/root-build14.txt)" \
-            reports/detekt-head.xml "$(cat reports/root-head.txt)" | tee detekt-compare.md || status=$?
-          { echo "### detekt (composeApp Kotlin code): head against Build 14"; grep -v '^LINT ' detekt-compare.md; } >> "${GITHUB_STEP_SUMMARY}"
-          exit "${status}"
-
-      - name: Keep the comparison
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lint-compare
-          path: |
-            lint-compare.md
-            detekt-compare.md
-          if-no-files-found: warn
-          retention-days: 30

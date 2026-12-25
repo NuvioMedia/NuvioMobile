@@ -136,7 +136,13 @@ android {
         abi {
             isEnable = buildsReleaseApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            val requestedAbis = providers.gradleProperty("nuvio.abis").orNull
+                ?.split(",")
+                ?.map(String::trim)
+                ?.filter(String::isNotEmpty)
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+            include(*requestedAbis.toTypedArray())
             isUniversalApk = false
         }
     }

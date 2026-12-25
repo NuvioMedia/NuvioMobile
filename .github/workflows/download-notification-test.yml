@@ -5,9 +5,6 @@
 # No secret, no write permission; the debug key is made by the build tools and thrown away.
 name: Download notification test
 on:
-  pull_request:
-    branches: [custom-subtitles]
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:

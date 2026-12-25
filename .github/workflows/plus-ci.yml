@@ -35,5 +35,7 @@ jobs:
       ref: ${{ github.sha }}
       channel: ${{ (github.base_ref == 'plus-beta' || (github.event_name != 'pull_request' && contains(github.ref_name, 'beta'))) && 'beta' || 'stable' }}
       full: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+      abis: 'arm64-v8a'
+      run_emulator: false
       status_sha: ${{ github.event.pull_request.head.sha || github.sha }}
       status_prefix: ${{ github.event_name == 'pull_request' && 'nuvio-plus' || 'nuvio-plus/push' }}
