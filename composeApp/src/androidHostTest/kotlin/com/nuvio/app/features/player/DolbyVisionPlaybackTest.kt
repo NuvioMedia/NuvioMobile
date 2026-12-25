@@ -9,6 +9,10 @@ import androidx.media3.common.MimeTypes
 import com.nuvio.app.core.storage.ProfileScopedKey
 import com.nuvio.app.core.sync.decodeSyncBoolean
 import com.nuvio.app.core.sync.encodeSyncBoolean
+import com.nuvio.app.core.sync.encodeSyncInt
+import com.nuvio.app.core.sync.encodeSyncString
+import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.profiles.ProfileStorage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -45,31 +49,68 @@ class DolbyVisionPlaybackTest {
     }
 
     @Test
-    fun migratesLegacyProfileAndKeepsLevel5DeviceLocalOnSync() {
+    fun dolbyVisionSettingsStayLocalWhenOldOrEmptyProfilePayloadsArrive() {
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("nuvio_player_settings", Context.MODE_PRIVATE)
-        val other = ProfileScopedKey.of("dv7_handling_mode", 99)
-        prefs.edit().clear().putBoolean(ProfileScopedKey.of("map_dv7_to_hevc"), true)
-            .putString(other, "OFF").commit()
+        prefs.edit().clear().putBoolean(ProfileScopedKey.of("map_dv7_to_hevc"), true).commit()
         PlayerSettingsStorage.initialize(context)
+        PlayerSettingsStorage.replaceFromSyncPayload(buildJsonObject {})
         assertEquals(DolbyVisionMode.HDR10_BASE_LAYER, PlayerSettingsStorage.loadDolbyVision().mode)
-        val selected = manual.copy(convertProfile5 = true, preserveMapping = true, conversionMode = 4,
-            stripHdr10Plus = true, zeroLevel5 = true)
-        PlayerSettingsStorage.saveDolbyVision(selected)
-        assertEquals(selected, PlayerSettingsStorage.loadDolbyVision())
+
+        PlayerSettingsStorage.saveShowLoadingOverlay(true)
+        val before = PlayerSettingsStorage.exportToSyncPayload()
+        val local = manual.copy(
+            convertProfile5 = true, preserveMapping = true, conversionMode = 4,
+            stripHdr10Plus = true, zeroLevel5 = true,
+        )
+        PlayerSettingsStorage.saveDolbyVision(local)
         val payload = PlayerSettingsStorage.exportToSyncPayload()
-        assertFalse("zero_dovi_level5" in payload)
-        assertEquals(false, payload.decodeSyncBoolean("map_dv7_to_hevc"))
-        PlayerSettingsStorage.saveDolbyVision(DolbyVisionSettings())
-        PlayerSettingsStorage.replaceFromSyncPayload(payload)
-        assertEquals(selected.copy(zeroLevel5 = false), PlayerSettingsStorage.loadDolbyVision())
-        PlayerSettingsStorage.saveDolbyVision(selected)
+        assertEquals(before, payload)
+        assertTrue(payload.keys.intersect(DolbyVisionKeys.all).isEmpty())
+        assertEquals(true, payload.decodeSyncBoolean("show_loading_overlay"))
+
         PlayerSettingsStorage.replaceFromSyncPayload(buildJsonObject {
-            put("map_dv7_to_hevc", encodeSyncBoolean(true))
+            put("map_dv7_to_hevc", encodeSyncBoolean(false))
+            put("dv7_handling_mode", encodeSyncString("OFF"))
+            put("experimental_dv5_to_dv81_enabled", encodeSyncBoolean(false))
+            put("experimental_dv7_to_dv81_preserve_mapping_enabled", encodeSyncBoolean(false))
+            put("dv7_libdovi_mode_override", encodeSyncInt(0))
+            put("strip_hdr10plus_sei", encodeSyncBoolean(false))
+            put("zero_dovi_level5", encodeSyncBoolean(false))
+            put("show_loading_overlay", encodeSyncBoolean(false))
         })
-        assertEquals(DolbyVisionSettings(mode = DolbyVisionMode.HDR10_BASE_LAYER, zeroLevel5 = true),
-            PlayerSettingsStorage.loadDolbyVision())
-        assertEquals("OFF", prefs.getString(other, null))
+        assertEquals(local, PlayerSettingsStorage.loadDolbyVision())
+        assertEquals(false, PlayerSettingsStorage.loadShowLoadingOverlay())
+        PlayerSettingsStorage.replaceFromSyncPayload(buildJsonObject {})
+        assertEquals(local, PlayerSettingsStorage.loadDolbyVision())
+    }
+
+    @Test
+    fun switchingProfilesRestoresOnlyThatProfilesLocalDolbyVisionSettings() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("nuvio_player_settings", Context.MODE_PRIVATE).edit().clear().commit()
+        PlayerSettingsStorage.initialize(context)
+        ProfileStorage.initialize(context)
+        val original = ProfileRepository.activeProfileId
+        val first = manual.copy(convertProfile5 = true, conversionMode = 2, zeroLevel5 = true)
+        val second = DolbyVisionSettings(mode = DolbyVisionMode.HDR10_PLUS)
+        try {
+            ProfileRepository.selectProfile(1)
+            PlayerSettingsRepository.setDolbyVision(first)
+            ProfileRepository.selectProfile(2)
+            PlayerSettingsStorage.replaceFromSyncPayload(buildJsonObject {
+                put("map_dv7_to_hevc", encodeSyncBoolean(true))
+            })
+            assertEquals(DolbyVisionSettings(), PlayerSettingsStorage.loadDolbyVision())
+            PlayerSettingsRepository.setDolbyVision(second)
+            ProfileRepository.selectProfile(1)
+            assertEquals(first, PlayerSettingsRepository.uiState.value.dolbyVision)
+            ProfileRepository.selectProfile(2)
+            assertEquals(second, PlayerSettingsRepository.uiState.value.dolbyVision)
+        } finally {
+            ProfileRepository.selectProfile(original)
+            PlayerSettingsRepository.clearLocalState()
+        }
     }
 
     @Test
@@ -251,9 +292,7 @@ class DolbyVisionPlaybackTest {
     }
 
     @Test
-    fun hdr10PlusModeSurvivesSyncAndRequiresPqInAuto() {
-        val stored = buildJsonObject { DolbyVisionSync.export(this, plus) }
-        assertEquals(plus, DolbyVisionSync.read(stored))
+    fun hdr10PlusModeLoadsFromLocalStorageAndRequiresPqInAuto() {
         assertEquals(DolbyVisionMode.HDR10_PLUS, DolbyVisionMode.fromStored("HDR10_PLUS", true))
         assertEquals(DoviBridge.STRIP_DV, resolve(auto = DolbyVisionMode.HDR10_BASE_LAYER).flags)
         assertFalse(resolve("dvhe.08.06").strip)

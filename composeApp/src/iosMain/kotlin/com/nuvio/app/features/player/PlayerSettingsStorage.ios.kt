@@ -176,12 +176,6 @@ actual object PlayerSettingsStorage {
         centerMixLevelDbKey,
         nightModeKey,
         decoderPriorityKey,
-        DolbyVisionSync.LEGACY_HEVC,
-        DolbyVisionSync.MODE,
-        DolbyVisionSync.PROFILE5,
-        DolbyVisionSync.MAPPING,
-        DolbyVisionSync.CONVERSION,
-        DolbyVisionSync.STRIP_HDR10_PLUS,
         tunnelingEnabledKey,
         streamAutoPlayModeKey,
         streamAutoPlaySourceKey,
@@ -855,32 +849,33 @@ actual object PlayerSettingsStorage {
         NSUserDefaults.standardUserDefaults.setInteger(priority.toLong(), forKey = ProfileScopedKey.of(decoderPriorityKey))
     }
 
-    // Preserve Android playback options when the same profile syncs through iOS.
     actual fun loadDolbyVision(): DolbyVisionSettings {
         val defaults = NSUserDefaults.standardUserDefaults
-        val conversionKey = ProfileScopedKey.of(DolbyVisionSync.CONVERSION)
+        val conversionKey = ProfileScopedKey.of(DolbyVisionKeys.CONVERSION)
         return DolbyVisionSettings(
             mode = DolbyVisionMode.fromStored(
-                defaults.stringForKey(ProfileScopedKey.of(DolbyVisionSync.MODE)),
-                defaults.boolForKey(ProfileScopedKey.of(DolbyVisionSync.LEGACY_HEVC)),
+                defaults.stringForKey(ProfileScopedKey.of(DolbyVisionKeys.MODE)),
+                defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.LEGACY_HEVC)),
             ),
-            convertProfile5 = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionSync.PROFILE5)),
-            preserveMapping = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionSync.MAPPING)),
+            convertProfile5 = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.PROFILE5)),
+            preserveMapping = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.MAPPING)),
             conversionMode = defaults.objectForKey(conversionKey)?.let {
                 defaults.integerForKey(conversionKey).toInt().takeIf { it in 0..4 }
             } ?: -1,
-            stripHdr10Plus = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionSync.STRIP_HDR10_PLUS)),
+            stripHdr10Plus = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.STRIP_HDR10_PLUS)),
+            zeroLevel5 = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.ZERO_LEVEL_5)),
         )
     }
 
     actual fun saveDolbyVision(value: DolbyVisionSettings) {
         val defaults = NSUserDefaults.standardUserDefaults
-        defaults.setObject(value.mode.name, forKey = ProfileScopedKey.of(DolbyVisionSync.MODE))
-        defaults.setBool(value.mode == DolbyVisionMode.HDR10_BASE_LAYER, forKey = ProfileScopedKey.of(DolbyVisionSync.LEGACY_HEVC))
-        defaults.setBool(value.convertProfile5, forKey = ProfileScopedKey.of(DolbyVisionSync.PROFILE5))
-        defaults.setBool(value.preserveMapping, forKey = ProfileScopedKey.of(DolbyVisionSync.MAPPING))
-        defaults.setInteger(value.conversionMode.toLong(), forKey = ProfileScopedKey.of(DolbyVisionSync.CONVERSION))
-        defaults.setBool(value.stripHdr10Plus, forKey = ProfileScopedKey.of(DolbyVisionSync.STRIP_HDR10_PLUS))
+        defaults.setObject(value.mode.name, forKey = ProfileScopedKey.of(DolbyVisionKeys.MODE))
+        defaults.setBool(value.mode == DolbyVisionMode.HDR10_BASE_LAYER, forKey = ProfileScopedKey.of(DolbyVisionKeys.LEGACY_HEVC))
+        defaults.setBool(value.convertProfile5, forKey = ProfileScopedKey.of(DolbyVisionKeys.PROFILE5))
+        defaults.setBool(value.preserveMapping, forKey = ProfileScopedKey.of(DolbyVisionKeys.MAPPING))
+        defaults.setInteger(value.conversionMode.toLong(), forKey = ProfileScopedKey.of(DolbyVisionKeys.CONVERSION))
+        defaults.setBool(value.stripHdr10Plus, forKey = ProfileScopedKey.of(DolbyVisionKeys.STRIP_HDR10_PLUS))
+        defaults.setBool(value.zeroLevel5, forKey = ProfileScopedKey.of(DolbyVisionKeys.ZERO_LEVEL_5))
     }
 
     actual fun loadTunnelingEnabled(): Boolean? {
@@ -1413,11 +1408,6 @@ actual object PlayerSettingsStorage {
         loadCenterMixLevelDb()?.let { put(centerMixLevelDbKey, encodeSyncInt(it)) }
         loadNightMode()?.let { put(nightModeKey, encodeSyncString(it)) }
         loadDecoderPriority()?.let { put(decoderPriorityKey, encodeSyncInt(it)) }
-        if (NSUserDefaults.standardUserDefaults.objectForKey(ProfileScopedKey.of(DolbyVisionSync.MODE)) != null ||
-            NSUserDefaults.standardUserDefaults.objectForKey(ProfileScopedKey.of(DolbyVisionSync.LEGACY_HEVC)) != null
-        ) {
-            DolbyVisionSync.export(this, loadDolbyVision())
-        }
         loadTunnelingEnabled()?.let { put(tunnelingEnabledKey, encodeSyncBoolean(it)) }
         loadStreamAutoPlayMode()?.let { put(streamAutoPlayModeKey, encodeSyncString(it)) }
         loadStreamAutoPlaySource()?.let { put(streamAutoPlaySourceKey, encodeSyncString(it)) }
@@ -1517,7 +1507,6 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncInt(centerMixLevelDbKey)?.let(::saveCenterMixLevelDb)
         payload.decodeSyncString(nightModeKey)?.let(::saveNightMode)
         payload.decodeSyncInt(decoderPriorityKey)?.let(::saveDecoderPriority)
-        DolbyVisionSync.read(payload)?.let(::saveDolbyVision)
         payload.decodeSyncBoolean(tunnelingEnabledKey)?.let(::saveTunnelingEnabled)
         payload.decodeSyncString(streamAutoPlayModeKey)?.let(::saveStreamAutoPlayMode)
         payload.decodeSyncString(streamAutoPlaySourceKey)?.let(::saveStreamAutoPlaySource)

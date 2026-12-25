@@ -1,14 +1,5 @@
 package com.nuvio.app.features.player
 
-import com.nuvio.app.core.sync.decodeSyncBoolean
-import com.nuvio.app.core.sync.decodeSyncInt
-import com.nuvio.app.core.sync.decodeSyncString
-import com.nuvio.app.core.sync.encodeSyncBoolean
-import com.nuvio.app.core.sync.encodeSyncInt
-import com.nuvio.app.core.sync.encodeSyncString
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
-
 enum class DolbyVisionMode {
     AUTO, HDR10_BASE_LAYER, DV81_LIBDOVI, HDR10_PLUS, STRIP_DV, OFF;
 
@@ -34,32 +25,16 @@ data class DolbyVisionSettings(
     )
 }
 
-// Both platforms sync the same profile settings. L5 stays on the device with the affected display.
-internal object DolbyVisionSync {
+// Keep the original per-profile preference names so upgrades retain this device's choices.
+// Older mobile builds also wrote these keys to the profile settings blob.
+internal object DolbyVisionKeys {
     const val LEGACY_HEVC = "map_dv7_to_hevc"
     const val MODE = "dv7_handling_mode"
     const val PROFILE5 = "experimental_dv5_to_dv81_enabled"
     const val MAPPING = "experimental_dv7_to_dv81_preserve_mapping_enabled"
     const val CONVERSION = "dv7_libdovi_mode_override"
     const val STRIP_HDR10_PLUS = "strip_hdr10plus_sei"
+    const val ZERO_LEVEL_5 = "zero_dovi_level5"
 
-    fun export(target: JsonObjectBuilder, settings: DolbyVisionSettings) {
-        target.put(LEGACY_HEVC, encodeSyncBoolean(settings.mode == DolbyVisionMode.HDR10_BASE_LAYER))
-        target.put(MODE, encodeSyncString(settings.mode.name))
-        target.put(PROFILE5, encodeSyncBoolean(settings.convertProfile5))
-        target.put(MAPPING, encodeSyncBoolean(settings.preserveMapping))
-        target.put(CONVERSION, encodeSyncInt(settings.conversionMode))
-        target.put(STRIP_HDR10_PLUS, encodeSyncBoolean(settings.stripHdr10Plus))
-    }
-
-    fun read(payload: JsonObject): DolbyVisionSettings? {
-        if (MODE !in payload && LEGACY_HEVC !in payload) return null
-        return DolbyVisionSettings(
-            mode = DolbyVisionMode.fromStored(payload.decodeSyncString(MODE), payload.decodeSyncBoolean(LEGACY_HEVC) == true),
-            convertProfile5 = payload.decodeSyncBoolean(PROFILE5) == true,
-            preserveMapping = payload.decodeSyncBoolean(MAPPING) == true,
-            conversionMode = payload.decodeSyncInt(CONVERSION)?.takeIf { it in 0..4 } ?: -1,
-            stripHdr10Plus = payload.decodeSyncBoolean(STRIP_HDR10_PLUS) == true,
-        )
-    }
+    val all = setOf(LEGACY_HEVC, MODE, PROFILE5, MAPPING, CONVERSION, STRIP_HDR10_PLUS, ZERO_LEVEL_5)
 }
