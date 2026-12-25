@@ -6,6 +6,7 @@ import com.nuvio.app.core.sync.ProfileSettingsSync
 import com.nuvio.app.core.tracking.ensureTrackingProvidersRegistered
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.catalog.CatalogRepository
+import com.nuvio.app.features.cloud.CloudLibraryRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.debrid.DebridSettingsRepository
@@ -82,7 +83,6 @@ internal object LocalAccountDataCleaner {
         TrackingSettingsRepository.clearLocalState()
         PlayerSettingsRepository.clearLocalState()
         StreamBadgeSettingsRepository.clearLocalState()
-        DebridSettingsRepository.clearLocalState()
         P2pSettingsRepository.clearLocalState()
         UsenetRepository.clearLocalState()
         CatalogRepository.clear()
@@ -99,6 +99,8 @@ internal object LocalAccountDataCleaner {
         try {
             wipeStorage()
         } finally {
+            DebridSettingsRepository.clearLocalState()
+            CloudLibraryRepository.clearLocalState()
             ContinueWatchingEnrichmentCache.clearLocalState()
         }
     }
