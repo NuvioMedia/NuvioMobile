@@ -26,7 +26,13 @@ data class DolbyVisionSettings(
     val conversionMode: Int = -1,
     val stripHdr10Plus: Boolean = false,
     val zeroLevel5: Boolean = false,
-)
+) {
+    // Like TV, keep the two switches but discard the advanced override when leaving DV8.1.
+    internal fun withMode(selected: DolbyVisionMode) = copy(
+        mode = selected,
+        conversionMode = if (mode == selected && selected == DolbyVisionMode.DV81_LIBDOVI) conversionMode else -1,
+    )
+}
 
 // Both platforms sync the same profile settings. L5 stays on the device with the affected display.
 internal object DolbyVisionSync {

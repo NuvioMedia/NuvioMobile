@@ -20,57 +20,52 @@ private val modeLabels = mapOf(
     DolbyVisionMode.OFF to (Res.string.dv7_mode_off to Res.string.dv7_mode_off_desc),
 )
 
+// The bundled libdovi 3.3.2 C API uses 3 for static 8.4 and 4 for preserved mapping.
 private val conversionLabels = mapOf(
-    -1 to Res.string.dv_conversion_default,
-    0 to Res.string.dv_conversion_copy,
-    1 to Res.string.dv_conversion_mel,
-    2 to Res.string.dv_conversion_81,
-    3 to Res.string.dv_conversion_84,
-    4 to Res.string.dv_conversion_mapping,
+    -1 to (Res.string.dv_conversion_default to Res.string.dv_conversion_default_desc),
+    0 to (Res.string.dv_conversion_copy to Res.string.dv_conversion_copy_desc),
+    1 to (Res.string.dv_conversion_mel to Res.string.dv_conversion_mel_desc),
+    2 to (Res.string.dv_conversion_81 to Res.string.dv_conversion_81_desc),
+    3 to (Res.string.dv_conversion_84 to Res.string.dv_conversion_84_desc),
+    4 to (Res.string.dv_conversion_mapping to Res.string.dv_conversion_mapping_desc),
 )
 
 @Composable
 internal fun DolbyVisionSettingsSection(isTablet: Boolean, dv: DolbyVisionSettings, enabled: Boolean) {
-    var showMode by remember { mutableStateOf(false) }
-    var showConversion by remember { mutableStateOf(false) }
+    var showMode by remember(enabled) { mutableStateOf(false) }
+    val manual = dv.mode == DolbyVisionMode.DV81_LIBDOVI
+    val mappingOverridden = manual && dv.conversionMode != -1
     val update = PlayerSettingsRepository::setDolbyVision
-    SettingsSection(title = stringResource(Res.string.dv7_handling_title), isTablet = isTablet) {
+    SettingsSection(title = stringResource(Res.string.playback_dv_hdr_label), isTablet = isTablet) {
         SettingsGroup(isTablet = isTablet) {
             SettingsNavigationRow(
-                title = stringResource(Res.string.dv_mode),
+                title = stringResource(Res.string.dv7_handling_title),
                 description = stringResource(modeLabels.getValue(dv.mode).first),
                 enabled = enabled,
                 isTablet = isTablet,
                 onClick = { showMode = true },
             )
-            if (dv.mode == DolbyVisionMode.DV81_LIBDOVI) {
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.dv5_conversion),
-                    description = stringResource(Res.string.dv5_conversion_desc),
-                    checked = dv.convertProfile5,
-                    enabled = enabled,
-                    isTablet = isTablet,
-                    onCheckedChange = { update(dv.copy(convertProfile5 = it)) },
-                )
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.dv_preserve_mapping),
-                    description = stringResource(Res.string.dv_preserve_mapping_desc),
-                    checked = dv.preserveMapping,
-                    enabled = enabled && dv.conversionMode == -1,
-                    isTablet = isTablet,
-                    onCheckedChange = { update(dv.copy(preserveMapping = it)) },
-                )
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsNavigationRow(
-                    title = stringResource(Res.string.dv_conversion_override),
-                    description = stringResource(conversionLabels.getValue(dv.conversionMode)),
-                    enabled = enabled,
-                    isTablet = isTablet,
-                    onClick = { showConversion = true },
-                )
-            }
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsSwitchRow(
+                title = stringResource(Res.string.dv_preserve_mapping),
+                description = stringResource(
+                    if (mappingOverridden) Res.string.dv_preserve_mapping_override_desc
+                    else Res.string.dv_preserve_mapping_desc,
+                ),
+                checked = if (mappingOverridden) dv.conversionMode == 4 else manual && dv.preserveMapping,
+                enabled = enabled && manual && !mappingOverridden,
+                isTablet = isTablet,
+                onCheckedChange = { update(dv.copy(preserveMapping = it)) },
+            )
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsSwitchRow(
+                title = stringResource(Res.string.dv5_conversion),
+                description = stringResource(Res.string.dv5_conversion_desc),
+                checked = manual && dv.convertProfile5,
+                enabled = enabled && manual,
+                isTablet = isTablet,
+                onCheckedChange = { update(dv.copy(convertProfile5 = it)) },
+            )
             SettingsGroupDivider(isTablet = isTablet)
             SettingsSwitchRow(
                 title = stringResource(Res.string.dv_zero_l5),
@@ -94,25 +89,48 @@ internal fun DolbyVisionSettingsSection(isTablet: Boolean, dv: DolbyVisionSettin
     if (showMode) {
         SettingsChoiceDialog(
             title = stringResource(Res.string.dv7_handling_title),
+            message = stringResource(Res.string.dv7_handling_dialog_subtitle),
             options = DolbyVisionMode.entries,
             selected = dv.mode,
             label = { stringResource(modeLabels.getValue(it).first) },
             description = { stringResource(modeLabels.getValue(it).second) },
             onSelect = {
-                update(dv.copy(mode = it))
+                update(dv.withMode(it))
                 showMode = false
             },
             onDismiss = { showMode = false },
         )
     }
+}
+
+@Composable
+internal fun DolbyVisionAdvancedSection(isTablet: Boolean, dv: DolbyVisionSettings, enabled: Boolean) {
+    val manual = dv.mode == DolbyVisionMode.DV81_LIBDOVI
+    val selected = if (manual) dv.conversionMode else -1
+    var showConversion by remember(manual, enabled) { mutableStateOf(false) }
+    SettingsSection(title = stringResource(Res.string.dv_diagnostics), isTablet = isTablet) {
+        SettingsGroup(isTablet = isTablet) {
+            SettingsNavigationRow(
+                title = stringResource(Res.string.dv_conversion_override),
+                description = stringResource(
+                    if (manual) conversionLabels.getValue(selected).first else Res.string.dv_conversion_disabled,
+                ),
+                enabled = enabled && manual,
+                isTablet = isTablet,
+                onClick = { showConversion = true },
+            )
+        }
+    }
     if (showConversion) {
         SettingsChoiceDialog(
             title = stringResource(Res.string.dv_conversion_override),
+            message = stringResource(Res.string.dv_conversion_override_desc),
             options = conversionLabels.keys.toList(),
-            selected = dv.conversionMode,
-            label = { stringResource(conversionLabels.getValue(it)) },
+            selected = selected,
+            label = { stringResource(conversionLabels.getValue(it).first) },
+            description = { stringResource(conversionLabels.getValue(it).second) },
             onSelect = {
-                update(dv.copy(conversionMode = it))
+                PlayerSettingsRepository.setDolbyVision(dv.copy(conversionMode = it))
                 showConversion = false
             },
             onDismiss = { showConversion = false },

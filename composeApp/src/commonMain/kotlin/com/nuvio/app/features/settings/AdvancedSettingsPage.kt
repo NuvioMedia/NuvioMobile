@@ -22,9 +22,12 @@ import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.calendar.CalendarRepository
+import com.nuvio.app.features.player.AndroidPlaybackEngine
+import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.isIos
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
@@ -141,6 +144,17 @@ internal fun LazyListScope.advancedSettingsContent(
                         }
                     },
                 )
+            }
+        }
+    }
+    if (!isIos) {
+        item {
+            val settings by remember {
+                PlayerSettingsRepository.ensureLoaded()
+                PlayerSettingsRepository.uiState
+            }.collectAsStateWithLifecycle()
+            if (settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv) {
+                DolbyVisionAdvancedSection(isTablet, settings.dolbyVision, enabled = !settings.externalPlayerEnabled)
             }
         }
     }

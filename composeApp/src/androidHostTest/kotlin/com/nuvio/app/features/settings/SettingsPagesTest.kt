@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.player.AndroidPlaybackEngine
+import com.nuvio.app.features.player.DolbyVisionMode
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsUiState
@@ -178,6 +180,71 @@ class SettingsPagesTest {
     }
 
     @Test
+    fun dolbyVisionKeepsManualSwitchesVisibleAndResetsOnlyTheAdvancedOverride() {
+        val advanced = mutableStateOf(false)
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    if (advanced.value) advancedSettingsContent(isTablet = false, rememberLastProfileEnabled = false)
+                    else playbackSettingsContent(false, SettingsPage.PlaybackVideo) {}
+                }
+            }
+        }
+        fun row(label: String) = compose.onNodeWithText(label).performScrollTo()
+        val mapping = "Preserve DV mapping (DV7 to DV8.1)"
+        val dv5 = "DV8.1 compatibility for DV5"
+        val conversion = "libdovi conversion mode"
+        row(mapping).assertIsNotEnabled()
+        row(dv5).assertIsNotEnabled()
+        compose.onNodeWithText(conversion).assertDoesNotExist()
+        row("Dolby Vision handling").performClick()
+        compose.onNodeWithText("Convert to DV8.1").performClick()
+        row(mapping).assertIsEnabled().performClick()
+        row(dv5).assertIsEnabled().performClick()
+        compose.runOnIdle { advanced.value = true }
+        row(conversion).performClick()
+        compose.onNodeWithText("2 · Profile 8.1").performClick()
+        compose.runOnIdle {
+            assertEquals(2, PlayerSettingsStorage.loadDolbyVision().conversionMode)
+            advanced.value = false
+        }
+        row(mapping).assertIsNotEnabled()
+        row(dv5).assertIsEnabled()
+        row("Dolby Vision handling").performClick()
+        compose.onNodeWithText("Auto (recommended)").performClick()
+        row(dv5).assertIsNotEnabled()
+        compose.runOnIdle {
+            val saved = PlayerSettingsStorage.loadDolbyVision()
+            assertEquals(DolbyVisionMode.AUTO, saved.mode)
+            assertEquals(-1, saved.conversionMode)
+            assertTrue(saved.convertProfile5 && saved.preserveMapping)
+            advanced.value = true
+        }
+        row(conversion).assertIsNotEnabled()
+    }
+
+    @Test
+    fun tabletDolbyVisionControlsRespectExternalPlaybackAndLibmpv() {
+        PlayerSettingsRepository.setExternalPlayerEnabled(true)
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    playbackSettingsContent(true, SettingsPage.PlaybackVideo) {}
+                }
+            }
+        }
+        compose.onNodeWithText("Dolby Vision handling").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Remove HDR10+ metadata").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle {
+            PlayerSettingsRepository.setExternalPlayerEnabled(false)
+            PlayerSettingsRepository.setAndroidPlaybackEngine(AndroidPlaybackEngine.Auto)
+        }
+        compose.onNodeWithText("Dolby Vision handling").performScrollTo().assertIsEnabled()
+        compose.runOnIdle { PlayerSettingsRepository.setAndroidPlaybackEngine(AndroidPlaybackEngine.Libmpv) }
+        compose.onNodeWithText("Dolby Vision handling").assertDoesNotExist()
+    }
+
+    @Test
     fun subtitleRenderModePersistsAndRespectsTunneledPlayback() {
         PlayerSettingsRepository.setUseLibass(true)
         compose.setContent {
@@ -238,6 +305,8 @@ class SettingsPagesTest {
                 "playback-auto-switch-engine" to SettingsPage.PlaybackPlayer,
                 "playback-libass-render-mode" to SettingsPage.PlaybackSubtitles,
                 "playback-custom-buffers" to SettingsPage.PlaybackBuffer,
+                "playback-dv-mapping" to SettingsPage.PlaybackVideo,
+                "dv-conversion" to SettingsPage.Advanced,
                 "liquid-glass" to SettingsPage.Layout,
                 "navigation-bar" to SettingsPage.Layout,
                 "app-icon" to SettingsPage.Appearance,
@@ -253,6 +322,7 @@ class SettingsPagesTest {
         }
         compose.runOnIdle {
             assertTrue(entries.none { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackBuffer) })
+            assertTrue(entries.none { it.key == "dv-conversion" || it.key == "playback-dv5" })
             assertTrue(entries.any { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackVideo) })
         }
     }
