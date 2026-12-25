@@ -270,6 +270,7 @@ fun DownloadsScreen(
                 } else {
                     selectedShowTitle ?: stringResource(Res.string.downloads_show_downloads)
                 },
+                titleStyle = MaterialTheme.typography.headlineMedium,
                 onBack = {
                     if (selectedShowId != null) {
                         onBackFromShow?.invoke() ?: run { selectedShowId = null }
@@ -285,6 +286,11 @@ fun DownloadsScreen(
                         Icon(
                             imageVector = Icons.Rounded.CreateNewFolder,
                             contentDescription = stringResource(Res.string.downloads_import_action),
+                            tint = if (!activeBusy) {
+                                MaterialTheme.nuvio.colors.textPrimary
+                            } else {
+                                MaterialTheme.nuvio.colors.textMuted
+                            },
                         )
                     }
                     IconButton(
@@ -297,6 +303,7 @@ fun DownloadsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Folder,
                             contentDescription = stringResource(Res.string.downloads_open_directory),
+                            tint = MaterialTheme.nuvio.colors.textPrimary,
                         )
                     }
                 },
