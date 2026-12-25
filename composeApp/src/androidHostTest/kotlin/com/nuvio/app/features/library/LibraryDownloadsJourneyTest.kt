@@ -290,6 +290,9 @@ class LibraryDownloadsJourneyTest {
         compose.waitForIdle()
         compose.onNodeWithText("Delete Film Two?").assertIsDisplayed()
         compose.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            DownloadsRepository.uiState.value.items.none { it.id == "film-two" }
+        }
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()

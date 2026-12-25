@@ -125,6 +125,7 @@ internal fun DownloadedShowRow(
     sizeBytes: Long,
     downloadingCount: Int,
     onOpen: () -> Unit,
+    onOpenActions: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     DownloadRow(
@@ -138,19 +139,22 @@ internal fun DownloadedShowRow(
             formatBytes(sizeBytes),
         ).joinToString(DownloadTextSeparator),
         onClick = onOpen,
-        onLongClick = null,
+        onLongClick = onOpenActions,
         footer = {
             if (downloadingCount > 0) {
                 StatusText(text = stringResource(Res.string.downloads_downloading_count, downloadingCount))
             }
         },
         trailing = {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = tokens.colors.textMuted,
-                modifier = Modifier.padding(horizontal = NuvioTokens.Space.s12),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onOpenActions != null) MoreActionsButton(onClick = onOpenActions)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = tokens.colors.textMuted,
+                    modifier = Modifier.padding(end = NuvioTokens.Space.s12),
+                )
+            }
         },
     )
 }

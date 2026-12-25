@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Schedule
@@ -51,6 +52,7 @@ import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.nuvioCardDepth
 import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
+import com.nuvio.app.features.downloads.ActiveDownloadRow
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadStatus
 import com.nuvio.app.features.downloads.DownloadTextSeparator
@@ -160,6 +162,11 @@ internal fun LazyListScope.libraryDownloadsContent(
     onSettingsClick: () -> Unit,
     onEntryClick: (LibraryDownloadEntry) -> Unit,
     onEntryLongClick: (LibraryDownloadEntry) -> Unit,
+    activeDownloads: List<DownloadItem> = emptyList(),
+    speeds: Map<String, Long> = emptyMap(),
+    onToggleTransfer: (DownloadItem) -> Unit = {},
+    onItemActions: (DownloadItem) -> Unit = {},
+    groupByMediaType: Boolean = false,
 ) {
     item(key = "library-downloads-summary") {
         LibraryDownloadsSummary(
@@ -169,6 +176,38 @@ internal fun LazyListScope.libraryDownloadsContent(
             onSettingsClick = onSettingsClick,
             modifier = libraryContentTransitionModifier().padding(horizontal = 16.dp),
         )
+    }
+    if (activeDownloads.isNotEmpty()) {
+        item(key = "library-downloads-active-header") {
+            LibraryDownloadsGroupHeader(
+                label = stringResource(
+                    Res.string.library_downloads_group_header,
+                    stringResource(Res.string.downloads_section_active),
+                    activeDownloads.size,
+                ),
+                modifier = libraryContentTransitionModifier().padding(horizontal = 16.dp),
+            )
+        }
+        items(
+            items = activeDownloads,
+            key = { item -> "library-active:${item.id}" },
+        ) { item ->
+            Surface(
+                modifier = libraryContentTransitionModifier()
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                ActiveDownloadRow(
+                    item = item,
+                    speedBytesPerSecond = speeds[item.id],
+                    inShowPage = false,
+                    onToggle = { onToggleTransfer(item) },
+                    onOpenActions = { onItemActions(item) },
+                )
+            }
+        }
     }
     seasonQueueContent(entries = queue, holds = holds, showPauseAll = false)
     if (entries.isEmpty()) {
@@ -196,9 +235,68 @@ internal fun LazyListScope.libraryDownloadsContent(
         }
         return
     }
+    val movieEntries = if (groupByMediaType) entries.filterNot { it.isSeries } else emptyList()
+    val seriesEntries = if (groupByMediaType) entries.filter { it.isSeries } else emptyList()
+    if (groupByMediaType && movieEntries.isNotEmpty() && seriesEntries.isNotEmpty()) {
+        libraryDownloadPosterGrid(
+            sectionKey = "movies",
+            sectionEntries = movieEntries,
+            columns = columns,
+            headerLabel = {
+                stringResource(
+                    Res.string.library_downloads_group_header,
+                    stringResource(Res.string.library_media_movies),
+                    movieEntries.size,
+                )
+            },
+            onEntryClick = onEntryClick,
+            onEntryLongClick = onEntryLongClick,
+        )
+        libraryDownloadPosterGrid(
+            sectionKey = "series",
+            sectionEntries = seriesEntries,
+            columns = columns,
+            headerLabel = {
+                stringResource(
+                    Res.string.library_downloads_group_header,
+                    stringResource(Res.string.library_media_series),
+                    seriesEntries.size,
+                )
+            },
+            onEntryClick = onEntryClick,
+            onEntryLongClick = onEntryLongClick,
+        )
+    } else {
+        libraryDownloadPosterGrid(
+            sectionKey = "all",
+            sectionEntries = entries,
+            columns = columns,
+            headerLabel = null,
+            onEntryClick = onEntryClick,
+            onEntryLongClick = onEntryLongClick,
+        )
+    }
+}
+
+private fun LazyListScope.libraryDownloadPosterGrid(
+    sectionKey: String,
+    sectionEntries: List<LibraryDownloadEntry>,
+    columns: Int,
+    headerLabel: (@Composable () -> String)?,
+    onEntryClick: (LibraryDownloadEntry) -> Unit,
+    onEntryLongClick: (LibraryDownloadEntry) -> Unit,
+) {
+    if (headerLabel != null) {
+        item(key = "library-downloads-header-$sectionKey") {
+            LibraryDownloadsGroupHeader(
+                label = headerLabel(),
+                modifier = libraryContentTransitionModifier().padding(horizontal = 16.dp),
+            )
+        }
+    }
     items(
-        items = entries.chunked(columns),
-        key = { row -> "library-downloads:${row.first().key}" },
+        items = sectionEntries.chunked(columns),
+        key = { row -> "library-downloads:$sectionKey:${row.first().key}" },
     ) { row ->
         Row(
             modifier = libraryContentTransitionModifier()
@@ -218,6 +316,19 @@ internal fun LazyListScope.libraryDownloadsContent(
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
+}
+
+@Composable
+private fun LibraryDownloadsGroupHeader(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+    )
 }
 
 @Composable
@@ -326,8 +437,26 @@ private fun DownloadPosterTile(
                 PosterBadge(
                     icon = badge,
                     tint = if (state == DownloadStatus.Failed) MaterialTheme.colorScheme.error else Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                 )
+            }
+            IconButton(
+                onClick = onLongClick,
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(Res.string.details_actions_menu_label),
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
             if (state == DownloadStatus.Downloading || state == DownloadStatus.Paused) {
                 Box(

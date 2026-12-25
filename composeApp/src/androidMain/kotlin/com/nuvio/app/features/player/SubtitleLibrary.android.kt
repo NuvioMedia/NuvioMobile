@@ -1,12 +1,27 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.downloads.DownloadSubtitles
@@ -86,17 +101,127 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
         val video = selected
         if (video == null) {
             var query by remember { mutableStateOf("") }
+            var mediaFilter by remember { mutableIntStateOf(0) }
+            val trimmed = query.trim()
+            val filtered = remember(catalog, trimmed, mediaFilter) {
+                catalog.filter { item ->
+                    val matchesType = when (mediaFilter) {
+                        1 -> item.season == null || item.episode == null
+                        2 -> item.season != null && item.episode != null
+                        else -> true
+                    }
+                    matchesType && (trimmed.isEmpty() || item.label.contains(trimmed, ignoreCase = true))
+                }
+            }
             AlertDialog(
                 onDismissRequest = { open = false },
-                title = { Text(stringResource(Res.string.plus_library)) },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Subtitles,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(stringResource(Res.string.plus_library))
+                    }
+                },
                 text = {
-                    Column {
-                        OutlinedTextField(query, { query = it }, singleLine = true,
-                            label = { Text(stringResource(Res.string.plus_find)) })
-                        if (catalog.isEmpty()) Text(stringResource(Res.string.plus_empty))
-                        LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                            items(catalog.filter { it.label.contains(query.trim(), true) }) { row ->
-                                TextButton(onClick = { selected = row }) { Text(row.label) }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                            },
+                            label = { Text(stringResource(Res.string.plus_find)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (catalog.any { it.season == null } && catalog.any { it.season != null }) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = mediaFilter == 0,
+                                    onClick = { mediaFilter = 0 },
+                                    label = { Text(stringResource(Res.string.library_media_all)) },
+                                )
+                                FilterChip(
+                                    selected = mediaFilter == 1,
+                                    onClick = { mediaFilter = 1 },
+                                    label = { Text(stringResource(Res.string.library_media_movies)) },
+                                )
+                                FilterChip(
+                                    selected = mediaFilter == 2,
+                                    onClick = { mediaFilter = 2 },
+                                    label = { Text(stringResource(Res.string.library_media_series)) },
+                                )
+                            }
+                        }
+                        if (filtered.isEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (catalog.isEmpty()) Res.string.subtitle_library_empty_hint else Res.string.plus_empty,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.heightIn(max = 380.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(filtered, key = { "${it.target.profileId}:${it.target.parentMetaId}:${it.target.videoId}" }) { row ->
+                                    val isEpisode = row.season != null && row.episode != null
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { selected = row },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isEpisode) Icons.Rounded.Tv else Icons.Rounded.Movie,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Text(
+                                                    text = row.name,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (isEpisode) {
+                                                    Text(
+                                                        text = "S${row.season} · E${row.episode}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -226,49 +351,194 @@ private fun LibraryDetails(
     if (pending != null) {
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(pending.name) },
+            title = { Text(pending.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = { Text(stringResource(Res.string.plus_remove_copy)) },
-            confirmButton = { TextButton(onClick = { confirm = null; remove(pending) }) { Text(stringResource(Res.string.action_delete)) } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) } },
+            confirmButton = {
+                TextButton(onClick = { confirm = null; remove(pending) }) {
+                    Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) }
+            },
         )
     } else AlertDialog(
         onDismissRequest = { if (!busy) close() },
-        title = { Text(video.label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(video.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (video.season != null && video.episode != null) {
+                    Text(
+                        text = "S${video.season} · E${video.episode}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
         text = {
-            Column {
-                if (error) Text(stringResource(Res.string.subtitle_load_from_device_failed), color = MaterialTheme.colorScheme.error)
-                if (busy) LinearProgressIndicator()
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    item {
-                        if (uri != null || season != null) TextButton(enabled = !busy, onClick = { editing = true }) {
-                            Text(stringResource(Res.string.subtitle_improve))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (error) {
+                    Text(
+                        text = stringResource(Res.string.subtitle_load_from_device_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (uri != null || season != null || pickFile != null || addSeason != null) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (uri != null || season != null) {
+                            FilledTonalButton(
+                                enabled = !busy,
+                                onClick = { editing = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(Res.string.subtitle_improve))
+                            }
                         }
-                        if (pickFile != null) TextButton(enabled = !busy, onClick = pickFile) { Text(stringResource(Res.string.subtitle_load_from_device)) }
-                        if (addSeason != null) TextButton(enabled = !busy, onClick = addSeason) { Text(stringResource(Res.string.personal_subtitle_import)) }
-                        if (rows.isEmpty()) Text(stringResource(Res.string.plus_no_copies))
+                        if (pickFile != null) {
+                            OutlinedButton(
+                                enabled = !busy,
+                                onClick = pickFile,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(Res.string.subtitle_load_from_device))
+                            }
+                        }
+                        if (addSeason != null) {
+                            OutlinedButton(
+                                enabled = !busy,
+                                onClick = addSeason,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.FolderZip, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(Res.string.personal_subtitle_import))
+                            }
+                        }
                     }
-                    items(rows) { row ->
-                        val selected = (player?.selectedAddonSubtitle?.url ?: target.devicePreference()?.addonSubtitleUrl) == row.url
-                        val source = when {
-                            row.episode != null -> "$personalLabel · E${row.episode}"
-                            row.download != null -> stringResource(Res.string.compose_settings_root_downloads_title)
-                            else -> label
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(source, style = MaterialTheme.typography.labelSmall)
-                                Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    text = "${stringResource(Res.string.subtitle_library_saved_tracks)} · ${rows.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (rows.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.plus_no_copies),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(rows, key = { "${it.url}:${it.episode ?: -1}:${it.download.orEmpty()}" }) { row ->
+                            val selected = (player?.selectedAddonSubtitle?.url ?: target.devicePreference()?.addonSubtitleUrl) == row.url
+                            val source = when {
+                                row.episode != null -> "$personalLabel · E${row.episode}"
+                                row.download != null -> stringResource(Res.string.compose_settings_root_downloads_title)
+                                else -> label
                             }
-                            if (row.episode == null && row.download == null) {
-                                TextButton(enabled = !busy && !selected, onClick = {
-                                    scope.launch {
-                                        if (DeviceSubtitleStorage.validate(target, row.url)) use(PickedLocalSubtitle(row.url, row.name))
-                                        else error = true
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = source,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            if (selected) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(Res.string.subtitle_library_active),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = row.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
-                                }) { Text(if (selected) "✓" else stringResource(Res.string.plus_use)) }
-                            }
-                            TextButton(enabled = !busy, onClick = { confirm = row }) {
-                                Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
+                                    if (row.episode == null && row.download == null) {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = stringResource(Res.string.subtitle_library_active),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 6.dp).size(20.dp),
+                                            )
+                                        } else {
+                                            FilledTonalButton(
+                                                enabled = !busy,
+                                                onClick = {
+                                                    scope.launch {
+                                                        if (DeviceSubtitleStorage.validate(target, row.url)) {
+                                                            use(PickedLocalSubtitle(row.url, row.name))
+                                                        } else {
+                                                            error = true
+                                                        }
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            ) {
+                                                Text(stringResource(Res.string.plus_use))
+                                            }
+                                        }
+                                    }
+                                    IconButton(enabled = !busy, onClick = { confirm = row }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = stringResource(Res.string.action_delete),
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

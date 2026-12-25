@@ -2725,4 +2725,10 @@
         <item quantity="many">%1$d حلقة</item>
         <item quantity="other">%1$d حلقة</item>
     </plurals>
+    <string name="library_downloads_group_header">%1$s · %2$d</string>
+    <string name="downloads_delete_season">حذف الموسم</string>
+    <string name="downloads_season_queued">في الطابور (%1$d)</string>
+    <string name="subtitle_library_empty_hint">تظهر هنا الترجمات التي تحمّلها أو تنزّلها أو تحسّنها.</string>
+    <string name="subtitle_library_saved_tracks">الترجمات المحفوظة</string>
+    <string name="subtitle_library_active">مُفعّلة</string>
 </resources>
