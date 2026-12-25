@@ -1200,7 +1200,7 @@ private fun ExoPlayerSurface(
                         audioChannels = audio?.channelCount?.takeIf { it > 0 },
                         audioSampleRate = audio?.sampleRate?.takeIf { it > 0 },
                         audioProfiles = exoAudioProfiles(audio),
-                        hdr = video?.hdrFormats(dvPlayback.hasHdr10Plus).orEmpty(),
+                        hdr = video?.hdrFormats(dvPlayback.hasHdr10Plus, dvPlayback.profile5Via8).orEmpty(),
                         videoDecoder = dvPlayback.decoderName,
                         dolbyVision = dvPlayback.description(video),
                         bitDepth = video?.exoBitDepth(),
@@ -3847,7 +3847,7 @@ private fun exoVideoCodec(video: Format?): String? {
     return CustomDefaultTrackNameProvider.resolveCodecName(mime, video.codecs)
 }
 
-private fun Format.hdrFormats(hasHdr10Plus: Boolean): List<String> = buildList {
+private fun Format.hdrFormats(hasHdr10Plus: Boolean, profile5Via8: Boolean): List<String> = buildList {
     val lowerCodecs = codecs.orEmpty().lowercase()
     if (sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
         || lowerCodecs.contains("dvhe") || lowerCodecs.contains("dvh1")
@@ -3857,7 +3857,7 @@ private fun Format.hdrFormats(hasHdr10Plus: Boolean): List<String> = buildList {
         add("DV")
     }
     when (colorInfo?.colorTransfer) {
-        C.COLOR_TRANSFER_ST2084 -> add("HDR10")
+        C.COLOR_TRANSFER_ST2084 -> if (!profile5Via8) add("HDR10")
         C.COLOR_TRANSFER_HLG -> add("HLG")
     }
     if (hasHdr10Plus) add("HDR10+")

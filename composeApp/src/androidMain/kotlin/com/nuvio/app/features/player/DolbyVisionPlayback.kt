@@ -33,19 +33,21 @@ internal object DoviBridge {
     external fun process(buffer: ByteBuffer, length: Int, mode: Int, flags: Int): Long
 }
 
-internal enum class DvRetry { INITIAL, MEL, BASE_LAYER }
+internal enum class DvRetry { INITIAL, MEL, BASE_LAYER, NATIVE_PROFILE_5 }
 
 internal data class DvPlan(
     val profile: Int? = null,
     val mode: Int = -1,
     val strip: Boolean = false,
     val flags: Int = 0,
+    val profile5Via8: Boolean = false,
 ) {
     val converting get() = mode >= 0
 
     val generatingHdr10Plus get() = flags and DoviBridge.GENERATE_HDR10_PLUS != 0
 
     fun decoderFormat(source: Format): Format = when {
+        profile5Via8 -> profile5DecoderFormat(source)
         strip -> source.buildUpon()
             .setSampleMimeType(if (flags and DoviBridge.AV1 != 0) MimeTypes.VIDEO_AV1 else MimeTypes.VIDEO_H265)
             .setCodecs(null)
@@ -60,6 +62,22 @@ internal data class DvPlan(
         private val HEVC_PROFILE = Regex("""^(dvhe|dvh1)\.(\d+)\.""", RegexOption.IGNORE_CASE)
         private val NO_CHANGE = DvPlan()
 
+        // Profile 5 pixels are full-range IPT-PQ. Request the Profile 8 decoder without
+        // replacing their RPU reshaping curves and matrices with HDR10 coefficients.
+        // This is a decoder compatibility path, not an HDR10-compatible base layer.
+        fun profile5DecoderFormat(source: Format): Format = source.buildUpon()
+            .setCodecs(source.codecs?.replaceFirst(HEVC_PROFILE, "$1.08."))
+            .setColorInfo(
+                ColorInfo.Builder()
+                    .setColorSpace(C.COLOR_SPACE_BT2020)
+                    .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+                    .setColorRange(C.COLOR_RANGE_FULL)
+                    .setLumaBitdepth(10)
+                    .setChromaBitdepth(10)
+                    .build(),
+            )
+            .build()
+
         fun resolve(
             mime: String?,
             codecs: String?,
@@ -69,6 +87,7 @@ internal data class DvPlan(
             autoMode: (profile: Int) -> DolbyVisionMode,
             color: ColorInfo? = null,
             supportsHdr10Plus: () -> Boolean = { false },
+            supportsProfile8: () -> Boolean = { false },
         ): DvPlan {
             val profile = if (mime == MimeTypes.VIDEO_DOLBY_VISION) {
                 codecs?.let { HEVC_PROFILE.find(it)?.groupValues?.get(2)?.toIntOrNull() }
@@ -115,12 +134,12 @@ internal data class DvPlan(
             val hdr10Plus = allowPlus && ready && pq && retry == DvRetry.INITIAL && supportsHdr10Plus()
             val strip = useBase || (profile == 7 && selected == DolbyVisionMode.DV81_LIBDOVI && !ready) ||
                 (selected == DolbyVisionMode.STRIP_DV && (profile == 7 || profile == 8))
-            val convert = ready && selected == DolbyVisionMode.DV81_LIBDOVI &&
-                (profile == 7 || (profile == 5 && manual && settings.convertProfile5))
+            val profile5Via8 = profile == 5 && manual && settings.convertProfile5 &&
+                retry == DvRetry.INITIAL && supportsProfile8()
+            val convert = ready && selected == DolbyVisionMode.DV81_LIBDOVI && profile == 7
             val mode = when {
                 !convert -> -1
-                profile == 7 && retry == DvRetry.MEL -> 1
-                profile == 5 -> 2 // DV7 mode overrides do not apply to profile 5.
+                retry == DvRetry.MEL -> 1
                 manual && settings.conversionMode in 0..4 -> settings.conversionMode
                 !manual -> 2 // A phone advertising Profile 8 needs a real 8.1 RPU, not a Profile 7 MEL RPU.
                 settings.preserveMapping -> 4
@@ -139,7 +158,7 @@ internal data class DvPlan(
                     flags = flags or DoviBridge.ALLOW_MEL_RETRY
                 }
             }
-            return DvPlan(profile, mode, strip, flags)
+            return DvPlan(profile, mode, strip, flags, profile5Via8)
         }
     }
 }
@@ -156,6 +175,7 @@ internal class DolbyVisionPlayback(
     @Volatile private var metadata: DolbyVisionRpuMetadata? = null
     @Volatile private var hdr10PlusStatus = 0
     val hasHdr10Plus get() = hdr10PlusStatus != 0
+    val profile5Via8 get() = activePlan?.profile5Via8 == true
     var decoderName: String? = null
 
     private fun plan(source: Format): DvPlan =
@@ -168,6 +188,11 @@ internal class DolbyVisionPlayback(
             color = source.colorInfo,
             supportsHdr10Plus = {
                 DolbyVisionBaseLayerPolicy.supportsHdr10Plus(context, source, tunneling, codecSelector)
+            },
+            supportsProfile8 = {
+                DolbyVisionBaseLayerPolicy.supportsProfile8(
+                    context, DvPlan.profile5DecoderFormat(source), tunneling, codecSelector,
+                )
             },
         )
 
@@ -219,7 +244,9 @@ internal class DolbyVisionPlayback(
         val source = selected ?: renderer ?: return null
         if (source.cryptoType != C.CRYPTO_TYPE_NONE || source.drmInitData != null) return null
         val current = plan(source)
-        if (!current.generatingHdr10Plus && (current.profile != 7 || current.strip)) return null
+        if (!current.profile5Via8 && !current.generatingHdr10Plus &&
+            (current.profile != 7 || current.strip)
+        ) return null
         val decodingFailure = error.errorCode in setOf(
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
             PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
@@ -244,6 +271,7 @@ internal class DolbyVisionPlayback(
             activeVideoCodecs = video?.codecs,
             colorTransfer = video?.colorInfo?.colorTransfer,
             convertedToDv81 = current.converting,
+            profile5Via8 = current.profile5Via8,
             playingBaseLayerFallback = current.strip,
             hdr10PlusStatus = hdr10PlusStatus,
             conversionMode = current.mode,
@@ -257,7 +285,8 @@ internal class DolbyVisionPlayback(
 }
 
 internal fun nextDvRetry(plan: DvPlan, retry: DvRetry): DvRetry? = when {
-    retry == DvRetry.BASE_LAYER -> null
+    retry == DvRetry.BASE_LAYER || retry == DvRetry.NATIVE_PROFILE_5 -> null
+    plan.profile5Via8 -> DvRetry.NATIVE_PROFILE_5
     plan.generatingHdr10Plus -> DvRetry.BASE_LAYER
     plan.profile != 7 || plan.strip -> null
     retry == DvRetry.INITIAL && plan.flags and DoviBridge.ALLOW_MEL_RETRY != 0 -> DvRetry.MEL

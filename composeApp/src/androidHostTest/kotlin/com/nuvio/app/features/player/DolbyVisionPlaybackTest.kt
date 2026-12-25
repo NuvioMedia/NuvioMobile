@@ -87,15 +87,65 @@ class DolbyVisionPlaybackTest {
     }
 
     @Test
-    fun profile5NeverUsesTheHevcBaseLayer() {
+    fun profile5NeverUsesTheHevcBaseLayerOrRewritesColorMetadata() {
         for (mode in DolbyVisionMode.entries) {
-            val plan = resolve("dvhe.05.06", DolbyVisionSettings(mode, convertProfile5 = true))
+            val plan = DvPlan.resolve(
+                MimeTypes.VIDEO_DOLBY_VISION, "dvhe.05.06",
+                DolbyVisionSettings(mode, convertProfile5 = true, conversionMode = 4),
+                DvRetry.INITIAL, { true }, { error("No Profile 5 base layer") },
+                supportsProfile8 = {
+                    assertEquals(DolbyVisionMode.DV81_LIBDOVI, mode)
+                    true
+                },
+            )
             assertFalse(plan.strip)
-            assertEquals(if (mode == DolbyVisionMode.DV81_LIBDOVI) 2 else -1, plan.mode)
-            assertNull(nextDvRetry(plan, DvRetry.INITIAL))
+            assertFalse(plan.converting)
+            assertEquals(-1, plan.mode)
+            assertEquals(0, plan.flags)
+            assertEquals(mode == DolbyVisionMode.DV81_LIBDOVI, plan.profile5Via8)
+            if (plan.profile5Via8) {
+                assertEquals(DvRetry.NATIVE_PROFILE_5, nextDvRetry(plan, DvRetry.INITIAL))
+            } else {
+                assertNull(nextDvRetry(plan, DvRetry.INITIAL))
+            }
         }
-        assertFalse(resolve("dvhe.05.06", manual).converting)
-        assertEquals(2, resolve("dvhe.05.06", manual.copy(convertProfile5 = true, conversionMode = 4)).mode)
+    }
+
+    @Test
+    fun profile5UsesFullRangePqOnlyWithExplicitDv81AndCompatibleDecoder() {
+        val enabled = manual.copy(convertProfile5 = true)
+        for (prefix in listOf("dvhe", "dvh1")) {
+            val source = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+                .setCodecs("$prefix.05.06").setWidth(1920).setHeight(1080).build()
+            fun plan(
+                settings: DolbyVisionSettings,
+                supported: Boolean = true,
+                retry: DvRetry = DvRetry.INITIAL,
+            ) = DvPlan.resolve(
+                source.sampleMimeType, source.codecs, settings, retry, { true },
+                { error("Profile 5 cannot use the base-layer policy") },
+                supportsHdr10Plus = { error("Profile 5 cannot generate HDR10+") },
+                supportsProfile8 = { supported },
+            )
+            val mapped = plan(enabled).decoderFormat(source)
+            assertEquals("$prefix.08.06", mapped.codecs)
+            assertEquals(MimeTypes.VIDEO_DOLBY_VISION, mapped.sampleMimeType)
+            assertEquals(source.width, mapped.width)
+            assertEquals(source.height, mapped.height)
+            val color = checkNotNull(mapped.colorInfo)
+            assertEquals(C.COLOR_SPACE_BT2020, color.colorSpace)
+            assertEquals(C.COLOR_TRANSFER_ST2084, color.colorTransfer)
+            assertEquals(C.COLOR_RANGE_FULL, color.colorRange)
+            assertEquals(10, color.lumaBitdepth)
+            assertEquals(10, color.chromaBitdepth)
+            assertSame(source, plan(manual).decoderFormat(source))
+            assertSame(source, plan(enabled, supported = false).decoderFormat(source))
+            val retry = plan(enabled, retry = DvRetry.NATIVE_PROFILE_5)
+            assertSame(source, retry.decoderFormat(source))
+            assertNull(nextDvRetry(retry, DvRetry.NATIVE_PROFILE_5))
+            // Switching back to Auto retains the switch value but must stop the override.
+            assertSame(source, plan(enabled.copy(mode = DolbyVisionMode.AUTO)).decoderFormat(source))
+        }
     }
 
     @Test

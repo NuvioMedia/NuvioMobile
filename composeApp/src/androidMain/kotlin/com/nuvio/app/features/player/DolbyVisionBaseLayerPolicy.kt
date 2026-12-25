@@ -40,6 +40,21 @@ internal object DolbyVisionBaseLayerPolicy {
         hdrType in types
     }.getOrDefault(false)
 
+    fun supportsProfile8(
+        context: Context,
+        format: Format,
+        tunneling: Boolean,
+        codecSelector: MediaCodecSelector,
+    ): Boolean {
+        if (!supportsDisplay(context, Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)) return false
+        return runCatching {
+            codecSelector.getDecoderInfos(MimeTypes.VIDEO_DOLBY_VISION, false, tunneling).any { decoder ->
+                decoder.profileLevels.any { it.profile == CodecProfileLevel.DolbyVisionProfileDvheSt } &&
+                    decoder.isFormatSupported(format)
+            }
+        }.getOrDefault(false)
+    }
+
     fun supportsHdr10Plus(
         context: Context,
         source: Format,

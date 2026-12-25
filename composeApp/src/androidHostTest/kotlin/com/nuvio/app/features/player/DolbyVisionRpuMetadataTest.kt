@@ -218,7 +218,7 @@ class DolbyVisionRpuMetadataTest {
         )
 
         assertEquals(
-            "Profile 5 → 8.1 · CMv2.9",
+            "Profile 5 · DV8 (RPU 5) · CMv2.9",
             DolbyVisionMetadataFormatter.formatStreamInfoLabel(
                 rpuMetadata = p5Cmv29,
                 sourceProfile = 5,
@@ -226,9 +226,9 @@ class DolbyVisionRpuMetadataTest {
                 activeVideoMimeType = MimeTypes.VIDEO_DOLBY_VISION,
                 activeVideoCodecs = "dvhe.08.06",
                 colorTransfer = C.COLOR_TRANSFER_ST2084,
-                convertedToDv81 = true,
+                convertedToDv81 = false,
                 playingBaseLayerFallback = false,
-                conversionMode = 2
+                profile5Via8 = true
             )
         )
 
