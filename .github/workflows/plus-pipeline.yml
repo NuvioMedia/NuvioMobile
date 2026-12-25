@@ -5,8 +5,6 @@ name: Nuvio Plus pipeline
 # GitHub runs schedules only from the default branch, so this file also lives there; keep both
 # copies the same. No secrets are passed: the sync builds unreviewed Nuvio code.
 on:
-  schedule:
-    - cron: '23 2 * * *'
   workflow_dispatch:
     inputs:
       channel:

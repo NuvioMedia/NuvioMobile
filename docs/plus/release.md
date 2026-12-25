@@ -1,17 +1,15 @@
 # Nuvio Plus — publishing a release
 
-Merging pull requests into `custom-subtitles` (or `plus-beta`) **never publishes**. Every merge
-starts *Build Custom APK*, which builds and checks the branch, then stops with
-"Built and checked after the merge; not published". So a series of merges (for example the four
-pull requests of one build) cannot release a partial build, and no run has to be cancelled by hand.
+Merging pull requests into `custom-subtitles` (or `plus-beta`) **never publishes**. Pull requests
+are built and checked before merging by *Nuvio Plus checks*. So a series of merges (for example
+the pull requests of one build) cannot release a partial build, and no run has to be cancelled by
+hand.
 
 ## Publishing
 
-1. Merge every pull request of the build and wait until the last merge's *Build Custom APK* run is
-   green.
+1. Merge every pull request of the build into `custom-subtitles` (with all required PR checks green).
 2. Start the release by hand: Actions → *Build Custom APK* → *Run workflow*, branch
-   `custom-subtitles`, and `release_commit` = the full commit of the branch head (shown by the last
-   run's notice). Any other value, or a branch that moved on meanwhile, publishes nothing.
+   `custom-subtitles`, and `release_commit` = the full commit of the branch head. Any other value, or a branch that moved on meanwhile, publishes nothing.
    Right before release signing (after approval 1) and right before publishing (after approval 2)
    the run reads the branch head from GitHub again: if the branch moved meanwhile, that commit is
    neither signed nor published.
@@ -41,7 +39,7 @@ report is in the run's summary and in the `nuvio-plus-failure-report` artifact w
 
 | Event | Checks | Review gate | Release signing | Update tests | Published |
 |---|---|---|---|---|---|
-| Merge (push) | yes | yes | no | no | never |
+| Pull request (`plus-ci.yml`) | yes | yes (records) | no | emulator update | never |
 | Run by hand, head and `validation_only` | yes | yes | after approval 1 | yes | never |
 | Run by hand, `release_commit` = head | yes | yes | after approval 1 | yes | after approval 2 |
 | Run by hand, anything else | yes | yes | no (fails) | no | never |
