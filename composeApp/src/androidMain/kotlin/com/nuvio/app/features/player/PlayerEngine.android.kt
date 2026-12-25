@@ -1201,7 +1201,6 @@ private fun ExoPlayerSurface(
                         audioSampleRate = audio?.sampleRate?.takeIf { it > 0 },
                         audioProfiles = exoAudioProfiles(audio),
                         hdr = video?.hdrFormats(dvPlayback.hasHdr10Plus, dvPlayback.profile5Via8).orEmpty(),
-                        videoDecoder = dvPlayback.decoderName,
                         dolbyVision = dvPlayback.description(video),
                         bitDepth = video?.exoBitDepth(),
                     )

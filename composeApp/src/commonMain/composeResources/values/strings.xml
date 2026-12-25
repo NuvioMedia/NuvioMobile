@@ -2638,9 +2638,8 @@
     <string name="stream_info_section_video">VIDEO</string>
     <string name="stream_info_section_audio">AUDIO</string>
     <string name="stream_info_section_subtitle">SUBTITLE</string>
-    <string name="stream_info_video_decoder">Video decoder</string>
-    <string name="stream_info_bit_depth">Bit depth</string>
     <string name="stream_info_codec">Codec</string>
+    <string name="stream_info_dolby_vision">Dolby Vision</string>
     <string name="stream_info_resolution">Resolution</string>
     <string name="stream_info_frame_rate">Frame Rate</string>
     <string name="stream_info_bitrate">Bitrate</string>

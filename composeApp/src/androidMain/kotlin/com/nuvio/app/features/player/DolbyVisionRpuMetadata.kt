@@ -127,7 +127,6 @@ internal object DolbyVisionMetadataFormatter {
         conversionMode: Int? = null,
         activeVideoDecoderName: String? = null,
         hdr10PlusStatus: Int = 0,
-        profile5Via8: Boolean = false,
     ): String? {
         val effectiveProfile = rpuMetadata?.profile
             ?: sourceProfile
@@ -163,7 +162,6 @@ internal object DolbyVisionMetadataFormatter {
                 isNonDolbyVisionHevcDecoder(activeVideoDecoderName)
 
         val targetSuffix = when {
-            profile5Via8 && effectiveProfile == 5 -> " · DV8 (RPU 5)"
             hdr10PlusStatus == DoviBridge.GENERATED_HDR10_PLUS -> " → HDR10+"
             hdr10PlusStatus == DoviBridge.ORIGINAL_HDR10_PLUS -> " · HDR10+"
             isPlayingHevcBaseLayer -> {

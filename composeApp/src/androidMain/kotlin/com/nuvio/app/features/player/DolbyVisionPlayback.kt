@@ -271,7 +271,6 @@ internal class DolbyVisionPlayback(
             activeVideoCodecs = video?.codecs,
             colorTransfer = video?.colorInfo?.colorTransfer,
             convertedToDv81 = current.converting,
-            profile5Via8 = current.profile5Via8,
             playingBaseLayerFallback = current.strip,
             hdr10PlusStatus = hdr10PlusStatus,
             conversionMode = current.mode,

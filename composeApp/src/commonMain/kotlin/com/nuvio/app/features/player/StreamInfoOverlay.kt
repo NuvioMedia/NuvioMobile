@@ -94,10 +94,13 @@ internal fun StreamInfoOverlay(
                 }
             }
 
-            if (mediaInfo.videoCodec != null || mediaInfo.videoWidth != null || mediaInfo.videoFrameRate != null) {
+            val hasVideoInfo = mediaInfo.videoCodec != null || mediaInfo.dolbyVision != null ||
+                mediaInfo.videoWidth != null || mediaInfo.videoFrameRate != null || mediaInfo.videoBitrate != null
+            if (hasVideoInfo) {
                 StreamInfoSection(stringResource(Res.string.stream_info_section_video)) {
                     StreamInfoRow {
                         StreamInfoItem(stringResource(Res.string.stream_info_codec), mediaInfo.videoCodec)
+                        StreamInfoItem(stringResource(Res.string.stream_info_dolby_vision), mediaInfo.dolbyVision)
                         StreamInfoItem(
                             stringResource(Res.string.stream_info_resolution),
                             if (mediaInfo.videoWidth != null && mediaInfo.videoHeight != null) {
@@ -112,16 +115,6 @@ internal fun StreamInfoOverlay(
                             stringResource(Res.string.stream_info_bitrate),
                             mediaInfo.videoBitrate?.let(::formatBitrate),
                         )
-                    }
-                    if (mediaInfo.dolbyVision != null || mediaInfo.videoDecoder != null) {
-                        StreamInfoRow {
-                            StreamInfoItem(stringResource(Res.string.dv7_handling_title), mediaInfo.dolbyVision)
-                            StreamInfoItem(stringResource(Res.string.stream_info_video_decoder), mediaInfo.videoDecoder)
-                            StreamInfoItem(
-                                stringResource(Res.string.stream_info_bit_depth),
-                                mediaInfo.bitDepth?.let { "$it bit" },
-                            )
-                        }
                     }
                 }
             }
