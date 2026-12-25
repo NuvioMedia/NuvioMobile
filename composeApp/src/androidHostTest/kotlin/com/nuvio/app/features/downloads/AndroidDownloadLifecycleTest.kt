@@ -145,4 +145,28 @@ class AndroidDownloadLifecycleTest {
         assertEquals(DownloadStatus.Completed, scheduler.store.get(transfer.item.fileName)?.item?.status)
         assertEquals(10L, scheduler.store.get(transfer.item.fileName)?.item?.downloadedBytes)
     }
+
+    @Test
+    fun deleteOwnedCleansUpMissingFilesAndMissingExternalDocumentUris(): Unit = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val scheduler = AndroidDownloadScheduler(context)
+        val missingDocUri = "content://com.android.externalstorage.documents/document/primary%3AMovies%2Fgone.mkv"
+        val docItem = downloadItem().copy(
+            id = "missing-doc",
+            fileName = "gone.mkv",
+            status = DownloadStatus.Completed,
+            localFileUri = missingDocUri,
+        )
+        assertTrue(DocumentDownloads.deleteDownload(context, missingDocUri))
+        assertTrue(scheduler.deleteOwned(docItem))
+
+        val missingFile = File(temporary.newFolder(), "missing.mkv")
+        val fileItem = downloadItem().copy(
+            id = "missing-file",
+            fileName = "missing.mkv",
+            status = DownloadStatus.Completed,
+            localFileUri = missingFile.toURI().toString(),
+        )
+        assertTrue(scheduler.deleteOwned(fileItem))
+    }
 }

@@ -37,7 +37,7 @@ internal suspend fun DownloadItem.prepareEditor(
     var budget = 4_000_000
     val languages = listOfNotNull(original, "ar", "en").distinct()
     fun add(language: String, body: String, name: String) {
-        val cues = PlayerSubtitleCueParser.parse(body, name)
+        val cues = PlayerSubtitleCueParser.parse(body, name).sortedBy { it.startTimeMs }
         if (validEditorCues(cues) && tracks.none { it.cues == cues }) {
             tracks += EditorTrack(language, cues)
             budget -= body.encodeToByteArray().size
@@ -51,25 +51,31 @@ internal suspend fun DownloadItem.prepareEditor(
         val name = store.copies(target).firstOrNull { it.url == chosen }?.fileName.orEmpty()
         local.add(StreamSubtitle(chosen, guessLanguageFromSubtitleFileName(name)))
     }
+    var personalUrl: String? = null
     if (isEpisode) {
         val personal = PersonalSubtitleStorage.requireStore().load(PersonalSubtitleKey(
             target.profileId, parentMetaId, requireNotNull(seasonNumber), requireNotNull(episodeNumber)))
-        if (personal != null) local.add(StreamSubtitle(personal.url, personal.language))
+        if (personal != null) {
+            personalUrl = personal.url
+            local.add(StreamSubtitle(personal.url, personal.language))
+        }
     }
     val ordered = local.sortedBy {
         when {
             it.url == chosen -> 0
-            languageMatchesPreference(it.language, "ar") -> 1
-            original != null && languageMatchesPreference(it.language, original) -> 2
-            languageMatchesPreference(it.language, "en") -> 3
-            else -> 4
+            it.url == personalUrl -> 1
+            languageMatchesPreference(it.language, "ar") -> 2
+            original != null && languageMatchesPreference(it.language, original) -> 3
+            languageMatchesPreference(it.language, "en") -> 4
+            else -> 5
         }
     }
     for (track in ordered) {
         if (tracks.size >= 6 || budget <= 0) break
         val code = languages.find { languageMatchesPreference(track.language, it) }
-        if (code != null && count(code) >= (if (code == "ar") 3 else 2)) continue
-        if (code == null && tracks.size >= 4) continue
+        val isPreferred = track.url == chosen || track.url == personalUrl
+        if (!isPreferred && code != null && count(code) >= (if (code == "ar") 3 else 2)) continue
+        if (!isPreferred && code == null && tracks.size >= 4) continue
         optionalReference {
             val file = File(URI(track.url))
             if (file.length() in 1L..minOf(1_000_000, budget).toLong()) add(track.language, file.readText(), file.name)
@@ -83,7 +89,7 @@ internal suspend fun DownloadItem.prepareEditor(
                 StreamSubtitle(it.url, it.language, it.display)
             }, subtitlePolicy, addons.associate { it.url to it.label }).distinctBy { it.url }
             for (code in missing) {
-                for (track in candidates.filter { it.url.startsWith("https://") && languageMatchesPreference(it.language, code) }.take(2)) {
+                for (track in candidates.filter { it.url.startsWith("https://", ignoreCase = true) && languageMatchesPreference(it.language, code) }.take(2)) {
                     if (tracks.size >= 6 || budget <= 0 || count(code) > 0) break
                     optionalReference {
                         withTimeoutOrNull(5000) {

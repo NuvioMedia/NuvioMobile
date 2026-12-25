@@ -45,8 +45,15 @@ internal fun readEditorResults(stream: InputStream, name: String): Map<String, S
             while (true) {
                 val entry = zip.nextEntry ?: break
                 require(++entries <= 120 && entry.name.length <= 512)
-                if (entry.isDirectory) require(zip.read() == -1)
-                else read(zip, entry.name.substringAfterLast('/'))
+                if (entry.isDirectory) {
+                    require(zip.read() == -1)
+                } else {
+                    val baseName = entry.name.substringAfterLast('/')
+                    if (entry.name.startsWith("__MACOSX/") || baseName.isEmpty() || baseName == ".DS_Store" || baseName == "Thumbs.db") {
+                        continue
+                    }
+                    read(zip, baseName)
+                }
             }
         }
     } else read(stream, name)

@@ -49,7 +49,7 @@ internal class SubtitleEditor(private val title: String, tracks: List<EditorTrac
 ${buildJsonObject { put("output", output); put("input", data(timeline.indices)) }}"""
 
     fun batch(range: IntRange, previous: List<String>) = buildJsonObject {
-        put("referenceOnlyPreviousArabic", JsonArray(previous.takeLast(6).map { JsonPrimitive(it) }))
+        put("referenceOnlyPreviousArabic", JsonArray(previous.takeLast(12).map { JsonPrimitive(it) }))
         put("input", data(range))
     }.toString().also { require(it.encodeToByteArray().size <= 512_000) }
 

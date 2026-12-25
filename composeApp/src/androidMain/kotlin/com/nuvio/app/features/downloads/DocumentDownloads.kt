@@ -141,7 +141,7 @@ internal object DocumentDownloads {
 
     /** Deletes the video document, the subtitle copies beside it and the subtitles kept in app storage. */
     fun deleteDownload(context: Context, documentUri: String): Boolean {
-        if (!DownloadDocuments.delete(context, documentUri)) return false
+        if (DownloadDocuments.exists(context, documentUri) && !DownloadDocuments.delete(context, documentUri)) return false
         val subtitles = subtitleDirectory(context, documentUri)
         File(subtitles, EXPORTED_LIST).takeIf { it.isFile }?.readLines()?.forEach { DownloadDocuments.delete(context, it) }
         subtitles.deleteRecursively()

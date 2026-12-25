@@ -57,7 +57,12 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
     val candidates = all.filter { it.isPlayable && it.parentMetaId == target.parentMetaId }
     val single = candidates.firstOrNull { it.videoId == target.videoId && (source == null || it.localFileUri == source) }
     val season = candidates.filter { it.isEpisode && it.seasonNumber == video.season }
-        .distinctBy { it.videoId }.sortedBy { it.episodeNumber }
+        .sortedWith(
+            compareByDescending<DownloadItem> { source != null && it.localFileUri == source }
+                .thenByDescending { it.localFileUri?.let(DownloadSubtitles::localSubtitles)?.isNotEmpty() == true },
+        )
+        .distinctBy { it.videoId }
+        .sortedBy { it.episodeNumber }
     var whole by remember { mutableStateOf(single == null && season.isNotEmpty()) }
     var online by remember { mutableStateOf(false) }
     var skip by remember { mutableStateOf(true) }

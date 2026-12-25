@@ -71,6 +71,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.TsExtractor
@@ -324,10 +325,14 @@ private fun ExoPlayerSurface(
     var sidecarControllerRef by remember { mutableStateOf<SidecarSubtitleController?>(null) }
     val subtitleStyleGuard = remember { SubtitleStyleGuard() }
     var decoderPriorityOverride by remember(playerSourceKey) { mutableStateOf<Int?>(null) }
+    var mapDV7ToHevcOverride by remember(playerSourceKey) { mutableStateOf<Boolean?>(null) }
+    var forceDolbyVisionToHevcFallback by remember(playerSourceKey) { mutableStateOf(false) }
+    var hasRenderedFirstFrame by remember(playerSourceKey) { mutableStateOf(false) }
     var fallbackStartPositionMs by remember(playerSourceKey) { mutableStateOf<Long?>(null) }
     var playbackResumeGeneration by remember(playerSourceKey) { mutableStateOf(0) }
     val stallSession = remember(playerSourceKey) { PlaybackReopenSession(initialPositionMs) }
     val effectiveDecoderPriority = decoderPriorityOverride ?: playerSettings.decoderPriority
+    val effectiveMapDV7ToHevc = mapDV7ToHevcOverride ?: playerSettings.mapDV7ToHevc
 
     var resolvedMediaItem by remember(playerSourceKey, externalSubtitles) {
         mutableStateOf(
@@ -458,6 +463,8 @@ private fun ExoPlayerSurface(
         normalizedStreamType,
         useYoutubeChunkedPlayback,
         effectiveDecoderPriority,
+        effectiveMapDV7ToHevc,
+        forceDolbyVisionToHevcFallback,
         initialPositionRequestKey,
         playerSettings.exoNativeMemoryEnabled,
         playerSettings.bufferEngineEnabled,
@@ -509,10 +516,11 @@ private fun ExoPlayerSurface(
             videoBoundsFractionProvider = {
                 playerViewRef?.videoBoundsFraction(latestVideoAspectRatio.value)
             },
+            dropDolbyVisionVideoDecoders = forceDolbyVisionToHevcFallback,
         )
             .setExtensionRendererMode(effectiveDecoderPriority)
             .setEnableDecoderFallback(true)
-            .setMapDV7ToHevc(playerSettings.mapDV7ToHevc)
+            .setMapDV7ToHevc(effectiveMapDV7ToHevc)
 
         val trackSelector = DefaultTrackSelector(context).apply {
             var parameters = buildUponParameters()
@@ -662,6 +670,7 @@ private fun ExoPlayerSurface(
     }
 
     LaunchedEffect(exoPlayer, resolvedMediaItem, initialPositionRequestKey, playbackResumeGeneration) {
+        hasRenderedFirstFrame = false
         val mediaItem = attachedAddonSubtitleConfig?.let { config ->
             resolvedMediaItem.buildUpon().setSubtitleConfigurations(listOf(config)).build()
         } ?: resolvedMediaItem
@@ -734,6 +743,20 @@ private fun ExoPlayerSurface(
         Log.d(TAG, "$reason: preserving audio track index=${selection.index} id=${selection.id}")
     }
 
+    fun tryStayOnExoPlayerWithHevcFallback(reason: String): Boolean {
+        if (forceDolbyVisionToHevcFallback) return false
+        if (!exoPlayer.currentTracks.hasFallbackCompatibleDolbyVisionVideoTrack()) return false
+        Log.w(TAG, "$reason: retrying Dolby Vision stream with HEVC base-layer fallback on ExoPlayer")
+        preserveAudioSelectionForReload(reason)
+        exoPlayer.currentPosition.takeIf { it > 0L }?.let { positionMs ->
+            fallbackStartPositionMs = positionMs
+        }
+        mapDV7ToHevcOverride = true
+        forceDolbyVisionToHevcFallback = true
+        latestOnError.value(null)
+        return true
+    }
+
     DisposableEffect(exoPlayer) {
         PlayerPictureInPictureManager.registerPausePlaybackCallback {
             exoPlayer.pause()
@@ -750,6 +773,9 @@ private fun ExoPlayerSurface(
         }
 
         fun reportPlayerError(error: PlaybackException) {
+            if (error.isDecoderFailure() && tryStayOnExoPlayerWithHevcFallback("dv decoder failure (${error.errorCodeName})")) {
+                return
+            }
             if (
                 playerSettings.decoderPriority == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON &&
                 effectiveDecoderPriority != DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER &&
@@ -877,6 +903,7 @@ private fun ExoPlayerSurface(
             }
 
             override fun onRenderedFirstFrame() {
+                hasRenderedFirstFrame = true
                 logHdrDisplayCapabilities(playerViewRef?.videoSurfaceView, "exo")
                 Log.i(
                     PLAYER_DIAGNOSTIC_TAG,
@@ -906,6 +933,15 @@ private fun ExoPlayerSurface(
                 Log.d(TAG, "onTracksChanged: ${tracks.groups.size} groups total")
                 if (!tracks.isEmpty) UsenetPlayback.markStartup(sourceUrl, "tracks_known")
                 exoPlayer.logCurrentTracks("onTracksChanged")
+                val hasVideoTracks = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
+                val hasSupportedSelectedVideo = tracks.groups.any {
+                    it.type == C.TRACK_TYPE_VIDEO && it.isSupported && it.isSelected
+                }
+                if (hasVideoTracks && !hasSupportedSelectedVideo &&
+                    tryStayOnExoPlayerWithHevcFallback("dv video track unsupported")
+                ) {
+                    return
+                }
                 pendingAudioTrackSelection.firstOrNull()?.let { selection ->
                     if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }) {
                         pendingAudioTrackSelection.clear()
@@ -1377,8 +1413,24 @@ private fun ExoPlayerSurface(
         // ExoPlayer must only be touched on its application thread; a recomposer can resume
         // this effect elsewhere (seen under the Android 16 test dispatcher), so pin the loop.
         withContext(Dispatchers.Main.immediate) {
+            var blackScreenElapsedMs = 0L
             while (isActive) {
                 dispatchExoPlayerSnapshot()
+                if (
+                    exoPlayer.playbackState == Player.STATE_READY &&
+                    exoPlayer.isPlaying &&
+                    !hasRenderedFirstFrame &&
+                    exoPlayer.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
+                ) {
+                    blackScreenElapsedMs += 250L
+                    if (blackScreenElapsedMs >= 2_500L &&
+                        tryStayOnExoPlayerWithHevcFallback("dv first frame timeout")
+                    ) {
+                        break
+                    }
+                } else {
+                    blackScreenElapsedMs = 0L
+                }
                 delay(250L)
             }
         }
@@ -3626,7 +3678,30 @@ private class SubtitleOffsetRenderersFactory(
     private val shouldStripSdhProvider: () -> Boolean,
     private val presentCues: (List<Cue>) -> List<Cue>,
     private val videoBoundsFractionProvider: () -> RectF?,
+    private val dropDolbyVisionVideoDecoders: Boolean = false,
 ) : DefaultRenderersFactory(context) {
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler,
+        eventListener: VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        super.buildVideoRenderers(
+            context,
+            extensionRendererMode,
+            DolbyVisionHevcFallbackMediaCodecSelector(mediaCodecSelector, dropDolbyVisionVideoDecoders),
+            enableDecoderFallback,
+            eventHandler,
+            eventListener,
+            allowedVideoJoiningTimeMs,
+            out,
+        )
+    }
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -3705,6 +3780,45 @@ private class SubtitleOffsetRenderersFactory(
         }
     }
 }
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal class DolbyVisionHevcFallbackMediaCodecSelector(
+    private val delegate: MediaCodecSelector,
+    private val dropDolbyVisionDecoders: Boolean,
+) : MediaCodecSelector {
+    override fun getDecoderInfos(
+        mimeType: String,
+        requiresSecureDecoder: Boolean,
+        requiresTunnelingDecoder: Boolean,
+    ): List<MediaCodecInfo> {
+        if (dropDolbyVisionDecoders && mimeType == MimeTypes.VIDEO_DOLBY_VISION) {
+            return emptyList()
+        }
+        return delegate.getDecoderInfos(
+            mimeType,
+            requiresSecureDecoder,
+            requiresTunnelingDecoder,
+        )
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun Format.isFallbackCompatibleDolbyVisionFormat(): Boolean {
+    val codec = codecs.orEmpty().lowercase(Locale.US)
+    val isDolbyVision = sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+        listOf("dvhe", "dvh1", "dvav", "dva1").any(codec::contains)
+    if (!isDolbyVision) return false
+    // Profile 5 has no backward-compatible SDR/HDR10 HEVC base layer.
+    return !codec.contains("dvhe.05") && !codec.contains("dvh1.05")
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun androidx.media3.common.Tracks.hasFallbackCompatibleDolbyVisionVideoTrack(): Boolean =
+    groups.any { group ->
+        group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { index ->
+            group.getTrackFormat(index).isFallbackCompatibleDolbyVisionFormat()
+        }
+    }
 
 /**
  * Hides the crashing platform Dolby decoders (e.g. `c2.dolby.eac3.decoder.eac3`) from the
