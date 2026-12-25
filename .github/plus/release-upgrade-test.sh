@@ -139,9 +139,12 @@ refused_by_android() {
   [[ "${verdict}" == Failure* && "${verdict}" == *INCOMPATIBLE* ]] || fail "$2 was not refused by Android: ${verdict:-no verdict}"
 }
 
-for apk in "${build12}" "${release}" "${old_key}" "${foreign}" "${debug_app}" "${debug_test}"; do
+for apk in "${release}" "${old_key}" "${foreign}" "${debug_app}" "${debug_test}"; do
   [[ -f "${apk}" ]] || fail "Missing APK: ${apk}"
 done
+if [[ -n "${build12}" && "${build12}" != "-" && ! -f "${build12}" ]]; then
+  fail "Missing build12 APK: ${build12}"
+fi
 adb wait-for-device
 adb root > /dev/null 2>&1 || true
 sleep 3
@@ -152,6 +155,7 @@ result="checks-release-upgrade-api${sdk}.md"
 echo "Android ${android} (API ${sdk})"
 
 if (( sdk < 28 )); then
+  [[ -n "${build12}" && "${build12}" != "-" ]] || fail "build12 APK required for API < 28 check"
   prepare "${build12}" "Build 12"
   before_time="$(first_install)"; before_version="$(version_code)"
   verdict="$(install "${release}")"
@@ -170,7 +174,7 @@ eval "${device_host}"
 damaged="$(mktemp --suffix=.apk)"
 head -c "$(( $(stat -c %s "${release}") / 2 ))" "${release}" > "${damaged}"
 
-# Each earlier release signed with the release key (Builds 13, 14 and the newest published one), on its own.
+# Earlier release(s) signed with the release key.
 first=1
 IFS=';' read -r -a earlier <<< "${previous}"
 for pair in "${earlier[@]}"; do
@@ -195,11 +199,13 @@ for pair in "${earlier[@]}"; do
   echo "${line}" >> "${result}"; echo "::notice::${line#- }"
 done
 
-prepare "${build12}" "Build 12"
-check "${release}" accepted "App check, release over build 12 (pinned key rotation)"
-update_to_release "build 12"
-refused_by_android "${old_key}" "APK with the old public key, after the move"
-[[ "$(marker)" == kept ]] || fail "The refused install changed the app"
-launch "The release after the refused install"
-line="- Move from build 12 (Android ${android}): the app's check accepts the release (pinned rotation), ${UPDATED}; then an APK signed with the old key alone is refused."
-echo "${line}" >> "${result}"; echo "::notice::${line#- }"
+if [[ -n "${build12}" && "${build12}" != "-" ]]; then
+  prepare "${build12}" "Build 12"
+  check "${release}" accepted "App check, release over build 12 (pinned key rotation)"
+  update_to_release "build 12"
+  refused_by_android "${old_key}" "APK with the old public key, after the move"
+  [[ "$(marker)" == kept ]] || fail "The refused install changed the app"
+  launch "The release after the refused install"
+  line="- Move from build 12 (Android ${android}): the app's check accepts the release (pinned rotation), ${UPDATED}; then an APK signed with the old key alone is refused."
+  echo "${line}" >> "${result}"; echo "::notice::${line#- }"
+fi

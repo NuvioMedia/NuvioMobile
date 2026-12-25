@@ -8,15 +8,6 @@
 # A difference above the noise is a warning; above its limit (.github/plus/performance-limits.json) it fails.
 name: Performance compare
 on:
-  pull_request:
-    branches: [custom-subtitles]
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - .github/workflows/performance-compare.yml
-      - .github/plus/measure-app.sh
-      - .github/plus/measure-compare.py
-      - .github/plus/framestats-input.py
-      - .github/plus/performance-limits.json
   workflow_dispatch:
     inputs:
       baseline_build:

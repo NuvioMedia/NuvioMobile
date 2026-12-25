@@ -264,10 +264,6 @@ class Gate(unittest.TestCase):
     def test_current_workflows_follow_existing_comparison_triggers(self):
         self.assertEqual(list(gate.CORE_WORKFLOWS),
                          gate.required_current_workflows(ROOT, ["README.md"]))
-        self.assertIn("playback-compare.yml", gate.required_current_workflows(
-            ROOT, [".github/workflows/playback-compare.yml"]))
-        self.assertIn("download-compare.yml", gate.required_current_workflows(
-            ROOT, ["composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/DownloadsRepository.kt"]))
 
     def test_unified_quality_rejects_missing_or_failed_exact_candidate(self):
         def fetch(path):

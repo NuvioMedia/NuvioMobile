@@ -472,6 +472,8 @@ def required_current_workflows(repo, changed):
     required = list(CORE_WORKFLOWS)
     for workflow in COMPARE_WORKFLOWS:
         source = Path(repo, ".github/workflows", workflow).read_text()
+        if not re.search(r"(?m)^  pull_request:", source):
+            continue
         match = re.search(r"(?m)^    paths:\s*\n((?:      - [^\n]+\n)+)", source)
         if not match:
             raise ValueError(f"cannot read comparison paths in {workflow}")

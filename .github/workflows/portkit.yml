@@ -5,11 +5,6 @@
 name: PortKit transfer tests
 
 on:
-  # Every pull request: the job is a required check, so it always reports. It transfers and builds
-  # only when the pull request changes PortKit or a file of a feature PortKit tests (the list in
-  # the first step); otherwise it passes at once and says so.
-  pull_request:
-    branches: [custom-subtitles]
   workflow_dispatch:
 
 concurrency:

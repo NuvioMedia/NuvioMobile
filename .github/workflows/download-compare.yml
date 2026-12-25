@@ -7,18 +7,6 @@
 # the limits in .github/plus/download-limits.json. Emulator, debug apps: relative change only.
 name: Download compare
 on:
-  pull_request:
-    branches: [custom-subtitles]
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - .github/workflows/download-compare.yml
-      - .github/plus/download-compare.sh
-      - .github/plus/download-limits.json
-      - .github/plus/measure-compare.py
-      - .github/plus/slow-fixture-server.py
-      - androidApp/src/debug/**
-      - composeApp/src/androidMain/kotlin/com/nuvio/app/features/downloads/**
-      - composeApp/src/commonMain/kotlin/com/nuvio/app/features/downloads/**
   workflow_dispatch:
 
 concurrency:

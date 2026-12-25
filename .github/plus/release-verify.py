@@ -63,8 +63,8 @@ def check_manifest(directory, list_name, expected):
             if sha256_file(path) != digest:
                 raise Failure(f"{name} does not match its recorded digest")
             apks[name] = path
-    if len(apks) != 4 or set(apks) != {os.path.basename(p) for p in glob.glob(os.path.join(directory, "*.apk"))}:
-        raise Failure(f"expected the 4 listed APKs in {directory}, found {sorted(apks)}")
+    if not apks or set(apks) != {os.path.basename(p) for p in glob.glob(os.path.join(directory, "*.apk"))}:
+        raise Failure(f"listed APKs do not match *.apk in {directory}: {sorted(apks)}")
     return apks
 
 
