@@ -207,6 +207,16 @@ private val LanguageCodeAliases = mapOf(
     "zh-cn" to "zh-CN",
     "zh_cn" to "zh-CN",
     "fil" to "tl",
+    // Media3 tags a variety after its macrolanguage. They are listed one by one because a three-letter subtag can also
+    // be a region: "fr-bel" is French in Belgium, not Belarusian.
+    "ar-arb" to "ar",
+    "hbs-bos" to "bs",
+    "hbs-hrv" to "hr",
+    "hbs-srp" to "sr",
+    "ms-ind" to "id",
+    "no-nno" to "no",
+    "no-nob" to "no",
+    "zh-cmn" to "zh",
 )
 
 private val LanguageNameAliases = mapOf(
@@ -333,12 +343,6 @@ fun normalizeLanguageCode(language: String?): String? {
                 tokenized.contains(" $name ")
         }
         ?.let { return it.value }
-
-    // Media3 and older BCP 47 tags put the variety after the macrolanguage: "no-nob", "zh-cmn", "hbs-srp", "ms-ind".
-    raw.split('-').getOrNull(1)
-        ?.takeIf { it.length == 3 && it.all(Char::isLetter) }
-        ?.let(::iso639Part1Code)
-        ?.let { return it }
 
     val primary = raw.substringBefore('-')
     val primaryAlias = (LanguageCodeAliases[primary] ?: iso639Part1Code(primary))?.replace('_', '-')?.lowercase()

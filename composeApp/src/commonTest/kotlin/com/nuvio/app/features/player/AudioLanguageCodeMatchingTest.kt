@@ -19,6 +19,15 @@ class AudioLanguageCodeMatchingTest {
     }
 
     @Test
+    fun threeLetterRegionIsNotTakenForALanguage() {
+        assertEquals("es-arg", normalizeLanguageCode("es-arg"))
+        assertEquals("fr-bel", normalizeLanguageCode("fr-bel"))
+        assertEquals("en-ind", normalizeLanguageCode("en-ind"))
+        assertEquals("ar-mar", normalizeLanguageCode("ar-mar"))
+        assertEquals("zh-mac", normalizeLanguageCode("zh-mac"))
+    }
+
+    @Test
     fun cantoneseIsNotTakenForMandarin() {
         assertFalse(languageMatchesPreference("yue", "zh"))
         assertEquals("yue", resolveContentLanguage("cn", country = null))
