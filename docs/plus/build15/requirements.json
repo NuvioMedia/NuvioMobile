@@ -3010,6 +3010,13 @@
           "commit": "65a5e80063067d5ac62b9d7a1ce20ce4da5a40c1",
           "result": "PASS",
           "what": "Signed validation-only release run (custom-android-build.yml, validation_only=true, owner's plus-release approval 2026-11-25) of custom-subtitles at 65a5e800: release-verify: 4 APKs signed with APK Signature Scheme v3 only by 99c0a98c..., lineage 40335e31... -> 99c0a98c..., contents identical to the tested APKs; the update check (signature, package, version) passed."
+        },
+        {
+          "kind": "ci-run",
+          "run": 51833505212,
+          "commit": "b22e094a95a3e62d36d1713563cb4b51ce4b192f",
+          "result": "PASS",
+          "what": "PR #179 checks on b22e094a after removing redundant on.push trigger from custom-android-build.yml: all 46 workflow policy tests, release-verify/apk-certs tests, 3285 unit tests, signing, update check, and emulator upgrade passed."
         }
       ],
       "untested": [],
