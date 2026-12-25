@@ -61,7 +61,11 @@ fun TrailerPlayerPopup(
     val type = trailerType.trim().ifBlank { trailerLabel }
     val headerType = if (type.isTrailerCategory()) trailerLabel else type
     val headerSubtitle = buildList {
-        if (trailerTitle.isNotBlank() && !trailerTitle.equals(type, ignoreCase = true)) {
+        if (
+            trailerTitle.isNotBlank() &&
+            !trailerTitle.equals(type, ignoreCase = true) &&
+            !trailerTitle.equals(headerType, ignoreCase = true)
+        ) {
             add(trailerTitle)
         }
         if (contentTitle.isNotBlank()) {
