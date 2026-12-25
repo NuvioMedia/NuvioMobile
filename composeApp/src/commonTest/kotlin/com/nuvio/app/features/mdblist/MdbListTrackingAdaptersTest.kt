@@ -6,6 +6,7 @@ import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import com.nuvio.app.features.tracking.TrackingScrobbleEvent
 import com.nuvio.app.features.tracking.TrackingSeekScrobblePolicy
+import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watched.watchedItemKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -31,6 +32,78 @@ class MdbListTrackingAdaptersTest {
         h.switch(2, 99)
         assertTrue(progress.snapshot().entries.isEmpty())
         expectMdbListFailure<CancellationException> { watched.pull(1, 100) }
+    }
+
+    private fun watchedAdapter(h: MdbListSyncTestHarness, mappings: MdbListEpisodeMappingService) =
+        MdbListWatchedSyncAdapter(h.repository, MdbListHistoryService(h.http.api, h.repository), mappings, h.http.store, h.activeProfile)
+
+    private fun mark(season: Int? = null, episode: Int? = null) =
+        WatchedItem(id = "tt1", type = "series", name = "Show", season = season, episode = episode, markedAtEpochMs = 1_000L)
+
+    private fun sentEpisodes(body: String?): List<Pair<Int, Int>> =
+        mdbListResponseElement(body.orEmpty()).objectValue().arrayValue("shows").flatMap { show ->
+            show.objectValue().arrayValue("seasons").flatMap { season ->
+                season.objectValue().arrayValue("episodes").map { episode ->
+                    season.objectValue().integer("number")!! to episode.objectValue().integer("number")!!
+                }
+            }
+        }
+
+    @Test
+    fun aWholeSeriesMarkNeverReachesMdbList() = runTest {
+        val h = MdbListSyncTestHarness(backgroundScope)
+        h.seed(h.snapshot().copy(watched = listOf(mdbListTestEpisode())))
+        h.repository.ensureLoaded()
+        val watched = watchedAdapter(h, mdbListTestEpisodeMappings(backgroundScope))
+        watched.push(1, listOf(mark()))
+        watched.delete(1, listOf(mark()))
+        assertTrue(h.http.engine.requests.isEmpty())
+        assertEquals(1, h.repository.currentSnapshot()?.watched?.size)
+    }
+
+    @Test
+    fun unmarkingASeriesByHandRemovesOnlyItsEpisodes() = runTest {
+        val h = MdbListSyncTestHarness(backgroundScope)
+        h.seed(h.snapshot().copy(watched = listOf(mdbListTestEpisode())))
+        h.repository.ensureLoaded()
+        h.http.reply(body = """{"deleted":{"episodes":2},"not_found":{}}""")
+        watchedAdapter(h, mdbListTestEpisodeMappings(backgroundScope)).delete(1, listOf(mark(), mark(1, 1), mark(1, 2)))
+        assertEquals("/sync/watched/remove", h.http.engine.requests.single().path)
+        assertEquals(listOf(1 to 1, 1 to 2), sentEpisodes(h.http.engine.requests.single().body))
+    }
+
+    @Test
+    fun markingSeveralEpisodesSkipsTheOnesMdbListAlreadyHas() = runTest {
+        val h = MdbListSyncTestHarness(backgroundScope)
+        h.seed(h.snapshot().copy(watched = listOf(mdbListTestEpisode())))
+        h.repository.ensureLoaded()
+        h.http.reply(body = """{"updated":{"episodes":1}}""")
+        val watched = watchedAdapter(h, mdbListTestEpisodeMappings(backgroundScope))
+        watched.push(1, listOf(mark(), mark(1, 1), mark(1, 2)))
+        assertEquals(listOf(1 to 2), sentEpisodes(h.http.engine.requests.single().body))
+        watched.push(1, listOf(mark(), mark(1, 1), mark(1, 2)))
+        assertEquals(1, h.http.engine.requests.size)
+    }
+
+    @Test
+    fun markingSeveralEpisodesComparesThemInTheAddonNumbering() = runTest {
+        val h = MdbListSyncTestHarness(backgroundScope)
+        h.seed(h.snapshot().copy(watched = listOf(mdbListTestEpisode(season = 1, episode = 3))))
+        h.repository.ensureLoaded()
+        h.http.reply(body = """{"updated":{"episodes":1}}""")
+        val mappings = mdbListTestEpisodeMappings(backgroundScope, addonSeasons = listOf(2, 2), tmdbSeasons = listOf(4))
+        watchedAdapter(h, mappings).push(1, listOf(mark(2, 1), mark(2, 2)))
+        assertEquals(listOf(1 to 4), sentEpisodes(h.http.engine.requests.single().body))
+    }
+
+    @Test
+    fun markingOneWatchedEpisodeAgainStillSendsIt() = runTest {
+        val h = MdbListSyncTestHarness(backgroundScope)
+        h.seed(h.snapshot().copy(watched = listOf(mdbListTestEpisode())))
+        h.repository.ensureLoaded()
+        h.http.reply(body = """{"updated":{"episodes":1}}""")
+        watchedAdapter(h, mdbListTestEpisodeMappings(backgroundScope)).push(1, listOf(mark(1, 1)))
+        assertEquals(listOf(1 to 1), sentEpisodes(h.http.engine.requests.single().body))
     }
 
     @Test
