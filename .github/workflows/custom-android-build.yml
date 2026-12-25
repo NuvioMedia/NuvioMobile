@@ -1,8 +1,7 @@
 name: Build Custom APK
 
-# Publishing builds. A push to custom-subtitles or plus-beta (a merged pull request) builds and checks
-# the branch and is never published, so merging a series of pull requests cannot release a partial
-# build. A release is published only by running this workflow by hand on the branch with
+# Publishing builds. Pull requests are built and checked before merging by plus-ci.yml; a release is
+# published only by running this workflow by hand on custom-subtitles or plus-beta with
 # release_commit set to the branch head (docs/plus/release.md): then every check passes
 # (plus-build.yml), the review gate confirms with GitHub that the commit came through a tested pull
 # request merged by the owner, and the owner approves signing and publishing.
@@ -10,11 +9,6 @@ name: Build Custom APK
 # Only the publish and report-failure jobs can write to the repository; they run no Gradle and use
 # the APKs the checks signed, verified against the digest list from the sign job.
 on:
-  push:
-    branches: [custom-subtitles, plus-beta]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   workflow_dispatch:
     inputs:
       release_commit:
