@@ -5,6 +5,8 @@ import com.nuvio.app.features.debrid.DebridProviders
 import com.nuvio.app.features.debrid.DebridServiceCredential
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.supports
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,7 +99,16 @@ object CloudLibraryRepository {
     )
     private val _uiState = MutableStateFlow(CloudLibraryUiState())
     private var loadedConnectionKeys: List<CloudConnectionKey> = emptyList()
+    private val profileLock = SynchronizedObject()
+    private var profileId: Int? = null
     val uiState = _uiState.asStateFlow()
+
+    fun onProfileChanged(profileId: Int) = synchronized(profileLock) {
+        if (this.profileId == profileId) return@synchronized
+        this.profileId = profileId
+        loadedConnectionKeys = emptyList()
+        _uiState.value = CloudLibraryUiState()
+    }
 
     fun ensureLoaded() {
         DebridSettingsRepository.ensureLoaded()
@@ -128,10 +139,18 @@ object CloudLibraryRepository {
                 providers = current.providers.map { it.copy(isLoading = true, errorMessage = null) },
             )
         }
-        scope.launch {
-            val refreshed = store.refresh()
+        scope.launch { refreshForCurrentProfile() }
+    }
+
+    /** Returns an empty library when the profile changed meanwhile, as the items belong to the old one. */
+    private suspend fun refreshForCurrentProfile(): CloudLibraryUiState {
+        val startedFor = synchronized(profileLock) { profileId }
+        val refreshed = store.refresh()
+        return synchronized(profileLock) {
+            if (profileId != startedFor) return@synchronized CloudLibraryUiState()
             loadedConnectionKeys = connectedCloudConnectionKeys()
             _uiState.value = refreshed
+            refreshed
         }
     }
 
@@ -245,10 +264,7 @@ object CloudLibraryRepository {
                 providers = current.providers.map { it.copy(isLoading = true, errorMessage = null) },
             )
         }
-        val refreshed = store.refresh()
-        loadedConnectionKeys = connectedCloudConnectionKeys()
-        _uiState.value = refreshed
-        return refreshed
+        return refreshForCurrentProfile()
     }
 
     private data class CloudConnectionKey(
