@@ -55,7 +55,11 @@ class GeminiSubtitleEditorTest {
         val result = editor.translate("fake-key", send = { request ->
             calls++
             val body = Buffer().also { requireNotNull(request.body).writeTo(it) }.readUtf8()
-            val cues = Json.parseToJsonElement(body).jsonObject
+            val payloadText = Json.parseToJsonElement(body).jsonObject
+                .getValue("contents").jsonArray.first().jsonObject
+                .getValue("parts").jsonArray.first().jsonObject
+                .getValue("text").jsonPrimitive.content
+            val cues = Json.parseToJsonElement(payloadText).jsonObject
                 .getValue("input").jsonObject
                 .getValue("tracks").jsonArray.first().jsonObject
                 .getValue("cues").jsonArray
