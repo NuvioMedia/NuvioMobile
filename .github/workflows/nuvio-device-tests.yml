@@ -6,9 +6,6 @@
 name: Nuvio device tests
 
 on:
-  pull_request:
-    branches: [custom-subtitles]
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:

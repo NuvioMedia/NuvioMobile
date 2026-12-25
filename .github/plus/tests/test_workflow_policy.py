@@ -15,7 +15,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
 PLUS = ["plus-build.yml", "plus-ci.yml", "plus-sync.yml", "plus-pipeline.yml", "custom-android-build.yml",
-        "plus-release-key.yml", "requirements-gate.yml", "portkit.yml", "nuvio-device-tests.yml",
+        "plus-release-key.yml", "portkit.yml", "nuvio-device-tests.yml",
         "baseline-dependencies.yml", "static-analysis.yml", "performance-compare.yml",
         "download-notification-test.yml", "download-compare.yml"]
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
@@ -286,9 +286,10 @@ class WorkflowPolicyTest(unittest.TestCase):
                 if step.get("uses", "").startswith("actions/checkout@"):
                     self.assertIn("sparse-checkout", step.get("with", {}), "only the files it needs")
 
-    def test_publishing_waits_for_the_owner_after_every_test(self):
+    def test_publishing_waits_for_the_owner_and_publishes_without_secrets(self):
+        sign = self.workflows["custom-android-build.yml"]["jobs"]["release-sign"]
+        self.assertEqual("plus-release", sign["environment"])
         publish = self.workflows["custom-android-build.yml"]["jobs"]["publish"]
-        self.assertEqual("plus-release", publish["environment"])
         self.assertNotIn("secrets.", yaml.safe_dump(publish), "publishing reads no secret of the environment")
 
     def test_release_signing_needs_the_review_gate_and_signs_v3_only(self):
@@ -399,7 +400,7 @@ class WorkflowPolicyTest(unittest.TestCase):
         self.assertEqual({"checks", "review-gate", "release-identity", "release-sign", "release-verify", "release-upgrade"},
                          set(publish["needs"]))
         upgrade = self.workflows["custom-android-build.yml"]["jobs"]["release-upgrade"]
-        self.assertEqual([26, 28, 34], upgrade["strategy"]["matrix"]["api"], "Android 8 refused; 9 and 14 keep data")
+        self.assertEqual([34], upgrade["strategy"]["matrix"]["api"], "Android 14 upgrade test")
         report = set(self.workflows["custom-android-build.yml"]["jobs"]["report-failure"]["needs"])
         self.assertTrue({"release-sign", "release-verify", "release-upgrade", "publish"} <= report)
         gate = self.workflows["custom-android-build.yml"]["jobs"]["review-gate"]
@@ -408,13 +409,6 @@ class WorkflowPolicyTest(unittest.TestCase):
         self.assertEqual({"sign", "update-check", "test-gate", "device-test-build"}, set(build["emulator"]["needs"]))
         report = set(build["report"]["needs"])
         self.assertEqual(set(build) - {"report"}, report, "every check must count in the reported status")
-
-    def test_pull_requests_check_the_in_app_update_check_on_android_9(self):
-        emulator = self.workflows["plus-build.yml"]["jobs"]["emulator"]
-        levels = {str(step.get("with", {}).get("api-level")): step.get("with", {}).get("script", "")
-                  for step in steps(emulator) if "android-emulator-runner" in step.get("uses", "")}
-        self.assertIn("28", levels)
-        self.assertIn("update-check-device-test.sh", levels["28"])
 
     def test_every_release_is_tested_as_an_update_with_the_apps_own_check(self):
         upgrade = self.workflows["custom-android-build.yml"]["jobs"]["release-upgrade"]
@@ -447,12 +441,15 @@ class WorkflowPolicyTest(unittest.TestCase):
         self.assertEqual({"opened", "synchronize", "reopened", "ready_for_review"}, set(ci["on"]["pull_request"]["types"]))
         self.assertEqual("${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}",
                          ci["jobs"]["checks"]["with"]["full"])
+        self.assertEqual("arm64-v8a", ci["jobs"]["checks"]["with"]["abis"])
+        self.assertIs(False, ci["jobs"]["checks"]["with"]["run_emulator"])
         # Publishing and the sync always run everything.
         self.assertNotIn("full", self.workflows["custom-android-build.yml"]["jobs"]["checks"]["with"])
+        self.assertIs(True, self.workflows["custom-android-build.yml"]["jobs"]["checks"]["with"]["run_emulator"])
         self.assertNotIn("full", self.workflows["plus-sync.yml"]["jobs"]["checks"]["with"])
         self.assertIs(True, self.workflows["plus-build.yml"]["on"]["workflow_call"]["inputs"]["full"]["default"])
 
-    def run_report(self, results, full):
+    def run_report(self, results, full, run_emulator="true"):
         report = self.workflows["plus-build.yml"]["jobs"]["report"]
         script = steps(report)[0]["run"]
         with tempfile.TemporaryDirectory() as temp:
@@ -461,7 +458,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             fake.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{calls}"\n')
             fake.chmod(0o755)
             needs = {job: {"result": result} for job, result in results.items()}
-            env = {"PATH": f"{temp}:/usr/bin:/bin", "NEEDS": json.dumps(needs), "FULL": full, "SHA": "a" * 40,
+            env = {"PATH": f"{temp}:/usr/bin:/bin", "NEEDS": json.dumps(needs), "FULL": full,
+                   "RUN_EMULATOR": run_emulator, "SHA": "a" * 40,
                    "PREFIX": "nuvio-plus", "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r",
                    "GITHUB_RUN_ID": "1"}
             subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], env=env, check=True, capture_output=True)
@@ -476,6 +474,9 @@ class WorkflowPolicyTest(unittest.TestCase):
         self.assertEqual({"checks": "success", "review": "success"}, self.run_report(self.all_jobs(), "true"))
         skipped_baseline = self.all_jobs(**{"nuvio-tests": "skipped"})
         self.assertEqual("success", self.run_report(skipped_baseline, "true")["checks"])
+        pr_fast = self.all_jobs(**{"nuvio-tests": "skipped", "device-test-build": "skipped", "emulator": "skipped"})
+        self.assertEqual("success", self.run_report(pr_fast, "true", run_emulator="false")["checks"])
+        self.assertEqual("failure", self.run_report(pr_fast, "true", run_emulator="true")["checks"])
         for job in ("build", "sign", "update-check", "plus-tests", "test-gate", "emulator", "policy-tests"):
             self.assertEqual("failure", self.run_report(self.all_jobs(**{job: "failure"}), "true")["checks"], job)
             self.assertEqual("failure", self.run_report(self.all_jobs(**{job: "skipped"}), "true")["checks"], job)

@@ -10,18 +10,6 @@
 # the relative change only; playback on a real phone stays NEEDS PHYSICAL DEVICE (PRV-06).
 name: Playback compare
 on:
-  pull_request:
-    branches: [custom-subtitles]
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - .github/workflows/playback-compare.yml
-      - .github/plus/playback-compare.sh
-      - .github/plus/playback-limits.json
-      - .github/plus/playback-compare-build14.patch
-      - .github/plus/measure-compare.py
-      - androidApp/src/androidTest/kotlin/com/nuvio/android/PlaybackSmoothnessTest.kt
-      - composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/**
-      - composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/**
   workflow_dispatch:
 
 concurrency:

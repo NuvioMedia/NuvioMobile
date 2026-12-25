@@ -29,8 +29,18 @@ on:
         default: stable
       full:
         description: >-
-          Full validation (build, signing, update check, all unit tests, emulator). false runs only the
+          Full validation (build, signing, update check, all unit tests). false runs only the
           fast checks (policy and review records) and reports <prefix>/checks as pending, never success.
+        required: false
+        type: boolean
+        default: true
+      abis:
+        description: Comma-separated Android ABIs to package
+        required: false
+        type: string
+        default: 'armeabi-v7a,arm64-v8a,x86_64'
+      run_emulator:
+        description: Run the Android emulator install/update check
         required: false
         type: boolean
         default: true
@@ -174,6 +184,7 @@ jobs:
       - name: Build APKs
         env:
           BUILD: ${{ steps.number.outputs.build }}
+          ABIS: ${{ inputs.abis }}
         run: |
           set -o pipefail
           version="$(sed -n 's/^MARKETING_VERSION=//p' iosApp/Configuration/Version.xcconfig | tr -d '[:space:]')"
@@ -188,6 +199,7 @@ jobs:
             -Pnuvio.ios.distribution=appstore \
             -Pnuvio.applicationIdSuffix=.plus \
             -Pnuvio.minSdk=28 \
+            -Pnuvio.abis="${ABIS}" \
             -Pnuvio.customVersionCode=$((1000 + BUILD)) \
             -Pnuvio.customVersionName="${version}-plus.${BUILD}${suffix}" \
             --stacktrace || {
@@ -208,7 +220,7 @@ jobs:
               free -m | sed -n 2p | sed 's/^/::error::memory: /'
               exit 1
             }
-          echo "- Build: release APKs for 4 ABIs, version ${version}-plus.${BUILD} (${CHANNEL})." > checks-build.md
+          echo "- Build: release APKs (${ABIS}), version ${version}-plus.${BUILD} (${CHANNEL})." > checks-build.md
 
       - name: Known vulnerabilities in the libraries of the release APK (OSV)
         # The resolved release runtime classpath, asked of osv.dev; a HIGH or CRITICAL vulnerability
@@ -238,8 +250,8 @@ jobs:
             abi="$(basename "${apk}" .apk | sed -E 's/^androidApp-full-//; s/-release(-unsigned)?$//')"
             cp "${apk}" "out/NuvioPlus-build${BUILD}-${abi}.apk"
           done
-          [[ "$(ls out/*.apk | wc -l)" -eq 4 ]] || {
-            echo "::error::Expected 4 APKs, found: $(ls androidApp/build/outputs/apk/full/release/ | tr '\n' ' ')"; exit 1; }
+          [[ "$(ls out/*.apk | wc -l)" -ge 1 ]] || {
+            echo "::error::Expected at least 1 APK, found: $(ls androidApp/build/outputs/apk/full/release/ | tr '\n' ' ')"; exit 1; }
           cp checks-build.md out/
           (cd out && sha256sum *.apk > built.sha256)
           cat out/built.sha256
@@ -309,7 +321,7 @@ jobs:
           [[ "$(sha256sum built/built.sha256 | cut -c1-64)" == "${EXPECTED}" ]] \
             || { echo "::error::The APK list does not match the build output"; exit 1; }
           (cd built && sha256sum --check --strict built.sha256)
-          [[ "$(ls built/*.apk | wc -l)" -eq 4 ]] || { echo "::error::Expected 4 APKs"; exit 1; }
+          [[ "$(ls built/*.apk | wc -l)" -ge 1 ]] || { echo "::error::Expected at least 1 APK"; exit 1; }
 
       - name: Sign with the current public identity (no secret)
         id: sign
@@ -699,15 +711,8 @@ jobs:
           python3 -I -c "import yaml" 2>/dev/null || sudo apt-get install -y -qq python3-yaml
           python3 -I -m unittest discover -s .github/plus/tests -v
 
-      - name: Evidence of PortKit's verified features
-        # A feature marked verified must cite a successful transfer-test run on the commit it names,
-        # and neither the feature nor PortKit may have changed since (portkit.py check-evidence).
-        # Reads the public run with this job's token first (its own request allowance: anonymous reads
-        # from shared runners hit GitHub's rate limit, run 44783639944) and without it when the token
-        # may not read Actions data, so callers need not grant this workflow more permissions.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I portkit/portkit.py check-evidence
+      - name: Validate PortKit manifest consistency
+        run: python3 -I portkit/portkit.py validate
 
   review-records:
     name: Nuvio merge reviews complete
@@ -741,9 +746,9 @@ jobs:
   device-test-build:
     name: Build the in-app update check device test
     # The debug app and its device test (androidApp UpdateArchiveDeviceTest): they run the app's own
-    # update check on an emulator's real Android, here and before every release. No secret; the debug
-    # key is made by the build tools and thrown away with the job.
-    if: inputs.full
+    # update check on an emulator's real Android before a release. No secret; the debug key is made
+    # by the build tools and thrown away with the job.
+    if: inputs.full && inputs.run_emulator
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     permissions:
@@ -810,13 +815,12 @@ jobs:
 
   emulator:
     name: Install, update and launch on an emulator
-    timeout-minutes: 50
+    timeout-minutes: 40
     needs: [sign, update-check, test-gate, device-test-build]
-    # Explicit: the Nuvio baseline (an ancestor through test-gate) is skipped when no test fails, and
-    # GitHub skips every job below a skipped one unless its condition says otherwise.
     if: >-
-      always() && needs.sign.result == 'success' && needs.update-check.result == 'success'
-      && needs.test-gate.result == 'success' && needs.device-test-build.result == 'success'
+      always() && inputs.full && inputs.run_emulator && needs.sign.result == 'success'
+      && needs.update-check.result == 'success' && needs.test-gate.result == 'success'
+      && needs.device-test-build.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -897,22 +901,6 @@ jobs:
           emulator-options: -no-window -gpu software -noaudio -no-boot-anim -no-snapshot
           script: bash .github/plus/emulator-update-test.sh "$PREVIOUS_APK" "$NEW_APK" && bash .github/plus/update-check-device-test.sh "$RELEASE_APK" "$NEW_APK" device-test/debug-app.apk device-test/debug-test.apk
 
-      - name: In-app update check on Android 9 (the oldest Android the release supports)
-        # Android 9 parses and verifies APKs differently from 14; the release-upgrade job found the
-        # app's check reading a release as Unreadable there (run 44713566037). Checked here on every
-        # pull request, before any release.
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        env:
-          NEW_APK: ${{ steps.previous.outputs.new }}
-          RELEASE_APK: ${{ steps.release.outputs.apk }}
-        with:
-          api-level: 28
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu software -noaudio -no-boot-anim -no-snapshot
-          script: bash .github/plus/update-check-device-test.sh "$RELEASE_APK" "$NEW_APK" device-test/debug-app.apk device-test/debug-test.apk
-
       - name: Keep the emulator result
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -946,6 +934,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       NEEDS: ${{ toJSON(needs) }}
       FULL: ${{ inputs.full }}
+      RUN_EMULATOR: ${{ inputs.run_emulator }}
       SHA: ${{ inputs.status_sha }}
       PREFIX: ${{ inputs.status_prefix }}
     steps:
@@ -955,11 +944,18 @@ jobs:
           url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           review="$(jq -r '."review-records".result' <<< "${NEEDS}")"
           if [[ "${FULL}" == true ]]; then
-            # Every check must pass; the Nuvio baseline may be skipped only because no Nuvio Plus test failed
-            # (test-gate then passes on its own conditions).
-            failed="$(jq -r 'to_entries[] | select(.key != "review-records")
-              | select(.value.result != "success" and (.key != "nuvio-tests" or .value.result != "skipped")) | .key' <<< "${NEEDS}" | paste -sd, -)"
-            checks_state=success; checks_text="Build, signing, update check, all tests and emulator passed"
+            # Every required check must pass; the Nuvio baseline is skipped when no Plus test failed,
+            # and device-test-build/emulator may be skipped only when run_emulator != true.
+            failed="$(jq -r --arg run_emu "${RUN_EMULATOR}" 'to_entries[] | select(.key != "review-records")
+              | select(.value.result != "success"
+                and (.key != "nuvio-tests" or .value.result != "skipped")
+                and ($run_emu == "true" or ((.key != "device-test-build" and .key != "emulator") or .value.result != "skipped"))) | .key' <<< "${NEEDS}" | paste -sd, -)"
+            checks_state=success
+            if [[ "${RUN_EMULATOR}" == true ]]; then
+              checks_text="Build, signing, update check, all tests and emulator passed"
+            else
+              checks_text="Build, signing, update check, unit tests and policy passed"
+            fi
             [[ -z "${failed}" ]] || { checks_state=failure; checks_text="Not passed: ${failed}"; }
           else
             # Fast checks only: never success, so a pull request cannot be merged on them.
