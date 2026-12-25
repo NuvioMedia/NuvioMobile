@@ -50,6 +50,28 @@ class GeminiSubtitleEditorTest {
         assertEquals(81, PlayerSubtitleCueParser.parse(result, "test.srt").size)
     }
 
+    @Test fun splitsBatchWhenGeminiHitsMaxTokens() = runBlocking {
+        var calls = 0
+        val result = editor.translate("fake-key", send = { request ->
+            calls++
+            val body = Buffer().also { requireNotNull(request.body).writeTo(it) }.readUtf8()
+            val payloadText = Json.parseToJsonElement(body).jsonObject
+                .getValue("contents").jsonArray.first().jsonObject
+                .getValue("parts").jsonArray.first().jsonObject
+                .getValue("text").jsonPrimitive.content
+            val cues = Json.parseToJsonElement(payloadText).jsonObject
+                .getValue("input").jsonObject
+                .getValue("tracks").jsonArray.first().jsonObject
+                .getValue("cues").jsonArray
+            val firstId = cues.first().jsonArray.first().jsonPrimitive.int
+            val lastId = cues.last().jsonArray.first().jsonPrimitive.int
+            if (cues.size > 40) reply(firstId..lastId).replace("STOP", "MAX_TOKENS")
+            else reply(firstId..lastId)
+        }) {}
+        assertEquals(4, calls)
+        assertEquals(81, PlayerSubtitleCueParser.parse(result, "test.srt").size)
+    }
+
     @Test fun cancelledOrTruncatedTasksNeverDeliverPartialFiles() {
         runBlocking {
             assertFailsWith<CancellationException> {
@@ -87,6 +109,16 @@ class EditorArchiveTest {
             return bytes.toByteArray().inputStream()
         }
         assertEquals(2, readEditorResults(bundle("B.srt"), "A.zip").size)
+        val osJunkZip = java.io.ByteArrayOutputStream().also { bytes ->
+            java.util.zip.ZipOutputStream(bytes).use { zip ->
+                for (name in listOf("A.srt", "__MACOSX/._A.srt", ".DS_Store", "B.srt")) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(text.encodeToByteArray())
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray().inputStream()
+        assertEquals(2, readEditorResults(osJunkZip, "A.zip").size)
         assertFails { readEditorResults(bundle("A.srt"), "A.zip") }
         assertFails { readEditorResults(bundle("B.exe"), "A.zip") }
     }

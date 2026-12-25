@@ -64,10 +64,11 @@ internal actual fun EditorReturnHost(profile: Int) {
                                 ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: error("Missing name")
                             val data = requireNotNull(resolver.openInputStream(uri)).use { readEditorResults(it, name) }
                             data.map { (file, text) ->
-                                val item = items.single { it.resultName == file }
-                                val target = LocalSubtitleTarget(profile, item.parentMetaId, item.videoId)
                                 val clock = PlayerSubtitleCueParser.parse(text, file).clockId()
-                                check(store.matchesEditor(target, clock))
+                                val target = items.filter { it.resultName == file }
+                                    .map { LocalSubtitleTarget(profile, it.parentMetaId, it.videoId) }
+                                    .distinct()
+                                    .single { store.matchesEditor(it, clock) }
                                 Triple(target, file, text)
                             }.also { rows ->
                                 require(rows.map { it.first.parentMetaId }.distinct().size == 1)

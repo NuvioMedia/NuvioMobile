@@ -1952,6 +1952,37 @@
         "S20-02"
       ],
       "changes_app_source": true
+    },
+    {
+      "source": "#179",
+      "state": "REUSE VERIFIED",
+      "area": "Build 27 CI workflow cleanup: remove unused upstream workflows, daily sync cron, and duplicate post-merge rebuild.",
+      "tests_run": "All 426 .github/plus/tests passed locally and full PR #179 checks (Nuvio Plus checks 51836146466, Build 15 requirements gate 51836146428) passed on GitHub.",
+      "reusable": "All security, signing, update-check, OSV, static-analysis, and release-approval workflows remain intact.",
+      "to_complete": "Merged into custom-subtitles before #180.",
+      "requirements": [
+        "P6-09",
+        "S12-02",
+        "S21-01"
+      ],
+      "changes_app_source": false
+    },
+    {
+      "source": "#180",
+      "state": "INCOMPLETE",
+      "area": "Build 27 Remux ExoPlayer HEVC base-layer fallback, external-delete download cleanup, and hardened season subtitle editing.",
+      "tests_run": "Host unit tests added for AndroidDownloadLifecycleTest, AssColorSafeRenderingTest, and GeminiSubtitleEditorTest; awaiting Android CI, playback/download comparisons, and protected release checks.",
+      "reusable": "Existing ExoPlayer/libmpv pipeline, SAF document store, and private subtitle archive storage.",
+      "to_complete": "Complete Android CI, playback/download regressions, and protected Build 27 release checks.",
+      "requirements": [
+        "P1-02",
+        "P2-01",
+        "P5-05",
+        "P5-07",
+        "S20-02",
+        "S21-01"
+      ],
+      "changes_app_source": true
     }
   ]
 }

@@ -19,15 +19,17 @@ private val editorClient by lazy {
 private const val modelEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
 private const val schema = """{"type":"ARRAY","items":{"type":"OBJECT","properties":{"id":{"type":"INTEGER"},"text":{"type":"STRING"}},"required":["id","text"]}}"""
 
+private class EditorHttpException(val code: Int) : IOException("Gemini HTTP $code")
+
 internal suspend fun SubtitleEditor.translate(
     key: String,
     send: (suspend (Request) -> String)? = null,
     progress: suspend (Int) -> Unit,
 ): String {
     val lines = mutableListOf<String>()
-    for (start in timeline.indices step 80) {
+
+    suspend fun translateRange(range: IntRange) {
         currentCoroutineContext().ensureActive()
-        val range = start until minOf(start + 80, timeline.size)
         val input = batch(range, lines)
         val body = buildJsonObject {
             putJsonObject("systemInstruction") {
@@ -52,16 +54,59 @@ internal suspend fun SubtitleEditor.translate(
         val request = Request.Builder().url(modelEndpoint + "gemini-flash-latest:generateContent")
             .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        val candidate = Json.parseToJsonElement(send?.invoke(request) ?: sendEditorRequest(request)).jsonObject
+        val raw = send?.invoke(request) ?: sendEditorRequestWithRetry(request)
+        val candidate = Json.parseToJsonElement(raw).jsonObject
             .getValue("candidates").jsonArray.first().jsonObject
-        require(candidate.getValue("finishReason").jsonPrimitive.content == "STOP")
-        val text = candidate.getValue("content").jsonObject.getValue("parts").jsonArray
-            .filterNot { it.jsonObject["thought"]?.jsonPrimitive?.booleanOrNull == true }
-            .joinToString("") { it.jsonObject.getValue("text").jsonPrimitive.content }
-        lines.addAll(validated(range, text))
-        progress(lines.size)
+        val finishReason = candidate.getValue("finishReason").jsonPrimitive.content
+        val batchLines = runCatching {
+            require(finishReason == "STOP")
+            val text = candidate.getValue("content").jsonObject.getValue("parts").jsonArray
+                .filterNot { it.jsonObject["thought"]?.jsonPrimitive?.booleanOrNull == true }
+                .joinToString("") { it.jsonObject.getValue("text").jsonPrimitive.content }
+            validated(range, text)
+        }
+        batchLines.fold(
+            onSuccess = { translated ->
+                lines.addAll(translated)
+                progress(lines.size)
+            },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                if (range.count() > 10 && (finishReason == "MAX_TOKENS" || error is IllegalArgumentException)) {
+                    val mid = range.first + range.count() / 2
+                    translateRange(range.first until mid)
+                    translateRange(mid..range.last)
+                } else {
+                    throw error
+                }
+            },
+        )
+    }
+
+    for (start in timeline.indices step 80) {
+        val range = start until minOf(start + 80, timeline.size)
+        translateRange(range)
     }
     return render(lines)
+}
+
+private suspend fun sendEditorRequestWithRetry(request: Request): String {
+    var delayMs = 1_500L
+    repeat(3) { attempt ->
+        try {
+            return sendEditorRequest(request)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: EditorHttpException) {
+            if (error.code != 429 && error.code !in 500..599) throw error
+            if (attempt == 2) throw error
+        } catch (error: IOException) {
+            if (attempt == 2) throw error
+        }
+        delay(delayMs)
+        delayMs *= 2
+    }
+    return sendEditorRequest(request)
 }
 
 private suspend fun sendEditorRequest(request: Request): String = suspendCancellableCoroutine { continuation ->
@@ -72,7 +117,7 @@ private suspend fun sendEditorRequest(request: Request): String = suspendCancell
         override fun onResponse(call: Call, response: Response) {
             continuation.resumeWith(runCatching {
                 response.use {
-                    check(it.isSuccessful)
+                    if (!it.isSuccessful) throw EditorHttpException(it.code)
                     val source = requireNotNull(it.body).source()
                     require(!source.request(512001L))
                     source.readUtf8()

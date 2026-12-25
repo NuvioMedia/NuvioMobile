@@ -79,9 +79,13 @@ internal actual object DownloadsPlatformDownloader {
         downloadScheduler?.let { return it.deleteOwned(item) }
         // A restored library can be open before any background downloader exists.
         val uri = item.localFileUri ?: return false
-        if (item.status != DownloadStatus.Completed || DownloadDocuments.isDocumentUri(uri)) return false
+        if (item.status != DownloadStatus.Completed) return false
+        if (DownloadDocuments.isDocumentUri(uri)) {
+            val context = appContext ?: return false
+            return DocumentDownloads.deleteDownload(context, uri)
+        }
         val file = uri.toLocalFileOrNull() ?: return false
-        if (!file.isFile || file.name != item.fileName || !file.delete()) return false
+        if (file.exists() && (!file.isFile || file.name != item.fileName || !file.delete())) return false
         DownloadSubtitleStorage(file.toURI().toString()).remove()
         return true
     }
