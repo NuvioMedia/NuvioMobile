@@ -292,6 +292,7 @@ private fun inferMimeTypeFromDelimitedToken(value: String): String? =
 
 internal fun probeMimeType(url: String, headers: Map<String, String>): String? {
     if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+    HlsParameterSetInitDataSource.videoFiles[url]?.let { return it }
     val methods = listOf("HEAD", "GET")
     methods.forEach { method ->
         runCatching {
