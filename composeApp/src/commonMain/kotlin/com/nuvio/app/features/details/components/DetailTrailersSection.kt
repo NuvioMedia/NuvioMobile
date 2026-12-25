@@ -80,6 +80,9 @@ fun DetailTrailersSection(
 
     if (grouped.isEmpty()) return
 
+    val trailerCategory = remember(grouped, trailerLabel) {
+        trailerCategoryToLocalize(grouped, trailerLabel)
+    }
     val initialCategory = remember(grouped) {
         grouped.keys.firstOrNull { it.equals(trailerLabel, ignoreCase = true) }
             ?: grouped.keys.first()
@@ -128,7 +131,7 @@ fun DetailTrailersSection(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = selectedCategory,
+                                text = if (selectedCategory == trailerCategory) trailerLabel else selectedCategory,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelLarge.copy(
@@ -151,8 +154,9 @@ fun DetailTrailersSection(
                     ) {
                         grouped.keys.forEach { category ->
                             val count = grouped[category]?.size ?: 0
+                            val label = if (category == trailerCategory) trailerLabel else category
                             MenuItem(
-                                text = stringResource(Res.string.detail_trailer_category_count, category, count),
+                                text = stringResource(Res.string.detail_trailer_category_count, label, count),
                                 selected = category == selectedCategory,
                                 onClick = {
                                     selectedCategory = category
@@ -191,6 +195,19 @@ fun DetailTrailersSection(
             }
         }
     }
+}
+
+internal fun String.isTrailerCategory(): Boolean = trim().equals("Trailer", ignoreCase = true)
+
+internal fun trailerCategoryToLocalize(
+    grouped: Map<String, List<MetaTrailer>>,
+    trailerLabel: String,
+): String? {
+    val category = grouped.entries.singleOrNull { (type, trailers) ->
+        type.isTrailerCategory() || trailers.all { it.type.isBlank() }
+    }?.key ?: return null
+    val conflict = grouped.keys.any { it != category && it.trim().equals(trailerLabel, ignoreCase = true) }
+    return if (conflict) null else category
 }
 
 @Composable
