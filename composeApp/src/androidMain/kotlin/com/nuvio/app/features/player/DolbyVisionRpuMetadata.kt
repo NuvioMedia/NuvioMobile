@@ -125,7 +125,8 @@ internal object DolbyVisionMetadataFormatter {
         convertedToDv81: Boolean,
         playingBaseLayerFallback: Boolean,
         conversionMode: Int? = null,
-        activeVideoDecoderName: String? = null
+        activeVideoDecoderName: String? = null,
+        hdr10PlusStatus: Int = 0,
     ): String? {
         val effectiveProfile = rpuMetadata?.profile
             ?: sourceProfile
@@ -157,9 +158,12 @@ internal object DolbyVisionMetadataFormatter {
         val isPlayingHevcBaseLayer =
             (activeVideoMimeType != null && activeVideoMimeType.equals(MimeTypes.VIDEO_H265, ignoreCase = true)) ||
                 (playingBaseLayerFallback && effectiveProfile == 7) ||
+                (playingBaseLayerFallback && effectiveProfile == 10 && activeVideoMimeType == MimeTypes.VIDEO_AV1) ||
                 isNonDolbyVisionHevcDecoder(activeVideoDecoderName)
 
         val targetSuffix = when {
+            hdr10PlusStatus == DoviBridge.GENERATED_HDR10_PLUS -> " → HDR10+"
+            hdr10PlusStatus == DoviBridge.ORIGINAL_HDR10_PLUS -> " · HDR10+"
             isPlayingHevcBaseLayer -> {
                 val fallbackFormat = when (colorTransfer) {
                     C.COLOR_TRANSFER_HLG -> "HLG"

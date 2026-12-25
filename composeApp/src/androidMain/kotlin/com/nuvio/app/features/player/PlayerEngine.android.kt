@@ -345,8 +345,11 @@ private fun ExoPlayerSurface(
     }
     val effectiveDecoderPriority = decoderPriorityOverride ?: playerSettings.decoderPriority
     var dvRetry by remember(playerSourceKey, playerSettings.dolbyVision) { mutableStateOf(DvRetry.INITIAL) }
-    val dvPlayback = remember(playerSourceKey, playerSettings.dolbyVision, dvRetry, effectiveDecoderPriority, videoEffectsNeeded) {
-        DolbyVisionPlayback(context, playerSettings.dolbyVision, dvRetry)
+    val dvPlayback = remember(
+        playerSourceKey, playerSettings.dolbyVision, dvRetry, effectiveDecoderPriority,
+        videoEffectsNeeded, playerSettings.tunnelingEnabled,
+    ) {
+        DolbyVisionPlayback(context, playerSettings.dolbyVision, dvRetry, playerSettings.tunnelingEnabled)
     }
 
     var resolvedMediaItem by remember(playerSourceKey, externalSubtitles) {
@@ -785,8 +788,8 @@ private fun ExoPlayerSurface(
                 (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
             }
             dvPlayback.nextRetry(error, video)?.let { retry ->
-                Log.w(TAG, "DV7 decoder failure (${error.errorCodeName}), retrying with $retry")
-                preserveAudioSelectionForReload("DV7 retry")
+                Log.w(TAG, "Dolby Vision decoder failure (${error.errorCodeName}), retrying with $retry")
+                preserveAudioSelectionForReload("Dolby Vision retry")
                 fallbackStartPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 dvRetry = retry
                 latestOnError.value(null)
@@ -1197,7 +1200,8 @@ private fun ExoPlayerSurface(
                         audioChannels = audio?.channelCount?.takeIf { it > 0 },
                         audioSampleRate = audio?.sampleRate?.takeIf { it > 0 },
                         audioProfiles = exoAudioProfiles(audio),
-                        hdr = video?.hdrFormats().orEmpty(),
+                        hdr = video?.hdrFormats(dvPlayback.hasHdr10Plus).orEmpty(),
+                        videoDecoder = dvPlayback.decoderName,
                         dolbyVision = dvPlayback.description(video),
                         bitDepth = video?.exoBitDepth(),
                     )
@@ -3843,7 +3847,7 @@ private fun exoVideoCodec(video: Format?): String? {
     return CustomDefaultTrackNameProvider.resolveCodecName(mime, video.codecs)
 }
 
-private fun Format.hdrFormats(): List<String> = buildList {
+private fun Format.hdrFormats(hasHdr10Plus: Boolean): List<String> = buildList {
     val lowerCodecs = codecs.orEmpty().lowercase()
     if (sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
         || lowerCodecs.contains("dvhe") || lowerCodecs.contains("dvh1")
@@ -3856,6 +3860,7 @@ private fun Format.hdrFormats(): List<String> = buildList {
         C.COLOR_TRANSFER_ST2084 -> add("HDR10")
         C.COLOR_TRANSFER_HLG -> add("HLG")
     }
+    if (hasHdr10Plus) add("HDR10+")
 }
 
 private val DTS_HD_MA_LABEL = Regex("""\b(ma|master audio)\b""")

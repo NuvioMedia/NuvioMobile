@@ -113,9 +113,14 @@ internal fun StreamInfoOverlay(
                             mediaInfo.videoBitrate?.let(::formatBitrate),
                         )
                     }
-                    mediaInfo.dolbyVision?.let { description ->
+                    if (mediaInfo.dolbyVision != null || mediaInfo.videoDecoder != null) {
                         StreamInfoRow {
-                            StreamInfoItem(stringResource(Res.string.dv7_handling_title), description)
+                            StreamInfoItem(stringResource(Res.string.dv7_handling_title), mediaInfo.dolbyVision)
+                            StreamInfoItem(stringResource(Res.string.stream_info_video_decoder), mediaInfo.videoDecoder)
+                            StreamInfoItem(
+                                stringResource(Res.string.stream_info_bit_depth),
+                                mediaInfo.bitDepth?.let { "$it bit" },
+                            )
                         }
                     }
                 }

@@ -12,7 +12,7 @@ set_target_properties(dovi_static PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/libdovi/include"
 )
 
-add_library(dovi_bridge SHARED dovi_bridge.cpp)
+add_library(dovi_bridge SHARED dovi_bridge.cpp hdr10plus.cpp)
 target_compile_features(dovi_bridge PRIVATE cxx_std_17)
 target_compile_options(dovi_bridge PRIVATE
     -Wall -Wextra -Werror -fvisibility=hidden -ffunction-sections -fdata-sections

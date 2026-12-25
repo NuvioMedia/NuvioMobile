@@ -1,5 +1,6 @@
 // The NuvioTV libdovi bridge adapted to MediaCodec direct input buffers.
 // No shared mutable playback state. Only changed NALs and OBUs are moved.
+#include "hdr10plus.h"
 #include <jni.h>
 #include <libdovi/rpu_parser.h>
 #include <cstdint>
@@ -144,7 +145,7 @@ static bool matchesSignature(const std::vector<uint8_t>& rbspData, size_t payloa
     return true;
 }
 
-static bool filterSeiNal(const uint8_t* data, size_t nalOffset, size_t nalSize, std::vector<uint8_t>& filteredNal) {
+static bool filterSeiNal(const uint8_t* data, size_t nalOffset, size_t nalSize, Bytes* filteredNal) {
     if (nalSize < 3) return false;
 
     std::vector<uint8_t> rbspData = unescape_rbsp(data, nalOffset, nalSize);
@@ -187,20 +188,25 @@ static bool filterSeiNal(const uint8_t* data, size_t nalOffset, size_t nalSize, 
             payloadSize >= HDR10_PLUS_SIG_LEN &&
             matchesSignature(rbspData, payloadStart, HDR10_PLUS_SIG, HDR10_PLUS_SIG_LEN)
         ) {
-            hasHdr10Plus = true;
-        } else {
+            if (!filteredNal) {
+                // Only a complete application 4 message preempts conversion.
+                if (payloadSize >= 7 && rbspData[payloadStart + 5] == 4) return true;
+            } else {
+                hasHdr10Plus = true;
+            }
+        } else if (filteredNal) {
             outRbsp.insert(outRbsp.end(), rbspData.begin() + msgStart, rbspData.begin() + msgEnd);
         }
     }
 
-    if (!hasHdr10Plus) return false;
+    if (!filteredNal || !hasHdr10Plus) return false;
     if (outRbsp.size() <= 2) {
-        filteredNal.clear();
+        filteredNal->clear();
         return true;
     }
 
     outRbsp.push_back(0x80);
-    filteredNal = escape_rbsp(outRbsp);
+    *filteredNal = escape_rbsp(outRbsp);
     return true;
 }
 
@@ -234,6 +240,10 @@ constexpr int STRIP_HDR10_PLUS = 4;
 constexpr int INSPECT = 8;
 constexpr int ALLOW_MEL_RETRY = 16;
 constexpr int AV1 = 32;
+constexpr int GENERATE_HDR10_PLUS = 64;
+// High word of the JNI result, above the Dolby Vision inspection bits.
+constexpr int GENERATED_HDR10_PLUS = 1 << 16;
+constexpr int ORIGINAL_HDR10_PLUS = 1 << 17;
 
 Rpu parseRpu(const uint8_t* nal, int length) {
     if (length < 3 || length > 65536) return Rpu(nullptr, dovi_rpu_free);
@@ -250,11 +260,16 @@ Rpu parseRpu(const uint8_t* nal, int length) {
 }
 
 bool transformRpu(const uint8_t* nal, int length, int mode, int flags,
-                  Bytes& output, int& metadata) {
+                  Bytes& output, int& metadata, Bytes& hdr10Plus) {
     Rpu rpu = parseRpu(nal, length);
     if (!rpu) return mode < 0;
     if (flags & INSPECT) metadata = inspect(rpu.get());
-    if (flags & STRIP_DV) return true;
+    if (flags & STRIP_DV) {
+        if ((flags & GENERATE_HDR10_PLUS) && hdr10Plus.empty()) {
+            hdr10Plus = hdr10PlusFromRpu(rpu.get());
+        }
+        return true;
+    }
     if (mode >= 0 && dovi_convert_rpu_with_mode(rpu.get(), mode) != 0) {
         if (mode != 2 || !(flags & ALLOW_MEL_RETRY)) return false;
         rpu = parseRpu(nal, length);
@@ -274,6 +289,10 @@ bool transformRpu(const uint8_t* nal, int length, int mode, int flags,
 }
 
 int processHevc(uint8_t* data, int size, int capacity, int mode, int flags, int& metadata) {
+    const bool generate = (flags & GENERATE_HDR10_PLUS) && !(flags & STRIP_HDR10_PLUS);
+    bool originalHdr10Plus = false;
+    Bytes hdr10Plus;
+    int firstSlice = -1;
     int start = findStartCode(data, 0, size);
     while (start >= 0) {
         const int nal = start + startCodeLength(data, start, size);
@@ -282,19 +301,24 @@ int processHevc(uint8_t* data, int size, int capacity, int mode, int flags, int&
         const int end = next < 0 ? size : next;
         const int type = (data[nal] >> 1) & 63;
         const bool enhancement = (data[nal] & 1) || (data[nal + 1] >> 3) || type == 63;
+        if (type <= 31 && !enhancement && firstSlice < 0) firstSlice = start;
         bool drop = false;
         Bytes replacement;
         if (type == 62) {
             drop = flags & STRIP_DV;
-            if (mode >= 0 || (flags & (INSPECT | ZERO_L5))) {
-                if (!transformRpu(data + nal, end - nal, mode, flags, replacement, metadata)) {
+            if (mode >= 0 || (flags & (INSPECT | ZERO_L5)) || (generate && !originalHdr10Plus)) {
+                if (!transformRpu(data + nal, end - nal, mode, flags, replacement, metadata, hdr10Plus)) {
                     return -1;
                 }
             }
         } else if (enhancement && (mode >= 0 || (flags & STRIP_DV))) {
             drop = true;
-        } else if ((flags & STRIP_HDR10_PLUS) && (type == 39 || type == 40)) {
-            if (filterSeiNal(data, nal, end - nal, replacement)) drop = replacement.empty();
+        } else if (type == 39 || type == 40) {
+            if (flags & STRIP_HDR10_PLUS) {
+                if (filterSeiNal(data, nal, end - nal, &replacement)) drop = replacement.empty();
+            } else if (generate && !originalHdr10Plus) {
+                originalHdr10Plus = filterSeiNal(data, nal, end - nal, nullptr);
+            }
         }
         if (drop || !replacement.empty()) {
             const int destination = drop ? start : nal;
@@ -307,12 +331,33 @@ int processHevc(uint8_t* data, int size, int capacity, int mode, int flags, int&
         }
         start = next;
     }
+    // RPUs can follow the picture (including Matroska BlockAdditional). Insert the
+    // prefix SEI before the first base-layer VCL of this same access unit, after its
+    // parameter sets. A hybrid's authored metadata takes precedence over estimates.
+    if (generate && firstSlice >= 0) {
+        if (originalHdr10Plus) {
+            metadata |= ORIGINAL_HDR10_PLUS;
+        } else if (!hdr10Plus.empty()) {
+            const Bytes escaped = escape_rbsp(hdr10Plus);
+            const int count = 4 + static_cast<int>(escaped.size());
+            if (count <= capacity - size) {
+                auto* dest = data + firstSlice;
+                std::memmove(dest + count, dest, size - firstSlice);
+                std::memcpy(dest, "\x00\x00\x00\x01", 4);
+                std::memcpy(dest + 4, escaped.data(), escaped.size());
+                metadata |= GENERATED_HDR10_PLUS;
+                size += count;
+            }
+        }
+    }
     return size;
 }
 
-// Validate all AV1 OBU boundaries before removing any HDR10+ metadata.
-int stripAv1Hdr10Plus(uint8_t* data, int size) {
-    static const uint8_t signature[] = {4, 0xB5, 0, 0x3C, 0, 1};
+// Validate all AV1 OBU boundaries before removing targeted T.35 metadata.
+int stripAv1Metadata(uint8_t* data, int size, int flags) {
+    static const uint8_t hdr10Plus[] = {4, 0xB5, 0, 0x3C, 0, 1};
+    // Dolby's provider code is shared with other data. Require the RPU EMDF prefix.
+    static const uint8_t dovi[] = {4, 0xB5, 0, 0x3B, 0, 0, 8, 0, 0x37, 0xCD, 8};
     std::vector<std::pair<int, int>> removed;
     int pos = 0;
     while (pos < size) {
@@ -334,9 +379,15 @@ int stripAv1Hdr10Plus(uint8_t* data, int size) {
             }
         }
         if (length > static_cast<uint64_t>(size - pos)) return size;
-        if (((header >> 3) & 15) == 5 && length >= sizeof(signature) &&
-            std::memcmp(data + pos, signature, sizeof(signature)) == 0) {
-            removed.emplace_back(begin, pos + length);
+        if (((header >> 3) & 15) == 5) {
+            const auto matches = [&](const auto& signature) {
+                return length >= sizeof(signature) &&
+                    std::memcmp(data + pos, signature, sizeof(signature)) == 0;
+            };
+            if (((flags & STRIP_HDR10_PLUS) && matches(hdr10Plus)) ||
+                ((flags & STRIP_DV) && matches(dovi))) {
+                removed.emplace_back(begin, pos + length);
+            }
         }
         pos += static_cast<int>(length);
     }
@@ -361,7 +412,7 @@ Java_com_nuvio_app_features_player_DoviBridge_process(
     }
     int metadata = 0;
     const int size = flags & AV1
-        ? stripAv1Hdr10Plus(data, length)
+        ? stripAv1Metadata(data, length, flags)
         : processHevc(data, length, static_cast<int>(capacity), mode, flags, metadata);
     if (size < 0) return -1;
     return (static_cast<jlong>(metadata > 0 ? metadata : 0) << 32) | static_cast<uint32_t>(size);

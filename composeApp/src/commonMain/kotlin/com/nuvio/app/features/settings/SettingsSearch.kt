@@ -674,6 +674,7 @@ internal fun settingsSearchEntries(
                 PlaybackSearchRow("dv7-hevc", stringResource(Res.string.dv7_handling_title), stringResource(Res.string.dv7_mode_auto_desc)),
                 PlaybackSearchRow("dv5", stringResource(Res.string.dv5_conversion)),
                 PlaybackSearchRow("dv-l5", stringResource(Res.string.dv_zero_l5)),
+                PlaybackSearchRow("dv-to-hdr10-plus", stringResource(Res.string.dv_mode_hdr10plus), stringResource(Res.string.dv_mode_hdr10plus_desc)),
                 PlaybackSearchRow("hdr10-plus", stringResource(Res.string.dv_strip_hdr10plus)),
                 PlaybackSearchRow("tunneled-playback", stringResource(Res.string.settings_playback_tunneled_playback), stringResource(Res.string.settings_playback_tunneled_playback_description)),
                 PlaybackSearchRow("exo-native-memory", stringResource(Res.string.settings_playback_exo_native_memory), stringResource(Res.string.settings_playback_exo_native_memory_description), page = SettingsPage.PlaybackBuffer),

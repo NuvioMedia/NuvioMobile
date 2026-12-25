@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 
 enum class DolbyVisionMode {
-    AUTO, HDR10_BASE_LAYER, DV81_LIBDOVI, STRIP_DV, OFF;
+    AUTO, HDR10_BASE_LAYER, DV81_LIBDOVI, HDR10_PLUS, STRIP_DV, OFF;
 
     companion object {
         fun fromStored(value: String?, legacyHevc: Boolean): DolbyVisionMode =

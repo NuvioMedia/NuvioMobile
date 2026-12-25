@@ -10,22 +10,22 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 
-/** Auto policy for clear Profile 7 on the phone or tablet's current output. */
+/** Dolby Vision and HDR10+ capabilities of the current output for clear HEVC video. */
 internal object DolbyVisionBaseLayerPolicy {
     fun choose(
         displayDv: Boolean,
-        supportsProfile7: Boolean,
+        supportsNativeProfile: Boolean,
         supportsProfile8: Boolean,
         bridgeReady: Boolean,
     ): DolbyVisionMode = when {
         !displayDv -> DolbyVisionMode.HDR10_BASE_LAYER
-        supportsProfile7 -> DolbyVisionMode.OFF
+        supportsNativeProfile -> DolbyVisionMode.OFF
         bridgeReady && supportsProfile8 -> DolbyVisionMode.DV81_LIBDOVI
         else -> DolbyVisionMode.HDR10_BASE_LAYER
     }
 
     @Suppress("DEPRECATION")
-    private fun supportsDolbyVisionDisplay(context: Context): Boolean = runCatching {
+    private fun supportsDisplay(context: Context, hdrType: Int): Boolean = runCatching {
         val display = when {
             Build.VERSION.SDK_INT >= 31 && context.isUiContext -> context.display
             Build.VERSION.SDK_INT >= 30 -> runCatching { context.display }.getOrNull()
@@ -37,28 +37,54 @@ internal object DolbyVisionBaseLayerPolicy {
         } else {
             display.hdrCapabilities?.supportedHdrTypes ?: return false
         }
-        Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in types
+        hdrType in types
     }.getOrDefault(false)
 
-    fun resolve(context: Context, source: Format, bridgeReady: Boolean): DolbyVisionMode {
-        val displayDv = supportsDolbyVisionDisplay(context)
+    fun supportsHdr10Plus(
+        context: Context,
+        source: Format,
+        tunneling: Boolean,
+        codecSelector: MediaCodecSelector,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < 29 ||
+            !supportsDisplay(context, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS)
+        ) return false
+        val base = DvPlan(strip = true).decoderFormat(source)
+        return runCatching {
+            codecSelector.getDecoderInfos(MimeTypes.VIDEO_H265, false, tunneling)
+                .firstOrNull { it.isFormatSupported(base) }
+                ?.profileLevels?.any { it.profile == CodecProfileLevel.HEVCProfileMain10HDR10Plus } == true
+        }.getOrDefault(false)
+    }
+
+    fun resolve(
+        context: Context,
+        source: Format,
+        sourceProfile: Int,
+        bridgeReady: Boolean,
+        tunneling: Boolean,
+        codecSelector: MediaCodecSelector,
+    ): DolbyVisionMode {
+        val displayDv = supportsDisplay(context, Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)
         // Use the same non-secure decoder list as the renderer. A Profile 5 decoder,
         // HDR10+ screen or brand name alone cannot establish Profile 8 support.
         val decoders = if (displayDv) runCatching {
-            MediaCodecSelector.DEFAULT.getDecoderInfos(MimeTypes.VIDEO_DOLBY_VISION, false, false)
+            codecSelector.getDecoderInfos(MimeTypes.VIDEO_DOLBY_VISION, false, tunneling)
         }.getOrDefault(emptyList()) else emptyList()
         fun supports(profile: Int, format: Format) = decoders.any { decoder ->
             runCatching {
                 decoder.profileLevels.any { it.profile == profile } && decoder.isFormatSupported(format)
             }.getOrDefault(false)
         }
-        val native = supports(CodecProfileLevel.DolbyVisionProfileDvheDtb, source)
-        val profile8 = bridgeReady && !native && decoders.isNotEmpty() && supports(
+        val nativeProfile = if (sourceProfile == 7) CodecProfileLevel.DolbyVisionProfileDvheDtb
+            else CodecProfileLevel.DolbyVisionProfileDvheSt
+        val native = supports(nativeProfile, source)
+        val profile8 = sourceProfile == 7 && bridgeReady && !native && decoders.isNotEmpty() && supports(
             CodecProfileLevel.DolbyVisionProfileDvheSt,
             DvPlan(profile = 7, mode = 2).decoderFormat(source),
         )
         val decision = choose(displayDv, native, profile8, bridgeReady)
-        Log.i("DolbyVisionPlayback", "DV7 auto=$decision displayDv=$displayDv native=$native profile8=$profile8")
+        Log.i("DolbyVisionPlayback", "DV$sourceProfile dvPath=$decision displayDv=$displayDv native=$native convertTo81=$profile8")
         return decision
     }
 }

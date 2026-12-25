@@ -15,6 +15,7 @@ private val modeLabels = mapOf(
     DolbyVisionMode.AUTO to (Res.string.dv7_mode_auto to Res.string.dv7_mode_auto_desc),
     DolbyVisionMode.HDR10_BASE_LAYER to (Res.string.dv7_mode_hdr10_base_layer to Res.string.dv7_mode_hdr10_base_layer_desc),
     DolbyVisionMode.DV81_LIBDOVI to (Res.string.dv7_mode_dv81_libdovi to Res.string.dv7_mode_dv81_libdovi_desc),
+    DolbyVisionMode.HDR10_PLUS to (Res.string.dv_mode_hdr10plus to Res.string.dv_mode_hdr10plus_desc),
     DolbyVisionMode.STRIP_DV to (Res.string.dv7_mode_strip_dv to Res.string.dv7_mode_strip_dv_desc),
     DolbyVisionMode.OFF to (Res.string.dv7_mode_off to Res.string.dv7_mode_off_desc),
 )
@@ -83,8 +84,8 @@ internal fun DolbyVisionSettingsSection(isTablet: Boolean, dv: DolbyVisionSettin
             SettingsSwitchRow(
                 title = stringResource(Res.string.dv_strip_hdr10plus),
                 description = stringResource(Res.string.dv_strip_hdr10plus_desc),
-                checked = dv.stripHdr10Plus,
-                enabled = enabled,
+                checked = dv.stripHdr10Plus && dv.mode != DolbyVisionMode.HDR10_PLUS,
+                enabled = enabled && dv.mode != DolbyVisionMode.HDR10_PLUS,
                 isTablet = isTablet,
                 onCheckedChange = { update(dv.copy(stripHdr10Plus = it)) },
             )

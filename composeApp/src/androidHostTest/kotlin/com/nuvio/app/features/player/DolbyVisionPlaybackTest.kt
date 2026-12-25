@@ -2,6 +2,8 @@ package com.nuvio.app.features.player
 
 import android.app.Application
 import android.content.Context
+import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import com.nuvio.app.core.storage.ProfileScopedKey
@@ -137,5 +139,177 @@ class DolbyVisionPlaybackTest {
         assertEquals(DoviBridge.ZERO_L5 or DoviBridge.STRIP_HDR10_PLUS, dv8.flags)
         assertTrue(resolve("dvhe.08.06", settings.copy(mode = DolbyVisionMode.STRIP_DV)).strip)
         assertFalse(resolve("dvhe.08.06", settings.copy(mode = DolbyVisionMode.HDR10_BASE_LAYER)).strip)
+    }
+
+    private val plus = DolbyVisionSettings(mode = DolbyVisionMode.HDR10_PLUS)
+    private val pq = ColorInfo.Builder()
+        .setColorRange(C.COLOR_RANGE_LIMITED)
+        .setColorSpace(C.COLOR_SPACE_BT2020)
+        .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+        .setLumaBitdepth(10)
+        .build()
+
+    private fun plusPlan(
+        codecs: String,
+        color: ColorInfo? = pq,
+        retry: DvRetry = DvRetry.INITIAL,
+        available: Boolean = true,
+        supported: Boolean = true,
+        settings: DolbyVisionSettings = plus,
+    ) = DvPlan.resolve(
+        MimeTypes.VIDEO_DOLBY_VISION, codecs, settings, retry,
+        available = { available }, autoMode = { error("Explicit mode called Auto") },
+        color = color, supportsHdr10Plus = { supported },
+    )
+
+    @Test
+    fun hdr10PlusReplacesRpuOnlyOnSupportedPqBaseLayers() {
+        for (codecs in listOf("dvhe.07.06", "dvh1.08.09")) {
+            val plan = plusPlan(codecs, settings = plus.copy(stripHdr10Plus = true, zeroLevel5 = true))
+            assertEquals(DoviBridge.GENERATE_HDR10_PLUS or DoviBridge.STRIP_DV, plan.flags)
+            assertFalse(plan.converting)
+            val source = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+                .setCodecs(codecs).setColorInfo(pq).build()
+            val mapped = plan.decoderFormat(source)
+            assertEquals(MimeTypes.VIDEO_H265, mapped.sampleMimeType)
+            assertEquals(pq, mapped.colorInfo)
+            assertNull(mapped.codecs)
+            assertEquals(DvRetry.BASE_LAYER, nextDvRetry(plan, DvRetry.INITIAL))
+            val fallback = plusPlan(codecs, retry = DvRetry.BASE_LAYER)
+            assertEquals(DoviBridge.STRIP_DV or DoviBridge.STRIP_HDR10_PLUS, fallback.flags)
+            assertNull(nextDvRetry(fallback, DvRetry.BASE_LAYER))
+            assertEquals(DoviBridge.STRIP_DV, plusPlan(codecs, supported = false).flags)
+            assertEquals(0, plusPlan(codecs, available = false).flags)
+        }
+    }
+
+    @Test
+    fun hdr10PlusAvoidsUnclassifiedAndIncompatibleColorSpaces() {
+        for (color in listOf(null, pq.buildUpon().setColorTransfer(C.COLOR_TRANSFER_HLG).build(),
+            pq.buildUpon().setColorTransfer(C.COLOR_TRANSFER_SDR).build(),
+            pq.buildUpon().setColorRange(C.COLOR_RANGE_FULL).build(),
+            pq.buildUpon().setLumaBitdepth(8).build())) {
+            assertFalse(plusPlan("dvhe.08.06", color).strip)
+            assertFalse(plusPlan("dvhe.07.06", color).generatingHdr10Plus)
+        }
+        assertFalse(plusPlan("dvhe.07.06", pq.buildUpon().setColorRange(C.COLOR_RANGE_FULL).build()).strip)
+        for (codec in listOf("dvhe.05.06", "dav1.10.06", "dvav.09.06")) {
+            val plan = plusPlan(codec)
+            assertFalse(plan.strip)
+            assertFalse(plan.generatingHdr10Plus)
+        }
+    }
+
+    @Test
+    fun hdr10PlusModeSurvivesSyncAndRequiresPqInAuto() {
+        val stored = buildJsonObject { DolbyVisionSync.export(this, plus) }
+        assertEquals(plus, DolbyVisionSync.read(stored))
+        assertEquals(DolbyVisionMode.HDR10_PLUS, DolbyVisionMode.fromStored("HDR10_PLUS", true))
+        assertEquals(DoviBridge.STRIP_DV, resolve(auto = DolbyVisionMode.HDR10_BASE_LAYER).flags)
+        assertFalse(resolve("dvhe.08.06").strip)
+    }
+
+    @Test
+    fun autoPrefersNativeDvAndConversionBeforeConsideringHdr10Plus() {
+        for (codec in listOf("dvhe.07.06", "dvh1.08.09")) {
+            val native = DvPlan.resolve(
+                MimeTypes.VIDEO_DOLBY_VISION, codec, DolbyVisionSettings(), DvRetry.INITIAL,
+                { true }, { DolbyVisionMode.OFF }, pq, { error("Native DV has priority") },
+            )
+            assertFalse(native.strip)
+            assertFalse(native.converting)
+            assertFalse(native.generatingHdr10Plus)
+        }
+        val converted = DvPlan.resolve(
+            MimeTypes.VIDEO_DOLBY_VISION, "dvhe.07.06", DolbyVisionSettings(), DvRetry.INITIAL,
+            { true }, { DolbyVisionMode.DV81_LIBDOVI }, pq, { error("DV8.1 has priority") },
+        )
+        assertEquals(2, converted.mode)
+        assertFalse(converted.generatingHdr10Plus)
+    }
+
+    @Test
+    fun autoUsesHdr10PlusOnlyWhenTheOutputAndBaseLayerSupportIt() {
+        for ((codec, profile) in listOf("dvhe.07.06" to 7, "dvh1.08.09" to 8)) {
+            fun autoPlan(
+                supported: Boolean = true,
+                remove: Boolean = false,
+                ready: Boolean = true,
+                retry: DvRetry = DvRetry.INITIAL,
+            ) = DvPlan.resolve(
+                MimeTypes.VIDEO_DOLBY_VISION, codec, DolbyVisionSettings(stripHdr10Plus = remove), retry,
+                { ready }, {
+                    assertEquals(profile, it)
+                    DolbyVisionMode.HDR10_BASE_LAYER
+                }, pq, { supported },
+            )
+            val auto = autoPlan()
+            assertTrue(auto.strip)
+            assertEquals(DoviBridge.STRIP_DV or DoviBridge.GENERATE_HDR10_PLUS, auto.flags)
+            assertEquals(DvRetry.BASE_LAYER, nextDvRetry(auto, DvRetry.INITIAL))
+            val fallback = autoPlan(retry = DvRetry.BASE_LAYER)
+            assertEquals(DoviBridge.STRIP_DV or DoviBridge.STRIP_HDR10_PLUS, fallback.flags)
+            assertNull(nextDvRetry(fallback, DvRetry.BASE_LAYER))
+            assertEquals(fallback, autoPlan(remove = true))
+            assertEquals(DoviBridge.STRIP_DV, autoPlan(supported = false).flags)
+            assertEquals(0, autoPlan(ready = false).flags)
+        }
+    }
+
+    @Test
+    fun autoUsesHevcWithoutClaimingSdrConversionWhenDisplayHasNoHdr() {
+        for (codec in listOf("dvhe.07.06", "dvh1.08.09")) {
+            val input = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+                .setCodecs(codec).setColorInfo(pq).build()
+            val plan = DvPlan.resolve(
+                input.sampleMimeType, codec, DolbyVisionSettings(), DvRetry.INITIAL, { true },
+                { DolbyVisionBaseLayerPolicy.choose(false, true, true, true) }, pq, { false },
+            )
+            val output = plan.decoderFormat(input)
+            assertEquals(MimeTypes.VIDEO_H265, output.sampleMimeType)
+            assertNull(output.codecs)
+            assertEquals(DoviBridge.STRIP_DV, plan.flags)
+            assertEquals(C.COLOR_TRANSFER_ST2084, output.colorInfo?.colorTransfer)
+        }
+    }
+
+    @Test
+    fun autoSkipsHdr10PlusForIncompatibleStreamsAndExplicitBaseMode() {
+        val hlg = pq.buildUpon().setColorTransfer(C.COLOR_TRANSFER_HLG).build()
+        val sdr = pq.buildUpon().setColorTransfer(C.COLOR_TRANSFER_SDR).build()
+        for (color in listOf(null, hlg, sdr, pq.buildUpon().setColorRange(C.COLOR_RANGE_FULL).build())) {
+            val plan = plusPlan("dvhe.08.06", color, settings = DolbyVisionSettings())
+            assertFalse(plan.strip)
+            assertFalse(plan.generatingHdr10Plus)
+        }
+        assertFalse(plusPlan("dvhe.05.06", settings = DolbyVisionSettings()).strip)
+        val explicit = DolbyVisionSettings(mode = DolbyVisionMode.HDR10_BASE_LAYER)
+        assertEquals(DoviBridge.STRIP_DV, plusPlan("dvhe.07.06", settings = explicit).flags)
+    }
+
+    @Test
+    fun av1RemovalUsesAv1DecoderAndIndependentMetadataFlags() {
+        val source = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+            .setCodecs("dav1.10.06").setColorInfo(pq).build()
+        val settings = DolbyVisionSettings(mode = DolbyVisionMode.STRIP_DV, stripHdr10Plus = true)
+        val plan = plusPlan("dav1.10.06", settings = settings)
+        assertEquals(DoviBridge.AV1 or DoviBridge.STRIP_DV or DoviBridge.STRIP_HDR10_PLUS, plan.flags)
+        assertEquals(MimeTypes.VIDEO_AV1, plan.decoderFormat(source).sampleMimeType)
+        assertNull(plan.decoderFormat(source).codecs)
+        assertFalse(plusPlan("dav1.10.06", settings = settings, available = false).strip)
+        val base = DolbyVisionSettings(mode = DolbyVisionMode.HDR10_BASE_LAYER)
+        assertEquals(DoviBridge.AV1 or DoviBridge.STRIP_DV, plusPlan("dav1.10.06", settings = base).flags)
+        assertFalse(plusPlan("dav1.10.06", null, settings = base).strip)
+    }
+
+    @Test
+    fun streamInfoDistinguishesAuthoredGeneratedAndMissingHdr10Plus() {
+        fun label(status: Int) = DolbyVisionMetadataFormatter.formatStreamInfoLabel(
+            null, 8, null, MimeTypes.VIDEO_H265, null, C.COLOR_TRANSFER_ST2084,
+            convertedToDv81 = false, playingBaseLayerFallback = true, hdr10PlusStatus = status,
+        )
+        assertEquals("Profile 8.1 → HDR10+", label(DoviBridge.GENERATED_HDR10_PLUS))
+        assertEquals("Profile 8.1 · HDR10+", label(DoviBridge.ORIGINAL_HDR10_PLUS))
+        assertEquals("Profile 8.1 → HDR10", label(0))
     }
 }

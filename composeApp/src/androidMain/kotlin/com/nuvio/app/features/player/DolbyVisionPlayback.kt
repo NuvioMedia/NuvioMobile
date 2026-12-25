@@ -3,10 +3,12 @@ package com.nuvio.app.features.player
 import android.content.Context
 import android.util.Log
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.VideoSampleProcessor
 import java.nio.ByteBuffer
 
@@ -24,6 +26,9 @@ internal object DoviBridge {
     const val INSPECT = 8
     const val ALLOW_MEL_RETRY = 16
     const val AV1 = 32
+    const val GENERATE_HDR10_PLUS = 64
+    const val GENERATED_HDR10_PLUS = 1 shl 16
+    const val ORIGINAL_HDR10_PLUS = 1 shl 17
 
     external fun process(buffer: ByteBuffer, length: Int, mode: Int, flags: Int): Long
 }
@@ -38,8 +43,13 @@ internal data class DvPlan(
 ) {
     val converting get() = mode >= 0
 
+    val generatingHdr10Plus get() = flags and DoviBridge.GENERATE_HDR10_PLUS != 0
+
     fun decoderFormat(source: Format): Format = when {
-        strip -> source.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs(null).build()
+        strip -> source.buildUpon()
+            .setSampleMimeType(if (flags and DoviBridge.AV1 != 0) MimeTypes.VIDEO_AV1 else MimeTypes.VIDEO_H265)
+            .setCodecs(null)
+            .build()
         converting -> source.buildUpon()
             .setCodecs(source.codecs?.replaceFirst(HEVC_PROFILE, "$1.08."))
             .build()
@@ -56,31 +66,54 @@ internal data class DvPlan(
             settings: DolbyVisionSettings,
             retry: DvRetry,
             available: () -> Boolean,
-            autoMode: () -> DolbyVisionMode,
+            autoMode: (profile: Int) -> DolbyVisionMode,
+            color: ColorInfo? = null,
+            supportsHdr10Plus: () -> Boolean = { false },
         ): DvPlan {
             val profile = if (mime == MimeTypes.VIDEO_DOLBY_VISION) {
                 codecs?.let { HEVC_PROFILE.find(it)?.groupValues?.get(2)?.toIntOrNull() }
             } else null
-            if (mime == MimeTypes.VIDEO_AV1 || (mime == MimeTypes.VIDEO_DOLBY_VISION &&
-                    codecs?.startsWith("dav1.", ignoreCase = true) == true)
-            ) {
-                return if (settings.stripHdr10Plus && available()) {
-                    DvPlan(flags = DoviBridge.AV1 or DoviBridge.STRIP_HDR10_PLUS)
-                } else NO_CHANGE
+            val pq = color?.colorTransfer == C.COLOR_TRANSFER_ST2084 &&
+                color.colorRange != C.COLOR_RANGE_FULL &&
+                (color.colorSpace == Format.NO_VALUE || color.colorSpace == C.COLOR_SPACE_BT2020) &&
+                (color.lumaBitdepth == Format.NO_VALUE || color.lumaBitdepth >= 10)
+            val stripPlus = settings.stripHdr10Plus && settings.mode != DolbyVisionMode.HDR10_PLUS
+            val dav1 = mime == MimeTypes.VIDEO_DOLBY_VISION &&
+                codecs?.startsWith("dav1.10.", ignoreCase = true) == true
+            if (mime == MimeTypes.VIDEO_AV1 || dav1) {
+                val stripAv1 = settings.mode == DolbyVisionMode.STRIP_DV ||
+                    (dav1 && pq && settings.mode == DolbyVisionMode.HDR10_BASE_LAYER)
+                if ((!stripPlus && !stripAv1) || !available()) return NO_CHANGE
+                var flags = DoviBridge.AV1
+                if (stripAv1) flags = flags or DoviBridge.STRIP_DV
+                if (stripPlus) flags = flags or DoviBridge.STRIP_HDR10_PLUS
+                return DvPlan(profile = if (dav1) 10 else null, strip = dav1 && stripAv1, flags = flags)
             }
-            if (profile == null && (mime != MimeTypes.VIDEO_H265 || !settings.stripHdr10Plus)) {
-                return NO_CHANGE
-            }
+            if (profile == null && (mime != MimeTypes.VIDEO_H265 || !stripPlus)) return NO_CHANGE
+            // Full-range PQ (IPTPQc2) has no usable HDR10 base layer.
+            if (profile == 7 && color?.colorRange == C.COLOR_RANGE_FULL &&
+                (color.colorTransfer == C.COLOR_TRANSFER_ST2084 || color.colorTransfer == Format.NO_VALUE)
+            ) return NO_CHANGE
             val ready = available()
             val manual = settings.mode == DolbyVisionMode.DV81_LIBDOVI
+            // Only limited-range PQ Profile 8 has an HDR10-compatible base (8.1).
+            val baseProfile = profile?.takeIf { it == 7 || (it == 8 && pq) }
+            val auto = settings.mode == DolbyVisionMode.AUTO
             val selected = when {
-                profile == 7 && retry == DvRetry.BASE_LAYER -> DolbyVisionMode.HDR10_BASE_LAYER
-                profile == 7 && settings.mode == DolbyVisionMode.AUTO -> autoMode()
+                retry == DvRetry.BASE_LAYER && baseProfile != null -> DolbyVisionMode.HDR10_BASE_LAYER
+                auto && baseProfile != null -> autoMode(baseProfile)
                 else -> settings.mode
             }
-            // Profile 5 has no backwards-compatible HEVC base layer. Never strip it.
-            val strip = (profile == 7 && (selected == DolbyVisionMode.HDR10_BASE_LAYER ||
-                (selected == DolbyVisionMode.DV81_LIBDOVI && !ready))) ||
+            // Auto checks HDR10+ only after ruling out native DV and DV8.1.
+            val useBase = when (selected) {
+                DolbyVisionMode.HDR10_BASE_LAYER -> profile == 7 ||
+                    (baseProfile != null && (auto || retry == DvRetry.BASE_LAYER))
+                DolbyVisionMode.HDR10_PLUS -> baseProfile != null
+                else -> false
+            }
+            val allowPlus = useBase && (auto || settings.mode == DolbyVisionMode.HDR10_PLUS) && !stripPlus
+            val hdr10Plus = allowPlus && ready && pq && retry == DvRetry.INITIAL && supportsHdr10Plus()
+            val strip = useBase || (profile == 7 && selected == DolbyVisionMode.DV81_LIBDOVI && !ready) ||
                 (selected == DolbyVisionMode.STRIP_DV && (profile == 7 || profile == 8))
             val convert = ready && selected == DolbyVisionMode.DV81_LIBDOVI &&
                 (profile == 7 || (profile == 5 && manual && settings.convertProfile5))
@@ -96,7 +129,11 @@ internal data class DvPlan(
             var flags = 0
             if (ready) {
                 if (strip) flags = flags or DoviBridge.STRIP_DV
-                if (settings.stripHdr10Plus) flags = flags or DoviBridge.STRIP_HDR10_PLUS
+                // A failed HDR10+ stream can also contain authored SEI. Retry plain HDR10 once.
+                if (stripPlus || (allowPlus && retry == DvRetry.BASE_LAYER)) {
+                    flags = flags or DoviBridge.STRIP_HDR10_PLUS
+                }
+                if (hdr10Plus) flags = flags or DoviBridge.GENERATE_HDR10_PLUS
                 if (profile != null && !strip && settings.zeroLevel5) flags = flags or DoviBridge.ZERO_L5
                 if (manual && profile == 7 && mode == 2 && settings.conversionMode == -1) {
                     flags = flags or DoviBridge.ALLOW_MEL_RETRY
@@ -112,15 +149,27 @@ internal class DolbyVisionPlayback(
     private val context: Context,
     private val settings: DolbyVisionSettings,
     private val retry: DvRetry,
+    private val tunneling: Boolean,
+    private val codecSelector: MediaCodecSelector = MediaCodecSelector.DEFAULT,
 ) : VideoSampleProcessor.Factory {
     @Volatile private var activePlan: DvPlan? = null
     @Volatile private var metadata: DolbyVisionRpuMetadata? = null
+    @Volatile private var hdr10PlusStatus = 0
+    val hasHdr10Plus get() = hdr10PlusStatus != 0
     var decoderName: String? = null
 
     private fun plan(source: Format): DvPlan =
-        DvPlan.resolve(source.sampleMimeType, source.codecs, settings, retry, { DoviBridge.available }) {
-            DolbyVisionBaseLayerPolicy.resolve(context, source, DoviBridge.available)
-        }
+        DvPlan.resolve(
+            source.sampleMimeType, source.codecs, settings, retry,
+            available = { DoviBridge.available },
+            autoMode = { profile ->
+                DolbyVisionBaseLayerPolicy.resolve(context, source, profile, DoviBridge.available, tunneling, codecSelector)
+            },
+            color = source.colorInfo,
+            supportsHdr10Plus = {
+                DolbyVisionBaseLayerPolicy.supportsHdr10Plus(context, source, tunneling, codecSelector)
+            },
+        )
 
     override fun create(): VideoSampleProcessor = object : VideoSampleProcessor {
         private var lastSource: Format? = null
@@ -135,8 +184,11 @@ internal class DolbyVisionPlayback(
                 current = plan(source)
                 activePlan = current
                 metadata = null
-                inspectRemaining = if (current.profile != null && DoviBridge.available) 5 else 0
-                if (current.profile != null) Log.i(TAG, "DV input=${source.codecs} plan=$current")
+                hdr10PlusStatus = 0
+                inspectRemaining = if (current.profile != null && current.profile != 10 && DoviBridge.available) 5 else 0
+                if (current.profile != null) {
+                    Log.i(TAG, "DV input=${source.codecs} plan=$current hdr10Plus=${current.generatingHdr10Plus}")
+                }
             }
             var flags = current.flags
             if (inspectRemaining > 0) {
@@ -147,8 +199,12 @@ internal class DolbyVisionPlayback(
             if (!data.isDirect || data.isReadOnly) return if (current.converting) -1 else data.limit()
             val result = DoviBridge.process(data, data.limit(), current.mode, flags)
             if (result < 0) return -1
+            val info = (result ushr 32).toInt()
+            if (current.generatingHdr10Plus) {
+                hdr10PlusStatus = info and (DoviBridge.GENERATED_HDR10_PLUS or DoviBridge.ORIGINAL_HDR10_PLUS)
+            }
             if (flags and DoviBridge.INSPECT != 0) {
-                DolbyVisionRpuMetadata.fromPackedNativeResult((result ushr 32).toInt())?.let {
+                DolbyVisionRpuMetadata.fromPackedNativeResult(info)?.let {
                     metadata = it
                     if (it.enhancementLayer != DolbyVisionEnhancementLayer.MEL) inspectRemaining = 0
                 }
@@ -163,7 +219,7 @@ internal class DolbyVisionPlayback(
         val source = selected ?: renderer ?: return null
         if (source.cryptoType != C.CRYPTO_TYPE_NONE || source.drmInitData != null) return null
         val current = plan(source)
-        if (current.profile != 7 || current.strip) return null
+        if (!current.generatingHdr10Plus && (current.profile != 7 || current.strip)) return null
         val decodingFailure = error.errorCode in setOf(
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
             PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
@@ -189,6 +245,7 @@ internal class DolbyVisionPlayback(
             colorTransfer = video?.colorInfo?.colorTransfer,
             convertedToDv81 = current.converting,
             playingBaseLayerFallback = current.strip,
+            hdr10PlusStatus = hdr10PlusStatus,
             conversionMode = current.mode,
             activeVideoDecoderName = decoderName,
         )
@@ -200,7 +257,9 @@ internal class DolbyVisionPlayback(
 }
 
 internal fun nextDvRetry(plan: DvPlan, retry: DvRetry): DvRetry? = when {
-    plan.profile != 7 || plan.strip || retry == DvRetry.BASE_LAYER -> null
+    retry == DvRetry.BASE_LAYER -> null
+    plan.generatingHdr10Plus -> DvRetry.BASE_LAYER
+    plan.profile != 7 || plan.strip -> null
     retry == DvRetry.INITIAL && plan.flags and DoviBridge.ALLOW_MEL_RETRY != 0 -> DvRetry.MEL
     else -> DvRetry.BASE_LAYER
 }
