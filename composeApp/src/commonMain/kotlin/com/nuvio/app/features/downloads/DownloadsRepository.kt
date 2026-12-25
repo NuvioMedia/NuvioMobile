@@ -364,6 +364,24 @@ object DownloadsRepository {
         return folder
     }
 
+    fun markFolderScanned(uri: String, fileCount: Int) {
+        ensureLoaded()
+        val normalizedUri = uri.trim()
+        val now = DownloadsClock.nowEpochMs()
+        _uiState.update { state ->
+            state.copy(
+                watchedFolders = state.watchedFolders.map { folder ->
+                    if (folder.uri == normalizedUri) {
+                        folder.copy(lastScannedAtEpochMs = now, fileCount = fileCount)
+                    } else {
+                        folder
+                    }
+                },
+            )
+        }
+        persist()
+    }
+
     fun removeWatchedFolder(folderUri: String) {
         ensureLoaded()
         val updated = _uiState.value.watchedFolders.filterNot { it.uri == folderUri }

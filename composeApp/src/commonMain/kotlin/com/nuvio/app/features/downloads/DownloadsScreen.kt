@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Close
@@ -220,6 +224,7 @@ fun DownloadsScreen(
 
     val handleFolderSelected: (SelectedLocalFolder) -> Unit = { selected ->
         DownloadsRepository.addWatchedFolder(uri = selected.uri, displayName = selected.displayName)
+        DownloadsRepository.markFolderScanned(uri = selected.uri, fileCount = selected.initialSources.size)
         val newSources = selected.initialSources.filterNot { DownloadsRepository.hasImportedLocalUri(it.localFileUri) }
         if (newSources.isEmpty()) {
             coroutineScope.launch {
@@ -718,7 +723,7 @@ private fun DeleteDownloadDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ImportLocalMediaSheet(
     localLibraryEnabled: Boolean,
@@ -756,6 +761,7 @@ private fun ImportLocalMediaSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = nuvioSafeBottomPadding(tokens.spacing.screenHorizontal)),
         ) {
             Text(
@@ -764,7 +770,7 @@ private fun ImportLocalMediaSheet(
                 color = tokens.colors.textPrimary,
                 modifier = Modifier.padding(
                     horizontal = tokens.spacing.screenHorizontal,
-                    vertical = NuvioTokens.Space.s14,
+                    vertical = NuvioTokens.Space.s12,
                 ),
             )
             NuvioBottomSheetDivider()
@@ -808,24 +814,43 @@ private fun ImportLocalMediaSheet(
                 verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
             ) {
                 NuvioSectionLabel(text = stringResource(Res.string.downloads_playback_preference_label))
-                Row(
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4),
                 ) {
                     FilterChip(
                         selected = offlinePlaybackPreference == OfflinePlaybackPreference.AlwaysAsk,
                         onClick = { onPlaybackPreferenceChange(OfflinePlaybackPreference.AlwaysAsk) },
-                        label = { Text(stringResource(Res.string.downloads_playback_pref_ask)) },
+                        label = {
+                            Text(
+                                text = stringResource(Res.string.downloads_playback_pref_ask),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
                     )
                     FilterChip(
                         selected = offlinePlaybackPreference == OfflinePlaybackPreference.PreferOffline,
                         onClick = { onPlaybackPreferenceChange(OfflinePlaybackPreference.PreferOffline) },
-                        label = { Text(stringResource(Res.string.downloads_playback_pref_offline)) },
+                        label = {
+                            Text(
+                                text = stringResource(Res.string.downloads_playback_pref_offline),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
                     )
                     FilterChip(
                         selected = offlinePlaybackPreference == OfflinePlaybackPreference.PreferStreaming,
                         onClick = { onPlaybackPreferenceChange(OfflinePlaybackPreference.PreferStreaming) },
-                        label = { Text(stringResource(Res.string.downloads_playback_pref_streaming)) },
+                        label = {
+                            Text(
+                                text = stringResource(Res.string.downloads_playback_pref_streaming),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
                     )
                 }
             }
