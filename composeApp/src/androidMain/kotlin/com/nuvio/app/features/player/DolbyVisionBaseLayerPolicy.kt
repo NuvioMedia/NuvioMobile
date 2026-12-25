@@ -65,11 +65,14 @@ internal object DolbyVisionBaseLayerPolicy {
             !supportsDisplay(context, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS)
         ) return false
         val base = DvPlan(strip = true).decoderFormat(source)
-        return runCatching {
-            codecSelector.getDecoderInfos(MimeTypes.VIDEO_H265, false, tunneling)
+        // Tunneling is a preference. If no tunneled decoder can play this track,
+        // Media3 uses a regular decoder even when the setting is enabled.
+        fun decoder(tunneled: Boolean) = runCatching {
+            codecSelector.getDecoderInfos(MimeTypes.VIDEO_H265, false, tunneled)
                 .firstOrNull { it.isFormatSupported(base) }
-                ?.profileLevels?.any { it.profile == CodecProfileLevel.HEVCProfileMain10HDR10Plus } == true
-        }.getOrDefault(false)
+        }.getOrNull()
+        val selected = (if (tunneling) decoder(true) else null) ?: decoder(false) ?: return false
+        return selected.profileLevels.any { it.profile == CodecProfileLevel.HEVCProfileMain10HDR10Plus }
     }
 
     fun resolve(

@@ -2,10 +2,16 @@ package com.nuvio.app.features.player
 
 import android.app.Application
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.media.MediaCodecInfo.CodecCapabilities
+import android.media.MediaCodecInfo.CodecProfileLevel
+import android.view.Display
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.nuvio.app.core.storage.ProfileScopedKey
 import com.nuvio.app.core.sync.decodeSyncBoolean
 import com.nuvio.app.core.sync.encodeSyncBoolean
@@ -24,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -252,6 +259,40 @@ class DolbyVisionPlaybackTest {
         available = { available }, autoMode = { error("Explicit mode called Auto") },
         color = color, supportsHdr10Plus = { supported },
     )
+
+    @Test
+    fun hdr10PlusChecksTheRegularDecoderWhenTunnelingIsUnavailable() {
+        val context = RuntimeEnvironment.getApplication()
+        val display = context.getSystemService(DisplayManager::class.java)
+            .getDisplay(Display.DEFAULT_DISPLAY)
+        shadowOf(display).setDisplayHdrCapabilities(
+            display.displayId, 650f, 400f, 0.01f, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS,
+        )
+        val source = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+            .setCodecs("dvhe.07.06").setColorInfo(pq).build()
+        fun decoder(profile: Int): MediaCodecInfo {
+            val caps = CodecCapabilities().apply {
+                profileLevels = arrayOf(CodecProfileLevel().apply { this.profile = profile })
+            }
+            return MediaCodecInfo.newInstance(
+                "test.hevc", MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H265, caps,
+                true, false, true, false, false,
+            )
+        }
+        val hdr10Plus = decoder(CodecProfileLevel.HEVCProfileMain10HDR10Plus)
+        val hdr10 = decoder(CodecProfileLevel.HEVCProfileMain10HDR10)
+        fun supports(tunneled: MediaCodecInfo?, regular: MediaCodecInfo?, requestTunnel: Boolean = true): Boolean {
+            val selector = MediaCodecSelector { _, _, tunnel -> listOfNotNull(if (tunnel) tunneled else regular) }
+            return DolbyVisionBaseLayerPolicy.supportsHdr10Plus(context, source, requestTunnel, selector)
+        }
+
+        assertTrue(supports(null, hdr10Plus))
+        assertTrue(supports(hdr10Plus, hdr10))
+        assertFalse(supports(hdr10, hdr10Plus))
+        assertFalse(supports(hdr10Plus, hdr10, requestTunnel = false))
+        assertFalse(supports(null, hdr10))
+        assertFalse(supports(null, null))
+    }
 
     @Test
     fun hdr10PlusReplacesRpuOnlyOnSupportedPqBaseLayers() {
