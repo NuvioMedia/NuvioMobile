@@ -2,6 +2,7 @@ package com.nuvio.app.features.player.skip
 
 import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.addons.httpPostJsonWithHeaders
+import com.nuvio.app.features.addons.httpRequestRaw
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
 
@@ -101,6 +102,7 @@ internal object SkipIntroApi {
 
     // --- AniSkip ---
 
+    /** Null when the request failed. AniSkip answers 404 when it has no times for the episode. */
     suspend fun getAniSkipTimes(
         malId: String,
         episode: Int,
@@ -108,8 +110,17 @@ internal object SkipIntroApi {
         val types = "types=op&types=ed&types=recap&types=mixed-op&types=mixed-ed"
         val url = "${ANISKIP_BASE}skip-times/$malId/$episode?$types&episodeLength=0"
         return try {
-            val text = httpGetText(url)
-            json.decodeFromString<AniSkipResponse>(text)
+            val response = httpRequestRaw(
+                method = "GET",
+                url = url,
+                headers = mapOf("Accept" to "application/json"),
+                body = "",
+            )
+            when (response.status) {
+                404 -> AniSkipResponse(found = false)
+                in 200..299 -> json.decodeFromString<AniSkipResponse>(response.body)
+                else -> null
+            }
         } catch (_: Exception) {
             null
         }
