@@ -76,7 +76,7 @@ internal fun subtitleSyncActions(
     if (panel.override == AutoSyncOverride.DISABLED) return listOf(SubtitleSyncAction.ENABLE)
     return buildList {
         val embeddedResult = via == AutoSyncVia.EMBEDDED &&
-            (state == AutoSyncState.SYNCED || state == AutoSyncState.NOT_NEEDED)
+            (state == AutoSyncState.SYNCED || state == AutoSyncState.PARTIAL || state == AutoSyncState.NOT_NEEDED)
         if (panel.override != AutoSyncOverride.AUDIO && panel.audioSyncAvailable && embeddedResult) {
             add(SubtitleSyncAction.FORCE_AUDIO)
         }
