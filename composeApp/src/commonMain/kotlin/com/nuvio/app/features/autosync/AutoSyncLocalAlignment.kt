@@ -1,5 +1,6 @@
 package com.nuvio.app.features.autosync
 
+import com.nuvio.app.features.audiosync.binarySearchCompat
 import com.nuvio.app.features.player.SubtitleSyncCue
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -552,7 +553,7 @@ internal object AutoSyncLocalAlignment {
     }
 
     private fun hit(starts: LongArray, time: Long): Int {
-        val i = starts.binarySearch(time - TOLERANCE_MS)
+        val i = starts.binarySearchCompat(time - TOLERANCE_MS)
         if (i >= 0) return 1
         val next = -i - 1
         return if (next < starts.size && starts[next] <= time + TOLERANCE_MS) 1 else 0
@@ -573,7 +574,7 @@ internal object AutoSyncLocalAlignment {
         for (i in from until from + count) {
             if (i % 32 == 0) cancellationCheck?.invoke()
             val lower = mapped[i] - RADIUS_MS
-            val pos = starts.binarySearch(lower)
+            val pos = starts.binarySearchCompat(lower)
             var j = if (pos >= 0) pos else -pos - 1
             var previous = -1
             while (j < starts.size && starts[j] <= mapped[i] + RADIUS_MS) {
@@ -608,7 +609,7 @@ internal object AutoSyncLocalAlignment {
         var matches = 0
         for (i in from until from + count) {
             val time = mapped[i] + coarse
-            val pos = starts.binarySearch(time)
+            val pos = starts.binarySearchCompat(time)
             val right = if (pos >= 0) pos else -pos - 1
             val nearest = when {
                 right == 0 -> starts.first()
