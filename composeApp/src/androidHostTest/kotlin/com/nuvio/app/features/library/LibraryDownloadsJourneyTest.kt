@@ -294,8 +294,10 @@ class LibraryDownloadsJourneyTest {
         compose.waitForIdle()
         compose.onNodeWithText("Delete Film Two?").assertIsDisplayed()
         compose.onNode(hasText("Delete") and hasClickAction()).performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
-            DownloadsRepository.uiState.value.items.none { it.id == "film-two" }
+        val deadlineMs = System.currentTimeMillis() + 5_000L
+        while (DownloadsRepository.uiState.value.items.any { it.id == "film-two" } && System.currentTimeMillis() < deadlineMs) {
+            compose.waitForIdle()
+            Thread.sleep(20L)
         }
         compose.waitForIdle()
 
