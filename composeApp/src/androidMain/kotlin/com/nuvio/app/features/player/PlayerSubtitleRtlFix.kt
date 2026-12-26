@@ -36,6 +36,7 @@ internal object PlayerSubtitleRtlFix {
     private const val CR = '\r'
     private const val LF = '\n'
     private const val ELLIPSIS = '\u2026'
+    private const val TATWEEL = '\u0640'
 
     private const val MAX_SCAN_LINES = 700
     private val SESSION_RECOMPUTE_THRESHOLDS = intArrayOf(1, 3, 8, 20, 60, 150, MAX_SCAN_LINES)
@@ -199,7 +200,7 @@ internal object PlayerSubtitleRtlFix {
 
         for (raw in lines) {
             if (totalRtl >= MAX_SCAN_LINES) break
-            val line = stripOuterBidiControls(raw)
+            val line = stripLeadingOverrideTags(stripOuterBidiControls(raw))
             if (!containsStrongRtl(line)) continue
             totalRtl++
 
@@ -413,35 +414,39 @@ internal object PlayerSubtitleRtlFix {
         val body = if (hasCr) line.subSequence(0, line.length - 1) else line
         if (body.isEmpty()) return line
 
-        var core: CharSequence = stripOuterBidiControls(body)
+        val core: CharSequence = stripOuterBidiControls(body)
         if (core.isEmpty() || !containsStrongRtl(core)) return line
 
-        if (profile.normalizePresentationForms && containsArabicPresentationForm(core)) {
-            core = normalizeArabicPresentationForms(core)
+        val tagEnd = leadingOverrideTagEnd(core)
+        val bodyCore = if (tagEnd > 0) core.subSequence(tagEnd, core.length) else core
+        var repaired = bodyCore
+
+        if (profile.normalizePresentationForms && containsArabicPresentationForm(repaired)) {
+            repaired = normalizeArabicPresentationForms(repaired)
         }
 
         when (profile.reorder) {
             ReorderMode.LOGICAL -> {
                 if (profile.reverseAsciiNumbers) {
-                    core = reverseAsciiNumbers(core)
+                    repaired = reverseAsciiNumbers(repaired)
                 }
             }
             ReorderMode.MIXED_BOUNDARY -> {
-                if (hasMixedBoundaryEvidence(core, profile)) {
-                    core = repairBoundaryLine(core, profile)
+                if (hasMixedBoundaryEvidence(repaired, profile)) {
+                    repaired = repairBoundaryLine(repaired, profile)
                 } else if (profile.reverseAsciiNumbers) {
-                    core = reverseAsciiNumbers(core)
+                    repaired = reverseAsciiNumbers(repaired)
                 }
             }
             ReorderMode.BOUNDARY_SWAPPED -> {
-                core = repairBoundaryLine(core, profile)
+                repaired = repairBoundaryLine(repaired, profile)
             }
             ReorderMode.FULLY_VISUAL -> {
-                core = reverseFullVisualLine(core, reverseDigits = profile.reverseAsciiNumbers)
+                repaired = reverseFullVisualLine(repaired, reverseDigits = profile.reverseAsciiNumbers)
             }
         }
 
-        return wrapRtlLine(core, appendCr = hasCr)
+        return wrapRtlLine(prependTag(core, tagEnd, bodyCore, repaired), appendCr = hasCr)
     }
 
     private fun hasMixedBoundaryEvidence(line: CharSequence, profile: Profile): Boolean {
@@ -503,6 +508,43 @@ internal object PlayerSubtitleRtlFix {
         while (start < end && isBidiControl(text[start])) start++
         while (end > start && isBidiControl(text[end - 1])) end--
         return if (start == 0 && end == text.length) text else text.subSequence(start, end)
+    }
+
+    // Media3 SubripParser passes legacy {\a6}-style tags through unchanged.
+    private fun leadingOverrideTagEnd(line: CharSequence): Int {
+        var i = 0
+        val end = line.length
+        while (i + 2 < end && line[i] == '{' && line[i + 1] == '\\') {
+            var close = i + 2
+            while (close < end) {
+                val c = line[close]
+                if (c == '}') break
+                if (c == '{' || c == LF || c == CR) return i
+                close++
+            }
+            if (close >= end || line[close] != '}') return i
+            i = close + 1
+        }
+        return i
+    }
+
+    private fun stripLeadingOverrideTags(line: CharSequence): CharSequence {
+        val tagEnd = leadingOverrideTagEnd(line)
+        return if (tagEnd > 0) line.subSequence(tagEnd, line.length) else line
+    }
+
+    private fun prependTag(
+        original: CharSequence,
+        tagEnd: Int,
+        body: CharSequence,
+        repaired: CharSequence
+    ): CharSequence {
+        if (tagEnd == 0) return repaired
+        if (repaired === body) return original
+        return buildLike(original) {
+            put(original, 0, tagEnd)
+            append(repaired)
+        }
     }
 
     private fun repairBoundaryLine(core: CharSequence, profile: Profile): CharSequence {
@@ -600,7 +642,7 @@ internal object PlayerSubtitleRtlFix {
             ?: restoreTrailingDisplacedOpeningBracket(line, nm)
             ?: restoreTrailingLatinSegment(line, nm)
             ?: reorderMixedRuns(line)
-            ?: restoreDoubleDash(line)
+            ?: restoreDoubleDash(line, nm)
             ?: (if (nm) restoreLeadingRun(line) else null)
             ?: repairPunctuation(line, nm)
 
@@ -612,7 +654,7 @@ internal object PlayerSubtitleRtlFix {
         if (next >= end) return false
         val last = line.skipBack(end, next + 1) { it.isBlankOrBidi() } - 1
         val c = line[next]
-        val startsWithText = c.isLetterOrDigit() || isQuote(c) || isApostrophe(c) || c == '(' || c == '[' ||
+        val startsWithText = c.isLetterOrDigit() || isQuote(c) || isApostrophe(c) || c == '(' || c == '[' || c == '«' ||
             c == ELLIPSIS || (c == '.' && next + 1 < end && line[next + 1] == '.')
         return startsWithText && !isDash(line[last])
     }
@@ -690,12 +732,12 @@ internal object PlayerSubtitleRtlFix {
             val punctuationEnd = text.skip(i, text.length) { isSentencePunctuation(it) && it != ':' && it != ';' }
             if (punctuationEnd == i || spaceStart == 0) continue
             val before = text[spaceStart - 1]
-            if (!(before.isLetterOrDigit() || isQuote(before) || isApostrophe(before) || before == ')' || before == ']' ||
+            if (!(before.isLetterOrDigit() || isQuote(before) || isApostrophe(before) || before == ')' || before == ']' || before == '»' ||
                     (isSentencePunctuation(before) && before != ':' && before != ';'))
             ) continue
             if (punctuationEnd < text.length) {
                 val after = text[punctuationEnd]
-                if (!(after.isWhitespace() || isQuote(after) || isApostrophe(after) || after == ')' || after == ']' || isDash(after))) continue
+                if (!(after.isWhitespace() || isQuote(after) || isApostrophe(after) || after == ')' || after == ']' || after == '»' || isDash(after))) continue
             }
             val target = out ?: newBuilder(text).also { out = it }
             target.put(text, copied, spaceStart)
@@ -756,13 +798,21 @@ internal object PlayerSubtitleRtlFix {
 
     private fun hasDoubleOpenerBracket(line: CharSequence): Boolean {
         val end = line.contentEnd()
-        return hasDoubleOpenerBracketOf(line, end, '(', ')') ||
-            hasDoubleOpenerBracketOf(line, end, '[', ']') ||
-            hasDoubleOpenerBracketOf(line, end, '{', '}')
+        val skipQuotes = leadingQuoteIsDisplacedClosing(line)
+        return hasDoubleOpenerBracketOf(line, end, '(', ')', skipQuotes) ||
+            hasDoubleOpenerBracketOf(line, end, '[', ']', skipQuotes) ||
+            hasDoubleOpenerBracketOf(line, end, '{', '}', skipQuotes) ||
+            hasDoubleOpenerBracketOf(line, end, '«', '»', skipQuotes)
     }
 
-    private fun hasDoubleOpenerBracketOf(line: CharSequence, end: Int, open: Char, close: Char): Boolean {
-        val runEnd = line.skip(0, end) { isBoundaryPunctuation(it) || it.isBlankOrBidi() }
+    private fun hasDoubleOpenerBracketOf(
+        line: CharSequence,
+        end: Int,
+        open: Char,
+        close: Char,
+        skipQuotes: Boolean = false
+    ): Boolean {
+        val runEnd = line.skip(0, end) { isBoundaryPunctuation(it) || it.isBlankOrBidi() || (skipQuotes && isQuote(it)) }
         if ((0 until runEnd).none { line[it] == open }) return false
         var openers = 0
         var unmatched = 0
@@ -778,30 +828,49 @@ internal object PlayerSubtitleRtlFix {
 
     private fun trailingDisplacedOpeningBracket(line: CharSequence): Pair<Int, Char>? {
         val end = line.contentEnd()
-        val last = line.skipBack(end, 0) { it.isBlankOrBidi() } - 1
-        if (last <= 0) return null
-        val open = when (line[last]) {
+        val suffixEnd = line.skipBack(end, 0) { it.isBlankOrBidi() }
+        val directLast = suffixEnd - 1
+        if (directLast <= 0) return null
+        val directOpen = when (line[directLast]) {
             ')' -> '('
             ']' -> '['
             '}' -> '{'
-            else -> return null
+            '»' -> '«'
+            else -> null
         }
-        val close = line[last]
+        val (closeIndex, open) = if (directOpen != null) {
+            directLast to directOpen
+        } else {
+            val ellipsisStart = trailingEllipsisStart(line, suffixEnd)
+            val candidate = if (ellipsisStart < suffixEnd) line.skipBack(ellipsisStart, 0) { it.isBlankOrBidi() } - 1 else -1
+            if (candidate > 0 && line[candidate] == '»') candidate to '«' else return null
+        }
+        val close = line[closeIndex]
         var openers = 0
         var unmatched = 0
-        for (i in 0 until last) when (line[i]) {
+        for (i in 0 until closeIndex) when (line[i]) {
             open -> openers++
             close -> if (openers > 0) openers-- else unmatched++
         }
-        return if (unmatched > 0 && openers == 0) last to open else null
+        return if (unmatched > 0 && openers == 0) closeIndex to open else null
+    }
+
+    private fun trailingEllipsisStart(line: CharSequence, end: Int): Int {
+        if (end <= 0) return end
+        if (line[end - 1] == ELLIPSIS) return line.skipBack(end, 0) { it == ELLIPSIS }
+        val dotsStart = line.skipBack(end, 0) { it == '.' }
+        return if (end - dotsStart >= 2) dotsStart else end
     }
 
     private fun restoreTrailingDisplacedOpeningBracket(line: CharSequence, numbersMoved: Boolean): CharSequence? {
         val (closeIndex, openChar) = trailingDisplacedOpeningBracket(line) ?: return null
+        val end = line.contentEnd()
+        val suffixEnd = line.skipBack(end, closeIndex + 1) { it.isBlankOrBidi() }
         val body = applyBoundaryRules(line.subSequence(0, closeIndex), numbersMoved)
         return buildLike(line, cr = true) {
             append(openChar)
             append(body)
+            if (closeIndex + 1 < suffixEnd) put(line, closeIndex + 1, suffixEnd)
         }
     }
 
@@ -842,11 +911,21 @@ internal object PlayerSubtitleRtlFix {
         return QuoteBalance(count, unmatched, openers)
     }
 
+    // Tatweel (U+0640) is classified as a letter but acts as a prefix before opening quotes (لـ"...").
     private fun isInsideWord(line: CharSequence, i: Int) =
-        i > 0 && i + 1 < line.length && line[i - 1].isLetter() && line[i + 1].isLetter()
+        i > 0 && i + 1 < line.length &&
+            line[i - 1].isLetter() && line[i - 1] != TATWEEL &&
+            line[i + 1].isLetter() && line[i + 1] != TATWEEL
 
-    private fun looksLikeOpeningQuote(line: CharSequence, i: Int) =
-        i + 1 < line.length && line[i + 1].isLetterOrDigit() && (i == 0 || !line[i - 1].isLetterOrDigit())
+    private fun looksLikeOpeningQuote(line: CharSequence, i: Int): Boolean {
+        if (i + 1 >= line.length) return false
+        if (i > 0 && line[i - 1].isLetterOrDigit() && line[i - 1] != TATWEEL) return false
+        val next = line.skip(i + 1, line.length) {
+            it == '!' || it == '?' || it == '\u061F' || it == ELLIPSIS || it == '.' ||
+                it == '(' || it == '[' || it == '{' || it == '«'
+        }
+        return next < line.length && line[next].isLetterOrDigit() && line[next] != TATWEEL
+    }
 
     private fun looksLikeClosingQuote(line: CharSequence, i: Int) = i > 0 && !line[i - 1].isWhitespace()
 
@@ -901,7 +980,7 @@ internal object PlayerSubtitleRtlFix {
             put(line, 0, coreStart)
             for (i in runs.indices.reversed()) {
                 val part = line.subSequence(runs[i].start, runs[i].end)
-                append(if (runs[i].isRtl) moveLeadingPunctuationToEnd(part) else part)
+                append(if (runs[i].isRtl) moveLeadingPunctuationToEnd(part, allowLeadingGuillemet = false) else part)
                 if (i > 0) put(line, runs[i - 1].end, runs[i].start)
             }
             put(line, coreEnd, line.length)
@@ -954,17 +1033,37 @@ internal object PlayerSubtitleRtlFix {
         var source = line
         if (hasDashAtBothEnds(line)) {
             source = swapDashWithFollowingPunctuation(line)
-            if (source === line) return line
+            if (source === line) return swapAsymmetricEdgeDashes(line, numbersMoved) ?: line
         }
         return moveTrailingDashToFront(source, numbersMoved)
             ?: keepLeadingDashAndMovePunctuation(source, numbersMoved)
-            ?: moveLeadingPunctuationToEnd(source)
+            ?: moveLeadingPunctuationToEnd(source, numbersMoved = numbersMoved)
+    }
+
+    private fun swapAsymmetricEdgeDashes(line: CharSequence, numbersMoved: Boolean): CharSequence? {
+        val end = line.contentEnd()
+        val leadStart = line.skip(0, end) { it.isBlankOrBidi() }
+        val leadEnd = line.skip(leadStart, end) { isDash(it) }
+        val trailEnd = line.skipBack(end, leadEnd) { it.isBlankOrBidi() }
+        val trailStart = line.skipBack(trailEnd, leadEnd) { isDash(it) }
+        if (leadEnd - leadStart < 2 || trailEnd - trailStart != 1) return null
+        val bodyStart = line.skip(leadEnd, trailStart) { it.isWhitespace() }
+        val bodyEnd = line.skipBack(trailStart, bodyStart) { it.isWhitespace() }
+        if (bodyStart >= bodyEnd) return null
+        val fixedBody = repairDashBody(line.subSequence(bodyStart, bodyEnd), numbersMoved, allowDash = false)
+        return buildLike(line, cr = true) {
+            put(line, trailStart, trailEnd)
+            put(line, bodyEnd, trailStart)
+            append(fixedBody)
+            put(line, leadEnd, bodyStart)
+            put(line, leadStart, leadEnd)
+        }
     }
 
     private fun repairDashBody(body: CharSequence, numbersMoved: Boolean, allowDash: Boolean): CharSequence =
         repairOuterQuotePair(body, numbersMoved)
             ?: restoreTrailingDisplacedOpeningBracket(body, numbersMoved)
-            ?: moveLeadingPunctuationToEnd(body, allowDash = allowDash)
+            ?: moveLeadingPunctuationToEnd(body, allowDash = allowDash, numbersMoved = numbersMoved)
 
     private fun keepLeadingDashAndMovePunctuation(line: CharSequence, numbersMoved: Boolean): CharSequence? {
         val end = line.contentEnd()
@@ -1011,13 +1110,20 @@ internal object PlayerSubtitleRtlFix {
         }
     }
 
+    // Excludes '«' so logical multi-line quotes stay untouched in MIXED_BOUNDARY tracks.
     private fun leadingBracketIsDisplacedClosing(line: CharSequence, end: Int): Boolean =
         leadingOpenBracketIsDisplacedClosing(line, end, '(', ')') ||
             leadingOpenBracketIsDisplacedClosing(line, end, '[', ']') ||
             leadingOpenBracketIsDisplacedClosing(line, end, '{', '}')
 
-    private fun leadingOpenBracketIsDisplacedClosing(line: CharSequence, end: Int, open: Char, close: Char): Boolean {
-        val runEnd = line.skip(0, end) { isBoundaryPunctuation(it) || it.isBlankOrBidi() }
+    private fun leadingOpenBracketIsDisplacedClosing(
+        line: CharSequence,
+        end: Int,
+        open: Char,
+        close: Char,
+        skipQuotes: Boolean = false
+    ): Boolean {
+        val runEnd = line.skip(0, end) { isBoundaryPunctuation(it) || it.isBlankOrBidi() || (skipQuotes && isQuote(it)) }
         if ((0 until runEnd).none { line[it] == open }) return false
         var openers = 0
         var unmatched = 0
@@ -1029,25 +1135,34 @@ internal object PlayerSubtitleRtlFix {
         return unmatched == 0 && (openers > 0 || !restHasBrackets)
     }
 
-    private fun moveLeadingPunctuationToEnd(line: CharSequence, allowDash: Boolean = false): CharSequence {
+    private fun moveLeadingPunctuationToEnd(
+        line: CharSequence,
+        allowDash: Boolean = false,
+        allowLeadingGuillemet: Boolean = true,
+        numbersMoved: Boolean = false
+    ): CharSequence {
         val end = line.contentEnd()
         if (end == 0) return line
 
         val quotesMovable = leadingQuoteIsDisplacedClosing(line)
-        val parenMovable = leadingOpenBracketIsDisplacedClosing(line, end, '(', ')')
-        val squareMovable = leadingOpenBracketIsDisplacedClosing(line, end, '[', ']')
-        val curlyMovable = leadingOpenBracketIsDisplacedClosing(line, end, '{', '}')
+        val parenMovable = leadingOpenBracketIsDisplacedClosing(line, end, '(', ')', skipQuotes = quotesMovable)
+        val squareMovable = leadingOpenBracketIsDisplacedClosing(line, end, '[', ']', skipQuotes = quotesMovable)
+        val curlyMovable = leadingOpenBracketIsDisplacedClosing(line, end, '{', '}', skipQuotes = quotesMovable)
+        val guillemetMovable = allowLeadingGuillemet &&
+            leadingOpenBracketIsDisplacedClosing(line, end, '«', '»', skipQuotes = quotesMovable)
         fun movableQuote(c: Char) = quotesMovable && (isQuote(c) || isApostrophe(c))
         fun mirroredOpenOrNull(c: Char): Char? = when {
             c == '(' && parenMovable -> ')'
             c == '[' && squareMovable -> ']'
             c == '{' && curlyMovable -> '}'
+            c == '«' && guillemetMovable -> '»'
             else -> null
         }
         fun movable(c: Char) = when {
             c == '(' -> parenMovable
             c == '[' -> squareMovable
             c == '{' -> curlyMovable
+            c == '«' -> guillemetMovable
             allowDash && isDash(c) -> true
             else -> isBoundaryPunctuation(c) || movableQuote(c)
         }
@@ -1061,10 +1176,12 @@ internal object PlayerSubtitleRtlFix {
         }
         if (!hasPunctuation || runEnd >= end) return line
 
+        val body = line.subSequence(runEnd, end)
+        val repairedBody = if (allowLeadingGuillemet) repairOuterQuotePair(body, numbersMoved) else null
         val spaceStart = line.skipBack(runEnd, 0) { it.isWhitespace() }
         return buildLike(line, cr = true) {
-            put(line, runEnd, end)
-            for (i in 0 until runEnd) {
+            if (repairedBody != null) append(repairedBody) else put(line, runEnd, end)
+            for (i in runEnd - 1 downTo 0) {
                 val mirrored = mirroredOpenOrNull(line[i])
                 if (movableQuote(line[i])) put(line, i, i + 1) else if (mirrored != null) append(mirrored)
             }
@@ -1075,11 +1192,20 @@ internal object PlayerSubtitleRtlFix {
         }
     }
 
-    private fun restoreDoubleDash(line: CharSequence): CharSequence? {
+    private fun restoreDoubleDash(line: CharSequence, numbersMoved: Boolean): CharSequence? {
         val end = line.contentEnd()
         if (end < 3 || !isDash(line[0])) return null
         val second = line.skip(1, end) { it.isBlankOrBidi() }
         if (second >= end || !isDash(line[second]) || hasDashAtBothEnds(line)) return null
+        if (second == 1) {
+            val dashEnd = line.skip(0, end) { isDash(it) }
+            if (dashEnd >= end) return null
+            val fixedBody = repairDashBody(line.subSequence(dashEnd, end), numbersMoved, allowDash = false)
+            return buildLike(line, cr = true) {
+                append(fixedBody)
+                put(line, 0, dashEnd)
+            }
+        }
         return buildLike(line, cr = true) {
             put(line, second, end)
             append(' ')
@@ -1112,8 +1238,13 @@ internal object PlayerSubtitleRtlFix {
 
     private fun moveLeadingRunToEnd(line: CharSequence): CharSequence {
         val end = line.contentEnd()
-        val runEnd = line.skip(0, end) {
-            isBoundaryPunctuation(it) || isDash(it) || it.isDigit() || it.isBlankOrBidi() || it in "\u066B\u066C"
+        var runEnd = 0
+        while (runEnd < end) {
+            val c = line[runEnd]
+            val inRun = isBoundaryPunctuation(c) || isDash(c) || c.isDigit() || c.isBlankOrBidi() || c in "\u066B\u066C"
+            if (!inRun) break
+            if (c == '«' && hasMatchingCloser(line, runEnd, end, '«', '»')) break
+            runEnd++
         }
         if (runEnd == 0 || runEnd >= end) return line
 
@@ -1145,6 +1276,8 @@ internal object PlayerSubtitleRtlFix {
                     chunk.last > chunk.first -> put(line, chunk.first, chunk.last + 1)
                     c == '(' -> append(')')
                     c == ')' -> append('(')
+                    c == '«' -> append('»')
+                    c == '»' -> append('«')
                     else -> put(line, chunk.first, chunk.first + 1)
                 }
             }
@@ -1325,6 +1458,20 @@ internal object PlayerSubtitleRtlFix {
         return false
     }
 
+    private fun hasMatchingCloser(line: CharSequence, openIndex: Int, end: Int, open: Char, close: Char): Boolean {
+        var depth = 0
+        for (i in openIndex until end) {
+            when (line[i]) {
+                open -> depth++
+                close -> {
+                    depth--
+                    if (depth == 0) return true
+                }
+            }
+        }
+        return false
+    }
+
     private fun leadingNumberEnd(line: CharSequence): Int {
         val start = line.skip(0, line.length) { !it.isLetterOrDigit() }
         var i = start
@@ -1425,7 +1572,7 @@ internal object PlayerSubtitleRtlFix {
     private const val SENTENCE = ".,?!:;\u2026\u05C3\u060C\u061B\u061F\u06D4"
 
     private fun isSentencePunctuation(c: Char): Boolean = c in SENTENCE
-    private fun isBoundaryPunctuation(c: Char): Boolean = c in SENTENCE || c == '(' || c == '[' || c == '{' || isClosingBracket(c)
+    private fun isBoundaryPunctuation(c: Char): Boolean = c in SENTENCE || c == '(' || c == '[' || c == '{' || c == '«' || isClosingBracket(c)
     private fun isDash(c: Char): Boolean = c in DASHES
     private fun isClosingBracket(c: Char): Boolean = c == ')' || c == ']' || c == '}' || c == '»'
     private fun isQuote(c: Char): Boolean = c in "\"\u05F4\u201C\u201D"
