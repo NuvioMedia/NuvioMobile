@@ -106,6 +106,49 @@ enum class NightMode(val settingValue: String) {
     }
 }
 
+/** Spatial audio mode for multi-channel tracks on Android (ExoPlayer). */
+enum class SpatialAudioMode(val settingValue: String) {
+    /** Sends multi-channel audio when Android Spatializer is active; downmixes stereo on regular Bluetooth. */
+    AUTO("auto"),
+    /** Always passes multi-channel audio (Dolby, DTS, AAC 5.1/7.1) without Bluetooth stereo downmix. */
+    ON("on"),
+    /** Downmixes surround audio to 2.0 on Bluetooth and disables OS spatialization. */
+    OFF("off");
+
+    companion object {
+        fun fromSettingValue(value: String?): SpatialAudioMode =
+            entries.firstOrNull { it.settingValue == value } ?: AUTO
+    }
+}
+
+/** Policy when a built-in system Dolby decoder fails or crashes at runtime. */
+enum class DolbyDecoderFailurePolicy(val settingValue: String) {
+    /** Automatically fall back to FFmpeg and remember the failure on this device. */
+    FALLBACK_TO_FFMPEG("fallback_to_ffmpeg"),
+    /** Keep trying the system Dolby decoder on subsequent playbacks even after a failure. */
+    KEEP_TRYING("keep_trying");
+
+    companion object {
+        fun fromSettingValue(value: String?): DolbyDecoderFailurePolicy =
+            entries.firstOrNull { it.settingValue == value } ?: FALLBACK_TO_FFMPEG
+    }
+}
+
+/** Device-level capabilities and health status for built-in Dolby decoders and OS Spatializer. */
+data class SystemDolbyDecoderStatus(
+    val isSupported: Boolean = false,
+    val supportsAtmosJoc: Boolean = false,
+    val decoderNames: List<String> = emptyList(),
+    val isKnownProblematicDevice: Boolean = false,
+    val isSpatializerSupported: Boolean = false,
+    val isSpatializerAvailable: Boolean = false,
+    val isSpatializerEnabled: Boolean = false,
+    val autoDisabledReason: String? = null,
+) {
+    val isSpatializerActive: Boolean
+        get() = isSpatializerSupported && isSpatializerAvailable && isSpatializerEnabled
+}
+
 /** The downmix setting only works through the app's FFmpeg audio decoder ("Prefer app decoders"). */
 val PlayerSettingsUiState.effectiveDownmixEnabled: Boolean
     get() = downmixEnabled && decoderPriority == 2

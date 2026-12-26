@@ -69,6 +69,11 @@ data class PlayerSettingsUiState(
     val persistAudioAmplification: Boolean = false,
     val audioAmplificationDb: Int = 0,
     val downmixEnabled: Boolean = false,
+    val downmixOnBluetooth: Boolean = true,
+    val spatialAudioMode: SpatialAudioMode = SpatialAudioMode.AUTO,
+    val useSystemDolbyDecoders: Boolean = false,
+    val dolbyDecoderFailurePolicy: DolbyDecoderFailurePolicy = DolbyDecoderFailurePolicy.FALLBACK_TO_FFMPEG,
+    val systemDolbyStatus: SystemDolbyDecoderStatus = SystemDolbyDecoderStatus(),
     val audioOutputChannels: AudioOutputChannels = AudioOutputChannels.default,
     val maintainOriginalAudioOnDownmix: Boolean = true,
     val centerMixLevelDb: Int = 0,
@@ -189,6 +194,11 @@ object PlayerSettingsRepository {
     private var persistAudioAmplification = false
     private var audioAmplificationDb = 0
     private var downmixEnabled = false
+    private var downmixOnBluetooth = true
+    private var spatialAudioMode = SpatialAudioMode.AUTO
+    private var useSystemDolbyDecoders = false
+    private var dolbyDecoderFailurePolicy = DolbyDecoderFailurePolicy.FALLBACK_TO_FFMPEG
+    private var systemDolbyStatus = SystemDolbyDecoderStatus()
     private var audioOutputChannels = AudioOutputChannels.default
     private var maintainOriginalAudioOnDownmix = true
     private var centerMixLevelDb = 0
@@ -296,6 +306,11 @@ object PlayerSettingsRepository {
         persistAudioAmplification = false
         audioAmplificationDb = 0
         downmixEnabled = false
+        downmixOnBluetooth = true
+        spatialAudioMode = SpatialAudioMode.AUTO
+        systemDolbyStatus = SpatialAudioPlatform.getSystemDolbyStatus()
+        useSystemDolbyDecoders = SpatialAudioPlatform.defaultUseSystemDolbyDecoders()
+        dolbyDecoderFailurePolicy = DolbyDecoderFailurePolicy.FALLBACK_TO_FFMPEG
         audioOutputChannels = AudioOutputChannels.default
         maintainOriginalAudioOnDownmix = true
         centerMixLevelDb = 0
@@ -443,6 +458,21 @@ object PlayerSettingsRepository {
         audioAmplificationDb = (PlayerSettingsStorage.loadAudioAmplificationDb() ?: 0)
             .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
         downmixEnabled = PlayerSettingsStorage.loadDownmixEnabled() ?: false
+        downmixOnBluetooth = PlayerSettingsStorage.loadDownmixOnBluetooth() ?: true
+        val savedSpatialMode = PlayerSettingsStorage.loadSpatialAudioMode()
+        spatialAudioMode = if (savedSpatialMode != null) {
+            SpatialAudioMode.fromSettingValue(savedSpatialMode)
+        } else if (PlayerSettingsStorage.loadDownmixOnBluetooth() == false) {
+            SpatialAudioMode.ON
+        } else {
+            SpatialAudioMode.AUTO
+        }
+        systemDolbyStatus = SpatialAudioPlatform.getSystemDolbyStatus()
+        useSystemDolbyDecoders = (PlayerSettingsStorage.loadUseSystemDolbyDecoders()
+            ?: SpatialAudioPlatform.defaultUseSystemDolbyDecoders()) && systemDolbyStatus.isSupported
+        dolbyDecoderFailurePolicy = DolbyDecoderFailurePolicy.fromSettingValue(
+            PlayerSettingsStorage.loadDolbyDecoderFailurePolicy(),
+        )
         audioOutputChannels = AudioOutputChannels.fromSettingValue(PlayerSettingsStorage.loadAudioOutputChannels())
         maintainOriginalAudioOnDownmix = PlayerSettingsStorage.loadMaintainOriginalAudioOnDownmix() ?: true
         centerMixLevelDb = (PlayerSettingsStorage.loadCenterMixLevelDb() ?: 0)
@@ -898,6 +928,63 @@ object PlayerSettingsRepository {
         downmixEnabled = enabled
         publish()
         PlayerSettingsStorage.saveDownmixEnabled(enabled)
+    }
+
+    fun setDownmixOnBluetooth(enabled: Boolean) {
+        ensureLoaded()
+        if (downmixOnBluetooth == enabled) return
+        downmixOnBluetooth = enabled
+        publish()
+        PlayerSettingsStorage.saveDownmixOnBluetooth(enabled)
+    }
+
+    fun setSpatialAudioMode(mode: SpatialAudioMode) {
+        ensureLoaded()
+        if (spatialAudioMode == mode) return
+        spatialAudioMode = mode
+        downmixOnBluetooth = mode == SpatialAudioMode.OFF
+        systemDolbyStatus = SpatialAudioPlatform.getSystemDolbyStatus()
+        publish()
+        PlayerSettingsStorage.saveSpatialAudioMode(mode.settingValue)
+    }
+
+    fun setUseSystemDolbyDecoders(enabled: Boolean) {
+        ensureLoaded()
+        systemDolbyStatus = SpatialAudioPlatform.getSystemDolbyStatus()
+        val effective = enabled && systemDolbyStatus.isSupported
+        if (useSystemDolbyDecoders == effective) {
+            publish()
+            return
+        }
+        useSystemDolbyDecoders = effective
+        publish()
+        PlayerSettingsStorage.saveUseSystemDolbyDecoders(effective)
+    }
+
+    fun setDolbyDecoderFailurePolicy(policy: DolbyDecoderFailurePolicy) {
+        ensureLoaded()
+        if (dolbyDecoderFailurePolicy == policy) return
+        dolbyDecoderFailurePolicy = policy
+        publish()
+        PlayerSettingsStorage.saveDolbyDecoderFailurePolicy(policy.settingValue)
+    }
+
+    fun refreshSystemDolbyStatus() {
+        ensureLoaded()
+        val updated = SpatialAudioPlatform.getSystemDolbyStatus()
+        if (updated == systemDolbyStatus) return
+        systemDolbyStatus = updated
+        if (!updated.isSupported && useSystemDolbyDecoders) {
+            useSystemDolbyDecoders = false
+        }
+        publish()
+    }
+
+    fun resetDolbyDecoderFailure() {
+        ensureLoaded()
+        SpatialAudioPlatform.resetDolbyDecoderFailure()
+        systemDolbyStatus = SpatialAudioPlatform.getSystemDolbyStatus()
+        publish()
     }
 
     fun setAudioOutputChannels(channels: AudioOutputChannels) {
@@ -1499,6 +1586,11 @@ object PlayerSettingsRepository {
             persistAudioAmplification = persistAudioAmplification,
             audioAmplificationDb = audioAmplificationDb,
             downmixEnabled = downmixEnabled,
+            downmixOnBluetooth = downmixOnBluetooth,
+            spatialAudioMode = spatialAudioMode,
+            useSystemDolbyDecoders = useSystemDolbyDecoders,
+            dolbyDecoderFailurePolicy = dolbyDecoderFailurePolicy,
+            systemDolbyStatus = systemDolbyStatus,
             audioOutputChannels = audioOutputChannels,
             maintainOriginalAudioOnDownmix = maintainOriginalAudioOnDownmix,
             centerMixLevelDb = centerMixLevelDb,
