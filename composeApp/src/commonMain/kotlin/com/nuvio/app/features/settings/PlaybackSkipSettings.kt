@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogButtonStyle
@@ -137,7 +139,7 @@ private fun AnimeSkipClientIdDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var value by remember { mutableStateOf(initialValue) }
+    val textState = rememberTextFieldState(initialValue)
 
     DialogSurface(
         onDismissRequest = onDismiss,
@@ -154,8 +156,7 @@ private fun AnimeSkipClientIdDialog(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
         ) {
             BasicTextField(
-                value = value,
-                onValueChange = { value = it },
+                state = textState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -163,7 +164,7 @@ private fun AnimeSkipClientIdDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
             )
         }
         DialogButtons {
@@ -173,7 +174,7 @@ private fun AnimeSkipClientIdDialog(
             )
             DialogButton(
                 text = stringResource(Res.string.action_save),
-                onClick = { onSave(value.trim()) },
+                onClick = { onSave(textState.text.toString().trim()) },
                 style = DialogButtonStyle.Primary,
             )
         }
