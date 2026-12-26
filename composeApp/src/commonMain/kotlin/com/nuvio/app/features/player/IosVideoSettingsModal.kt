@@ -20,6 +20,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -49,10 +55,23 @@ import kotlin.math.roundToInt
 internal fun IosVideoSettingsModal(
     visible: Boolean,
     settings: PlayerSettingsUiState,
+    playerController: PlayerEngineController? = null,
     onSettingsChanged: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var externalDisplayActive by remember { mutableStateOf(false) }
+    var externalVolumeOverride by remember { mutableStateOf(false) }
+    var externalVolumePercent by remember { mutableIntStateOf(100) }
+
+    LaunchedEffect(visible, playerController) {
+        if (visible && playerController != null) {
+            externalDisplayActive = playerController.isExternalDisplayActive()
+            externalVolumeOverride = playerController.isExternalDisplayVolumeOverrideEnabled()
+            externalVolumePercent = playerController.getExternalDisplayVolumePercent().coerceIn(0, 100)
+        }
+    }
+
     PlayerSidePanel(
         visible = visible,
         onDismiss = onDismiss,
@@ -87,6 +106,52 @@ internal fun IosVideoSettingsModal(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (externalDisplayActive) {
+                    Text(
+                        text = "External Display Audio",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    ToggleRow(
+                        title = "Software Volume Override",
+                        description = "Adjust HDMI audio volume in software. Turn off for direct HDMI passthrough.",
+                        checked = externalVolumeOverride,
+                        onCheckedChange = { enabled ->
+                            externalVolumeOverride = enabled
+                            playerController?.setExternalDisplayVolumeOverride(enabled, externalVolumePercent)
+                        },
+                    )
+                    if (externalVolumeOverride) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "External Volume",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "$externalVolumePercent%",
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Slider(
+                                value = externalVolumePercent.toFloat(),
+                                onValueChange = { raw ->
+                                    val next = raw.roundToInt().coerceIn(0, 100)
+                                    externalVolumePercent = next
+                                    playerController?.setExternalDisplayVolumeOverride(true, next)
+                                },
+                                valueRange = 0f..100f,
+                                steps = 99,
+                            )
+                        }
+                    }
+                }
+
                 OptionGroup(
                     title = stringResource(Res.string.player_video_settings_output_preset),
                     options = IosVideoOutputPreset.entries,

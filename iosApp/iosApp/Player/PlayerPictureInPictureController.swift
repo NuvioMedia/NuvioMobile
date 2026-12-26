@@ -81,6 +81,16 @@ final class PlayerPictureInPictureController: NSObject,
 
     var keepsPlaybackAlive: Bool { isStarting || isActive }
 
+    func setExternalDisplayActive(_ active: Bool) {
+        controller?.canStartPictureInPictureAutomaticallyFromInline = !active
+        if active, controller?.isPictureInPictureActive == true {
+            controller?.stopPictureInPicture()
+        }
+        if active {
+            metalLayer?.nuvioPiPConsumesVideo = false
+        }
+    }
+
     init(owner: MPVPlayerViewController, metalLayer: MetalLayer) {
         let layer = AVSampleBufferDisplayLayer()
         self.displayLayer = layer

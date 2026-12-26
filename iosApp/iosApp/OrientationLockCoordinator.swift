@@ -95,15 +95,15 @@ final class OrientationLockCoordinator {
     private func requestOrientationUpdate(for mask: UIInterfaceOrientationMask, forceRotate: Bool) {
         if #available(iOS 16.0, *) {
             let preferences = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: mask)
-            UIApplication.shared.connectedScenes
+            let appScenes = UIApplication.shared.connectedScenes
                 .compactMap { $0 as? UIWindowScene }
-                .forEach { scene in
-                    scene.requestGeometryUpdate(preferences) { error in
-                        print("[OrientationLockCoordinator] Geometry update failed: \(error.localizedDescription)")
-                    }
+                .filter { $0.session.role == .windowApplication }
+            appScenes.forEach { scene in
+                scene.requestGeometryUpdate(preferences) { error in
+                    print("[OrientationLockCoordinator] Geometry update failed: \(error.localizedDescription)")
                 }
-            UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
+            }
+            appScenes
                 .flatMap(\.windows)
                 .forEach { window in
                     window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()

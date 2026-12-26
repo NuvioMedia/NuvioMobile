@@ -66,6 +66,18 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func getKeepsPlaybackInBackground() -> Bool {
         playerVC?.keepsPlaybackInBackground ?? false
     }
+    func isExternalDisplayActive() -> Bool {
+        playerVC?.isExternalDisplayActive ?? false
+    }
+    func isExternalDisplayVolumeOverrideEnabled() -> Bool {
+        ExternalDisplayController.isVolumeOverrideEnabled
+    }
+    func getExternalDisplayVolumePercent() -> Int32 {
+        Int32(ExternalDisplayController.volumePercent)
+    }
+    func setExternalDisplayVolumeOverride(enabled: Bool, volumePercent: Int32) {
+        ExternalDisplayController.setVolumeOverride(enabled: enabled, volumePercent: Int(volumePercent))
+    }
     func retry() { playerVC?.retryPlayback() }
     func updateNowPlayingMetadata(
         title: String,
@@ -308,7 +320,15 @@ final class MPVPlayerViewController: UIViewController {
     private var appliedSubPos: Int?
     private var pictureInPictureController: PlayerPictureInPictureController?
     var systemControlHandler: PlayerSystemControlHandler?
-    var keepsPlaybackInBackground: Bool { pictureInPictureController?.keepsPlaybackAlive == true }
+    var isExternalDisplayActive: Bool { ExternalDisplayController.shared.isHosting(self) }
+    var keepsPlaybackInBackground: Bool {
+        pictureInPictureController?.keepsPlaybackAlive == true || isExternalDisplayActive
+    }
+    private lazy var externalDisplayPlaceholderView: ExternalDisplayPlaceholderView = {
+        let view = ExternalDisplayPlaceholderView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
     private var lastAppliedDrawableSize: CGSize = .zero
     private var externallyManagedViewSize: CGSize?
     private var pendingSurfaceLayoutWorkItems: [DispatchWorkItem] = []
@@ -396,12 +416,20 @@ final class MPVPlayerViewController: UIViewController {
         pictureInPictureController = pip
         view.layer.addSublayer(pip.displayLayer)
         view.layer.addSublayer(metalLayer)
+        view.addSubview(externalDisplayPlaceholderView)
+        NSLayoutConstraint.activate([
+            externalDisplayPlaceholderView.topAnchor.constraint(equalTo: view.topAnchor),
+            externalDisplayPlaceholderView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            externalDisplayPlaceholderView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            externalDisplayPlaceholderView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
         layoutMetalLayer()
 
         setupMpv()
         activateAudioSessionForPlayback()
         setupNotifications()
         refreshImmersiveSystemUI()
+        ExternalDisplayController.shared.attachPlayer(self, metalLayer: metalLayer)
     }
 
     func setPictureInPicturePlaceholderVisible(_ visible: Bool) {
@@ -438,8 +466,50 @@ final class MPVPlayerViewController: UIViewController {
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
         if parent == nil {
+            ExternalDisplayController.shared.detachPlayer(self)
             SystemUI.shared.playerDidBecomeHidden(self)
         }
+    }
+
+    func attachInlineMetalLayer(_ layer: MetalLayer) {
+        guard isViewLoaded else { return }
+        if let pipLayer = pictureInPictureController?.displayLayer, pipLayer.superlayer === view.layer {
+            view.layer.insertSublayer(layer, above: pipLayer)
+        } else {
+            view.layer.insertSublayer(layer, at: 0)
+        }
+    }
+
+    func updateExternalDisplayPlaceholder(title: String?, subtitle: String?, artwork: UIImage?) {
+        externalDisplayPlaceholderView.updateMetadata(title: title, subtitle: subtitle, artwork: artwork)
+    }
+
+    func externalDisplayStateDidChange(active: Bool) {
+        externalDisplayPlaceholderView.isHidden = !active
+        pictureInPictureController?.setExternalDisplayActive(active)
+        if active {
+            ExternalDisplayController.shared.updateMetadata(
+                title: cachedNowPlayingMetadata?.title,
+                subtitle: cachedNowPlayingMetadata?.subtitle,
+                artworkUrl: cachedNowPlayingMetadata?.artworkUrl,
+                for: self
+            )
+            ExternalDisplayController.shared.updateLoadingState(isPlayerLoading, for: self)
+        }
+        ExternalDisplayController.shared.applyAudioVolumeToPlayer()
+        layoutMetalLayer()
+        updateStyledSubtitle()
+        attemptStartPendingLoad()
+    }
+
+    func setSoftwareVolume(_ percent: Double) {
+        guard mpv != nil else { return }
+        var clamped = max(0.0, min(100.0, percent))
+        mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &clamped)
+    }
+
+    func externalDisplayLayoutDidChange() {
+        layoutMetalLayer()
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -523,10 +593,17 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func layoutMetalLayer() {
-        let bounds = CGRect(origin: .zero, size: externallyManagedViewSize ?? view.bounds.size)
+        let bounds: CGRect
+        let scale: CGFloat
+        if let external = ExternalDisplayController.shared.externalSurfaceMetrics(for: self) {
+            bounds = external.bounds
+            scale = external.scale
+        } else {
+            bounds = CGRect(origin: .zero, size: externallyManagedViewSize ?? view.bounds.size)
+            scale = view.window?.screen.nativeScale ?? UIScreen.main.nativeScale
+        }
         guard bounds.width > 1, bounds.height > 1 else { return }
 
-        let scale = view.window?.screen.nativeScale ?? UIScreen.main.nativeScale
         let drawableSize = CGSize(
             width: (bounds.width * scale).rounded(.toNearestOrAwayFromZero),
             height: (bounds.height * scale).rounded(.toNearestOrAwayFromZero)
@@ -537,7 +614,9 @@ final class MPVPlayerViewController: UIViewController {
         metalLayer.contentsScale = scale
         metalLayer.position = .zero
         metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
-        pictureInPictureController?.displayLayer.frame = bounds
+        if !isExternalDisplayActive {
+            pictureInPictureController?.displayLayer.frame = bounds
+        }
         let drawableSizeChanged = drawableSize != lastAppliedDrawableSize
         if drawableSizeChanged {
             // mpv's moltenvk context polls drawableSize and resizes its swapchain.
@@ -635,6 +714,7 @@ final class MPVPlayerViewController: UIViewController {
 
     @objc private func enterBackground() {
         guard mpv != nil else { return }
+        if isExternalDisplayActive { return }
         if pictureInPictureController?.enteredBackground() == true { return }
         pauseBackgroundPlayback()
     }
@@ -650,6 +730,7 @@ final class MPVPlayerViewController: UIViewController {
 
     @objc private func enterForeground() {
         guard mpv != nil else { return }
+        if isExternalDisplayActive { return }
         let wasInPictureInPicture = pictureInPictureController?.enteredForeground() == true
         if wasInPictureInPicture { return }
         restoreBackgroundVideo()
@@ -720,6 +801,7 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func isViewportReadyForPlayback(queuedAtUptime: TimeInterval) -> Bool {
+        if isExternalDisplayActive { return true }
         guard isViewLoaded, view.window != nil else { return false }
         let bounds = view.bounds
         guard bounds.width > 1, bounds.height > 1 else { return false }
@@ -1071,7 +1153,7 @@ final class MPVPlayerViewController: UIViewController {
             }
             appliedAssBold = assBold
         }
-        let styled = usesStyledSubtitles && SubtitleRendering.shared.supportsTextOverlay(codec: codec)
+        let styled = usesStyledSubtitles && !isExternalDisplayActive && SubtitleRendering.shared.supportsTextOverlay(codec: codec)
         if styled != styledSubtitleVisible {
             setStringProperty("sub-visibility", styled ? "no" : "yes")
             styledSubtitleVisible = styled
@@ -1084,6 +1166,7 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     func destroyPlayer() {
+        ExternalDisplayController.shared.detachPlayer(self)
         pictureInPictureController?.invalidate()
         pictureInPictureController = nil
         NotificationCenter.default.removeObserver(self)
@@ -1132,6 +1215,7 @@ final class MPVPlayerViewController: UIViewController {
         isPlayerLoading = (idle && !paused && !eofReached) || seeking || bufferingCache
         isPlayerPlaying = !paused && !idle && !eofReached
         isPlayerEnded = eofReached
+        ExternalDisplayController.shared.updateLoadingState(isPlayerLoading, for: self)
         durationMs = Int64(duration * 1000)
         positionMs = Int64(max(position, 0) * 1000)
         bufferedMs = Int64(max(position + cached, 0) * 1000)
@@ -1212,6 +1296,12 @@ final class MPVPlayerViewController: UIViewController {
             subtitle: subtitle,
             artworkUrl: artworkUrl
         )
+        ExternalDisplayController.shared.updateMetadata(
+            title: title,
+            subtitle: subtitle,
+            artworkUrl: artworkUrl,
+            for: self
+        )
         nowPlayingController.updateMetadata(
             title: title,
             subtitle: subtitle,
@@ -1222,6 +1312,7 @@ final class MPVPlayerViewController: UIViewController {
 
     func clearNowPlayingInfo() {
         cachedNowPlayingMetadata = nil
+        ExternalDisplayController.shared.updateMetadata(title: nil, subtitle: nil, artworkUrl: nil, for: self)
         nowPlayingController.clear()
     }
 
@@ -1401,12 +1492,14 @@ final class MPVPlayerViewController: UIViewController {
                             self.addSubtitleUrl(url)
                         }
                         self.updateState()
+                        ExternalDisplayController.shared.applyAudioVolumeToPlayer()
                         self.publishNowPlayingForPlaybackSession()
                         self.logCurrentAudioOutput()
                     }
                 case MPV_EVENT_PLAYBACK_RESTART:
                     DispatchQueue.main.async {
                         self.updateState()
+                        ExternalDisplayController.shared.applyAudioVolumeToPlayer()
                         self.publishNowPlayingForPlaybackSession()
                         self.syncNowPlayingPlaybackState(isPlaying: self.isPlayerPlaying, force: true)
                     }

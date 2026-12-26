@@ -144,6 +144,19 @@ actual fun PlatformPlayerSurface(
                 bridge.applyIosVideoOutputSettings(settings)
             }
 
+            override fun isExternalDisplayActive(): Boolean =
+                bridge.isExternalDisplayActive()
+
+            override fun isExternalDisplayVolumeOverrideEnabled(): Boolean =
+                bridge.isExternalDisplayVolumeOverrideEnabled()
+
+            override fun getExternalDisplayVolumePercent(): Int =
+                bridge.getExternalDisplayVolumePercent()
+
+            override fun setExternalDisplayVolumeOverride(enabled: Boolean, volumePercent: Int) {
+                bridge.setExternalDisplayVolumeOverride(enabled, volumePercent)
+            }
+
             override fun setPlaybackSpeed(speed: Float) {
                 bridge.setPlaybackSpeed(speed)
             }
