@@ -616,6 +616,20 @@ internal fun StreamDestination(
             StreamsRepository.consumeAutoPlay()
             return@LaunchedEffect
         }
+        if (sourceUrl == null && stream.shouldOpenExternally) {
+            // A nuvio:// link (the only external link auto-play selects) opens a page inside Nuvio.
+            val opened = stream.externalOpenUrl?.let { url -> openExternalStreamUrl(url) } == true
+            if (opened) {
+                autoPlayHandled = true
+                StreamsRepository.consumeAutoPlay()
+                StreamsRepository.cancelLoading()
+                // The linked page opens on top of the previous one: leave the loading screen out of the back stack.
+                onBack()
+            } else {
+                StreamsRepository.skipAutoPlayStream(selectedStream)
+            }
+            return@LaunchedEffect
+        }
         if (sourceUrl == null) {
             StreamsRepository.skipAutoPlayStream(selectedStream)
             return@LaunchedEffect
