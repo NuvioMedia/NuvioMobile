@@ -57,7 +57,7 @@
     <string name="usenet_search_both">Mindkettő</string>
     <string name="usenet_search_mode_hint">Az Automatikus először azonosító alapján keres, és ha nem talál semmit, a címre vált. A Kényszerített lekérdezés cím alapján keres. A Mindkettő egyesíti a két keresést, és ennél az indexelőnél minden kiadást csak egyszer mutat.</string>
     <string name="usenet_indexer_advanced">Haladó</string>
-    <string name="usenet_title_search_filters">Szűrők cím szerinti kereséshez</string>
+    <string name="usenet_title_search_filters">Címalapú keresés szűrői</string>
     <string name="usenet_reject_conflicting_ids">Ütköző azonosítók elutasítása</string>
     <string name="usenet_reject_conflicting_ids_hint">Elrejti a címalapú keresés találatait, ha a jelentett IMDb-, TMDB- vagy TVDB-azonosító eltér ugyanannak a katalógusnak egy ismert azonosítójától.</string>
     <string name="usenet_strict_title_matching">Kétes címegyezések elrejtése</string>
@@ -131,7 +131,7 @@
     <string name="usenet_addon_name_format_hint">Írj be saját szöveget, vagy szúrj be változókat az indexelő adatainak használatához.</string>
     <string name="usenet_addon_name_template">Találatcímke-sablon</string>
     <string name="usenet_addon_name_insert_variable">Változó beszúrása</string>
-    <string name="usenet_addon_name_preview">Példa előnézet: %1$s</string>
+    <string name="usenet_addon_name_preview">Példa előnézete: %1$s</string>
     <string name="usenet_indexer_variable_custom_name">A Nuvióban megadott név</string>
     <string name="usenet_indexer_variable_name">Az indexelő vagy az aggregátor által jelentett név</string>
     <string name="usenet_indexer_variable_aggregator">A találatot szolgáltató aggregátor</string>
@@ -155,7 +155,7 @@
     <string name="usenet_languages_excluded_hint">A kiadások elrejtése, ha minden nyelvük ki van zárva.</string>
     <string name="usenet_filter_resolution">Felbontás</string>
     <string name="usenet_filter_quality">Minőség</string>
-    <string name="usenet_filter_encode">Kódek</string>
+    <string name="usenet_filter_encode">Kodek</string>
     <string name="usenet_filter_visual">Videócímkék</string>
     <string name="usenet_filter_audio">Hangcímkék</string>
     <string name="usenet_filter_channel">Hangcsatornák</string>
@@ -277,7 +277,7 @@
     <string name="usenet_ranking_episode_size">Preferált epizódméret (GB)</string>
     <string name="usenet_ranking_size_hint">Ez preferencia, nem szűrő. A nagyobb kiadások lejjebb maradnak. A 0 azt jelenti, hogy nincs preferencia. Az évadcsomagoknál az epizódonkénti méretet használja, ha ismert; az ismeretlen méretű kiadások is megfelelnek.</string>
     <string name="usenet_ranking_bucket">Legjobb találatok kategóriánként</string>
-    <string name="usenet_ranking_bucket_hint">Felbontás/minőség kategóriánként ennyi találat marad a lista elején. A további kiadások utánuk következnek, és elérhetők maradnak. A 0 megtartja a szigorú rendezési sorrendet.</string>
+    <string name="usenet_ranking_bucket_hint">Felbontás- és minőségkategóriánként ennyi találat marad a lista elején. A további kiadások utánuk következnek, és elérhetők maradnak. A 0 megtartja a szigorú rendezési sorrendet.</string>
     <string name="usenet_ranking_priorities">Rendezési prioritások</string>
     <string name="usenet_ranking_priorities_hint">Fentről lefelé érvényesülnek. Ha a Szabálypontszámot a Minőségi szint fölé helyezed, az erős pontozási szabályok felülírhatják a minőségi szintet. Az ismerten sikertelen kiadások mindig a megfelelő kiadások alatt maradnak.</string>
     <string name="usenet_ranking_tiers">Minőségi szintek</string>
@@ -354,7 +354,7 @@
     <string name="usenet_ranking_action">Szabály művelete</string>
     <string name="usenet_ranking_condition_field">Feltétel mezője</string>
     <string name="usenet_ranking_condition_operator">Feltétel operátora</string>
-    <string name="usenet_ranking_condition">Feltétel %1$s</string>
+    <string name="usenet_ranking_condition">%1$s. feltétel</string>
     <string name="compose_settings_page_usenet_diagnostics">Indítási diagnosztika</string>
     <string name="usenet_section_diagnostics">Diagnosztika</string>
     <string name="usenet_last_startup">Legutóbbi indítás</string>
@@ -443,7 +443,7 @@
     <string name="usenet_stats_outcomes">Lejátszva / nem elérhető</string>
     <string name="usenet_stats_since">Kezdete</string>
     <string name="usenet_stats_played_chart">Lejátszott kiadások</string>
-    <string name="usenet_stats_reset">Statisztika visszaállítása</string>
+    <string name="usenet_stats_reset">Statisztika nullázása</string>
     <string name="usenet_stats_reset_desc">Minden szolgáltató és indexelő számlálóinak törlése</string>
     <string name="usenet_stats_reset_confirm">Törlöd az összes szolgáltató és indexelő statisztikáját? Ez nem vonható vissza.</string>
     <string name="usenet_stats_reset_action">Törlés</string>
