@@ -47,9 +47,13 @@ internal class HlsParameterSetInitDataSource(
         if (dataSpec.position != 0L || !isPlaylist(dataSpec.uri, upstream.responseHeaders)) return length
 
         val head = readHead(upstream)
-        videoFileMimeType(head)?.let { mimeType ->
-            if (videoFiles.size >= MAX_VIDEO_FILES) videoFiles.clear()
-            videoFiles[dataSpec.uri.toString()] = mimeType
+        val address = dataSpec.uri.toString()
+        videoFiles.remove(address)
+        if (!startsPlaylist(head)) {
+            videoFileMimeType(head)?.let { mimeType ->
+                if (videoFiles.size >= MAX_VIDEO_FILES) videoFiles.clear()
+                videoFiles[address] = mimeType
+            }
             playlist = head
             followedByUpstream = true
             return length
@@ -183,6 +187,9 @@ internal fun <T : Any> resultWithin(timeoutMs: Long, block: () -> T?): T? {
         throw InterruptedIOException()
     }
 }
+
+internal fun startsPlaylist(head: ByteArray): Boolean =
+    head.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart().startsWith("#EXTM3U")
 
 /** The container the first bytes of a video file name; null for a playlist or anything else. */
 internal fun videoFileMimeType(head: ByteArray): String? {
