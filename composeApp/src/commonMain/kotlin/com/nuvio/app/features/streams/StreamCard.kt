@@ -185,7 +185,7 @@ internal fun StreamCard(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = stream.addonName,
+                    text = stream.usenetLabel ?: stream.addonName,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

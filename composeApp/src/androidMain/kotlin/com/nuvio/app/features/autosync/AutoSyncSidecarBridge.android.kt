@@ -17,6 +17,55 @@ private const val SIDECAR_WAIT_MS = 15_000L
 private const val SIDECAR_WAIT_POLL_MS = 25L
 private const val DIRECT_INDEX_TOLERANCE_MS = 50L
 
+internal data class PreparedAutoSyncSidecar(
+    val url: String,
+    val retimedCues: List<CuesWithTiming>,
+)
+
+internal suspend fun prepareAutoSyncSidecar(
+    sidecar: SidecarSubtitleController,
+    url: String,
+    headers: Map<String, String>,
+    rawBody: String? = null,
+    useLibass: Boolean,
+    timeline: AutoSyncTimelineRetimeResult,
+): PreparedAutoSyncSidecar? {
+    if (!timeline.confident) return null
+    if (!sidecar.canAttachAddonSubtitleViaSidecar(url, useLibass)) return null
+    val parsed = try {
+        val body = rawBody ?: withContext(Dispatchers.IO) {
+            httpGetTextWithHeaders(url = url, headers = headers)
+        }
+        withContext(autoSyncCpuDispatcher) {
+            parseSidecarTimedCuesRobust(body, url).cues
+        }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        return null
+    }
+    if (parsed.isEmpty()) return null
+    val retimed = withContext(autoSyncCpuDispatcher) {
+        retimeSidecarTimedCues(parsed, timeline)
+    }
+    if (retimed.isEmpty()) return null
+    return PreparedAutoSyncSidecar(url = url, retimedCues = retimed)
+}
+
+internal fun commitAutoSyncSidecar(
+    sidecar: SidecarSubtitleController,
+    expectedCurrentUrl: String,
+    expectedGeneration: Long?,
+    prepared: PreparedAutoSyncSidecar,
+): Boolean =
+    sidecar.commitPreparedSidecarSubtitle(
+        expectedCurrentUrl = expectedCurrentUrl,
+        newUrl = prepared.url,
+        cues = prepared.retimedCues,
+        expectedGeneration = expectedGeneration,
+        replaceActiveJobOnSameUrl = true,
+    )
+
 internal suspend fun applyAutoSyncSidecarTimeline(
     sidecar: SidecarSubtitleController,
     url: String,

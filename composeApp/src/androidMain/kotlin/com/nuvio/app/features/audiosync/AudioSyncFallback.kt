@@ -127,6 +127,8 @@ internal class AudioSyncFallback private constructor(
     @Volatile
     private var videoId: String? = null
     @Volatile
+    private var filename: String? = null
+    @Volatile
     private var activeMpvSubtitleUrl: String? = null
     @Volatile
     private var appliedListenerOverride: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
@@ -177,9 +179,11 @@ internal class AudioSyncFallback private constructor(
         }
     }
 
-    override fun setContent(contentType: String?, videoId: String?) {
+    override fun setContent(contentType: String?, videoId: String?, filename: String?) {
         this.contentType = contentType
         this.videoId = videoId
+        this.filename = filename
+        controller.setPersistenceKey(stablePersistenceKey(videoId, filename, sourceUrl))
         if (armed && !contentType.isNullOrBlank() && !videoId.isNullOrBlank()) {
             controller.setContent(contentType, videoId)
         }
@@ -597,7 +601,13 @@ internal class AudioSyncFallback private constructor(
         private const val TICK_MS = 250L
         private const val CUES_WAIT_MS = 5_000L
         private const val CUES_POLL_MS = 50L
-        private const val UNMATCHED_REPORT_MS = 5 * 60_000L
+        private const val UNMATCHED_REPORT_MS = 90_000L
+
+        internal fun stablePersistenceKey(videoId: String?, filename: String?, sourceUrl: String): String {
+            val video = videoId?.trim().orEmpty()
+            val file = filename?.trim().orEmpty()
+            return if (video.isNotEmpty() && file.isNotEmpty()) "$video|$file" else sourceUrl
+        }
         private val initialized = AtomicBoolean(false)
 
         /** Settings persistence and the speech model. Safe to call more than once. */

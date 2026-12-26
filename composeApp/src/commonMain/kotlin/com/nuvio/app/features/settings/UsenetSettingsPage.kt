@@ -151,6 +151,10 @@ import nuvio.composeapp.generated.resources.usenet_read_ahead
 import nuvio.composeapp.generated.resources.usenet_read_ahead_description
 import nuvio.composeapp.generated.resources.usenet_search_user_agent
 import nuvio.composeapp.generated.resources.usenet_user_agent_default
+import nuvio.composeapp.generated.resources.usenet_filters
+import nuvio.composeapp.generated.resources.usenet_filters_hint
+import nuvio.composeapp.generated.resources.usenet_sort_priority
+import nuvio.composeapp.generated.resources.usenet_sort_priority_hint
 import org.jetbrains.compose.resources.stringResource
 
 private val MIN_RESOLUTIONS = listOf(0, 480, 720, 1080, 2160)
@@ -175,6 +179,8 @@ private enum class UsenetChoice {
 internal fun LazyListScope.usenetSettingsContent(
     isTablet: Boolean,
     onSortingClick: () -> Unit = {},
+    onFiltersClick: () -> Unit = {},
+    onSortPriorityClick: () -> Unit = {},
     onDiagnosticsClick: () -> Unit = {},
     onStatsClick: () -> Unit = {},
 ) {
@@ -195,7 +201,7 @@ internal fun LazyListScope.usenetSettingsContent(
         }
 
         // The switch, providers and indexers in one group, as NuvioTV shows them.
-        SettingsSection(title = stringResource(Res.string.usenet_sources_title), isTablet = isTablet) {
+        SettingsSection(title = sources.customAddonName.ifBlank { stringResource(Res.string.usenet_sources_title) }, isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsSwitchRow(
                     title = stringResource(Res.string.usenet_builtin_enabled),
@@ -267,37 +273,17 @@ internal fun LazyListScope.usenetSettingsContent(
         Spacer(modifier = Modifier.height(NuvioTokens.Space.s16))
         SettingsSection(title = stringResource(Res.string.usenet_section_search), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
-                val preset = sources.ranking.preset.takeIf { it in rankingPresets(sources) } ?: StreamRankingPreset.ORIGINAL
-                ChoiceRow(
-                    stringResource(Res.string.usenet_ranking_title),
-                    customRankingLabel(preset, sources),
-                    isTablet,
-                ) { choice = UsenetChoice.RANKING }
-                when (preset) {
-                    StreamRankingPreset.ORIGINAL ->
-                        ChoiceRow(stringResource(Res.string.usenet_sort_results), sortLabel(sources.sort), isTablet) { choice = UsenetChoice.SORT }
-                    // A custom profile keeps its own language priorities.
-                    StreamRankingPreset.CUSTOM -> Unit
-                    else -> ChoiceRow(stringResource(Res.string.usenet_ranking_language), languageLabel(sources.ranking.preferredLanguage), isTablet) {
-                        choice = UsenetChoice.LANGUAGE
-                    }
-                }
+                UsenetNamingRows(sources, isTablet)
+                ChoiceRow(stringResource(Res.string.usenet_filters), stringResource(Res.string.usenet_filters_hint), isTablet,
+                    onClick = onFiltersClick)
+                ChoiceRow(stringResource(Res.string.usenet_sort_priority), stringResource(Res.string.usenet_sort_priority_hint), isTablet,
+                    onClick = onSortPriorityClick)
                 ChoiceRow(stringResource(Res.string.usenet_ranking_customize), stringResource(Res.string.usenet_ranking_customize_desc), isTablet,
                     onClick = onSortingClick)
-                ChoiceRow(stringResource(Res.string.usenet_min_resolution), resolutionLabel(sources.minResolution), isTablet) {
-                    choice = UsenetChoice.MIN_RESOLUTION
-                }
-                ChoiceRow(stringResource(Res.string.usenet_max_size), sizeLabel(sources.maxSizeGb), isTablet) { choice = UsenetChoice.MAX_SIZE }
-                ChoiceRow(stringResource(Res.string.usenet_max_age), ageLabel(sources.maxAgeDays), isTablet) { choice = UsenetChoice.MAX_AGE }
                 ChoiceRow(stringResource(Res.string.usenet_result_limit), resultsLabel(sources.maxResults), isTablet) { choice = UsenetChoice.RESULTS }
                 ChoiceRow(stringResource(Res.string.usenet_indexer_results), fetchLabel(sources.indexerResultsLimit), isTablet) {
                     choice = UsenetChoice.FETCH
                 }
-                Switch(stringResource(Res.string.usenet_exclude_low_quality), null, sources.excludeLowQuality, isTablet) { value ->
-                    updateSources { it.copy(excludeLowQuality = value) }
-                }
-                Switch(stringResource(Res.string.usenet_exclude_full_disc), stringResource(Res.string.usenet_exclude_full_disc_description),
-                    sources.excludeFullDisc, isTablet) { value -> updateSources { it.copy(excludeFullDisc = value) } }
                 Switch(stringResource(Res.string.usenet_indexer_fallback), stringResource(Res.string.usenet_indexer_fallback_description),
                     sources.indexerFallback, isTablet) { value -> updateSources { it.copy(indexerFallback = value) } }
                 Switch(stringResource(Res.string.usenet_hide_duplicates), stringResource(Res.string.usenet_hide_duplicates_description),
@@ -411,6 +397,50 @@ internal fun LazyListScope.usenetSettingsContent(
 
         UsenetChoiceDialog(choice, sources, engine, onDismiss = { choice = null }, onSources = ::updateSources)
     }
+}
+
+/** The limits every release must keep within, shown with the Filters. */
+@Composable
+internal fun UsenetReleaseLimitRows(sources: UsenetSourceConfiguration, isTablet: Boolean) {
+    var choice by remember { mutableStateOf<UsenetChoice?>(null) }
+    ChoiceRow(stringResource(Res.string.usenet_min_resolution), resolutionLabel(sources.minResolution), isTablet) {
+        choice = UsenetChoice.MIN_RESOLUTION
+    }
+    ChoiceRow(stringResource(Res.string.usenet_max_size), sizeLabel(sources.maxSizeGb), isTablet) { choice = UsenetChoice.MAX_SIZE }
+    ChoiceRow(stringResource(Res.string.usenet_max_age), ageLabel(sources.maxAgeDays), isTablet) { choice = UsenetChoice.MAX_AGE }
+    Switch(stringResource(Res.string.usenet_exclude_low_quality), null, sources.excludeLowQuality, isTablet) { value ->
+        UsenetRepository.updateSources { it.copy(excludeLowQuality = value) }
+    }
+    Switch(stringResource(Res.string.usenet_exclude_full_disc), stringResource(Res.string.usenet_exclude_full_disc_description),
+        sources.excludeFullDisc, isTablet, last = true) { value -> UsenetRepository.updateSources { it.copy(excludeFullDisc = value) } }
+    UsenetChoiceDialog(choice, sources, UsenetRepository.uiState.value.engine, onDismiss = { choice = null },
+        onSources = { change -> UsenetRepository.updateSources(change) })
+}
+
+/** What orders releases the sort priority ties: the sorting profile, and its language or sort. */
+@Composable
+internal fun UsenetSortTieRows(sources: UsenetSourceConfiguration, isTablet: Boolean) {
+    var choice by remember { mutableStateOf<UsenetChoice?>(null) }
+    val preset = sources.ranking.preset.takeIf { it in rankingPresets(sources) } ?: StreamRankingPreset.ORIGINAL
+    SettingsNavigationRow(title = stringResource(Res.string.usenet_ranking_title), description = customRankingLabel(preset, sources),
+        isTablet = isTablet, onClick = { choice = UsenetChoice.RANKING })
+    when (preset) {
+        StreamRankingPreset.ORIGINAL -> {
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsNavigationRow(title = stringResource(Res.string.usenet_sort_results), description = sortLabel(sources.sort),
+                isTablet = isTablet, onClick = { choice = UsenetChoice.SORT })
+        }
+        // A custom profile keeps its own language priorities.
+        StreamRankingPreset.CUSTOM -> Unit
+        else -> {
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsNavigationRow(title = stringResource(Res.string.usenet_ranking_language),
+                description = languageLabel(sources.ranking.preferredLanguage), isTablet = isTablet,
+                onClick = { choice = UsenetChoice.LANGUAGE })
+        }
+    }
+    UsenetChoiceDialog(choice, sources, UsenetRepository.uiState.value.engine, onDismiss = { choice = null },
+        onSources = { change -> UsenetRepository.updateSources(change) })
 }
 
 @Composable

@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class TraktSyncRepositoryTest {
 
@@ -108,7 +109,7 @@ class TraktSyncRepositoryTest {
         val store = resetTraktSyncRepository(remote) { now }
         store.seed(syncedSnapshot(shows = listOf(truthBeTold)))
         reloadTraktSyncRepository()
-        remote.fail = true
+        remote.failure = IllegalStateException("offline")
 
         TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
 
@@ -120,7 +121,7 @@ class TraktSyncRepositoryTest {
     @Test
     fun `automatic refreshes back off after a failure`() = runBlocking {
         resetTraktSyncRepository(remote) { now }
-        remote.fail = true
+        remote.failure = IllegalStateException("offline")
         TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
         val callsAfterFailure = remote.activitiesCalls
 
@@ -129,6 +130,79 @@ class TraktSyncRepositoryTest {
 
         TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
         assertEquals(callsAfterFailure + 1, remote.activitiesCalls)
+    }
+
+    @Test
+    fun `activity limits keep cached progress and block every refresh until expiry`() = runBlocking {
+        var clock = now
+        val store = resetTraktSyncRepository(remote) { clock }
+        TraktSyncRepository.refresh(TrackingRefreshIntent.INVALIDATED)
+        val snapshot = TraktSyncRepository.state.value.snapshot
+        val projection = TraktSyncRepository.projection.value
+        remote.failure = TraktActivityRateLimit(420, 900_000L)
+        TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
+
+        remote.failure = null
+        clock += 1_800_000L // Moving the wall clock cannot shorten a server deadline.
+        store.timeSource += 899_999.milliseconds
+        for (intent in TrackingRefreshIntent.entries) TraktSyncRepository.refresh(intent)
+        assertEquals(2, remote.activitiesCalls)
+        assertEquals(snapshot, TraktSyncRepository.state.value.snapshot)
+        assertEquals(projection, TraktSyncRepository.projection.value)
+        assertFalse(TraktSyncRepository.state.value.isLoading)
+
+        store.timeSource += 1.milliseconds
+        TraktSyncRepository.refresh(TrackingRefreshIntent.AUTOMATIC)
+        assertEquals(3, remote.activitiesCalls)
+        assertNull(TraktSyncRepository.state.value.errorMessage)
+    }
+
+    @Test
+    fun `an activity limit follows the account once its identity is known`() = runBlocking {
+        val store = resetTraktSyncRepository(remote) { now }
+        remote.failure = TraktActivityRateLimit(429, 120_000L)
+        TraktSyncRepository.refresh(TrackingRefreshIntent.INVALIDATED)
+
+        remote.failure = null
+        store.account = "alice"
+        TraktSyncRepository.refresh(TrackingRefreshIntent.AUTOMATIC)
+        store.profile = 2
+        reloadTraktSyncRepository()
+        TraktSyncRepository.refresh(TrackingRefreshIntent.AUTOMATIC)
+        assertEquals(1, remote.activitiesCalls)
+
+        store.account = "bob"
+        TraktSyncRepository.refresh(TrackingRefreshIntent.AUTOMATIC)
+        assertEquals(2, remote.activitiesCalls)
+    }
+
+    @Test
+    fun `a response after a profile switch limits only the requesting account`() = runBlocking {
+        lateinit var store: MemoryTraktSyncStore
+        val switchingRemote = object : FakeTraktSyncRemote() {
+            override suspend fun fetchActivities(): TraktSyncActivities {
+                if (activitiesCalls == 0) {
+                    store.profile = 2
+                    store.account = "bob"
+                    TraktSyncRepository.onProfileChanged()
+                    failure = TraktActivityRateLimit(429, 120_000L)
+                }
+                return super.fetchActivities()
+            }
+        }
+        store = resetTraktSyncRepository(switchingRemote) { now }
+        store.account = "alice"
+        TraktSyncRepository.refresh(TrackingRefreshIntent.INVALIDATED)
+
+        switchingRemote.failure = null
+        TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
+        assertEquals(2, switchingRemote.activitiesCalls)
+
+        store.profile = 1
+        store.account = "alice"
+        reloadTraktSyncRepository()
+        TraktSyncRepository.refresh(TrackingRefreshIntent.USER_INITIATED)
+        assertEquals(2, switchingRemote.activitiesCalls)
     }
 
     @Test

@@ -48,6 +48,10 @@ internal class AutoSyncLruCache<K, V>(private val maxEntries: Int) {
     }
 
     fun remove(key: K): V? = map.remove(key)
+
+    fun clear() {
+        map.clear()
+    }
 }
 
 /** `MutableMap.putIfAbsent` for common code: returns the previous value, or null after inserting. */
