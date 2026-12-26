@@ -1036,18 +1036,20 @@ private fun ExoPlayerSurface(
 
     DisposableEffect(exoPlayer, lifecycleOwner) {
         val activity = context.findActivity()
+        val backgroundPause = BackgroundPauseTracker()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> exoPlayer.playWhenReady =
-                    latestPlayWhenReady.value && !fractionResume.isHolding
+                Lifecycle.Event.ON_START -> if (backgroundPause.appliesStateOnStart) {
+                    exoPlayer.playWhenReady = latestPlayWhenReady.value && !fractionResume.isHolding
+                }
                 Lifecycle.Event.ON_STOP -> {
                     val isInPictureInPicture =
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInPictureInPictureMode == true
                     val isFinishing = activity?.isFinishing == true
                     val hasActiveNowPlayingSession = nowPlayingController.isActive
-                    if ((!isInPictureInPicture && !hasActiveNowPlayingSession) || isFinishing) {
-                        exoPlayer.pause()
-                    }
+                    val pausesPlayback = (!isInPictureInPicture && !hasActiveNowPlayingSession) || isFinishing
+                    if (pausesPlayback) exoPlayer.pause()
+                    backgroundPause.onStop(pausesPlayback)
                 }
                 else -> Unit
             }
@@ -1548,12 +1550,13 @@ private fun LibmpvPlayerSurface(
 
     DisposableEffect(lifecycleOwner, nowPlayingController) {
         val activity = context.findActivity()
+        val backgroundPause = BackgroundPauseTracker()
         val observer = LifecycleEventObserver { _, event ->
             val view = playerViewRef ?: return@LifecycleEventObserver
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     isForeground.set(true)
-                    view.setPaused(!latestPlayWhenReady.value)
+                    if (backgroundPause.appliesStateOnStart) view.setPaused(!latestPlayWhenReady.value)
                 }
                 Lifecycle.Event.ON_STOP -> {
                     isForeground.set(false)
@@ -1561,9 +1564,9 @@ private fun LibmpvPlayerSurface(
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInPictureInPictureMode == true
                     val isFinishing = activity?.isFinishing == true
                     val hasActiveNowPlayingSession = nowPlayingController?.isActive == true
-                    if ((!isInPictureInPicture && !hasActiveNowPlayingSession) || isFinishing) {
-                        view.setPaused(true)
-                    }
+                    val pausesPlayback = (!isInPictureInPicture && !hasActiveNowPlayingSession) || isFinishing
+                    if (pausesPlayback) view.setPaused(true)
+                    backgroundPause.onStop(pausesPlayback)
                 }
                 else -> Unit
             }
