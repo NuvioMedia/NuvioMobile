@@ -63,7 +63,7 @@ class TraktWatchedEpisodeMappingsTest {
     }
 
     @Test
-    fun `any id of the show resolves it once, specials included`() = runTest {
+    fun `any show id resolves the show once including specials`() = runTest {
         TraktWatchedEpisodeMappings.resolve("tmdb:95479")
         TraktWatchedEpisodeMappings.resolve("tt12343534")
 

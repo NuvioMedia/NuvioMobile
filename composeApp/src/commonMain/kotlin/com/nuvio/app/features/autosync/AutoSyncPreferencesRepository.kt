@@ -16,10 +16,6 @@ internal object AutoSyncPreferencesRepository {
     val preferredSubtitleAutoSyncOnStart: StateFlow<Boolean> =
         _preferredSubtitleAutoSyncOnStart.asStateFlow()
 
-    /** Thorough search: stop only on a stronger match; the applied match is gated the same. */
-    private val _aggressiveMode = MutableStateFlow(true)
-    val aggressiveMode: StateFlow<Boolean> = _aggressiveMode.asStateFlow()
-
     /** Keep the original timing when the needed correction is at most this; 0 disables it. */
     val syncToleranceOptionsMs = listOf(0, 100, 200, 300, 400, 500)
     private const val DEFAULT_SYNC_TOLERANCE_MS = 300
@@ -29,8 +25,6 @@ internal object AutoSyncPreferencesRepository {
     private var loadedProfileId: Int? = null
     private var loadPersistedValue: (() -> Boolean?)? = null
     private var savePersistedValue: ((Boolean) -> Unit)? = null
-    private var loadAggressiveModePersistedValue: (() -> Boolean?)? = null
-    private var saveAggressiveModePersistedValue: ((Boolean) -> Unit)? = null
     private var loadSyncTolerancePersistedValue: (() -> Int?)? = null
     private var saveSyncTolerancePersistedValue: ((Int) -> Unit)? = null
     private var lastStartupSessionKey: Int? = null
@@ -39,15 +33,11 @@ internal object AutoSyncPreferencesRepository {
     fun installPersistence(
         load: () -> Boolean?,
         save: (Boolean) -> Unit,
-        loadAggressiveMode: () -> Boolean? = { null },
-        saveAggressiveMode: (Boolean) -> Unit = {},
         loadSyncToleranceMs: () -> Int? = { null },
         saveSyncToleranceMs: (Int) -> Unit = {},
     ) {
         loadPersistedValue = load
         savePersistedValue = save
-        loadAggressiveModePersistedValue = loadAggressiveMode
-        saveAggressiveModePersistedValue = saveAggressiveMode
         loadSyncTolerancePersistedValue = loadSyncToleranceMs
         saveSyncTolerancePersistedValue = saveSyncToleranceMs
         loadedProfileId = null
@@ -58,7 +48,6 @@ internal object AutoSyncPreferencesRepository {
         if (loadedProfileId == profileId) return
 
         _preferredSubtitleAutoSyncOnStart.value = loadPersistedValue?.invoke() ?: true
-        _aggressiveMode.value = loadAggressiveModePersistedValue?.invoke() ?: true
         _syncToleranceMs.value = loadSyncTolerancePersistedValue?.invoke()
             ?.takeIf { it in syncToleranceOptionsMs } ?: DEFAULT_SYNC_TOLERANCE_MS
         loadedProfileId = profileId
@@ -71,13 +60,6 @@ internal object AutoSyncPreferencesRepository {
         if (_preferredSubtitleAutoSyncOnStart.value == enabled) return
         _preferredSubtitleAutoSyncOnStart.value = enabled
         savePersistedValue?.invoke(enabled)
-    }
-
-    fun setAggressiveMode(enabled: Boolean) {
-        ensureLoaded()
-        if (_aggressiveMode.value == enabled) return
-        _aggressiveMode.value = enabled
-        saveAggressiveModePersistedValue?.invoke(enabled)
     }
 
     fun setSyncToleranceMs(toleranceMs: Int) {

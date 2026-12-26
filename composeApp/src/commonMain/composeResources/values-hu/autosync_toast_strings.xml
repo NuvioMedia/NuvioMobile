@@ -8,4 +8,25 @@
     <string name="autosync_status_no_fit">Lehet, hogy nem egyezik</string>
     <string name="autosync_status_no_reference">Nincsenek beágyazott feliratok</string>
     <string name="autosync_status_failed">Sikertelen</string>
+    <string name="autosync_status_disabled">Kikapcsolva</string>
+    <string name="subtitle_sync_panel_title">Feliratszinkronizálás</string>
+    <string name="subtitle_sync_force_audio">Szinkronizálás a hanghoz</string>
+    <string name="subtitle_sync_force_audio_desc">A beágyazott feliratok figyelmen kívül hagyása, és ennek a feliratnak az illesztése a párbeszédekhez</string>
+    <string name="subtitle_sync_use_embedded">Szinkronizálás a beágyazott feliratokhoz</string>
+    <string name="subtitle_sync_use_embedded_desc">Visszatérés a videóban lévő feliratokhoz illesztett időzítéshez</string>
+    <string name="subtitle_sync_disable">Automatikus szinkronizálás kikapcsolása</string>
+    <string name="subtitle_sync_disable_desc">A felirat megjelenítése az eredeti időzítésével</string>
+    <string name="subtitle_sync_enable">Automatikus szinkronizálás bekapcsolása</string>
+    <string name="subtitle_sync_enable_desc">A felirat újraszinkronizálása</string>
+    <string name="subtitle_sync_stat_source">Szinkronizálva ehhez</string>
+    <string name="subtitle_sync_source_embedded">Beágyazott feliratok</string>
+    <string name="subtitle_sync_source_audio">Hang</string>
+    <string name="subtitle_sync_stat_offset">Jelenlegi eltolás</string>
+    <string name="subtitle_sync_stat_offset_kept">Mért eltolás (nincs alkalmazva)</string>
+    <string name="subtitle_sync_stat_speed">Sebességkorrekció</string>
+    <string name="subtitle_sync_stat_segments">Eltérő eltolású részek</string>
+    <string name="subtitle_sync_stat_coverage">Illesztett sorok</string>
+    <string name="subtitle_sync_stat_user_delay">Saját késleltetés</string>
+    <string name="player_subtitles_turned_on">Feliratok bekapcsolva</string>
+    <string name="player_subtitles_turned_off">Feliratok kikapcsolva</string>
 </resources>

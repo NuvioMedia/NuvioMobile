@@ -47,8 +47,9 @@ internal object TraktHistoryService {
     internal var now: () -> Long = TraktPlatformClock::nowEpochMs
 
     suspend fun addToHistory(items: Collection<WatchedItem>) {
-        val targets = resolveTargets(items)
-        if (targets.size < items.size) TraktSyncRepository.refreshAsync(TrackingRefreshIntent.INVALIDATED)
+        val resolved = resolveTargets(items)
+        if (resolved.size < items.size) TraktSyncRepository.refreshAsync(TrackingRefreshIntent.INVALIDATED)
+        val targets = if (items.size > 1) resolved.withoutWatchedEpisodes() else resolved
         if (targets.isEmpty()) return
         val body = json.encodeToString(TraktHistoryRequestDto.from(targets, withWatchedAt = true))
         val response = post("/sync/history", body) ?: return
@@ -153,6 +154,17 @@ internal object TraktHistoryService {
             log.w { "Trakt history request failed: ${error.message}" }
             TraktSyncRepository.refreshAsync(TrackingRefreshIntent.INVALIDATED)
             null
+        }
+    }
+
+    private suspend fun List<TraktHistoryTarget>.withoutWatchedEpisodes(): List<TraktHistoryTarget> {
+        TraktSyncRepository.refresh(TrackingRefreshIntent.AUTOMATIC)
+        val shows = TraktSyncRepository.state.value.snapshot.watchedShows
+        val watched = map { it.media.ids }.distinct().associateWith { ids ->
+            shows.filter { it.media.ids.matches(ids) }.singleOrNull()
+        }
+        return filterNot { target ->
+            target.episode?.let { (season, number) -> watched[target.media.ids]?.hasWatched(season, number) } == true
         }
     }
 

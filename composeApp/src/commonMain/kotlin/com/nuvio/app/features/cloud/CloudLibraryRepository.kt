@@ -5,6 +5,8 @@ import com.nuvio.app.features.debrid.DebridProviders
 import com.nuvio.app.features.debrid.DebridServiceCredential
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.supports
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,7 +99,25 @@ object CloudLibraryRepository {
     )
     private val _uiState = MutableStateFlow(CloudLibraryUiState())
     private var loadedConnectionKeys: List<CloudConnectionKey> = emptyList()
+    private val profileLock = SynchronizedObject()
+    private var profileId: Int? = null
+    private var profileGeneration = 0L
     val uiState = _uiState.asStateFlow()
+
+    fun onProfileChanged(profileId: Int) = synchronized(profileLock) {
+        if (this.profileId != profileId) resetProfile(profileId)
+    }
+
+    fun clearLocalState() = synchronized(profileLock) {
+        resetProfile(null)
+    }
+
+    private fun resetProfile(profileId: Int?) {
+        profileGeneration++
+        this.profileId = profileId
+        loadedConnectionKeys = emptyList()
+        _uiState.value = CloudLibraryUiState()
+    }
 
     fun ensureLoaded() {
         DebridSettingsRepository.ensureLoaded()
@@ -121,6 +141,11 @@ object CloudLibraryRepository {
             _uiState.value = CloudLibraryUiState(isLoaded = true, isEnabled = false)
             return
         }
+        val generation = beginRefresh()
+        scope.launch { refreshForCurrentProfile(generation) }
+    }
+
+    private fun beginRefresh(): Long = synchronized(profileLock) {
         _uiState.update { current ->
             current.copy(
                 isEnabled = true,
@@ -128,10 +153,16 @@ object CloudLibraryRepository {
                 providers = current.providers.map { it.copy(isLoading = true, errorMessage = null) },
             )
         }
-        scope.launch {
-            val refreshed = store.refresh()
+        profileGeneration
+    }
+
+    private suspend fun refreshForCurrentProfile(generation: Long): CloudLibraryUiState {
+        val refreshed = store.refresh()
+        return synchronized(profileLock) {
+            if (generation != profileGeneration) return@synchronized CloudLibraryUiState()
             loadedConnectionKeys = connectedCloudConnectionKeys()
             _uiState.value = refreshed
+            refreshed
         }
     }
 
@@ -180,7 +211,7 @@ object CloudLibraryRepository {
             videoId = videoId,
         )?.let { target -> return CloudLibraryPlaybackTargetLookupResult.Found(target) }
 
-        val refreshed = refreshNow()
+        val refreshed = refreshForCurrentProfile(beginRefresh())
         val refreshedTarget = refreshed.findPlaybackTargetForProgress(
             contentId = contentId,
             videoId = videoId,
@@ -200,11 +231,15 @@ object CloudLibraryRepository {
         if (!DebridSettingsRepository.snapshot().cloudLibraryEnabled) {
             return CloudLibraryPlaybackResult.Failed(getString(Res.string.cloud_library_playback_disabled))
         }
+        val generation = synchronized(profileLock) { profileGeneration }
         val result = store.resolvePlayback(item, file)
-        if (result is CloudLibraryPlaybackResult.Success) {
-            rememberResolvedPlaybackUrl(item = item, file = file, url = result.url)
+        return synchronized(profileLock) {
+            if (generation != profileGeneration) return@synchronized CloudLibraryPlaybackResult.MissingCredentials
+            if (result is CloudLibraryPlaybackResult.Success) {
+                rememberResolvedPlaybackUrl(item = item, file = file, url = result.url)
+            }
+            result
         }
-        return result
     }
 
     private fun rememberResolvedPlaybackUrl(
@@ -236,20 +271,6 @@ object CloudLibraryRepository {
                 apiKeyHash = credential.apiKey.hashCode(),
             )
         }.sortedBy { it.providerId }
-
-    private suspend fun refreshNow(): CloudLibraryUiState {
-        _uiState.update { current ->
-            current.copy(
-                isEnabled = true,
-                isRefreshing = true,
-                providers = current.providers.map { it.copy(isLoading = true, errorMessage = null) },
-            )
-        }
-        val refreshed = store.refresh()
-        loadedConnectionKeys = connectedCloudConnectionKeys()
-        _uiState.value = refreshed
-        return refreshed
-    }
 
     private data class CloudConnectionKey(
         val providerId: String,

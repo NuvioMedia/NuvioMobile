@@ -342,6 +342,7 @@ object SyncManager {
         val authState = AuthRepository.state.value
         if (authState !is AuthState.Authenticated || authState.isAnonymous) return
 
+        AddonRepository.retryPendingEdits(profileId)
         if (!force && hasRecentActivityPull(profileId)) {
             return
         }

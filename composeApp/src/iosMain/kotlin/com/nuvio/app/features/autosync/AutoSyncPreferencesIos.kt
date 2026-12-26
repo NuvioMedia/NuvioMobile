@@ -6,7 +6,6 @@ import platform.Foundation.NSUserDefaults
 /** AutoSync settings on iOS, stored per profile in NSUserDefaults under the Android key names. */
 internal object AutoSyncPreferencesIos {
     private const val preferredSubtitleAutoSyncOnStartKey = "preferred_subtitle_auto_sync_on_start"
-    private const val aggressiveModeKey = "auto_sync_aggressive_mode"
     private const val syncToleranceMsKey = "auto_sync_tolerance_ms"
 
     private var installed = false
@@ -17,8 +16,6 @@ internal object AutoSyncPreferencesIos {
         AutoSyncPreferencesRepository.installPersistence(
             load = { loadBoolean(preferredSubtitleAutoSyncOnStartKey) },
             save = { enabled -> saveBoolean(preferredSubtitleAutoSyncOnStartKey, enabled) },
-            loadAggressiveMode = { loadBoolean(aggressiveModeKey) },
-            saveAggressiveMode = { enabled -> saveBoolean(aggressiveModeKey, enabled) },
             loadSyncToleranceMs = {
                 val defaults = NSUserDefaults.standardUserDefaults
                 val key = ProfileScopedKey.of(syncToleranceMsKey)

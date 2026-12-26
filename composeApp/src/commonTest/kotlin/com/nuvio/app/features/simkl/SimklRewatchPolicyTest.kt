@@ -1,5 +1,10 @@
 package com.nuvio.app.features.simkl
 
+import com.nuvio.app.features.tracking.TrackingEpisode
+import com.nuvio.app.features.tracking.TrackingExternalIds
+import com.nuvio.app.features.tracking.TrackingHistoryItem
+import com.nuvio.app.features.tracking.TrackingMediaKind
+import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingScrobbleAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,7 +111,7 @@ class SimklRewatchPolicyTest {
     }
 
     @Test
-    fun `a stop before the credits is not a finished stop, whatever the user bar`() {
+    fun `a stop before the credits is unfinished regardless of the user threshold`() {
         // The threshold says 80 and the playback stopped at 85, but the credits start at 93, so the
         // playback is not over and no rewatch is written for it. The marker arrives with the tolerance
         // already read off by the player, so it is the number this rule uses.
@@ -132,7 +137,7 @@ class SimklRewatchPolicyTest {
     }
 
     @Test
-    fun `only manual mode asks, and only for a repeat viewing Simkl would keep`() {
+    fun `only semi automatic mode asks about repeat viewings Simkl would keep`() {
         val nowEpochMs = 10_000_000_000L
         val olderThanTheGap = nowEpochMs - SIMKL_REWATCH_MIN_GAP_MS - 1L
         val insideTheGap = nowEpochMs - SIMKL_REWATCH_MIN_GAP_MS + 1L
@@ -204,7 +209,7 @@ class SimklRewatchPolicyTest {
     }
 
     @Test
-    fun `rewatches need a plan that allows them, and a free account keeps the picker on off`() {
+    fun `rewatches require a supported plan and stay off for free accounts`() {
         assertTrue(isSimklRewatchPlanEligible("pro"))
         assertTrue(isSimklRewatchPlanEligible(" VIP "))
         assertFalse(isSimklRewatchPlanEligible("free"))
@@ -261,5 +266,83 @@ class SimklRewatchPolicyTest {
         assertEquals(96.0, simklCompletionThresholdPercent(userThresholdPercent = 85, contentEndPercent = 96.5), 0.0)
         assertEquals(95.0, simklCompletionThresholdPercent(userThresholdPercent = 95, contentEndPercent = null), 0.0)
         assertEquals(88.0, simklCompletionThresholdPercent(userThresholdPercent = 88, contentEndPercent = 70.0), 0.0)
+    }
+
+    private fun historyMark(
+        episode: Int,
+        wasWatched: Boolean,
+        isRewatch: Boolean = false,
+        rewatchId: Long? = null,
+        imdb: String = "tt1520211"
+    ) = SimklHistoryMark(
+        item = TrackingHistoryItem(
+            media = TrackingMediaReference(
+                kind = TrackingMediaKind.SHOW,
+                title = "The Walking Dead",
+                ids = TrackingExternalIds(imdb = imdb),
+                episode = TrackingEpisode(season = 1, number = episode)
+            ),
+            isRewatch = isRewatch,
+            rewatchId = rewatchId
+        ),
+        wasWatched = wasWatched
+    )
+
+    private fun List<TrackingHistoryItem>.numbers() = map { it.media.episode?.number }
+
+    @Test
+    fun `marking several episodes leaves out the ones Simkl already has`() {
+        val writes = simklHistoryWrites(
+            listOf(
+                historyMark(1, wasWatched = true),
+                historyMark(2, wasWatched = true, isRewatch = true),
+                historyMark(3, wasWatched = false)
+            )
+        )
+
+        assertEquals(listOf<Int?>(3), writes.numbers())
+        assertFalse(writes.single().isRewatch)
+    }
+
+    @Test
+    fun `marking several watched episodes does not open a rewatch`() {
+        val writes = simklHistoryWrites(
+            listOf(
+                historyMark(1, wasWatched = true, isRewatch = true),
+                historyMark(2, wasWatched = true, isRewatch = true)
+            )
+        )
+
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun `marking several watched episodes still continues a running rewatch`() {
+        val marks = listOf(
+            historyMark(1, wasWatched = true, isRewatch = true, rewatchId = 7482L),
+            historyMark(2, wasWatched = true, isRewatch = true, rewatchId = 7482L)
+        )
+
+        assertEquals(marks.map { it.item }, simklHistoryWrites(marks))
+    }
+
+    @Test
+    fun `a new episode marked together with a running rewatch goes as a first watch on its own`() {
+        val writes = simklHistoryWrites(
+            listOf(
+                historyMark(1, wasWatched = true, isRewatch = true, rewatchId = 7482L),
+                historyMark(2, wasWatched = false)
+            )
+        )
+
+        assertEquals(listOf<Int?>(2), writes.numbers())
+        assertFalse(writes.single().isRewatch)
+    }
+
+    @Test
+    fun `a single watched episode is always sent`() {
+        val mark = historyMark(1, wasWatched = true)
+
+        assertEquals(listOf(mark.item), simklHistoryWrites(listOf(mark)))
     }
 }

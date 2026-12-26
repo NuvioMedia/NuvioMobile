@@ -30,6 +30,8 @@ internal data class UsenetTitleMetadata(
     val votes: Int? = null,
     /** The series TMDB finds by a series' title, itself among them; null when TMDB did not answer. */
     val sameTitleSeries: List<UsenetTitledSeries>? = null,
+    /** The language the title was made in, as TMDB gives it (en, ja); the "Original" language choice. */
+    val originalLanguage: String? = null,
 )
 
 /** A series TMDB found by a title: its id, names, first air year, origin countries and vote count. */
@@ -55,6 +57,7 @@ internal data class UsenetSeriesDetails(
     val countries: Set<String> = emptySet(),
     val votes: Int? = null,
     val seasons: List<UsenetSeasonSummary> = emptyList(),
+    val originalLanguage: String? = null,
 ) {
     /** Each season's episode count, for a season pack's size per episode; null when unknown. */
     val episodeCounts: Map<Int, Int>?
@@ -89,6 +92,7 @@ internal object UsenetMetadata {
             lastAirDate = details.lastAirDate,
             countries = details.originCountry.orEmpty().toSet(),
             votes = details.voteCount,
+            originalLanguage = details.originalLanguage?.takeIf { it.isNotBlank() },
             seasons = details.seasons.orEmpty().mapNotNull { season ->
                 season.seasonNumber?.let { UsenetSeasonSummary(it, season.episodeCount, season.airDate) }
             },
@@ -102,18 +106,24 @@ internal object UsenetMetadata {
         videoId: String,
         series: Boolean,
         details: UsenetSeriesDetails? = null,
+        lookupIds: Boolean = true,
     ): UsenetTitleMetadata {
         val type = if (series) "series" else "movie"
+        // Only an ID search needs the IDs looked up; a failed lookup leaves the title to search by.
+        suspend fun imdbOf(numericId: Int?): String? = imdbId ?: if (!lookupIds) null else try {
+            numericId?.let { TmdbService.tmdbToImdb(it, type) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { null }
         if (series) {
             val lookup = details ?: error("TMDB id unavailable")
             val numericId = lookup.tmdbId.toIntOrNull()
-            val imdb = imdbId ?: numericId?.let { TmdbService.tmdbToImdb(it, type) }
+            val imdb = imdbOf(numericId)
             if (numericId == null) return UsenetTitleMetadata(imdbId = imdb, tmdbId = lookup.tmdbId)
             val title = lookup.name
             return coroutineScope {
                 // Other series of its name, asked for alongside its TVDB id.
                 val sameTitle = title?.let { async { seriesTitled(it) } }
-                val tvdb = fetch<ExternalIds>("tv/$numericId/external_ids")?.tvdbId?.toString()
+                val tvdb = if (!lookupIds) null else fetch<ExternalIds>("tv/$numericId/external_ids")?.tvdbId?.toString()
                 UsenetTitleMetadata(
                     imdbId = imdb, tmdbId = lookup.tmdbId, tvdbId = tvdb, title = title,
                     originalTitle = lookup.originalName?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) },
@@ -122,12 +132,13 @@ internal object UsenetMetadata {
                     countries = lookup.countries,
                     votes = lookup.votes,
                     sameTitleSeries = sameTitle?.await(),
+                    originalLanguage = lookup.originalLanguage,
                 )
             }
         }
         val id = tmdbId ?: TmdbService.ensureTmdbId(videoId, type)
         val numericId = id?.toIntOrNull()
-        val imdb = imdbId ?: numericId?.let { TmdbService.tmdbToImdb(it, type) }
+        val imdb = imdbOf(numericId)
         if (numericId == null) return UsenetTitleMetadata(imdbId = imdb, tmdbId = id)
         val movie = fetch<MovieNames>("movie/$numericId", mapOf("append_to_response" to "alternative_titles,translations"))
         val title = movie?.title
@@ -143,6 +154,7 @@ internal object UsenetMetadata {
             originalTitle = movie?.originalTitle?.takeIf { it.isNotBlank() && !it.equals(title, ignoreCase = true) },
             otherTitles = others,
             year = movie?.releaseDate?.take(4)?.toIntOrNull(),
+            originalLanguage = movie?.originalLanguage?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -183,6 +195,7 @@ internal object UsenetMetadata {
         @SerialName("last_air_date") val lastAirDate: String? = null,
         @SerialName("origin_country") val originCountry: List<String>? = null,
         @SerialName("vote_count") val voteCount: Int? = null,
+        @SerialName("original_language") val originalLanguage: String? = null,
         val seasons: List<Season>? = null,
     )
 
@@ -226,6 +239,7 @@ internal object UsenetMetadata {
         @SerialName("release_date") val releaseDate: String? = null,
         @SerialName("alternative_titles") val alternativeTitles: AlternativeTitles? = null,
         val translations: Translations? = null,
+        @SerialName("original_language") val originalLanguage: String? = null,
     )
 
     @Serializable

@@ -32,9 +32,11 @@ internal fun PlayerScreenRuntime.configureAutoSyncController(
     controller.setAutoSyncContent(
         contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
         videoId = activeVideoId?.takeIf { it.isNotBlank() },
+        filename = (activeSourceFilename ?: activeTorrentFilename)?.takeIf { it.isNotBlank() },
         episode = playingSubtitleEpisode(),
     )
     controller.setAutoSyncSubtitleCandidates(currentAutoSyncCandidates())
+    controller.setAutoSyncOverrides(autoSyncOverrides.toMap())
     controller.setAutoSyncAppliedListener { subtitleUrl, delayMs ->
         val appliedSubtitle = addonSubtitles.firstOrNull { it.url == subtitleUrl }
         selectedAddonSubtitleId = appliedSubtitle?.selectionKey ?: subtitleUrl
@@ -76,10 +78,19 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
         preferredSubtitleSelectionApplied = false
         refreshTracks()
     }
-    LaunchedEffect(playerController, activeAddonSubtitleType, activeVideoId, activeSeasonNumber, activeEpisodeNumber) {
+    LaunchedEffect(
+        playerController,
+        activeAddonSubtitleType,
+        activeVideoId,
+        activeSourceFilename,
+        activeTorrentFilename,
+        activeSeasonNumber,
+        activeEpisodeNumber,
+    ) {
         playerController?.setAutoSyncContent(
             contentType = activeAddonSubtitleType.takeIf { it.isNotBlank() },
             videoId = activeVideoId?.takeIf { it.isNotBlank() },
+            filename = (activeSourceFilename ?: activeTorrentFilename)?.takeIf { it.isNotBlank() },
             episode = playingSubtitleEpisode(),
         )
     }

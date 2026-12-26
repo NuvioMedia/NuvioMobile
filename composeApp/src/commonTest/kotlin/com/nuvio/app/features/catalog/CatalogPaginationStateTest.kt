@@ -63,6 +63,18 @@ class CatalogPaginationStateTest {
         assertTrue(catalog.supportsPagination())
     }
 
+    @Test
+    fun `pagination support honors short form required skip`() {
+        val catalog = AddonCatalog(
+            type = "movie",
+            id = "popular",
+            name = "Popular",
+            extraRequired = listOf(" skip "),
+        )
+
+        assertTrue(catalog.supportsPagination())
+    }
+
     private fun page(
         rawItemCount: Int,
         nextSkip: Int?,

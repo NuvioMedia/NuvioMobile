@@ -10,4 +10,11 @@ import kotlinx.coroutines.IO
 internal val pluginDispatcher: CoroutineDispatcher =
     Dispatchers.IO.limitedParallelism(MAX_CONCURRENT_PLUGINS)
 
-internal fun QuickJs.configurePluginRuntime() = Unit
+// quickjs-kt reports a 256 KB limit but only applies it when the property is set. Until then QuickJS
+// uses its own 1 MB default, more than the 512 KB stack of an iOS worker thread, so deep recursion in
+// a plugin overflowed the native stack instead of failing with a JavaScript error.
+private const val PLUGIN_MAX_STACK_BYTES = 256L * 1024L
+
+internal fun QuickJs.configurePluginRuntime() {
+    maxStackSize = PLUGIN_MAX_STACK_BYTES
+}

@@ -196,7 +196,7 @@ class WatchProgressRulesTest {
     }
 
     @Test
-    fun `continue watching keeps resume when earlier episode is completed more recently (preferFurthestEpisode default)`() {
+    fun `continue watching keeps the resume point by default when an earlier episode finishes more recently`() {
         // S2E4 is in-progress (time 10L); S2E2 is completed at time 20L (newer but earlier position).
         // With preferFurthestEpisode=true (the default) the completion is BEHIND the resume,
         // so the resume is NOT stale and S2E4 remains in Continue Watching.

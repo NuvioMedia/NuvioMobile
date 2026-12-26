@@ -16,7 +16,7 @@ class SimklRewatchCompletionTest {
     }
 
     @Test
-    fun `the credits are the end of the content, above the user threshold as well`() {
+    fun `the credits mark the end even above the user threshold`() {
         // Stopping at 85 when the credits start at 93 is not a finished playback, however low the user
         // set their own bar, so the marker decides. The player read its tolerance off already, so the
         // marker is used as it arrives.

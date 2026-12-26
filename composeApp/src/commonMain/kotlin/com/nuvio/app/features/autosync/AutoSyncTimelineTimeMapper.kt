@@ -92,12 +92,17 @@ internal class AutoSyncTimelineTimeMapper(private val timeline: AutoSyncTimeline
                         .roundToLong()
                 return (retimed[bestIdx] + deltaMs).coerceAtLeast(0L)
             }
+            if (bestIdx >= 0 && timeline.alignmentSource == "verified-drift") {
+                boundaryMapped++
+                return (originalMs + retimed[bestIdx] - originals[bestIdx]).coerceAtLeast(0L)
+            }
         }
 
         affineFallback++
         return (
             originalMs.toDouble() * timeline.alignmentScale +
-                timeline.alignmentInterceptMs
+                timeline.alignmentInterceptMs +
+                (timeline.edits.lastOrNull { it.startMs <= originalMs }?.shiftMs ?: 0.0)
             ).roundToLong().coerceAtLeast(0L)
     }
 

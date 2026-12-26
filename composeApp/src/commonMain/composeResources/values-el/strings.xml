@@ -282,6 +282,7 @@
     <string name="compose_settings_page_content_discovery">Περιεχόμενο &amp; Ανακάλυψη</string>
     <string name="compose_settings_page_continue_watching">Συνέχεια παρακολούθησης</string>
     <string name="compose_settings_page_homescreen">Αρχική οθόνη</string>
+    <string name="compose_settings_page_catalogs">Κατάλογοι</string>
     <string name="compose_settings_page_integrations">Ενσωματώσεις</string>
     <string name="compose_settings_page_layout">Διάταξη</string>
     <string name="compose_settings_page_mdblist_ratings">Αξιολογήσεις MDBList</string>
@@ -355,6 +356,7 @@
     <string name="downloads_status_downloading">Γίνεται λήψη • %1$s</string>
     <string name="downloads_status_failed">Απέτυχε</string>
     <string name="downloads_status_paused">Σε παύση • %1$s</string>
+    <string name="downloads_torrent_waiting">Αναμονή για άλλη λήψη από αυτό το torrent</string>
     <string name="downloads_watched_count">%1$d προβληθέντα</string>
     <plurals name="downloads_episodes">
         <item quantity="one">%1$d επεισόδιο</item>
@@ -369,6 +371,7 @@
         <item quantity="other">%1$d κατάλογοι</item>
     </plurals>
     <string name="episodes_cd_watched">Παρακολουθήθηκε</string>
+    <string name="cd_in_library">Στη βιβλιοθήκη</string>
     <string name="episodes_unavailable">Μη διαθέσιμο</string>
     <string name="episodes_season">Σεζόν %1$d</string>
     <string name="episodes_specials">Ειδικά</string>
@@ -377,6 +380,12 @@
     <string name="hero_mark_unwatched">Σήμανση ως μη παρακολουθηθέν</string>
     <string name="hero_mark_watched">Σήμανση ως παρακολουθηθέν</string>
     <string name="hero_remove_from_library">Αφαίρεση από τη βιβλιοθήκη</string>
+    <string name="library_added_toast">Προστέθηκε στη βιβλιοθήκη</string>
+    <string name="library_added_to_status">Προστέθηκε: %1$s</string>
+    <string name="library_removed_toast">Αφαιρέθηκε από τη βιβλιοθήκη</string>
+    <string name="rewatch_prompt_title">Έχετε ήδη ολοκληρώσει αυτόν τον τίτλο.</string>
+    <string name="rewatch_prompt_confirm">Ναι</string>
+    <string name="rewatch_prompt_dismiss">Όχι</string>
     <string name="home_view_all">Προβολή όλων</string>
     <string name="play_manually">Χειροκίνητη αναπαραγωγή</string>
     <string name="poster_logo_content_description">Λογότυπο %1$s</string>
@@ -514,6 +523,7 @@
     <string name="settings_poster_description">Ρύθμιση πλάτους κάρτας και ακτίνας γωνιών.</string>
     <string name="settings_poster_hide_labels">Απόκρυψη ετικετών</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Πάντα φόντο με λογότυπο για οριζόντιες αφίσες</string>
+    <string name="settings_poster_show_library_badge">Εμφάνιση σήματος «Στη βιβλιοθήκη»</string>
     <string name="settings_poster_landscape_mode">Οριζόντιες αφίσες</string>
     <string name="settings_poster_live_preview">Ζωντανή προεπισκόπηση</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
@@ -567,6 +577,7 @@
     <string name="settings_content_discovery_homescreen_description">Έλεγχος ποιοι κατάλογοι εμφανίζονται στην Αρχική και με ποια σειρά.</string>
     <string name="settings_content_discovery_meta_screen_description">Απενεργοποίηση ενοτήτων λεπτομερειών και αναδιάταξη όλων κάτω από το Hero.</string>
     <string name="settings_content_discovery_collections_description">Δημιουργία προσαρμοσμένων ομαδοποιήσεων καταλόγου με φακέλους που εμφανίζονται στην Αρχική.</string>
+    <string name="settings_content_discovery_catalogs_description">Επιλέξτε, μετονομάστε και αναδιατάξτε τους καταλόγους και τις συλλογές που εμφανίζονται στην Αρχική.</string>
     <string name="settings_content_discovery_recent_searches">Πρόσφατες αναζητήσεις</string>
     <string name="settings_content_discovery_recent_searches_description">Αποθήκευση των πρόσφατων αναζητήσεων και εμφάνισή τους όταν εστιάζει η γραμμή αναζήτησης.</string>
     <string name="settings_integrations_section_title">ΕΝΣΩΜΑΤΩΣΕΙΣ</string>
@@ -900,6 +911,7 @@
     <string name="settings_trakt_connected_as">Συνδεδεμένος ως %1$s</string>
     <string name="settings_trakt_default_user">Χρήστης Trakt</string>
     <string name="settings_trakt_disconnect">Αποσύνδεση</string>
+    <string name="settings_trakt_sync_now">Συγχρονισμός τώρα</string>
     <string name="settings_trakt_failed_open_browser">Αποτυχία ανοίγματος προγράμματος περιήγησης</string>
     <string name="settings_trakt_features">ΛΕΙΤΟΥΡΓΙΕΣ</string>
     <string name="settings_trakt_finish_sign_in">Ολοκληρώστε την έγκριση σύνδεσης</string>
@@ -948,6 +960,23 @@
     <string name="settings_mdblist_library_lists_description">Επιλέξτε ποιες λίστες MDBList εμφανίζονται στη Βιβλιοθήκη και στη Διαχείριση λιστών. Η Λίστα παρακολούθησης εμφανίζεται πάντα.</string>
     <string name="settings_mdblist_library_lists_summary">%1$d από %2$d εμφανίζονται</string>
     <string name="settings_mdblist_library_lists_empty">Δεν βρέθηκαν ακόμη λίστες στον λογαριασμό σας MDBList. Συγχρονίστε για να τις φορτώσετε.</string>
+    <string name="settings_tracking_rewatch_title">Παρακολούθηση επαναπροβολών</string>
+    <string name="settings_tracking_rewatch_subtitle">Καταγραφή των επαναλήψεων προβολής τίτλων που ολοκληρώθηκαν πριν από πάνω από 2 ημέρες ως ξεχωριστές συνεδρίες επαναπροβολής στο Simkl και παρακολούθηση των ενεργών συνεδριών στη Συνέχεια παρακολούθησης.</string>
+    <string name="settings_tracking_rewatch_dialog_title">Παρακολούθηση επαναπροβολών</string>
+    <string name="settings_tracking_rewatch_dialog_subtitle">Οι συνεδρίες επαναπροβολής απαιτούν Simkl PRO ή VIP και δημιουργούνται μόνο για τίτλους που έχετε ήδη ολοκληρώσει.</string>
+    <string name="settings_tracking_rewatch_off">Ανενεργό</string>
+    <string name="settings_tracking_rewatch_off_description">Να μην καταγράφονται οι επαναλήψεις προβολής στο Simkl και να μην εμφανίζονται ενεργές συνεδρίες επαναπροβολής στη Συνέχεια παρακολούθησης.</string>
+    <string name="settings_tracking_rewatch_semi_automatic">Ημιαυτόματο</string>
+    <string name="settings_tracking_rewatch_semi_automatic_description">Ερώτηση μία φορά πριν από την έναρξη νέας συνεδρίας επαναπροβολής. Μόλις ενεργοποιηθεί, τα υπόλοιπα επεισόδια της σειράς καταγράφονται αυτόματα.</string>
+    <string name="settings_tracking_rewatch_automatic">Αυτόματο</string>
+    <string name="settings_tracking_rewatch_automatic_description">Αυτόματη έναρξη συνεδρίας επαναπροβολής και καταγραφή των επαναλήψεων προβολής κάθε φορά που αναπαράγετε ξανά έναν ολοκληρωμένο τίτλο.</string>
+    <string name="settings_tracking_completion_title">Όριο προβολής</string>
+    <string name="settings_tracking_completion_subtitle">Ποσοστό αναπαραγωγής που απαιτείται για να σημανθεί ένας τίτλος ως προβληθείς. Οι δείκτες τίτλων τέλους έχουν προτεραιότητα όταν υπάρχουν.</string>
+    <string name="settings_tracking_completion_value">%1$s%</string>
+    <string name="settings_tracking_rewatch_pro_title">Η παρακολούθηση επαναπροβολών απαιτεί Simkl PRO ή VIP.</string>
+    <string name="settings_tracking_rewatch_pro_description">Το Simkl καταγράφει επαναπροβολές μόνο για λογαριασμούς Pro ή VIP. Οι συνεδρίες που υπάρχουν ήδη στον λογαριασμό σας Simkl παραμένουν εκεί αν αλλάξει το πρόγραμμά σας.</string>
+    <string name="settings_tracking_rewatch_pro_upgrade">Αναβάθμιση</string>
+    <string name="settings_tracking_rewatch_pro_not_now">Όχι τώρα</string>
     <string name="settings_simkl_connect">Σύνδεση Simkl</string>
     <string name="settings_simkl_connected_as">Συνδεδεμένος ως %1$s</string>
     <string name="settings_simkl_default_user">Χρήστης Simkl</string>
@@ -1006,6 +1035,15 @@
     <string name="subtitle_shadow_size">Μέγεθος σκιάς</string>
     <string name="subtitle_outline_width">Πάχος περιγράμματος</string>
     <string name="subtitle_reset_appearance">Επαναφορά εμφάνισης</string>
+    <string name="rewatch_prompt_subtitle">Έναρξη συνεδρίας επαναπροβολής στο Simkl;</string>
+    <string name="episode_mark_rewatched">Σήμανση ως επαναπροβληθέν</string>
+    <string name="episode_mark_not_rewatched">Σήμανση ως μη επαναπροβληθέν</string>
+    <string name="episode_cd_rewatched">Επαναπροβλήθηκε</string>
+    <string name="detail_episode_marked_rewatched">Το επεισόδιο σημάνθηκε ως επαναπροβληθέν</string>
+    <string name="detail_episode_marked_not_rewatched">Το επεισόδιο σημάνθηκε ως μη επαναπροβληθέν</string>
+    <string name="detail_rewatch_too_soon">Το Simkl δεν κατέγραψε αυτή την επαναπροβολή: το επεισόδιο προβλήθηκε πριν από λιγότερο από 48 ώρες.</string>
+    <string name="detail_rewatch_not_recorded">Το Simkl δεν κατέγραψε αυτή την επαναπροβολή.</string>
+    <string name="detail_rewatch_update_failed">Δεν ήταν δυνατή η ενημέρωση της επαναπροβολής στο Simkl.</string>
     <string name="calendar_title">Ημερολόγιο</string>
     <string name="calendar_today">Σήμερα</string>
     <string name="calendar_tomorrow">Αύριο</string>
@@ -1265,6 +1303,9 @@
     <string name="profile_remove_pin_for">Αφαίρεση PIN για %1$s</string>
     <string name="profile_remove_pin_lock">Αφαίρεση κλειδώματος PIN</string>
     <string name="profile_saving">Αποθήκευση...</string>
+    <string name="profile_create_failed">Δεν ήταν δυνατή η δημιουργία προφίλ. Δοκιμάστε ξανά.</string>
+    <string name="profile_create_limit_reached">Όλες οι θέσεις προφίλ είναι σε χρήση. Αφαιρέστε ένα προφίλ πριν δημιουργήσετε άλλο.</string>
+    <string name="profile_create_sign_in_required">Συνδεθείτε για να δημιουργήσετε προφίλ.</string>
     <string name="profile_security">Ασφάλεια</string>
     <string name="profile_security_pin_disabled">Προσθέστε PIN αν θέλετε αυτό το προφίλ να κλειδώνεται πριν την εναλλαγή σε αυτό.</string>
     <string name="profile_security_pin_enabled">Αυτό το προφίλ προστατεύεται με PIN.</string>
@@ -1414,6 +1455,8 @@
     <string name="generic_addon">Πρόσθετο</string>
     <string name="action_saved">Αποθηκεύτηκε</string>
     <string name="action_play_episode">Αναπαραγωγή %1$s</string>
+    <string name="action_watch_again">Παρακολούθηση ξανά</string>
+    <string name="action_watch_again_episode">Παρακολούθηση ξανά %1$s</string>
     <string name="action_resume_episode">Συνέχεια %1$s</string>
     <string name="collections_import_error_empty_json">Το JSON είναι κενό.</string>
     <string name="collections_import_error_collection_blank_id">Η συλλογή %1$d έχει κενό αναγνωριστικό.</string>
@@ -1467,6 +1510,7 @@
     <string name="details_videos">Βίντεο</string>
     <string name="details_episode_badge_file">ΑΡΧΕΙΟ</string>
     <string name="downloads_enqueue_missing_url">Δεν υπάρχει διαθέσιμος άμεσος σύνδεσμος ροής</string>
+    <string name="downloads_enqueue_p2p_disabled">Ενεργοποιήστε τη ροή P2P στις ρυθμίσεις για να κάνετε λήψη torrent</string>
     <string name="downloads_enqueue_replaced">Αντικαταστάθηκε προηγούμενη λήψη</string>
     <string name="downloads_enqueue_started">Η λήψη ξεκίνησε</string>
     <string name="downloads_enqueue_unsupported_format">Μη υποστηριζόμενη μορφή ροής για λήψεις</string>
@@ -2041,7 +2085,7 @@
     <string name="settings_advanced_clear_cw_cache_done">Η προσωρινή μνήμη εκκαθαρίστηκε</string>
     <string name="settings_advanced_clear_cw_cache_subtitle">Κατάργηση αποθηκευμένων δεδομένων Συνέχειας παρακολούθησης, ανανέωση προόδου παρακολούθησης και επανέλεγχος των προγραμμάτων του ημερολογίου</string>
     <string name="settings_advanced_remember_last_profile">Απομνημόνευση τελευταίου προφίλ</string>
-    <string name="settings_advanced_remember_last_profile_description">Απομνημόνευση του τελευταίου επιλεγμένου προφίλ κατά την εκκίνηση</string>
+    <string name="settings_advanced_remember_last_profile_description">Άνοιγμα του τελευταίου επιλεγμένου προφίλ κατά την εκκίνηση. Ένα κλειδωμένο προφίλ εξακολουθεί να ζητά το PIN του.</string>
     <string name="settings_advanced_section_cache">ΠΡΟΣΩΡΙΝΗ ΜΝΗΜΗ</string>
     <string name="settings_advanced_section_startup">ΕΚΚΙΝΗΣΗ</string>
     <string name="settings_appearance_app_language_device">Γλώσσα συσκευής</string>
@@ -2054,6 +2098,8 @@
     <string name="settings_continue_watching_calendar_only_description">Οι κάρτες αφίσας δεν εμφανίζουν μικρογραφίες επεισοδίων, οπότε αυτό ισχύει μόνο για το ημερολόγιο επεισοδίων.</string>
     <string name="settings_continue_watching_section_sort_order">ΣΕΙΡΑ ΤΑΞΙΝΟΜΗΣΗΣ</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">Συμπερίληψη επερχόμενων επεισοδίων στη Συνέχεια παρακολούθησης πριν προβληθούν.</string>
+    <string name="settings_continue_watching_show_premieres_title">Εμφάνιση πρεμιερών στη Συνέχεια παρακολούθησης</string>
+    <string name="settings_continue_watching_show_premieres_description">Εμφάνιση του πρώτου επεισοδίου νέων σειρών από τη βιβλιοθήκη σας στη Συνέχεια παρακολούθησης.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">Εμφάνιση επερχόμενων επεισοδίων στο Επόμενο</string>
     <string name="settings_continue_watching_sort_mode_default">Προεπιλογή</string>
     <string name="settings_continue_watching_sort_mode_default_desc">Ταξινόμηση όλων των στοιχείων κατά πρόσφατη δραστηριότητα</string>
@@ -2083,6 +2129,11 @@
     <string name="settings_debrid_connected">Συνδεδεμένος</string>
     <string name="settings_debrid_description_template">Πρότυπο περιγραφής</string>
     <string name="settings_debrid_description_template_description">Ελέγχει τα μεταδεδομένα που εμφανίζονται κάτω από κάθε αποτέλεσμα. Αφήστε το κενό για να χρησιμοποιήσετε το αρχικό όνομα λεπτομερειών αποτελέσματος.</string>
+    <string name="settings_debrid_formatter_detailed_title">Αναλυτικό πρότυπο</string>
+    <string name="settings_debrid_formatter_detailed_subtitle">Συμπληρώστε και τα δύο πρότυπα με μία γραμμή για κάθε είδος λεπτομέρειας: τίτλος, πηγή, ήχος και γλώσσες, μέγεθος, υπηρεσία, indexer και ομάδα.</string>
+    <string name="settings_debrid_formatter_detailed_action">Εφαρμογή</string>
+    <string name="settings_debrid_format_server_results">Χρήση για διακομιστές πολυμέσων</string>
+    <string name="settings_debrid_format_server_results_description">Εμφάνιση των αποτελεσμάτων των διακομιστών πολυμέσων με αυτά τα πρότυπα αντί για τις συνηθισμένες λεπτομέρειές τους.</string>
     <string name="settings_debrid_device_auth_code_copied">Ο κωδικός αντιγράφηκε.</string>
     <string name="settings_debrid_device_auth_connected">Το %1$s είναι συνδεδεμένο σε αυτή τη συσκευή.</string>
     <string name="settings_debrid_device_auth_expired">Αυτός ο κωδικός έληξε. Δοκιμάστε ξανά.</string>
@@ -2259,6 +2310,7 @@
     <string name="settings_meta_blur_unwatched_episodes_description">Θόλωμα μικρογραφιών επεισοδίων μέχρι να προβληθούν για αποφυγή σπόιλερ.</string>
     <string name="settings_meta_hero_trailer_playback">Αναπαραγωγή τρέιλερ Hero</string>
     <string name="settings_meta_hero_trailer_playback_description">Αναπαραγωγή προεπισκοπήσεων τρέιλερ στο κύριο πλαίσιο μεταδεδομένων όταν υπάρχει διαθέσιμο τρέιλερ.</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Αναπαραγωγή προεπισκοπήσεων τρέιλερ στο κύριο πλαίσιο μεταδεδομένων όταν υπάρχει διαθέσιμο τρέιλερ. Απαιτεί πρόσθετο μεταδεδομένων που επιστρέφει άμεσες ροές τρέιλερ· τα τρέιλερ YouTube δεν υποστηρίζονται σε αυτή την έκδοση.</string>
     <string name="settings_meta_poster_transition">Μετάβαση αφίσας</string>
     <string name="settings_meta_poster_transition_description">Ανάπτυξη και θόλωμα των αφισών κατά το άνοιγμα των λεπτομερειών.</string>
     <string name="settings_p2p_hide_stats_subtitle">Απόκρυψη προσωρινής μνήμης, διαμοιραστών, ομότιμων και ταχύτητας λήψης κατά τη φόρτωση και την αναπαραγωγή</string>
@@ -2372,6 +2424,8 @@
     <string name="settings_playback_subtitle_vertical_offset">Κατακόρυφη μετατόπιση</string>
     <string name="settings_playback_touch_gestures">Χειρονομίες αφής</string>
     <string name="settings_playback_touch_gestures_description">Επιτρέψτε σαρώσεις και διπλά πατήματα στην επιφάνεια αναπαραγωγής για αναζήτηση, ρύθμιση φωτεινότητας ή ρύθμιση έντασης.</string>
+    <string name="settings_playback_remember_brightness">Απομνημόνευση φωτεινότητας</string>
+    <string name="settings_playback_remember_brightness_description">Όταν είναι απενεργοποιημένη, η αναπαραγωγή ξεκινά με την τρέχουσα φωτεινότητα της συσκευής σας.</string>
     <string name="settings_search_empty">Δεν βρέθηκαν ρυθμίσεις.</string>
     <string name="settings_search_placeholder">Αναζήτηση ρυθμίσεων...</string>
     <string name="settings_search_results_section">ΑΠΟΤΕΛΕΣΜΑΤΑ</string>

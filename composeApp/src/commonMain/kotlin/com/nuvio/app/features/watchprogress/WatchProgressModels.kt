@@ -16,6 +16,7 @@ internal const val WatchProgressSourceTraktPlayback = "trakt_playback"
 internal const val WatchProgressSourceTraktHistory = "trakt_history"
 internal const val WatchProgressSourceTraktShowProgress = "trakt_show_progress"
 internal const val WatchProgressSourceSimklPlayback = "simkl_playback"
+internal const val WatchProgressSourceMdbListPlayback = "mdblist_playback"
 
 @Serializable
 enum class ContinueWatchingSectionStyle {
@@ -112,7 +113,7 @@ data class WatchProgressEntry(
      * percentage alone. A watch the provider really recorded arrives as history, and that supersedes it.
      */
     private val isProviderPlaybackPosition: Boolean
-        get() = source == WatchProgressSourceSimklPlayback
+        get() = source == WatchProgressSourceSimklPlayback || source == WatchProgressSourceMdbListPlayback
 
     val progressFraction: Float
         get() {

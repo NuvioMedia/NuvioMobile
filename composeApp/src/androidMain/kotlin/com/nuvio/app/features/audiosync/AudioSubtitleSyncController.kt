@@ -170,6 +170,9 @@ internal class AudioSubtitleSyncController(
 
     @Volatile
     private var sourceKey: String = ""
+
+    @Volatile
+    private var persistenceKey: String = ""
     private val preferences by lazy { appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
 
     @Volatile
@@ -342,8 +345,9 @@ internal class AudioSubtitleSyncController(
         }
     }
 
-    fun onSourceChanged(newSourceKey: String) {
+    fun onSourceChanged(newSourceKey: String, newPersistenceKey: String = newSourceKey) {
         sourceKey = newSourceKey
+        persistenceKey = newPersistenceKey.ifBlank { newSourceKey }
         timeline.clear()
         decoder?.discontinuity()
         asr?.clear()
@@ -1121,8 +1125,13 @@ internal class AudioSubtitleSyncController(
         }
     }
 
+    fun setPersistenceKey(key: String) {
+        persistenceKey = key.ifBlank { sourceKey }
+    }
+
     /** Versioned: syncs saved by earlier builds could hold a 0.1% stretch found on too little audio. */
-    private fun rememberKey(subtitleKey: String): String = "$REMEMBER_PREFIX${sourceKey.hashCode()}:${subtitleKey.hashCode()}"
+    private fun rememberKey(subtitleKey: String): String =
+        "$REMEMBER_PREFIX${persistenceKey.hashCode()}:${subtitleKey.hashCode()}"
 
     /**
      * Stored as "savedAtMs;" followed by "fromMs,scale,shiftMs" per segment, separated by "|".

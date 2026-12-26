@@ -41,7 +41,7 @@ class SimklRewatchRunsTest {
     }
 
     @Test
-    fun `a gap does not join the chain, and the newest episode still runs`() {
+    fun `a gap breaks the chain and the newest episode still runs`() {
         // A skipped episode is its own chain, and the run is the chain the newest episode is in: a
         // rewatch the user is in is always offered, the row does not wait for two in a row.
         val runs = runsFor(
@@ -55,7 +55,7 @@ class SimklRewatchRunsTest {
     }
 
     @Test
-    fun `a season boundary breaks the chain, and the newest episode still runs`() {
+    fun `a season boundary breaks the chain and the newest episode still runs`() {
         val runs = runsFor(
             offerRuns = true,
             rewatched = listOf(Marked(season = 1, episode = 5), Marked(season = 2, episode = 1, watchedAt = NEWER)),
@@ -136,7 +136,7 @@ class SimklRewatchRunsTest {
     }
 
     @Test
-    fun `the running session decides, a closed one beside it is not read`() {
+    fun `the running session takes precedence over a closed session`() {
         // Simkl closes the session and opens a fresh one when the same episode is rewatched days later,
         // so the older row holds more episodes than the one the user is actually in. The row follows the
         // running session, never the longer chain of the closed one.
@@ -245,7 +245,7 @@ class SimklRewatchRunsTest {
     }
 
     @Test
-    fun `a session that is not running, not this item or not a session is never joined`() {
+    fun `only a running session for the same item can be joined`() {
         val target = episode()
 
         // Nothing is running, so the write goes without an id and the account opens the session.

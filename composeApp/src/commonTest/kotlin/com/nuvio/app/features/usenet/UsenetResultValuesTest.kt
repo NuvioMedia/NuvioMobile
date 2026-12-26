@@ -14,7 +14,7 @@ class UsenetResultValuesTest {
         UsenetResultValues.of(UsenetRelease(title, "https://a.test/nzb/1", size = size, publishedAt = publishedAt, indexerName = "A"),
             episodeSize, failed, formatter::languageEmoji, now)
 
-    @Test fun `a remux gives its title, year and every tag under the debrid labels`() {
+    @Test fun `a remux includes all debrid tags alongside the title and year`() {
         val v = values("Movie.Name.2021.2160p.UHD.BluRay.REMUX.DV.HDR10.HEVC.TrueHD.7.1.Atmos-FraMeSToR",
             size = 50L shl 30, publishedAt = now - 3 * 86_400_000L)
         assertEquals("Movie Name", v["stream.title"])
@@ -33,7 +33,7 @@ class UsenetResultValuesTest {
         assertEquals(false, values("Movie.2020.1080p-GRP", failed = true)["service.cached"])
     }
 
-    @Test fun `codecs with their channels written on, as WEB releases spell them, are read`() {
+    @Test fun `WEB codec names can include channel counts`() {
         val v = values("Show.Name.S02E05E06.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb")
         assertEquals("Show Name", v["stream.title"])
         assertEquals(2, v["stream.season"])
@@ -56,7 +56,7 @@ class UsenetResultValuesTest {
         assertEquals(listOf("HDR", "10bit"), values("Movie.2019.2160p.WEB-DL.HDR.10bit.x265-GRP")["stream.visualTags"])
     }
 
-    @Test fun `a year in the title stays in the title, and title words are not read as tags`() {
+    @Test fun `title words and years stay in the title instead of becoming tags`() {
         val numbered = values("Movie.Name.2049.2017.1080p.BluRay.x264-GRP")
         assertEquals("Movie Name 2049", numbered["stream.title"])
         assertEquals(2017, numbered["stream.year"])
