@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.PlatformBackHandler
+import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import com.nuvio.app.features.watchprogress.computeAirDateBadgeText
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_episode_title_format
 import nuvio.composeapp.generated.resources.detail_btn_play
@@ -213,8 +215,7 @@ fun NextEpisodeCard(
                 val autoPlayStatus = when {
                     stillWatchingCountdownSec != null ->
                         stringResource(Res.string.player_still_watching_countdown, stillWatchingCountdownSec)
-                    !isPlayable -> nextEpisode.unairedMessage?.takeIf { it.isNotBlank() }
-                        ?: stringResource(Res.string.player_next_episode_unaired)
+                    !isPlayable -> computeAirDateBadgeText(nextEpisode.released, CurrentDateProvider.todayIsoDate())
                     isAutoPlaySearching -> stringResource(Res.string.player_next_episode_finding_source)
                     !autoPlaySourceName.isNullOrBlank() && autoPlayCountdownSec != null ->
                         stringResource(
