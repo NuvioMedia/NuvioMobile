@@ -73,6 +73,17 @@ data class PluginScraper(
     }
 }
 
+@Serializable
+data class PluginMediaMeta(
+    val title: String? = null,
+    val year: Int? = null,
+    val imdbId: String? = null,
+    val originalLanguage: String? = null,
+    val genres: List<String> = emptyList(),
+    val country: String? = null,
+    val episodeTitle: String? = null,
+)
+
 data class PluginRuntimeResult(
     val title: String,
     val name: String? = null,
