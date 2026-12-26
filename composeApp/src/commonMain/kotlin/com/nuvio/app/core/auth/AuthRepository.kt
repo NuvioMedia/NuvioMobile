@@ -3,6 +3,7 @@ package com.nuvio.app.core.auth
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.storage.LocalAccountDataCleaner
+import com.nuvio.app.features.home.HomeCatalogSettingsSyncService
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -161,7 +162,16 @@ object AuthRepository {
         val remoteSignOut = if (wasAnonymous) {
             Result.success(Unit)
         } else {
-            runCatching { SupabaseProvider.client.auth.signOut() }
+            runCatching {
+                try {
+                    HomeCatalogSettingsSyncService.flushHeroSourcesBeforeSignOut()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    log.w(error) { "Could not save Hero source choices before sign-out" }
+                }
+                SupabaseProvider.client.auth.signOut()
+            }
         }
 
         val fallbackSessionClear = if (remoteSignOut.isFailure) {
