@@ -789,7 +789,7 @@
     <string name="settings_card_depth_sheen_value">Fény</string>
     <string name="settings_card_depth_edge_coverage">Szegély kiterjedése</string>
     <string name="settings_card_depth_coverage_top">Csak felül</string>
-    <string name="settings_card_depth_coverage_half">Fél körvonal</string>
+    <string name="settings_card_depth_coverage_half">Fél</string>
     <string name="settings_card_depth_coverage_full">Teljes körvonal</string>
     <string name="settings_card_depth_coverage_value">Szegély kiterjedése</string>
     <string name="settings_card_depth_preview_title">Epizód címe</string>
@@ -2104,13 +2104,13 @@
     <string name="cloud_library_play_not_connected">A felhőszolgáltatás nincs csatlakoztatva.</string>
     <string name="cloud_library_play_provider_not_connected">A(z) %1$s nincs csatlakoztatva.</string>
     <string name="cloud_library_playable_file_count">%1$d lejátszható fájl</string>
-    <string name="cloud_library_provider_all">Mindegyik</string>
+    <string name="cloud_library_provider_all">Összes</string>
     <string name="cloud_library_refresh">Felhőkönyvtár frissítése</string>
     <string name="cloud_library_search_label">Keresés a felhőkönyvtárban</string>
     <string name="cloud_library_select_provider">Szolgáltató kiválasztása</string>
     <string name="cloud_library_select_type">Típus kiválasztása</string>
     <string name="cloud_library_status_ready">Lejátszásra kész</string>
-    <string name="cloud_library_type_all">Mindegyik</string>
+    <string name="cloud_library_type_all">Összes</string>
     <string name="cloud_library_type_torrents">Torrentek</string>
     <string name="cloud_library_type_usenet">Usenet</string>
     <string name="cloud_library_type_web">Web</string>
