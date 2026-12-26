@@ -74,7 +74,7 @@ data class PlayerSettingsUiState(
     val centerMixLevelDb: Int = 0,
     val nightMode: NightMode = NightMode.OFF,
     val decoderPriority: Int = 1,
-    val mapDV7ToHevc: Boolean = false,
+    val dolbyVision: DolbyVisionSettings = DolbyVisionSettings(),
     val tunnelingEnabled: Boolean = false,
     val exoNativeMemoryEnabled: Boolean = false,
     val bufferEngineEnabled: Boolean = false,
@@ -194,7 +194,7 @@ object PlayerSettingsRepository {
     private var centerMixLevelDb = 0
     private var nightMode = NightMode.OFF
     private var decoderPriority = 1
-    private var mapDV7ToHevc = false
+    private var dolbyVision = DolbyVisionSettings()
     private var tunnelingEnabled = false
     private var exoNativeMemoryEnabled = false
     private var bufferEngineEnabled = false
@@ -301,7 +301,7 @@ object PlayerSettingsRepository {
         centerMixLevelDb = 0
         nightMode = NightMode.OFF
         decoderPriority = 1
-        mapDV7ToHevc = false
+        dolbyVision = DolbyVisionSettings()
         tunnelingEnabled = false
         exoNativeMemoryEnabled = false
         bufferEngineEnabled = false
@@ -449,7 +449,7 @@ object PlayerSettingsRepository {
             .coerceIn(CENTER_MIX_LEVEL_MIN_DB, CENTER_MIX_LEVEL_MAX_DB)
         nightMode = NightMode.fromSettingValue(PlayerSettingsStorage.loadNightMode())
         decoderPriority = PlayerSettingsStorage.loadDecoderPriority() ?: 1
-        mapDV7ToHevc = PlayerSettingsStorage.loadMapDV7ToHevc() ?: false
+        dolbyVision = PlayerSettingsStorage.loadDolbyVision()
         tunnelingEnabled = PlayerSettingsStorage.loadTunnelingEnabled() ?: false
         exoNativeMemoryEnabled = (PlayerSettingsStorage.loadExoNativeMemoryEnabled() ?: false) &&
             isExoNativeMemorySupported()
@@ -941,12 +941,12 @@ object PlayerSettingsRepository {
         PlayerSettingsStorage.saveDecoderPriority(priority)
     }
 
-    fun setMapDV7ToHevc(enabled: Boolean) {
+    fun setDolbyVision(value: DolbyVisionSettings) {
         ensureLoaded()
-        if (mapDV7ToHevc == enabled) return
-        mapDV7ToHevc = enabled
+        if (dolbyVision == value) return
+        dolbyVision = value
         publish()
-        PlayerSettingsStorage.saveMapDV7ToHevc(enabled)
+        PlayerSettingsStorage.saveDolbyVision(value)
     }
 
     fun setTunnelingEnabled(enabled: Boolean) {
@@ -1504,7 +1504,7 @@ object PlayerSettingsRepository {
             centerMixLevelDb = centerMixLevelDb,
             nightMode = nightMode,
             decoderPriority = decoderPriority,
-            mapDV7ToHevc = mapDV7ToHevc,
+            dolbyVision = dolbyVision,
             tunnelingEnabled = tunnelingEnabled,
             exoNativeMemoryEnabled = exoNativeMemoryEnabled,
             bufferEngineEnabled = bufferEngineEnabled,

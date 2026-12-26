@@ -173,6 +173,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Install Android native build tools
+        run: bash .github/scripts/setup-android-native.sh
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 

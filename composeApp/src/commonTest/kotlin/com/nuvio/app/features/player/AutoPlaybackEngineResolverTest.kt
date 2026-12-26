@@ -28,6 +28,13 @@ class AutoPlaybackEngineResolverTest {
     // would pass even if the HDR scan did not exist at all.
 
     @Test
+    fun dolbyVisionReleaseTagsOverrideAnimeDetection() {
+        for (tag in listOf("DoVi", "DV7", "DV8.1", "dvhe.07.06", "dvh1.08.06", "DolbyVision")) {
+            assertEquals(AndroidPlaybackEngine.ExoPlayer, resolve(videoId = "mal:1", filename = "Show.$tag.mkv"))
+        }
+    }
+
+    @Test
     fun hdrInFilenameOverridesAnimeDetection() {
         assertEquals(
             AndroidPlaybackEngine.ExoPlayer,

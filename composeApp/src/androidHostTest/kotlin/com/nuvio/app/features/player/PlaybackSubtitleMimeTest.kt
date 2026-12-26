@@ -13,6 +13,15 @@ import kotlin.test.assertTrue
 @Config(sdk = [34])
 class PlaybackSubtitleMimeTest {
     @Test
+    fun localAssSubtitlesHaveDistinctIdsForLibassTrackSelection() {
+        val urls = listOf("file:///movies/film.tr.ass", "content://downloads/film.en.ssa")
+        val configs = startupSubtitleConfigurations(urls.map { StreamSubtitle(it, "tr") })
+        assertEquals(urls.map(::addonSubtitleTrackId), configs.map { it.id })
+        assertEquals(2, configs.map { it.id }.distinct().size)
+        assertTrue(configs.all { it.mimeType == MimeTypes.TEXT_SSA })
+    }
+
+    @Test
     fun startupConfigurationsSkipRemoteSidecarsAndGuessLocalMimeFromTheUrl() {
         val configs = startupSubtitleConfigurations(
             listOf(

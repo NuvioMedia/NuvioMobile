@@ -71,7 +71,6 @@ actual object PlayerSettingsStorage {
     private const val centerMixLevelDbKey = "center_mix_level_db"
     private const val nightModeKey = "night_mode"
     private const val decoderPriorityKey = "decoder_priority"
-    private const val mapDV7ToHevcKey = "map_dv7_to_hevc"
     private const val tunnelingEnabledKey = "tunneling_enabled"
     private const val exoNativeMemoryEnabledKey = "exo_native_memory_enabled"
     private const val vodCacheEnabledKey = "vod_cache_enabled"
@@ -177,7 +176,6 @@ actual object PlayerSettingsStorage {
         centerMixLevelDbKey,
         nightModeKey,
         decoderPriorityKey,
-        mapDV7ToHevcKey,
         tunnelingEnabledKey,
         streamAutoPlayModeKey,
         streamAutoPlaySourceKey,
@@ -851,18 +849,33 @@ actual object PlayerSettingsStorage {
         NSUserDefaults.standardUserDefaults.setInteger(priority.toLong(), forKey = ProfileScopedKey.of(decoderPriorityKey))
     }
 
-    actual fun loadMapDV7ToHevc(): Boolean? {
+    actual fun loadDolbyVision(): DolbyVisionSettings {
         val defaults = NSUserDefaults.standardUserDefaults
-        val key = ProfileScopedKey.of(mapDV7ToHevcKey)
-        return if (defaults.objectForKey(key) != null) {
-            defaults.boolForKey(key)
-        } else {
-            null
-        }
+        val conversionKey = ProfileScopedKey.of(DolbyVisionKeys.CONVERSION)
+        return DolbyVisionSettings(
+            mode = DolbyVisionMode.fromStored(
+                defaults.stringForKey(ProfileScopedKey.of(DolbyVisionKeys.MODE)),
+                defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.LEGACY_HEVC)),
+            ),
+            convertProfile5 = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.PROFILE5)),
+            preserveMapping = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.MAPPING)),
+            conversionMode = defaults.objectForKey(conversionKey)?.let {
+                defaults.integerForKey(conversionKey).toInt().takeIf { it in 0..4 }
+            } ?: -1,
+            stripHdr10Plus = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.STRIP_HDR10_PLUS)),
+            zeroLevel5 = defaults.boolForKey(ProfileScopedKey.of(DolbyVisionKeys.ZERO_LEVEL_5)),
+        )
     }
 
-    actual fun saveMapDV7ToHevc(enabled: Boolean) {
-        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(mapDV7ToHevcKey))
+    actual fun saveDolbyVision(value: DolbyVisionSettings) {
+        val defaults = NSUserDefaults.standardUserDefaults
+        defaults.setObject(value.mode.name, forKey = ProfileScopedKey.of(DolbyVisionKeys.MODE))
+        defaults.setBool(value.mode == DolbyVisionMode.HDR10_BASE_LAYER, forKey = ProfileScopedKey.of(DolbyVisionKeys.LEGACY_HEVC))
+        defaults.setBool(value.convertProfile5, forKey = ProfileScopedKey.of(DolbyVisionKeys.PROFILE5))
+        defaults.setBool(value.preserveMapping, forKey = ProfileScopedKey.of(DolbyVisionKeys.MAPPING))
+        defaults.setInteger(value.conversionMode.toLong(), forKey = ProfileScopedKey.of(DolbyVisionKeys.CONVERSION))
+        defaults.setBool(value.stripHdr10Plus, forKey = ProfileScopedKey.of(DolbyVisionKeys.STRIP_HDR10_PLUS))
+        defaults.setBool(value.zeroLevel5, forKey = ProfileScopedKey.of(DolbyVisionKeys.ZERO_LEVEL_5))
     }
 
     actual fun loadTunnelingEnabled(): Boolean? {
@@ -1395,7 +1408,6 @@ actual object PlayerSettingsStorage {
         loadCenterMixLevelDb()?.let { put(centerMixLevelDbKey, encodeSyncInt(it)) }
         loadNightMode()?.let { put(nightModeKey, encodeSyncString(it)) }
         loadDecoderPriority()?.let { put(decoderPriorityKey, encodeSyncInt(it)) }
-        loadMapDV7ToHevc()?.let { put(mapDV7ToHevcKey, encodeSyncBoolean(it)) }
         loadTunnelingEnabled()?.let { put(tunnelingEnabledKey, encodeSyncBoolean(it)) }
         loadStreamAutoPlayMode()?.let { put(streamAutoPlayModeKey, encodeSyncString(it)) }
         loadStreamAutoPlaySource()?.let { put(streamAutoPlaySourceKey, encodeSyncString(it)) }
@@ -1495,7 +1507,6 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncInt(centerMixLevelDbKey)?.let(::saveCenterMixLevelDb)
         payload.decodeSyncString(nightModeKey)?.let(::saveNightMode)
         payload.decodeSyncInt(decoderPriorityKey)?.let(::saveDecoderPriority)
-        payload.decodeSyncBoolean(mapDV7ToHevcKey)?.let(::saveMapDV7ToHevc)
         payload.decodeSyncBoolean(tunnelingEnabledKey)?.let(::saveTunnelingEnabled)
         payload.decodeSyncString(streamAutoPlayModeKey)?.let(::saveStreamAutoPlayMode)
         payload.decodeSyncString(streamAutoPlaySourceKey)?.let(::saveStreamAutoPlaySource)

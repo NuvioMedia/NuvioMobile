@@ -94,10 +94,13 @@ internal fun StreamInfoOverlay(
                 }
             }
 
-            if (mediaInfo.videoCodec != null || mediaInfo.videoWidth != null || mediaInfo.videoFrameRate != null) {
+            val hasVideoInfo = mediaInfo.videoCodec != null || mediaInfo.dolbyVision != null ||
+                mediaInfo.videoWidth != null || mediaInfo.videoFrameRate != null || mediaInfo.videoBitrate != null
+            if (hasVideoInfo) {
                 StreamInfoSection(stringResource(Res.string.stream_info_section_video)) {
                     StreamInfoRow {
                         StreamInfoItem(stringResource(Res.string.stream_info_codec), mediaInfo.videoCodec)
+                        StreamInfoItem(stringResource(Res.string.stream_info_dolby_vision), mediaInfo.dolbyVision)
                         StreamInfoItem(
                             stringResource(Res.string.stream_info_resolution),
                             if (mediaInfo.videoWidth != null && mediaInfo.videoHeight != null) {

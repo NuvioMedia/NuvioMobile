@@ -73,7 +73,6 @@ actual object PlayerSettingsStorage {
     private const val centerMixLevelDbKey = "center_mix_level_db"
     private const val nightModeKey = "night_mode"
     private const val decoderPriorityKey = "decoder_priority"
-    private const val mapDV7ToHevcKey = "map_dv7_to_hevc"
     private const val tunnelingEnabledKey = "tunneling_enabled"
     private const val exoNativeMemoryEnabledKey = "exo_native_memory_enabled"
     private const val vodCacheEnabledKey = "vod_cache_enabled"
@@ -181,7 +180,6 @@ actual object PlayerSettingsStorage {
         centerMixLevelDbKey,
         nightModeKey,
         decoderPriorityKey,
-        mapDV7ToHevcKey,
         tunnelingEnabledKey,
         streamAutoPlayModeKey,
         streamAutoPlaySourceKey,
@@ -1030,20 +1028,32 @@ actual object PlayerSettingsStorage {
             ?.apply()
     }
 
-    actual fun loadMapDV7ToHevc(): Boolean? =
-        preferences?.let { sharedPreferences ->
-            val key = ProfileScopedKey.of(mapDV7ToHevcKey)
-            if (sharedPreferences.contains(key)) {
-                sharedPreferences.getBoolean(key, false)
-            } else {
-                null
-            }
-        }
+    actual fun loadDolbyVision(): DolbyVisionSettings {
+        val prefs = preferences ?: return DolbyVisionSettings()
+        fun enabled(key: String) = prefs.getBoolean(ProfileScopedKey.of(key), false)
+        return DolbyVisionSettings(
+            mode = DolbyVisionMode.fromStored(
+                prefs.getString(ProfileScopedKey.of(DolbyVisionKeys.MODE), null),
+                enabled(DolbyVisionKeys.LEGACY_HEVC),
+            ),
+            convertProfile5 = enabled(DolbyVisionKeys.PROFILE5),
+            preserveMapping = enabled(DolbyVisionKeys.MAPPING),
+            conversionMode = prefs.getInt(ProfileScopedKey.of(DolbyVisionKeys.CONVERSION), -1)
+                .takeIf { it in 0..4 } ?: -1,
+            stripHdr10Plus = enabled(DolbyVisionKeys.STRIP_HDR10_PLUS),
+            zeroLevel5 = enabled(DolbyVisionKeys.ZERO_LEVEL_5),
+        )
+    }
 
-    actual fun saveMapDV7ToHevc(enabled: Boolean) {
-        preferences
-            ?.edit()
-            ?.putBoolean(ProfileScopedKey.of(mapDV7ToHevcKey), enabled)
+    actual fun saveDolbyVision(value: DolbyVisionSettings) {
+        preferences?.edit()
+            ?.putString(ProfileScopedKey.of(DolbyVisionKeys.MODE), value.mode.name)
+            ?.putBoolean(ProfileScopedKey.of(DolbyVisionKeys.LEGACY_HEVC), value.mode == DolbyVisionMode.HDR10_BASE_LAYER)
+            ?.putBoolean(ProfileScopedKey.of(DolbyVisionKeys.PROFILE5), value.convertProfile5)
+            ?.putBoolean(ProfileScopedKey.of(DolbyVisionKeys.MAPPING), value.preserveMapping)
+            ?.putInt(ProfileScopedKey.of(DolbyVisionKeys.CONVERSION), value.conversionMode)
+            ?.putBoolean(ProfileScopedKey.of(DolbyVisionKeys.STRIP_HDR10_PLUS), value.stripHdr10Plus)
+            ?.putBoolean(ProfileScopedKey.of(DolbyVisionKeys.ZERO_LEVEL_5), value.zeroLevel5)
             ?.apply()
     }
 
@@ -1720,7 +1730,6 @@ actual object PlayerSettingsStorage {
         loadCenterMixLevelDb()?.let { put(centerMixLevelDbKey, encodeSyncInt(it)) }
         loadNightMode()?.let { put(nightModeKey, encodeSyncString(it)) }
         loadDecoderPriority()?.let { put(decoderPriorityKey, encodeSyncInt(it)) }
-        loadMapDV7ToHevc()?.let { put(mapDV7ToHevcKey, encodeSyncBoolean(it)) }
         loadTunnelingEnabled()?.let { put(tunnelingEnabledKey, encodeSyncBoolean(it)) }
         loadStreamAutoPlayMode()?.let { put(streamAutoPlayModeKey, encodeSyncString(it)) }
         loadStreamAutoPlaySource()?.let { put(streamAutoPlaySourceKey, encodeSyncString(it)) }
@@ -1821,7 +1830,6 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncInt(centerMixLevelDbKey)?.let(::saveCenterMixLevelDb)
         payload.decodeSyncString(nightModeKey)?.let(::saveNightMode)
         payload.decodeSyncInt(decoderPriorityKey)?.let(::saveDecoderPriority)
-        payload.decodeSyncBoolean(mapDV7ToHevcKey)?.let(::saveMapDV7ToHevc)
         payload.decodeSyncBoolean(tunnelingEnabledKey)?.let(::saveTunnelingEnabled)
         payload.decodeSyncString(streamAutoPlayModeKey)?.let(::saveStreamAutoPlayMode)
         payload.decodeSyncString(streamAutoPlaySourceKey)?.let(::saveStreamAutoPlaySource)

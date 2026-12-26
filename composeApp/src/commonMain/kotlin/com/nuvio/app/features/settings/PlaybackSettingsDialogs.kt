@@ -72,10 +72,12 @@ internal fun <T> SettingsChoiceDialog(
     description: @Composable (T) -> String? = { null },
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
+    message: String? = null,
 ) {
     DialogSurface(
         onDismissRequest = onDismiss,
         title = title,
+        message = message,
     ) {
         // Long lists (up to 50 options) scroll and open with the selected option in view, so the
         // last options and the button stay reachable; short lists keep their natural height.

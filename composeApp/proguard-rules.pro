@@ -66,3 +66,6 @@
 # Audio Sync speech recognition uses JNI to read configuration fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep interface com.k2fsa.sherpa.onnx.** { *; }
+
+# The libdovi JNI entry point is resolved by its class and method name.
+-keep class com.nuvio.app.features.player.DoviBridge { native <methods>; }

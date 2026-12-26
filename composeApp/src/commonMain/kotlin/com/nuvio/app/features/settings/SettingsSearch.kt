@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.p2p.P2pSettingsRepository
+import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.isIos
@@ -662,6 +663,32 @@ internal fun settingsSearchEntries(
             if (pluginsEnabled) add(PlaybackSearchRow("allowed-plugins", stringResource(Res.string.settings_playback_allowed_plugins)))
         },
     )
+    if (!isIos && playerSettings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv) {
+        addPlaybackRows(
+            addRow = ::addRow,
+            pageLabel = playbackPage,
+            section = stringResource(Res.string.playback_dv_hdr_label),
+            page = SettingsPage.PlaybackVideo,
+            rows = listOf(
+                PlaybackSearchRow("dv7-hevc", stringResource(Res.string.dv7_handling_title), stringResource(Res.string.dv7_mode_auto_desc)),
+                PlaybackSearchRow("dv-to-81", stringResource(Res.string.dv7_mode_dv81_libdovi), stringResource(Res.string.dv7_mode_dv81_libdovi_desc)),
+                PlaybackSearchRow("dv-to-hdr10-plus", stringResource(Res.string.dv_mode_hdr10plus), stringResource(Res.string.dv_mode_hdr10plus_desc)),
+                PlaybackSearchRow("dv-mapping", stringResource(Res.string.dv_preserve_mapping), stringResource(Res.string.dv_preserve_mapping_desc)),
+                PlaybackSearchRow("dv5", stringResource(Res.string.dv5_conversion), stringResource(Res.string.dv5_conversion_desc)),
+                PlaybackSearchRow("dv-l5", stringResource(Res.string.dv_zero_l5), stringResource(Res.string.dv_zero_l5_desc)),
+                PlaybackSearchRow("hdr10-plus", stringResource(Res.string.dv_strip_hdr10plus), stringResource(Res.string.dv_strip_hdr10plus_desc)),
+            ),
+        )
+        addRow(
+            page = SettingsPage.Advanced,
+            key = "dv-conversion",
+            title = stringResource(Res.string.dv_conversion_override),
+            description = stringResource(Res.string.dv_conversion_override_desc),
+            pageLabel = advancedPage,
+            section = stringResource(Res.string.dv_diagnostics),
+            category = advancedCategory,
+        )
+    }
     if (!isIos) {
         addPlaybackRows(
             addRow = ::addRow,
@@ -671,7 +698,6 @@ internal fun settingsSearchEntries(
             rows = listOf(
                 PlaybackSearchRow("auto-switch-engine", stringResource(Res.string.settings_playback_auto_switch_engine_on_error), stringResource(Res.string.settings_playback_auto_switch_engine_on_error_description), page = SettingsPage.PlaybackPlayer),
                 PlaybackSearchRow("decoder-priority", stringResource(Res.string.settings_playback_decoder_priority)),
-                PlaybackSearchRow("dv7-hevc", stringResource(Res.string.settings_playback_map_dv7_to_hevc), stringResource(Res.string.settings_playback_map_dv7_to_hevc_description)),
                 PlaybackSearchRow("tunneled-playback", stringResource(Res.string.settings_playback_tunneled_playback), stringResource(Res.string.settings_playback_tunneled_playback_description)),
                 PlaybackSearchRow("exo-native-memory", stringResource(Res.string.settings_playback_exo_native_memory), stringResource(Res.string.settings_playback_exo_native_memory_description), page = SettingsPage.PlaybackBuffer),
                 PlaybackSearchRow("custom-buffers", stringResource(Res.string.settings_playback_buffer_custom), stringResource(Res.string.settings_playback_buffer_custom_description), page = SettingsPage.PlaybackBuffer),

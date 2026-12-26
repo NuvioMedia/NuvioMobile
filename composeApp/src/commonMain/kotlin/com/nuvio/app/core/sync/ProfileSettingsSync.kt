@@ -14,6 +14,7 @@ import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsStorage
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
+import com.nuvio.app.features.player.DolbyVisionKeys
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -135,6 +136,7 @@ object ProfileSettingsSync {
                 try {
                     val remoteBlob = runCatching {
                         json.decodeFromJsonElement(MobileProfileSettingsBlob.serializer(), remoteJson)
+                            .withoutLocalPlayerSettings()
                     }.getOrElse { error ->
                         log.e(error) { "pull(profileId=$profileId) — failed to decode remote settings blob" }
                         return@withLock false
@@ -384,7 +386,14 @@ object ProfileSettingsSync {
 private data class MobileProfileSettingsBlob(
     val version: Int = 4,
     val features: MobileProfileSettingsFeatures = MobileProfileSettingsFeatures(),
-)
+) {
+    // Ignore older clients' Dolby Vision settings before comparing and applying the remote blob.
+    fun withoutLocalPlayerSettings(): MobileProfileSettingsBlob {
+        val player = features.playerSettings
+        if (player.keys.none { it in DolbyVisionKeys.all }) return this
+        return copy(features = features.copy(playerSettings = JsonObject(player - DolbyVisionKeys.all)))
+    }
+}
 
 @Serializable
 private data class MobileProfileSettingsFeatures(
