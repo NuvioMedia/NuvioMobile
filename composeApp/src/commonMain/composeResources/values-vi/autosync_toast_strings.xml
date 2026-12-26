@@ -3,6 +3,7 @@
     <string name="autosync_label_synced">Đã tự động đồng bộ</string>
     <string name="autosync_status_title">Trạng thái tự động đồng bộ</string>
     <string name="autosync_status_synced">Đã đồng bộ</string>
+    <string name="autosync_status_partial">Đã đồng bộ một phần</string>
     <string name="autosync_status_not_needed">Không cần thiết</string>
     <string name="autosync_status_in_progress">Đang tiến hành</string>
     <string name="autosync_status_no_fit">Có thể không khớp</string>
