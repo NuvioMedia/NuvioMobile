@@ -658,4 +658,71 @@ object MetaDetailsRepository {
 
         return emptyList()
     }
+
+    /**
+     * Returns lightweight metadata already in memory for [videoId] / [parentMetaId] so plugin
+     * scrapers can skip redundant TMDB/Cinemeta lookups without issuing any network requests.
+     */
+    fun findPluginMediaMeta(
+        videoId: String,
+        season: Int? = null,
+        episode: Int? = null,
+        parentMetaId: String? = null,
+    ): com.nuvio.app.features.plugins.PluginMediaMeta? {
+        val candidateBaseIds = buildSet {
+            val trimmedParent = parentMetaId?.trim().orEmpty()
+            if (trimmedParent.isNotEmpty()) add(trimmedParent)
+            val trimmedVideo = videoId.trim()
+            if (trimmedVideo.isNotEmpty()) {
+                add(trimmedVideo)
+                val firstColon = trimmedVideo.indexOf(':')
+                if (firstColon > 0) {
+                    val prefix = trimmedVideo.substring(0, firstColon)
+                    if (prefix.equals("tmdb", ignoreCase = true) || prefix.equals("tvdb", ignoreCase = true)) {
+                        val secondColon = trimmedVideo.indexOf(':', firstColon + 1)
+                        add(if (secondColon > 0) trimmedVideo.substring(0, secondColon) else trimmedVideo)
+                    } else {
+                        add(prefix)
+                    }
+                }
+            }
+        }
+        if (candidateBaseIds.isEmpty()) return null
+
+        fun matches(meta: MetaDetails): Boolean {
+            if (meta.id in candidateBaseIds) return true
+            if (meta.imdbId != null && meta.imdbId in candidateBaseIds) return true
+            if (meta.videos.any { it.id == videoId }) return true
+            return false
+        }
+
+        val current = _uiState.value.meta?.takeIf(::matches)
+        val meta = current ?: cachedMetaByRequestKey.values
+            .asSequence()
+            .mapNotNull { it.metaScreenMeta ?: it.baseMeta }
+            .firstOrNull(::matches)
+            ?: return null
+
+        val year = meta.releaseInfo
+            ?.let { Regex("\\b(19\\d{2}|20\\d{2})\\b").find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+        val imdbId = meta.imdbId?.takeIf { it.startsWith("tt") }
+            ?: meta.id.takeIf { it.startsWith("tt") }
+        val episodeTitle = if (season != null && episode != null) {
+            meta.videos.firstOrNull { it.season == season && it.episode == episode }
+                ?.title
+                ?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+
+        return com.nuvio.app.features.plugins.PluginMediaMeta(
+            title = meta.name.takeIf { it.isNotBlank() },
+            year = year,
+            imdbId = imdbId,
+            originalLanguage = meta.language?.takeIf { it.isNotBlank() },
+            genres = meta.genres,
+            country = meta.country?.takeIf { it.isNotBlank() },
+            episodeTitle = episodeTitle,
+        )
+    }
 }

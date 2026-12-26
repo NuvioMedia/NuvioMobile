@@ -232,6 +232,12 @@ object StreamsRepository {
             return
         }
 
+        val pluginMeta = MetaDetailsRepository.findPluginMediaMeta(
+            videoId = videoId,
+            season = season,
+            episode = episode,
+            parentMetaId = parentMetaId,
+        )
         // Initialise loading placeholders
         val searchTargets = StreamSearchTargets(
             type = type,
@@ -242,6 +248,7 @@ object StreamsRepository {
             serverSources = serverSources,
             pluginProviderGroups = pluginProviderGroups,
             usenetSource = usenetSource,
+            pluginMeta = pluginMeta,
         )
         // Built-in Usenet is listed where it was placed among the addons, and counts as one for auto-play.
         val installedAddonOrder = BuiltInUsenetOrder.sourceOrder(

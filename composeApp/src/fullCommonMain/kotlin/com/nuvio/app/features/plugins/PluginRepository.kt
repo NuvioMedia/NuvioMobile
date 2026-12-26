@@ -359,12 +359,24 @@ actual object PluginRepository {
         val mediaType = if (scraper.supportsType("movie")) "movie" else "tv"
         val season = if (mediaType == "tv") 1 else null
         val episode = if (mediaType == "tv") 1 else null
+        val testMeta = if (mediaType == "movie") {
+            PluginMediaMeta(
+                title = "The Matrix",
+                year = 1999,
+                imdbId = "tt0133093",
+                originalLanguage = "en",
+                genres = listOf("Action", "Science Fiction"),
+            )
+        } else {
+            null
+        }
         return executeScraperInternal(
             scraper = scraper,
             tmdbId = "603",
             mediaType = mediaType,
             season = season,
             episode = episode,
+            meta = testMeta,
             respectSearchPause = false,
         )
     }
@@ -375,12 +387,14 @@ actual object PluginRepository {
         mediaType: String,
         season: Int?,
         episode: Int?,
+        meta: PluginMediaMeta?,
     ): Result<List<PluginRuntimeResult>> = executeScraperInternal(
         scraper = scraper,
         tmdbId = tmdbId,
         mediaType = mediaType,
         season = season,
         episode = episode,
+        meta = meta,
         respectSearchPause = true,
     )
 
@@ -390,6 +404,7 @@ actual object PluginRepository {
         mediaType: String,
         season: Int?,
         episode: Int?,
+        meta: PluginMediaMeta? = null,
         respectSearchPause: Boolean,
     ): Result<List<PluginRuntimeResult>> {
         val resolvedTmdbId = resolvePluginTmdbId(
@@ -405,6 +420,7 @@ actual object PluginRepository {
                 season = season,
                 episode = episode,
                 scraperId = scraper.id,
+                meta = meta,
                 respectSearchPause = respectSearchPause,
             )
         }
