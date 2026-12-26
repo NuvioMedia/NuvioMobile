@@ -1,6 +1,7 @@
 package com.nuvio.app.features.notifications
 
 import com.nuvio.app.core.storage.ProfileScopedKey
+import com.nuvio.app.features.profiles.MAX_PROFILES
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
@@ -63,11 +64,13 @@ internal actual object EpisodeReleaseNotificationPlatform {
         }
     }
 
-    actual suspend fun scheduleEpisodeReleaseNotifications(requests: List<EpisodeReleaseNotificationRequest>) {
-        clearScheduledEpisodeReleaseNotifications()
+    actual suspend fun scheduleEpisodeReleaseNotificationsForProfile(
+        profileId: Int,
+        requests: List<EpisodeReleaseNotificationRequest>,
+    ) {
+        clearScheduledEpisodeReleaseNotificationsForProfile(profileId)
 
         val center = UNUserNotificationCenter.currentNotificationCenter()
-        val scheduledIds = mutableListOf<String>()
 
         requests.forEach { request ->
             val dateComponents = buildDateComponents(request.releaseDateIso) ?: return@forEach
@@ -84,31 +87,72 @@ internal actual object EpisodeReleaseNotificationPlatform {
                 content = content,
                 trigger = trigger,
             )
-            center.addNotificationRequest(notificationRequest) { _ -> }
-            scheduledIds += request.requestId
+            addNotificationRequestAwaiting(center, notificationRequest)
         }
-
-        NSUserDefaults.standardUserDefaults.setObject(
-            scheduledIds.joinToString(separator = "|"),
-            forKey = ProfileScopedKey.of(scheduledIdsKey),
-        )
     }
 
-    actual suspend fun clearScheduledEpisodeReleaseNotifications() {
-        val identifiers = trackedScheduledIds()
-        if (identifiers.isNotEmpty()) {
+    actual suspend fun clearScheduledEpisodeReleaseNotificationsForProfile(profileId: Int) {
+        val matchingIds = pendingEpisodeReleaseNotificationIds()
+            .filter { id -> parseProfileIdFromEpisodeReleaseNotificationId(id) == profileId }
+        if (matchingIds.isNotEmpty()) {
             UNUserNotificationCenter.currentNotificationCenter()
-                .removePendingNotificationRequestsWithIdentifiers(identifiers)
+                .removePendingNotificationRequestsWithIdentifiers(matchingIds)
         }
-        NSUserDefaults.standardUserDefaults.removeObjectForKey(ProfileScopedKey.of(scheduledIdsKey))
+        NSUserDefaults.standardUserDefaults.removeObjectForKey(ProfileScopedKey.of(scheduledIdsKey, profileId))
     }
 
-    private fun trackedScheduledIds(): List<String> =
-        NSUserDefaults.standardUserDefaults
-            .stringForKey(ProfileScopedKey.of(scheduledIdsKey))
-            ?.split('|')
-            ?.filter { value -> value.isNotBlank() }
-            .orEmpty()
+    actual suspend fun pruneScheduledEpisodeReleaseNotifications(allowedProfileIds: Set<Int>) {
+        val disallowedIds = pendingEpisodeReleaseNotificationIds().filter { id ->
+            val parsedProfileId = parseProfileIdFromEpisodeReleaseNotificationId(id)
+            parsedProfileId == null || parsedProfileId !in allowedProfileIds
+        }
+        if (disallowedIds.isNotEmpty()) {
+            UNUserNotificationCenter.currentNotificationCenter()
+                .removePendingNotificationRequestsWithIdentifiers(disallowedIds)
+        }
+        val defaults = NSUserDefaults.standardUserDefaults
+        (1..MAX_PROFILES).forEach { profileId ->
+            if (profileId !in allowedProfileIds) {
+                defaults.removeObjectForKey(ProfileScopedKey.of(scheduledIdsKey, profileId))
+            }
+        }
+    }
+
+    actual suspend fun clearAllScheduledEpisodeReleaseNotifications() {
+        val pendingIds = pendingEpisodeReleaseNotificationIds()
+        if (pendingIds.isNotEmpty()) {
+            UNUserNotificationCenter.currentNotificationCenter()
+                .removePendingNotificationRequestsWithIdentifiers(pendingIds)
+        }
+        val defaults = NSUserDefaults.standardUserDefaults
+        (1..MAX_PROFILES).forEach { profileId ->
+            defaults.removeObjectForKey(ProfileScopedKey.of(scheduledIdsKey, profileId))
+        }
+    }
+
+    private suspend fun pendingEpisodeReleaseNotificationIds(): List<String> =
+        suspendCancellableCoroutine { continuation ->
+            UNUserNotificationCenter.currentNotificationCenter()
+                .getPendingNotificationRequestsWithCompletionHandler { requests ->
+                    val ids = requests.orEmpty()
+                        .mapNotNull { (it as? UNNotificationRequest)?.identifier }
+                        .filter(::isScheduledEpisodeReleaseNotificationId)
+                    if (continuation.isActive) {
+                        continuation.resume(ids)
+                    }
+                }
+        }
+
+    private suspend fun addNotificationRequestAwaiting(
+        center: UNUserNotificationCenter,
+        request: UNNotificationRequest,
+    ) = suspendCancellableCoroutine<Unit> { continuation ->
+        center.addNotificationRequest(request) { _ ->
+            if (continuation.isActive) {
+                continuation.resume(Unit)
+            }
+        }
+    }
 
     private suspend fun buildNotificationContent(request: EpisodeReleaseNotificationRequest): UNMutableNotificationContent =
         UNMutableNotificationContent().apply {

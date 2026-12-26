@@ -13,7 +13,6 @@ import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsStorage
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
-import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -201,7 +200,6 @@ object ProfileSettingsSync {
             ContinueWatchingPreferencesRepository.uiState.map { "continue_watching" },
             TrackingSettingsRepository.uiState.map { "trakt_settings" },
             TraktCommentsSettings.enabled.map { "trakt_comments" },
-            EpisodeReleaseNotificationsRepository.uiState.map { "episode_release_alerts" },
         )
 
         observeJob = scope.launch {
@@ -268,9 +266,6 @@ object ProfileSettingsSync {
                 continueWatchingSettingsPayload = ContinueWatchingPreferencesStorage.loadPayload().orEmpty().trim(),
                 traktSettingsPayload = TraktSettingsStorage.loadPayload().orEmpty().trim(),
                 traktCommentsSettings = TraktCommentsStorage.exportToSyncPayload(),
-                notificationsSettings = NotificationsSettingsPayload(
-                    episodeReleaseAlertsEnabled = EpisodeReleaseNotificationsRepository.uiState.value.isEnabled,
-                ),
             ),
         )
     }
@@ -351,8 +346,6 @@ object ProfileSettingsSync {
 
         TraktCommentsStorage.replaceFromSyncPayload(blob.features.traktCommentsSettings)
         TraktCommentsSettings.onProfileChanged()
-
-        EpisodeReleaseNotificationsRepository.applyFromSyncEnabled(blob.features.notificationsSettings.episodeReleaseAlertsEnabled)
     }
 
     private fun ensureRepositoriesLoaded() {
@@ -370,7 +363,6 @@ object ProfileSettingsSync {
         ContinueWatchingPreferencesRepository.ensureLoaded()
         TrackingSettingsRepository.ensureLoaded()
         TraktCommentsSettings.ensureLoaded()
-        EpisodeReleaseNotificationsRepository.ensureLoaded()
     }
 
     private fun buildSignature(blob: MobileProfileSettingsBlob): String =
@@ -403,12 +395,6 @@ private data class MobileProfileSettingsFeatures(
     @SerialName("continue_watching_settings_payload") val continueWatchingSettingsPayload: String = "",
     @SerialName("trakt_settings_payload") val traktSettingsPayload: String = "",
     @SerialName("trakt_comments_settings") val traktCommentsSettings: JsonObject = JsonObject(emptyMap()),
-    @SerialName("notifications_settings") val notificationsSettings: NotificationsSettingsPayload = NotificationsSettingsPayload(),
-)
-
-@Serializable
-private data class NotificationsSettingsPayload(
-    @SerialName("episode_release_alerts_enabled") val episodeReleaseAlertsEnabled: Boolean = false,
 )
 
 @Serializable
