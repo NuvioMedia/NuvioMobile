@@ -40,6 +40,7 @@ internal class SidecarSubtitleController(
     private val getPlayer: () -> Player?,
     private val getSubtitleDelayMs: () -> Int = { 0 },
     private val getAudioDelayUs: () -> Long = { 0L },
+    private val shouldStripSdh: () -> Boolean = { false },
     private val presentCues: (List<Cue>) -> List<Cue> = { it },
 ) {
     private var sidecarSubtitleJob: Job? = null
@@ -286,6 +287,8 @@ internal class SidecarSubtitleController(
             .coerceAtLeast(0L)
         // Null means "the active cue set did not change": nothing to allocate, nothing to post.
         val active = activeSidecarCuesOrNull(cues, positionUs) ?: return
+        // Only what is shown: AutoSync and audio sync still need the full cues for timing.
+        val shown = if (shouldStripSdh()) active.mapNotNull(::stripSidecarCueSdh) else active
         val currentKey = activeSidecarSubtitleKey ?: return
         val currentGeneration = activeSidecarGeneration.takeIf { it != 0L } ?: return
         postToSubtitleView { view ->
@@ -294,7 +297,7 @@ internal class SidecarSubtitleController(
                 activeSidecarGeneration == currentGeneration &&
                 view.getTag(R.id.player_view_sidecar_generation_tag) == currentGeneration
             ) {
-                view.setCues(presentCues(active))
+                view.setCues(presentCues(shown))
             }
         }
     }
@@ -630,6 +633,16 @@ private fun activeCueSignature(entries: List<CuesWithTiming>): Long {
     }
     if (count == 0) return EMPTY_CUE_SIGNATURE
     return 31L * hash + count.toLong()
+}
+
+private val sidecarDirectionMarks = Regex("[\u200E\u200F\u202A-\u202E]")
+
+/** Null when the cue was only SDH. Filters without the RTL marks added at parse time, then puts them back. */
+private fun stripSidecarCueSdh(cue: Cue): Cue? {
+    val plain = cue.text?.replace(sidecarDirectionMarks, "") ?: return cue
+    val filtered = SubtitleSdhFilter.filter(plain) ?: return null
+    if (filtered == plain) return cue
+    return PlayerSubtitleRtlFix.fixCueText(cue.buildUpon().setText(filtered).build())
 }
 
 private fun normalizeSidecarCuePosition(cue: Cue): Cue {
