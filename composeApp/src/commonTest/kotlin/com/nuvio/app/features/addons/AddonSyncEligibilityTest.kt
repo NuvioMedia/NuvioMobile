@@ -30,6 +30,11 @@ class AddonSyncEligibilityTest {
     }
 
     @Test
+    fun `server push requires an account identifier`() {
+        assertFalse(shouldPushAddonsToServer(AuthState.Authenticated("", null, isAnonymous = false)))
+    }
+
+    @Test
     fun `server push is enabled for registered authenticated users`() {
         assertTrue(
             shouldPushAddonsToServer(

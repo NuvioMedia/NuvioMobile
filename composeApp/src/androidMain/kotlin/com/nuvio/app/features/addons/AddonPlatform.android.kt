@@ -34,6 +34,7 @@ actual object AddonStorage {
     private const val preferencesName = "nuvio_addons"
     private const val addonUrlsKey = "installed_manifest_urls"
     private const val addonEnabledStatesKey = "installed_manifest_enabled_states"
+    private const val pendingEditsKey = "pending_addon_edits"
 
     private var preferences: SharedPreferences? = null
 
@@ -73,6 +74,13 @@ actual object AddonStorage {
             ?.edit()
             ?.putString("${addonEnabledStatesKey}_$profileId", payload)
             ?.apply()
+    }
+
+    actual fun loadPendingEdits(profileId: Int): String? =
+        preferences?.getString("${pendingEditsKey}_$profileId", null)
+
+    actual fun savePendingEdits(profileId: Int, payload: String?) {
+        preferences?.edit()?.putString("${pendingEditsKey}_$profileId", payload)?.apply()
     }
 }
 
