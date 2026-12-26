@@ -19,6 +19,8 @@ import com.nuvio.app.features.collection.findCollectionCatalog
 import com.nuvio.app.features.servers.ServerCatalog
 import com.nuvio.app.features.trakt.TraktPublicListSourceResolver
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,7 +30,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 import kotlin.random.Random
@@ -38,8 +40,8 @@ object HomeRepository {
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    private val stateLock = SynchronizedObject()
     private var activeJob: Job? = null
-    private var activeRequestKey: String? = null
     private var currentRequestKey: String? = null
     private var currentDefinitions: List<HomeCatalogDefinition> = emptyList()
     private var cachedSections: Map<String, HomeCatalogSection> = emptyMap()
@@ -56,116 +58,55 @@ object HomeRepository {
     ) {
         val activeAddons = addons.enabledAddons()
         val requests = definitions ?: buildHomeCatalogDefinitions(activeAddons)
-        currentDefinitions = requests
-        val requestCacheKeys = requests.mapTo(mutableSetOf(), HomeCatalogDefinition::cacheKey)
-        cachedSections = cachedSections.filterKeys(requestCacheKeys::contains)
         val requestKey = requests.joinToString(separator = "|", transform = HomeCatalogDefinition::cacheKey)
-        currentRequestKey = requestKey
-
-        if (!force && activeRequestKey == requestKey && _uiState.value.isLoading) return
-        activeRequestKey = requestKey
-
-        if (requests.isEmpty()) {
+        synchronized(stateLock) {
+            if (!force && currentRequestKey == requestKey && _uiState.value.isLoading) return
             activeJob?.cancel()
-            activeJob = null
-            activeRequestKey = null
-            cachedSections = emptyMap()
-            lastErrorMessage = null
-            publishCurrentState(
-                isLoading = false,
-                requestKey = requestKey,
-            )
-            ensureCollectionHeroFallback(
-                addons = activeAddons,
-                forceRefresh = force,
-                refreshSources = true,
-                requestKey = requestKey,
-            )
-            return
-        }
+            currentDefinitions = requests
+            currentRequestKey = requestKey
 
-        activeJob?.cancel()
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        activeJob = scope.launch {
-            val settingsSnapshot = HomeCatalogSettingsRepository.snapshot()
-            val prioritizedRequests = prioritizeDefinitions(
-                definitions = requests,
-                snapshot = settingsSnapshot,
-            )
-            val loadedSections = linkedMapOf<String, HomeCatalogSection>().apply {
-                putAll(cachedSections)
+            if (requests.isEmpty()) {
+                activeJob = null
+                cachedSections = emptyMap()
+                lastErrorMessage = null
+                publishCurrentState(isLoading = false, requestKey = requestKey)
+                ensureCollectionHeroFallback(activeAddons, force, refreshSources = true, requestKey = requestKey)
+                return
             }
-            val heroSourceKeys = prioritizedRequests
-                .filter { definition ->
-                    settingsSnapshot.heroEnabled &&
-                        settingsSnapshot.preferences[definition.key]?.heroSourceEnabled != false
-                }
-                .mapTo(mutableSetOf(), HomeCatalogDefinition::cacheKey)
-            val attemptedKeys = mutableSetOf<String>()
-            var heroSourcesPublished = false
-            var firstErrorMessage: String? = null
-            var batchIndex = 0
 
-            prioritizedRequests.chunked(HOME_CATALOG_FETCH_BATCH_SIZE).forEach { batch ->
-                if (activeRequestKey != requestKey) return@launch
-                val results = batch.map { request ->
-                    async {
-                        request to runCatching {
-                            request.toSection(forceRefresh = force)
+            val requestCacheKeys = requests.mapTo(mutableSetOf(), HomeCatalogDefinition::cacheKey)
+            val initialSections = cachedSections.filterKeys(requestCacheKeys::contains)
+            cachedSections = initialSections
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            activeJob = scope.launch {
+                val settings = HomeCatalogSettingsRepository.snapshot()
+                loadHomeCatalogs(
+                    requests = prioritizeDefinitions(requests, settings),
+                    cachedSections = initialSections,
+                    settings = settings,
+                    fetch = { it.toSection(forceRefresh = force) },
+                ) { update ->
+                    synchronized(stateLock) {
+                        // A forced refresh or profile switch can reuse the same request key.
+                        if (!isActive) return@loadHomeCatalogs false
+                        cachedSections = update.sections
+                        lastErrorMessage = update.errorMessage
+                        publishCurrentState(
+                            isLoading = update.isLoading,
+                            requestKey = requestKey,
+                            heroSourcesResolved = update.heroSourcesResolved,
+                        )
+                        if (!update.isLoading) {
+                            ensureCollectionHeroFallback(activeAddons, force, refreshSources = true, requestKey = requestKey)
                         }
-                    }
-                }.awaitAll()
-
-                if (activeRequestKey != requestKey) return@launch
-
-                results.mapNotNull { (request, result) ->
-                    result.getOrNull()?.let { section -> request.cacheKey to section }
-                }.forEach { (cacheKey, section) ->
-                    loadedSections[cacheKey] = section
-                }
-                if (firstErrorMessage == null) {
-                    firstErrorMessage = results.firstNotNullOfOrNull { (_, result) ->
-                        result.exceptionOrNull()?.message
+                        _uiState.value.sections.isNotEmpty()
                     }
                 }
-                batch.mapTo(attemptedKeys, HomeCatalogDefinition::cacheKey)
-                val heroSourcesResolved = attemptedKeys.containsAll(heroSourceKeys)
-                cachedSections = loadedSections.toMap()
-                lastErrorMessage = firstErrorMessage
-                if (
-                    batchIndex == 0 ||
-                    (batchIndex + 1) % HOME_CATALOG_PUBLISH_INTERVAL == 0 ||
-                    (heroSourcesResolved && !heroSourcesPublished)
-                ) {
-                    publishCurrentState(
-                        isLoading = true,
-                        requestKey = requestKey,
-                        heroSourcesResolved = heroSourcesResolved,
-                    )
-                    heroSourcesPublished = heroSourcesResolved
-                }
-                batchIndex++
             }
-
-            if (activeRequestKey != requestKey) return@launch
-
-            cachedSections = loadedSections.toMap()
-            lastErrorMessage = firstErrorMessage
-            activeRequestKey = null
-            publishCurrentState(
-                isLoading = false,
-                requestKey = requestKey,
-            )
-            ensureCollectionHeroFallback(
-                addons = activeAddons,
-                forceRefresh = force,
-                refreshSources = true,
-                requestKey = requestKey,
-            )
         }
     }
 
-    fun applyCurrentSettings() {
+    fun applyCurrentSettings() = synchronized(stateLock) {
         publishCurrentState(
             isLoading = _uiState.value.isLoading,
             requestKey = currentRequestKey,
@@ -178,10 +119,9 @@ object HomeRepository {
         )
     }
 
-    fun clear() {
+    fun clear() = synchronized(stateLock) {
         activeJob?.cancel()
         activeJob = null
-        activeRequestKey = null
         currentRequestKey = null
         currentDefinitions = emptyList()
         cachedSections = emptyMap()
@@ -378,14 +318,15 @@ object HomeRepository {
                 }
             }.awaitAll()
             val random = Random((nextRequestKey.hashCode()).absoluteValue + 7)
-            cachedCollectionHeroItems = roundRobinCollectionHeroItems(sourceResults)
+            val heroItems = roundRobinCollectionHeroItems(sourceResults)
                 .distinctBy { item -> item.stableKey() }
                 .shuffled(random)
                 .take(HOME_HERO_ITEM_LIMIT)
-            publishCurrentState(
-                isLoading = _uiState.value.isLoading,
-                requestKey = requestKey,
-            )
+            synchronized(stateLock) {
+                if (!isActive || currentRequestKey != requestKey || collectionHeroRequestKey != nextRequestKey) return@synchronized
+                cachedCollectionHeroItems = heroItems
+                publishCurrentState(isLoading = _uiState.value.isLoading, requestKey = requestKey)
+            }
         }
     }
 
@@ -500,9 +441,7 @@ object HomeRepository {
 private const val HOME_HERO_ITEM_LIMIT = 8
 private const val HOME_COLLECTION_HERO_SOURCE_LIMIT = 6
 private const val HOME_COLLECTION_HERO_SOURCE_ITEM_LIMIT = 8
-private const val HOME_CATALOG_FETCH_BATCH_SIZE = 4
 private const val HOME_CATALOG_PREVIEW_FETCH_LIMIT = 18
-private const val HOME_CATALOG_PUBLISH_INTERVAL = 2
 
 private fun prioritizeDefinitions(
     definitions: List<HomeCatalogDefinition>,
