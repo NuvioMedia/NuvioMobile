@@ -860,9 +860,6 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                 released = nextVideo.released,
                 hasAired = PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released),
                 isWatched = isWatched,
-                unairedMessage = if (!PlayerNextEpisodeRules.hasEpisodeAired(nextVideo.released)) {
-                    "$airsPrefix ${nextVideo.released ?: tbaLabel}"
-                } else null,
             )
         } else null
     }

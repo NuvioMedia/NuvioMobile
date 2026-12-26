@@ -30,7 +30,6 @@ import com.nuvio.app.features.p2p.P2pStreamingEngine
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import nuvio.composeapp.generated.resources.Res
-import nuvio.composeapp.generated.resources.compose_player_airs_prefix
 import nuvio.composeapp.generated.resources.compose_player_downloaded
 import nuvio.composeapp.generated.resources.compose_player_resize_fill
 import nuvio.composeapp.generated.resources.compose_player_resize_fit
@@ -44,7 +43,6 @@ import nuvio.composeapp.generated.resources.parental_severity_mild
 import nuvio.composeapp.generated.resources.parental_severity_moderate
 import nuvio.composeapp.generated.resources.parental_severity_severe
 import nuvio.composeapp.generated.resources.parental_violence
-import nuvio.composeapp.generated.resources.compose_player_tba
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -161,8 +159,6 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         runtime.resizeModeFillLabel = stringResource(Res.string.compose_player_resize_fill)
         runtime.resizeModeZoomLabel = stringResource(Res.string.compose_player_resize_zoom)
         runtime.downloadedLabel = stringResource(Res.string.compose_player_downloaded)
-        runtime.airsPrefix = stringResource(Res.string.compose_player_airs_prefix)
-        runtime.tbaLabel = stringResource(Res.string.compose_player_tba)
         runtime.genericUnknownLabel = stringResource(Res.string.generic_unknown)
         runtime.parentalGuideLabels = ParentalGuideLabels(
             nudity = stringResource(Res.string.parental_nudity),

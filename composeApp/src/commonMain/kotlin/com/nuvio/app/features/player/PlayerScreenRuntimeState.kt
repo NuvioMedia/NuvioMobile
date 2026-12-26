@@ -108,8 +108,6 @@ internal class PlayerScreenRuntime(
     var resizeModeFillLabel: String = ""
     var resizeModeZoomLabel: String = ""
     var downloadedLabel: String = ""
-    var airsPrefix: String = ""
-    var tbaLabel: String = ""
     var genericUnknownLabel: String = ""
     var parentalGuideLabels: ParentalGuideLabels = ParentalGuideLabels("", "", "", "", "", "", "", "")
 
