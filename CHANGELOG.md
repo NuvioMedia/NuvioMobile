@@ -4,7 +4,16 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Arabic subtitle editing for downloaded seasons
+## Next build — Library downloads UX, remux playback fallback, and faster 80/20 releases
+
+- إعادة تصميم تبويب المكتبة والتنزيلات: إظهار التحميلات النشطة مع سرعة النقل الفورية، وفصل الأفلام عن المسلسلات، وإضافة زر خيارات سريعة على البوسترات وصفوف المسلسلات، وتحسين إدارة الحلقات والمواسم ومكتبة الترجمات.
+- إضافة بديل تلقائي لتشغيل ملفات الريمكس ذات شاشة سوداء (Dolby Vision Profile 7/8 إلى طبقة HEVC الأساسية مع مراقب 2.5 ثانية) على ExoPlayer مع الحفاظ على الترجمة المخصصة، وتنظيف التنزيلات المحذوفة من ملفات الجهاز خارج التطبيق.
+- تسريع وتبسيط دورة الفحص والإصدار بسياسة 80/20 مع الحفاظ على فحوصات الأمان الأساسية والتوقيع المحمي.
+- Library & Downloads redesign: live active downloads with transfer speed, clean Movies vs. Series separation, quick-action menus on posters and series rows, and upgraded Episode Manager and Subtitle Library dialogs.
+- ExoPlayer Dolby Vision Profile 7/8 HEVC base-layer fallback (with 2.5s black-screen watchdog) preserving custom subtitles, plus automatic cleanup when downloaded files are deleted externally.
+- Streamlined 80/20 PR and single-approval release pipeline while preserving core signing, OSV, lint/Detekt, unit test, and Android 14 upgrade checks.
+
+## Build 26 — Arabic subtitle editing for downloaded seasons
 
 - حسّن ترجمة حلقة أو حلقات الموسم المحمّلة من مكتبة الترجمات. سمّ الملفات باسم العمل والحلقة واحتفظ بتوقيت المسار المرجعي.
 - فعّل البحث الاختياري عن اللغة الأصلية والمراجع الناقصة. راجع الأسماء والسياق والنكات والمصطلحات بتعليمات تحرير أشمل.
