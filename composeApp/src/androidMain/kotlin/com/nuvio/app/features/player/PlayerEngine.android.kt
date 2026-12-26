@@ -854,6 +854,8 @@ private fun ExoPlayerSurface(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                // The start position is for the next player.
+                if (isBeingReplaced) return
                 val stateName = when (playbackState) {
                     Player.STATE_IDLE -> "IDLE"
                     Player.STATE_BUFFERING -> "BUFFERING"
