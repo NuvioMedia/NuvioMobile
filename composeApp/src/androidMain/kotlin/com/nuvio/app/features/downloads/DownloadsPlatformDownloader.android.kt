@@ -31,8 +31,12 @@ internal actual object DownloadsPlatformDownloader {
 
     @Synchronized
     internal fun scheduler(context: Context): AndroidDownloadScheduler {
-        appContext = context.applicationContext
-        return downloadScheduler ?: AndroidDownloadScheduler(context.applicationContext).also { downloadScheduler = it }
+        val app = context.applicationContext
+        if (appContext !== app || downloadScheduler == null) {
+            appContext = app
+            downloadScheduler = AndroidDownloadScheduler(app)
+        }
+        return checkNotNull(downloadScheduler)
     }
 
     internal fun managedTransfers(): List<AndroidDownloadTransfer> =

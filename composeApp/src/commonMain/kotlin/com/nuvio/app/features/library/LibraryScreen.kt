@@ -97,6 +97,7 @@ import com.nuvio.app.features.downloads.DownloadSettingsSheet
 import com.nuvio.app.features.downloads.DownloadWatchStatus
 import com.nuvio.app.features.downloads.DownloadedShowSheet
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.downloads.rememberDownloadSpeeds
 import com.nuvio.app.features.downloads.toggleTransfer
 import com.nuvio.app.features.downloads.watchStatus
 import com.nuvio.app.features.downloads.SeasonDownloadQueue
@@ -185,6 +186,12 @@ fun LibraryScreen(
         buildLibraryDownloadEntries(downloadsUiState.items, seasonQueue)
             .filter { mediaTab.matchesSeries(it.isSeries) }
     }
+    val activeDownloads = remember(downloadsUiState.items, mediaTab) {
+        downloadsUiState.items.filter {
+            it.status != DownloadStatus.Completed && mediaTab.matchesSeries(it.isEpisode)
+        }
+    }
+    val downloadSpeeds = rememberDownloadSpeeds(downloadsUiState.items)
     var downloadActionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadDeleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadShowSheetKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -532,6 +539,11 @@ fun LibraryScreen(
                             downloadActionsItemId = (entry.completed + entry.active).firstOrNull()?.id
                         }
                     },
+                    activeDownloads = activeDownloads,
+                    speeds = downloadSpeeds,
+                    onToggleTransfer = { it.toggleTransfer() },
+                    onItemActions = { downloadActionsItemId = it.id },
+                    groupByMediaType = mediaTab == LibraryMediaTab.ALL,
                 )
             } else if (sourceMode == LibraryViewMode.Servers) {
                 serverLibraryContent(

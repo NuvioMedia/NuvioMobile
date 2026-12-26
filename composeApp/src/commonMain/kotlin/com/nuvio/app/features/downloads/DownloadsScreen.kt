@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -117,6 +119,8 @@ fun DownloadsScreen(
     var actionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSheetMetaId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteShowMetaId by rememberSaveable { mutableStateOf<String?>(null) }
     val openSubtitleLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
     val speeds = rememberDownloadSpeeds(uiState.items)
     val watchStatusOf = remember(watchProgressState, watchedState) {
@@ -203,9 +207,15 @@ fun DownloadsScreen(
                 onOpenShow = { item ->
                     onNavigateToShow?.invoke(item.parentMetaId, item.title) ?: run { selectedShowId = item.parentMetaId }
                 },
+                onOpenShowActions = { item -> showSheetMetaId = item.parentMetaId },
                 onOpenActions = onOpenActions,
             )
         } else {
+            seasonQueueContent(
+                entries = queueEntries.filter { it.parentMetaId == showId && it.profileId == profile },
+                holds = queueHolds,
+                showPauseAll = false,
+            )
             downloadsShowContent(
                 episodes = showEpisodes,
                 manageSeason = { selectedSeason = it; manage = true },
@@ -243,6 +253,33 @@ fun DownloadsScreen(
             onDismiss = { deleteItemId = null },
         )
     }
+
+    val showSheetEpisodes = showSheetMetaId?.let { metaId ->
+        uiState.items.filter { it.isEpisode && it.parentMetaId == metaId }
+    }?.takeIf { it.isNotEmpty() }
+    if (showSheetEpisodes != null) {
+        val cover = showSheetEpisodes.first()
+        DownloadedShowSheet(
+            title = cover.title,
+            onDismiss = { showSheetMetaId = null },
+            onOpenEpisodes = {
+                onNavigateToShow?.invoke(cover.parentMetaId, cover.title) ?: run { selectedShowId = cover.parentMetaId }
+            },
+            onOpenDetails = { onOpenDetails(cover) },
+            onDeleteAll = { deleteShowMetaId = cover.parentMetaId },
+        )
+    }
+
+    val deleteShowEpisodes = deleteShowMetaId?.let { metaId ->
+        uiState.items.filter { it.isEpisode && it.parentMetaId == metaId }
+    }?.takeIf { it.isNotEmpty() }
+    if (deleteShowEpisodes != null) {
+        DeleteDownloadsDialog(
+            name = deleteShowEpisodes.first().title,
+            items = deleteShowEpisodes,
+            onDismiss = { deleteShowMetaId = null },
+        )
+    }
 }
 
 private fun LazyListScope.downloadsRootContent(
@@ -252,6 +289,7 @@ private fun LazyListScope.downloadsRootContent(
     watchStatusOf: (DownloadItem) -> DownloadWatchStatus,
     onPlay: (DownloadItem) -> Unit,
     onOpenShow: (DownloadItem) -> Unit,
+    onOpenShowActions: (DownloadItem) -> Unit,
     onOpenActions: (DownloadItem) -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -297,7 +335,46 @@ private fun LazyListScope.downloadsRootContent(
         }
     }
 
-    if (entries.isNotEmpty()) {
+    val movies = entries.filterIsInstance<DownloadedEntry.Movie>()
+    val shows = entries.filterIsInstance<DownloadedEntry.Show>()
+    if (movies.isNotEmpty() && shows.isNotEmpty()) {
+        item(key = "downloaded_movies_header") {
+            SectionHeader(
+                title = stringResource(
+                    Res.string.library_downloads_group_header,
+                    stringResource(Res.string.library_media_movies),
+                    movies.size,
+                ),
+            )
+        }
+        items(items = movies, key = { it.key }) { entry ->
+            DownloadedMovieRow(
+                item = entry.item,
+                watchStatus = watchStatusOf(entry.item),
+                onPlay = { onPlay(entry.item) },
+                onOpenActions = { onOpenActions(entry.item) },
+            )
+        }
+        item(key = "downloaded_series_header") {
+            SectionHeader(
+                title = stringResource(
+                    Res.string.library_downloads_group_header,
+                    stringResource(Res.string.library_media_series),
+                    shows.size,
+                ),
+            )
+        }
+        items(items = shows, key = { it.key }) { entry ->
+            DownloadedShowRow(
+                cover = entry.episodes.first(),
+                episodeCount = entry.episodes.size,
+                sizeBytes = entry.episodes.sumOf { it.sizeOnDiskBytes },
+                downloadingCount = entry.downloadingCount,
+                onOpen = { onOpenShow(entry.episodes.first()) },
+                onOpenActions = { onOpenShowActions(entry.episodes.first()) },
+            )
+        }
+    } else if (entries.isNotEmpty()) {
         item(key = "downloaded_header") {
             SectionHeader(title = stringResource(Res.string.downloads_section_downloaded))
         }
@@ -315,6 +392,7 @@ private fun LazyListScope.downloadsRootContent(
                     sizeBytes = entry.episodes.sumOf { it.sizeOnDiskBytes },
                     downloadingCount = entry.downloadingCount,
                     onOpen = { onOpenShow(entry.episodes.first()) },
+                    onOpenActions = { onOpenShowActions(entry.episodes.first()) },
                 )
             }
         }
@@ -860,79 +938,179 @@ private fun ManageEpisodes(
     var confirm by remember { mutableStateOf<List<DownloadItem>?>(null) }
     var stopIds by remember { mutableStateOf(emptySet<String>()) }
     val frozen = confirm
-    val heading = if (season == null) title else "$title · " + stringResource(Res.string.episodes_season, season)
+    val seasonLabel = when (season) {
+        null -> null
+        0 -> stringResource(Res.string.episodes_specials)
+        else -> stringResource(Res.string.episodes_season, season)
+    }
+    val heading = if (seasonLabel == null) title else "$title · $seasonLabel"
     if (frozen != null) {
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(heading) },
-            text = { Text(stringResource(Res.string.plus_confirm, frozen.size,
-                formatBytes(frozen.sumOf { it.sizeOnDiskBytes }), stopIds.size)) },
+            text = {
+                Text(
+                    stringResource(
+                        Res.string.plus_confirm,
+                        frozen.size,
+                        formatBytes(frozen.sumOf { it.sizeOnDiskBytes }),
+                        stopIds.size,
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { DownloadsRepository.deleteSelected(frozen, stopIds); onClose() }) {
                     Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) } },
+            dismissButton = {
+                TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) }
+            },
         )
         return
     }
+    val allSelected = visible.isNotEmpty() && chosen.size == visible.size
+    val watchedSelected = visible.isNotEmpty() &&
+        visible.filter { status(it).isWatched }.map { it.id }.toSet().let { it.isNotEmpty() && ids == it }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(heading, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = "${chosen.size}/${visible.size} · ${formatBytes(chosen.sumOf { it.sizeOnDiskBytes })}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
-            LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                item {
-                    Row {
-                        TextButton(onClick = {
-                            ids = if (chosen.size == visible.size) emptySet() else visible.map { it.id }.toSet()
-                        }) { Text(stringResource(if (chosen.size == visible.size) Res.string.plus_none else Res.string.plus_all)) }
-                        TextButton(onClick = {
-                            ids = visible.filter { status(it).isWatched }.map { it.id }.toSet()
-                            cancelWaiting = false
-                        }) { Text(stringResource(Res.string.plus_watched)) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = allSelected,
+                        onClick = {
+                            ids = if (allSelected) emptySet() else visible.map { it.id }.toSet()
+                        },
+                        label = {
+                            Text(stringResource(if (allSelected) Res.string.plus_none else Res.string.plus_all))
+                        },
+                    )
+                    if (visible.any { status(it).isWatched }) {
+                        FilterChip(
+                            selected = watchedSelected,
+                            onClick = {
+                                ids = visible.filter { status(it).isWatched }.map { it.id }.toSet()
+                                cancelWaiting = false
+                            },
+                            label = { Text(stringResource(Res.string.plus_watched)) },
+                        )
                     }
-                    if (waiting.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(cancelWaiting, { cancelWaiting = it })
-                        Text(stringResource(Res.string.plus_stop_waiting, waiting.size))
+                    if (chosen.any { it.status == DownloadStatus.Downloading }) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { chosen.forEach { DownloadsRepository.pauseDownload(it.id) } },
+                            label = { Text(stringResource(Res.string.compose_action_pause)) },
+                        )
                     }
-                    Row {
-                        if (chosen.any { it.status == DownloadStatus.Downloading }) {
-                            TextButton(onClick = {
-                                chosen.forEach { DownloadsRepository.pauseDownload(it.id) }
-                            }) { Text(stringResource(Res.string.compose_action_pause)) }
-                        }
-                        if (chosen.any { it.status == DownloadStatus.Paused || it.status == DownloadStatus.Failed }) {
-                            TextButton(onClick = {
-                                chosen.forEach { DownloadsRepository.resumeDownload(it.id) }
-                            }) { Text(stringResource(Res.string.action_resume)) }
+                    if (chosen.any { it.status == DownloadStatus.Paused || it.status == DownloadStatus.Failed }) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { chosen.forEach { DownloadsRepository.resumeDownload(it.id) } },
+                            label = { Text(stringResource(Res.string.action_resume)) },
+                        )
+                    }
+                }
+                if (waiting.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(cancelWaiting, role = Role.Checkbox) { cancelWaiting = it },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(cancelWaiting, null)
+                            Text(
+                                text = stringResource(Res.string.plus_stop_waiting, waiting.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
                         }
                     }
                 }
-                items(visible, key = { it.id }) { episode ->
-                    val checked = episode.id in ids
-                    Row(
-                        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) {
-                            ids = if (it) ids + episode.id else ids - episode.id
-                        }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked, null)
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text("S${episode.seasonNumber} · ${episode.episodeDisplayTitle()}", maxLines = 2,
-                                overflow = TextOverflow.Ellipsis)
-                            Text(formatBytes(episode.sizeOnDiskBytes), style = MaterialTheme.typography.bodySmall)
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(visible, key = { it.id }) { episode ->
+                        val checked = episode.id in ids
+                        val episodeStatus = status(episode)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (checked) {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .toggleable(checked, role = Role.Checkbox) {
+                                    ids = if (it) ids + episode.id else ids - episode.id
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked, null)
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(start = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = "S${episode.seasonNumber ?: 0} · ${episode.episodeDisplayTitle()}",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val metaParts = listOfNotNull(
+                                        formatBytes(episode.sizeOnDiskBytes).takeIf { episode.sizeOnDiskBytes > 0L },
+                                        stringResource(Res.string.home_continue_watching_watched).takeIf { episodeStatus.isWatched },
+                                    )
+                                    if (metaParts.isNotEmpty()) {
+                                        Text(
+                                            text = metaParts.joinToString(DownloadTextSeparator),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = chosen.isNotEmpty() || (cancelWaiting && waiting.isNotEmpty()), onClick = {
-                stopIds = if (cancelWaiting) waiting.map { it.id }.toSet() else emptySet()
-                confirm = chosen
-            }) {
-                Text(stringResource(Res.string.action_delete) + " (${chosen.size}) · " +
-                    formatBytes(chosen.sumOf { it.sizeOnDiskBytes }), color = MaterialTheme.colorScheme.error)
+            TextButton(
+                enabled = chosen.isNotEmpty() || (cancelWaiting && waiting.isNotEmpty()),
+                onClick = {
+                    stopIds = if (cancelWaiting) waiting.map { it.id }.toSet() else emptySet()
+                    confirm = chosen
+                },
+            ) {
+                Text(
+                    text = "${stringResource(Res.string.action_delete)} (${chosen.size}) · ${formatBytes(chosen.sumOf { it.sizeOnDiskBytes })}",
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.action_cancel)) } },

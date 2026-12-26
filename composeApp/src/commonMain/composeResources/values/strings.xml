@@ -2720,4 +2720,10 @@
     <string name="library_media_movies">Movies</string>
     <string name="library_media_series">Series</string>
     <string name="library_media_empty">Nothing here in this tab</string>
+    <string name="library_downloads_group_header">%1$s · %2$d</string>
+    <string name="downloads_delete_season">Delete season</string>
+    <string name="downloads_season_queued">Queued (%1$d)</string>
+    <string name="subtitle_library_empty_hint">Subtitles you load, download, or improve appear here.</string>
+    <string name="subtitle_library_saved_tracks">Saved tracks</string>
+    <string name="subtitle_library_active">Active</string>
 </resources>
