@@ -78,6 +78,7 @@ class LibraryDownloadsJourneyTest {
         BingeGroupCacheStorage.initialize(context)
         AndroidAppUpdaterPlatform.initialize(context)
         DownloadsStorage.initialize(context)
+        com.nuvio.app.features.downloads.DownloadsPlatformDownloader.initialize(context)
         PlayerSettingsRepository.clearLocalState()
         AddonRepository.clearLocalState()
         DownloadsRepository.clearLocalState()
@@ -287,9 +288,12 @@ class LibraryDownloadsJourneyTest {
         poster("Film Two").performTouchInput { longClick() }
         compose.waitForIdle()
         compose.onNode(hasText("Delete") and hasClickAction()).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("Go to details")).fetchSemanticsNodes().isEmpty()
+        }
         compose.waitForIdle()
         compose.onNodeWithText("Delete Film Two?").assertIsDisplayed()
-        compose.onAllNodes(hasText("Delete") and hasClickAction()).onLast().performClick()
+        compose.onNode(hasText("Delete") and hasClickAction()).performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             DownloadsRepository.uiState.value.items.none { it.id == "film-two" }
         }

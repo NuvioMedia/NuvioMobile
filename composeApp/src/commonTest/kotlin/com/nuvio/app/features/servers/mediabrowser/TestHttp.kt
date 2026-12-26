@@ -8,13 +8,16 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal class TestHttp(private val responder: (HttpRequestData) -> String = { error("Unexpected request ${it.url}") }) {
+    private val mutex = Mutex()
     val requests = mutableListOf<HttpRequestData>()
 
     val client = HttpClient(
         MockEngine { request ->
-            requests += request
+            mutex.withLock { requests += request }
             respond(
                 content = responder(request),
                 status = HttpStatusCode.OK,
