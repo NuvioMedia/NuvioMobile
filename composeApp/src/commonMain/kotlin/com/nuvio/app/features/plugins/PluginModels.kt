@@ -32,6 +32,8 @@ data class PluginManifestScraper(
     val hasSettings: Boolean = false,
     val logo: String? = null,
     @SerialName("contentLanguage") val contentLanguage: List<String>? = null,
+    @SerialName("excludeLanguages") val excludeLanguages: List<String>? = null,
+    @SerialName("onlyGenres") val onlyGenres: List<String>? = null,
     @SerialName("supportedPlatforms") val supportedPlatforms: List<String>? = null,
     @SerialName("disabledPlatforms") val disabledPlatforms: List<String>? = null,
     val formats: List<String>? = null,
@@ -64,12 +66,30 @@ data class PluginScraper(
     val hasSettings: Boolean = false,
     val logo: String? = null,
     val contentLanguage: List<String> = emptyList(),
+    val excludeLanguages: List<String> = emptyList(),
+    val onlyGenres: List<String> = emptyList(),
     val formats: List<String>? = null,
     val code: String,
 ) {
     fun supportsType(type: String): Boolean {
         val normalizedType = normalizePluginType(type)
         return supportedTypes.map { normalizePluginType(it) }.contains(normalizedType)
+    }
+
+    fun matchesMediaContext(originalLanguage: String?, genres: List<String>): Boolean {
+        val normLang = originalLanguage?.trim()?.lowercase()?.take(2).orEmpty()
+        if (normLang.isNotEmpty() && excludeLanguages.isNotEmpty()) {
+            if (excludeLanguages.any { it.trim().lowercase().take(2) == normLang }) {
+                return false
+            }
+        }
+        if (genres.isNotEmpty() && onlyGenres.isNotEmpty()) {
+            val normGenres = genres.mapTo(mutableSetOf()) { it.trim().lowercase() }
+            if (onlyGenres.none { it.trim().lowercase() in normGenres }) {
+                return false
+            }
+        }
+        return true
     }
 }
 
@@ -142,6 +162,8 @@ internal data class StoredPluginScraper(
     val hasSettings: Boolean = false,
     val logo: String? = null,
     val contentLanguage: List<String> = emptyList(),
+    val excludeLanguages: List<String> = emptyList(),
+    val onlyGenres: List<String> = emptyList(),
     val formats: List<String>? = null,
     val code: String? = null,
 )
@@ -182,6 +204,8 @@ internal fun PluginScraper.toStoredPluginScraper(): StoredPluginScraper =
         hasSettings = hasSettings,
         logo = logo,
         contentLanguage = contentLanguage,
+        excludeLanguages = excludeLanguages,
+        onlyGenres = onlyGenres,
         formats = formats,
         code = null,
     )
@@ -205,6 +229,8 @@ internal fun StoredPluginScraper.restorePluginScraper(
             hasSettings = hasSettings,
             logo = logo,
             contentLanguage = contentLanguage,
+            excludeLanguages = excludeLanguages,
+            onlyGenres = onlyGenres,
             formats = formats,
             code = resolvedCode,
         ),
