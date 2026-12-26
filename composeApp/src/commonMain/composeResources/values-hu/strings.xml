@@ -691,7 +691,7 @@
     <string name="settings_account_status">Állapot</string>
     <string name="settings_account_status_anonymous">Névtelen</string>
     <string name="settings_account_status_signed_in">Bejelentkezve</string>
-    <string name="settings_appearance_amoled_black">AMOLED fekete</string>
+    <string name="settings_appearance_amoled_black">AMOLED-fekete</string>
     <string name="settings_appearance_amoled_description">Tiszta fekete háttér használata OLED-képernyőkhöz.</string>
     <string name="settings_appearance_app_icon">Alkalmazásikon</string>
     <string name="settings_appearance_app_icon_arctic_blue">Jégkék</string>
@@ -949,11 +949,11 @@
     <string name="settings_debrid_format_server_results_description">A médiakiszolgálók találatai a szokásos részletek helyett ezekkel a sablonokkal jelennek meg.</string>
     <string name="settings_debrid_formatter_reset_title">Formázás visszaállítása</string>
     <string name="settings_debrid_formatter_reset_subtitle">A találatok alapértelmezett formázásának visszaállítása.</string>
-    <string name="settings_stream_badges_section">FUSION STÍLUS</string>
+    <string name="settings_stream_badges_section">FUSION-STÍLUS</string>
     <string name="settings_stream_size_badges_title">Méretjelvények</string>
     <string name="settings_stream_size_badges_description">Fájlméret-jelvények megjelenítése a streamtalálatoknál és a lejátszó forráspaneljein.</string>
     <string name="settings_stream_badges_in_player_title">Megjelenítés a lejátszóban</string>
-    <string name="settings_stream_badges_in_player_description">Kijelzi az épp játszott videó és hang jelvényeit a lejátszó címe alatt. Olyan jelvénycsomag szükséges hozzá, amely egyszerű szövegre illeszkedik, például 2160p vagy Atmos.</string>
+    <string name="settings_stream_badges_in_player_description">A lejátszóban a cím alatt megjeleníti az éppen játszott videó és hang jelvényeit. Olyan jelvénycsomag szükséges hozzá, amely egyszerű szövegre illeszkedik, például 2160p vagy Atmos.</string>
     <string name="settings_stream_player_badges_title">Lejátszó jelvényei</string>
     <string name="settings_stream_player_badges_description">Válaszd ki, melyik jelvénycsomagot használja a lejátszó.</string>
     <string name="settings_stream_player_badges_same">Ugyanaz, mint a streamjelvényeknél</string>
@@ -1181,7 +1181,7 @@
     <string name="settings_playback_prefer_binge_group">Sorozatnézési csoport előnyben részesítése (következő epizód)</string>
     <string name="settings_playback_prefer_binge_group_description">Először ugyanazzal a forrásprofillal (azonos kiegészítő/minőségi csoport) próbálkozik, a szokásos automatikus lejátszási szabályok előtt.</string>
     <string name="settings_playback_reuse_binge_group">Sorozatnézési csoport újrafelhasználása</string>
-    <string name="settings_playback_reuse_binge_group_description">Megjegyzi és újra felhasználja az utolsó sorozatnézési csoportot a munkamenetek között (Nézés folytatása, Részletek stb.).</string>
+    <string name="settings_playback_reuse_binge_group_description">Megjegyzi és újra felhasználja az utolsó sorozatnézési csoportot a munkamenetek között (Nézés folytatása, adatlap stb.).</string>
     <string name="settings_playback_preload_next_episode">Következő epizód forrásainak előtöltése</string>
     <string name="settings_playback_preload_next_episode_description">Források keresése a háttérben még a „Következő epizód” gomb megjelenése előtt.</string>
     <string name="settings_playback_preferred_audio_language">Előnyben részesített hangnyelv</string>
@@ -1312,9 +1312,9 @@
     <string name="settings_playback_buffer_initial">Indítási puffer</string>
     <string name="settings_playback_buffer_rebuffer">Puffer akadás után</string>
     <string name="settings_playback_buffer_back">Visszatekerési puffer</string>
-    <string name="settings_playback_buffer_target">Cél pufferméret</string>
+    <string name="settings_playback_buffer_target">Célpufferméret</string>
     <string name="settings_playback_buffer_seconds">%1$ds</string>
-    <string name="settings_playback_buffer_same_as_min">%1$ds (megegyezik a minimummal)</string>
+    <string name="settings_playback_buffer_same_as_min">%1$d mp (megegyezik a minimummal)</string>
     <string name="settings_playback_buffer_target_warning">Meghaladja a biztonságos %1$d MB-os korlátot. A lejátszás közben elfogyhat a memória.</string>
     <string name="settings_playback_vod_cache">VOD-lemezgyorsítótár</string>
     <string name="settings_playback_vod_cache_description">Az aktuális progresszív stream lemezre mentése. A visszatekerés a memóriapufferen túl is azonnali marad, a rövid hálózati kimaradások alatt pedig folytatódik a lejátszás. A HLS- és DASH-streameket nem gyorsítótárazza.</string>
@@ -1913,7 +1913,7 @@
     <string name="trakt_authorization_expired_reconnect">A Trakt-engedélyed már nem érvényes. Csatlakoztasd újra a Trakt-fiókodat.</string>
     <string name="trakt_complete_sign_in_browser">Fejezd be a Trakt-bejelentkezést a böngésződben</string>
     <string name="trakt_connected">Csatlakozva a Trakthoz</string>
-    <string name="trakt_disconnected">Leválasztva a Trakttól</string>
+    <string name="trakt_disconnected">Leválasztva a Traktról</string>
     <string name="trakt_invalid_callback">Érvénytelen Trakt-visszahívás (callback)</string>
     <string name="trakt_invalid_callback_state">Érvénytelen Trakt-visszahívási állapot (state)</string>
     <string name="trakt_invalid_token_response">Érvénytelen Trakt-tokenválasz</string>
@@ -1958,9 +1958,9 @@
     <string name="tmdb_sources_load_failed">Nem sikerült betölteni a TMDB-forrást</string>
     <string name="tmdb_sources_missing_collection_id">Hiányzó TMDB-gyűjtemény-azonosító (ID)</string>
     <string name="tmdb_sources_missing_list_id">Hiányzó TMDB-lista-azonosító (ID)</string>
-    <string name="tmdb_sources_missing_person_id">Hiányzó TMDB-személy-azonosító (ID)</string>
-    <string name="tmdb_sources_network_fallback_title">TMDB-tévéhálózat (%1$d)</string>
-    <string name="tmdb_sources_network_not_found">A TMDB-tévéhálózat nem található</string>
+    <string name="tmdb_sources_missing_person_id">Hiányzó TMDB-személyazonosító (ID)</string>
+    <string name="tmdb_sources_network_fallback_title">TMDB-csatorna (%1$d)</string>
+    <string name="tmdb_sources_network_not_found">A TMDB-csatorna nem található</string>
     <string name="tmdb_sources_person_credits_not_found">A TMDB-személy közreműködései nem találhatók</string>
     <string name="tmdb_sources_person_fallback_title">TMDB-személy (%1$d)</string>
     <string name="tmdb_sources_person_not_found">A TMDB-személy nem található</string>
@@ -2318,7 +2318,7 @@
     <string name="collections_editor_tmdb_discover_title">TMDB-felfedezés</string>
     <string name="collections_editor_tmdb_invalid_id_or_url">Adj meg egy érvényes TMDB-azonosítót (ID) vagy URL-t.</string>
     <string name="collections_editor_tmdb_list_title_format">TMDB-lista (%1$s)</string>
-    <string name="collections_editor_tmdb_network_title_format">TMDB-tévéhálózat (%1$s)</string>
+    <string name="collections_editor_tmdb_network_title_format">TMDB-csatorna (%1$s)</string>
     <string name="collections_editor_tmdb_person_title_format">TMDB-személy (%1$s)</string>
     <string name="collections_editor_tmdb_production_title_format">TMDB-gyártócég (%1$s)</string>
     <string name="collections_editor_tmdb_source_load_failed">Nem sikerült betölteni a TMDB-forrást</string>
@@ -2329,8 +2329,8 @@
     <string name="collections_tmdb_list_not_found">A TMDB-lista nem található</string>
     <string name="collections_tmdb_missing_collection_id">Hiányzó TMDB-gyűjtemény-azonosító (ID)</string>
     <string name="collections_tmdb_missing_list_id">Hiányzó TMDB-lista-azonosító (ID)</string>
-    <string name="collections_tmdb_missing_person_id">Hiányzó TMDB-személy-azonosító (ID)</string>
-    <string name="collections_tmdb_network_not_found">A TMDB-tévéhálózat nem található</string>
+    <string name="collections_tmdb_missing_person_id">Hiányzó TMDB-személyazonosító (ID)</string>
+    <string name="collections_tmdb_network_not_found">A TMDB-csatorna nem található</string>
     <string name="collections_tmdb_person_credits_not_found">A TMDB-személy közreműködései nem találhatók</string>
     <string name="collections_tmdb_person_not_found">A TMDB-személy nem található</string>
     <string name="collections_trakt_credentials_missing">Hiányzó Trakt-hitelesítési adatok.</string>
@@ -2364,7 +2364,7 @@
     <string name="plugins_badge_enabled">Bővítmények engedélyezve</string>
     <string name="plugins_badge_providers">%1$d szolgáltató</string>
     <string name="plugins_badge_refreshing">Frissítés...</string>
-    <string name="plugins_badge_repos">%1$d repó</string>
+    <string name="plugins_badge_repos">%1$d tároló</string>
     <string name="plugins_button_install_repo">Bővítménytároló telepítése</string>
     <string name="plugins_button_installing">Telepítés...</string>
     <string name="plugins_button_test_provider">Szolgáltató tesztelése</string>
@@ -2393,7 +2393,7 @@
     <string name="plugins_manifest_no_providers">A manifest nem tartalmaz szolgáltatókat.</string>
     <string name="plugins_manifest_version_missing">A manifest verziója hiányzik.</string>
     <string name="plugins_message_installed">%1$s sikeresen telepítve.</string>
-    <string name="plugins_provider_disabled_by_repo">A repó által letiltva</string>
+    <string name="plugins_provider_disabled_by_repo">A tároló által letiltva</string>
     <string name="plugins_provider_no_description">Nincs leírás</string>
     <string name="plugins_provider_version">v%1$s</string>
     <string name="plugins_repo_fallback_label">Bővítménytároló</string>
@@ -2418,7 +2418,7 @@
     <string name="submit_intro_segment_type_label">SZAKASZ TÍPUSA</string>
     <string name="submit_intro_start_time_label">KEZDÉS IDEJE (MM:SS)</string>
     <string name="trakt_connected_status">Csatlakozva a Trakthoz</string>
-    <string name="trakt_disconnected_status">Leválasztva a Trakttól</string>
+    <string name="trakt_disconnected_status">Leválasztva a Traktról</string>
     <string name="unit_bytes_tb">TB</string>
     <string name="updates_apk_asset_missing">Nem található APK-fájl a kiadásban</string>
     <string name="updates_download_failed_http">A letöltés meghiúsult: HTTP %1$d</string>

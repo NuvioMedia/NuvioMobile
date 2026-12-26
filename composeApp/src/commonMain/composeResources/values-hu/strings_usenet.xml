@@ -281,7 +281,7 @@
     <string name="usenet_ranking_priorities">Rendezési prioritások</string>
     <string name="usenet_ranking_priorities_hint">Fentről lefelé érvényesülnek. Ha a Szabálypontszámot a Minőségi szint fölé helyezed, az erős pontozási szabályok felülírhatják a minőségi szintet. Az ismerten sikertelen kiadások mindig a megfelelő kiadások alatt maradnak.</string>
     <string name="usenet_ranking_tiers">Minőségi szintek</string>
-    <string name="usenet_ranking_tiers_hint">Az első egyező szint érvényes. Az üresen hagyott felbontás vagy minőség bármilyen értékre illeszkedik. Az egyik szintbe sem illő és az ismeretlen kiadások a megnevezett szintek alatt továbbra is megfelelnek.</string>
+    <string name="usenet_ranking_tiers_hint">Az első egyező szint érvényes. Az üresen hagyott felbontás vagy minőség bármilyen értékre illeszkedik. Az egyik szintbe sem illő és az ismeretlen kiadások a megnevezett szintek alatt továbbra is megjelenhetnek.</string>
     <string name="usenet_ranking_rules">Szabályok</string>
     <string name="usenet_ranking_rules_hint">Minden egyező pontozási szabály hozzáadja a pontjait. Az Egyezők megkövetelése és az Egyezők kizárása szűrők; ha megadod a minimálisan megmaradó találatok számát, a szűrő csak akkor érvényesül, ha elég alternatíva marad. A szabályok a kiadásneveket és az indexelő metaadatait használják, nem a médiafájlok vizsgálatát.</string>
     <string name="usenet_ranking_add_rule">Szabály hozzáadása</string>
@@ -376,7 +376,7 @@
     <string name="usenet_diag_limited_connections">Kihagyva: 3-nál kevesebb kapcsolat</string>
     <string name="usenet_diag_head_tail_ready">Eleje és vége kész</string>
     <string name="usenet_diag_prefetch_partial">Elindult; részben kész vagy az időkeret korlátozta</string>
-    <string name="usenet_diag_not_applicable">Nem alkalmazható</string>
+    <string name="usenet_diag_not_applicable">Nem értelmezhető</string>
     <string name="usenet_diag_nzb">NZB betöltése (gyorsítótárral együtt)</string>
     <string name="usenet_diag_selection">Videó kiválasztása és vizsgálata</string>
     <string name="usenet_diag_archive">RAR-folytatás felderítése</string>
@@ -384,7 +384,7 @@
     <string name="usenet_diag_head_ready">Kezdő cikk kész</string>
     <string name="usenet_diag_tail_ready">Záró cikk kész</string>
     <string name="usenet_diag_first_bytes">Munkamenet megnyitásától az első médiabájtokig</string>
-    <string name="usenet_diag_overlap">Egyes műveletek átfedik egymást, ezért a részletek összege nem egyezik a teljes idővel. A — jelentése: nem mért vagy nem alkalmazható.</string>
+    <string name="usenet_diag_overlap">Egyes műveletek átfedik egymást, ezért a részletek összege nem egyezik a teljes idővel. A — jelentése: nem mért vagy nem értelmezhető.</string>
     <string name="usenet_diag_nzb_stages">NZB-szakaszok</string>
     <string name="usenet_diag_provider_setup">Szolgáltatókészlet beállítása</string>
     <string name="usenet_diag_provider_first">Első NNTP-metaadat várakozási ideje</string>
