@@ -11,6 +11,7 @@ import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.PlayerSubtitleUtils
 import com.nuvio.app.features.player.SidecarSubtitleController
+import com.nuvio.app.features.player.SubtitleEpisode
 import com.nuvio.app.features.player.addonSubtitleTrackId
 import com.nuvio.app.features.player.getAssHandlerCompat
 import com.nuvio.tv.libass.media.AssHandler
@@ -55,6 +56,7 @@ internal class AutoSyncPlayerCoordinator(
     private var contentType: String? = null
     private var videoId: String? = null
     private var filename: String? = null
+    private var episode: SubtitleEpisode? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AudioSyncFallback? = null
     private var overrides: Map<String, AutoSyncOverride> = emptyMap()
@@ -62,11 +64,18 @@ internal class AutoSyncPlayerCoordinator(
     fun wrap(controller: PlayerEngineController): PlayerEngineController =
         AutoSyncPlayerEngineController(controller, this)
 
-    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {
+    fun setContent(
+        contentType: String?,
+        videoId: String?,
+        filename: String? = null,
+        episode: SubtitleEpisode? = null,
+    ) {
         this.contentType = contentType
         this.videoId = videoId
         this.filename = filename
-        audioFallback?.setContent(contentType, videoId, filename)
+        this.episode = episode
+        sidecar.subtitleEpisode = episode
+        audioFallback?.setContent(contentType, videoId, filename, episode)
     }
 
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
@@ -124,7 +133,7 @@ internal class AutoSyncPlayerCoordinator(
             onSubtitleDelayChanged = onSubtitleDelayChanged,
             getAppliedListener = { appliedListener },
         )?.also { fallback ->
-            fallback.setContent(contentType, videoId, filename)
+            fallback.setContent(contentType, videoId, filename, episode)
             fallback.setCandidates(candidates)
             audioFallback = fallback
         }
@@ -201,6 +210,7 @@ internal class AutoSyncPlayerCoordinator(
                             url = url,
                             headers = subtitleHeaders,
                             languageHint = subtitleLanguage,
+                            episode = episode,
                         )
                         else -> error("Subtitle body unavailable")
                     }
@@ -226,7 +236,7 @@ internal class AutoSyncPlayerCoordinator(
 
         selectedBodyJob = scope.launch {
             val body = try {
-                AutomaticSubtitleSync.downloadSubtitleBody(url, subtitleHeaders, subtitleLanguage)
+                AutomaticSubtitleSync.downloadSubtitleBody(url, subtitleHeaders, subtitleLanguage, episode)
             } catch (cancel: CancellationException) {
                 autoSyncCancelled.set(true)
                 throw cancel
@@ -342,6 +352,7 @@ internal class AutoSyncPlayerCoordinator(
                             { candidates }
                         } else null,
                         onAnalysisOutcome = { outcome = it },
+                        episode = episode,
                         runId = token,
                         onProposal = session::offer,
                         cacheOnReturn = false,
@@ -471,6 +482,7 @@ internal class AutoSyncPlayerCoordinator(
                             url = chosenUrl,
                             headers = proposal.subtitleHeaders.ifEmpty { getSubtitleHeaders(chosenUrl) },
                             languageHint = subtitleLanguage,
+                            episode = episode,
                         )
                         val retimed = withContext(autoSyncCpuDispatcher) {
                             AutoSyncSubtitleTextRetimer.retime(body, proposal.timeline)
@@ -609,6 +621,7 @@ internal class AutoSyncPlayerCoordinator(
                         alternativeSubtitles = searchScope.alternativeCandidates(pool()),
                         alternativeSubtitlesProvider = if (searchScope.usesAlternativeProvider) pool else null,
                         onAnalysisOutcome = { outcome = it },
+                        episode = episode,
                         runId = token,
                         onProposal = session::offer,
                         cacheOnReturn = false,

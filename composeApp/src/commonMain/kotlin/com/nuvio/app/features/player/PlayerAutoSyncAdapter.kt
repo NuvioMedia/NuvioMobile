@@ -8,8 +8,9 @@ internal fun PlayerEngineController.setAutoSyncContent(
     contentType: String?,
     videoId: String?,
     filename: String? = null,
+    episode: SubtitleEpisode?,
 ) {
-    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId, filename)
+    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId, filename, episode)
 }
 
 internal fun PlayerEngineController.setAutoSyncSubtitleCandidates(

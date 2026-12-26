@@ -1,6 +1,7 @@
 package com.nuvio.app.features.autosync
 
-import com.nuvio.app.features.addons.RawHttpResponse
+import com.nuvio.app.features.player.SubtitleDownloadBody
+import com.nuvio.app.features.player.SubtitleEpisode
 import com.nuvio.app.features.player.SubtitleLanguageMatching
 import com.nuvio.app.features.player.SubtitleSyncCue
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -282,6 +283,8 @@ internal object AutomaticSubtitleSync {
         sourceHeaders: Map<String, String> = emptyMap(),
         /** False when the player does not feed [EmbeddedSubtitleCueStore] (mpv): indexed references only. */
         allowLiveReference: Boolean = true,
+        /** Picks the playing episode's subtitle from a season pack. */
+        episode: SubtitleEpisode? = null,
         alternativesLoading: () -> Boolean = { false },
         runId: Long = 0L,
         onProposal: ((AutoSyncProgressiveProposal) -> Unit)? = null,
@@ -312,6 +315,7 @@ internal object AutomaticSubtitleSync {
                 if (selectedSubtitleBodyDeferred != null) {
                     sharedBody?.let { body ->
                         loadSelectedSubtitle(
+                            episode = episode,
                             url = selectedSubtitleUrl,
                             headers = selectedSubtitleHeaders,
                             rawBodyOverride = body,
@@ -319,6 +323,7 @@ internal object AutomaticSubtitleSync {
                     }
                 } else {
                     loadSelectedSubtitle(
+                        episode = episode,
                         url = selectedSubtitleUrl,
                         headers = selectedSubtitleHeaders,
                         languageHint = preferredLanguage,
@@ -418,6 +423,7 @@ internal object AutomaticSubtitleSync {
 
             fun loadAlternative(candidate: AutoSyncSubtitleCandidate) = async {
                 loadSelectedSubtitle(
+                    episode = episode,
                     url = candidate.url,
                     headers = candidate.headers,
                     languageHint = candidate.language,
@@ -1804,10 +1810,11 @@ internal object AutomaticSubtitleSync {
         languageHint: String? = null,
         downloadSemaphore: Semaphore? = null,
         parseSemaphore: Semaphore? = null,
+        episode: SubtitleEpisode? = null,
         bypassParsedCache: Boolean = false,
     ): LoadedSubtitle? {
         // A season pack can sit behind the same URL for every episode, so the episode is part of the key.
-        val cacheKey = ParsedSubtitleCacheKey(url, stableHeaderIdentity(headers))
+        val cacheKey = ParsedSubtitleCacheKey(url, stableHeaderIdentity(headers), episode)
         if (rawBodyOverride == null && !bypassParsedCache) {
             synchronized(parsedSubtitleCacheLock) {
                 parsedSubtitleCache[cacheKey]
@@ -1825,10 +1832,10 @@ internal object AutomaticSubtitleSync {
             try {
                 if (downloadSemaphore != null) {
                     downloadSemaphore.withPermit {
-                        downloadSubtitleTextWithSingle429Retry(url, headers, languageHint)
+                        downloadSubtitleWithSingle429Retry(url, headers, languageHint, episode).text
                     }
                 } else {
-                    downloadSubtitleTextWithSingle429Retry(url, headers, languageHint)
+                    downloadSubtitleWithSingle429Retry(url, headers, languageHint, episode).text
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -1888,46 +1895,69 @@ internal object AutomaticSubtitleSync {
         url: String,
         headers: Map<String, String>,
         languageHint: String? = null,
-    ): String =
-        downloadSubtitleTextWithSingle429Retry(
+        episode: SubtitleEpisode? = null,
+        maxBytes: Int = MAX_SUBTITLE_RESPONSE_BYTES,
+        timeoutMs: Long = SUBTITLE_DOWNLOAD_TIMEOUT_MS,
+    ): String = downloadSubtitle(url, headers, languageHint, episode, maxBytes, timeoutMs).text
+
+    /** Downloads an add-on subtitle as text, extracting it first when it comes as a ZIP. */
+    internal suspend fun downloadSubtitle(
+        url: String,
+        headers: Map<String, String>,
+        languageHint: String? = null,
+        episode: SubtitleEpisode? = null,
+        maxBytes: Int = MAX_SUBTITLE_RESPONSE_BYTES,
+        timeoutMs: Long = SUBTITLE_DOWNLOAD_TIMEOUT_MS,
+    ): SubtitleDownloadBody.Decoded =
+        downloadSubtitleWithSingle429Retry(
             url = url,
             headers = headers,
             languageHint = languageHint,
+            episode = episode,
+            maxBytes = maxBytes,
+            timeoutMs = timeoutMs,
         )
 
-    private suspend fun downloadSubtitleTextWithSingle429Retry(
+    private suspend fun downloadSubtitleWithSingle429Retry(
         url: String,
         headers: Map<String, String>,
         languageHint: String?,
-    ): String {
-        val first = requestSubtitle(url, headers, languageHint)
+        episode: SubtitleEpisode?,
+        maxBytes: Int = MAX_SUBTITLE_RESPONSE_BYTES,
+        timeoutMs: Long = SUBTITLE_DOWNLOAD_TIMEOUT_MS,
+    ): SubtitleDownloadBody.Decoded {
+        val first = requestSubtitle(url, headers, languageHint, episode, maxBytes, timeoutMs)
         if (first.status == 429) {
             delay(HTTP_429_RETRY_DELAY_MS)
-            return validatedSubtitleBody(requestSubtitle(url, headers, languageHint))
+            return validatedSubtitle(requestSubtitle(url, headers, languageHint, episode, maxBytes, timeoutMs))
         }
-        return validatedSubtitleBody(first)
+        return validatedSubtitle(first)
     }
 
     private suspend fun requestSubtitle(
         url: String,
         headers: Map<String, String>,
         languageHint: String?,
-    ): RawHttpResponse =
-        withTimeoutOrNull(SUBTITLE_DOWNLOAD_TIMEOUT_MS) {
+        episode: SubtitleEpisode?,
+        maxBytes: Int,
+        timeoutMs: Long,
+    ): AutoSyncSubtitleResponse =
+        withTimeoutOrNull(timeoutMs) {
             AutoSyncSubtitleHttp.get(
                 url = url,
                 headers = mapOf("Accept" to "*/*") + headers,
-                maxResponseBodyBytes = MAX_SUBTITLE_RESPONSE_BYTES,
+                maxResponseBodyBytes = maxBytes,
                 languageHint = languageHint,
+                episode = episode,
             )
-        } ?: error("subtitle request timed out after ${SUBTITLE_DOWNLOAD_TIMEOUT_MS}ms")
+        } ?: error("subtitle request timed out after ${timeoutMs}ms")
 
-    private fun validatedSubtitleBody(
-        response: RawHttpResponse,
-    ): String {
+    private fun validatedSubtitle(
+        response: AutoSyncSubtitleResponse,
+    ): SubtitleDownloadBody.Decoded {
         if (response.status !in 200..299) error("subtitle HTTP ${response.status}")
         if (response.body.isBlank()) error("empty subtitle response")
-        return response.body
+        return SubtitleDownloadBody.Decoded(response.body, response.fromArchive)
     }
 
     private suspend fun awaitNearCompleteLiveReferences(
@@ -2368,6 +2398,7 @@ internal object AutomaticSubtitleSync {
     private data class ParsedSubtitleCacheKey(
         val url: String,
         val headers: List<Pair<String, String>>,
+        val episode: SubtitleEpisode?,
     )
     private data class LoadedSubtitle(
         val cues: List<SubtitleSyncCue>,

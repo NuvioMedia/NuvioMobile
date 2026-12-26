@@ -15,6 +15,7 @@ import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.text.CuesWithTiming
 import com.nuvio.app.features.audiosync.SubtitleSyncStatus
 import com.nuvio.app.features.autosync.AutomaticSubtitleSync
+import com.nuvio.app.features.player.SubtitleEpisode
 import com.nuvio.app.features.player.parseSidecarTimedCuesRobust
 import com.nuvio.app.features.audiosync.asr.AsrLock
 import com.nuvio.app.features.audiosync.asr.AsrModel
@@ -839,6 +840,10 @@ internal class AudioSubtitleSyncController(
     @Volatile
     private var contentKey: String? = null
 
+    /** Picks the playing episode's subtitle when a reference comes as a season pack. */
+    @Volatile
+    private var contentEpisode: SubtitleEpisode? = null
+
     /** English subtitles from the public OpenSubtitles service, independent of addon language settings. */
     @Volatile
     private var fallbackCandidates: List<ReferenceCandidate> = emptyList()
@@ -850,7 +855,8 @@ internal class AudioSubtitleSyncController(
     private enum class FallbackState { Idle, Loading, Done }
 
     /** The title being played, used to look up English references when the addons return none. */
-    fun setContent(type: String?, videoId: String?) {
+    fun setContent(type: String?, videoId: String?, episode: SubtitleEpisode? = null) {
+        contentEpisode = episode
         val key = if (type.isNullOrBlank() || videoId.isNullOrBlank()) null else "$type|$videoId"
         if (key == contentKey) return
         contentKey = key
@@ -898,7 +904,13 @@ internal class AudioSubtitleSyncController(
         var attempt = 0
         while (true) {
             try {
-                return runBlocking { AutomaticSubtitleSync.downloadSubtitleBody(url = candidate.url, headers = candidate.headers) }
+                return runBlocking {
+                    AutomaticSubtitleSync.downloadSubtitleBody(
+                        url = candidate.url,
+                        headers = candidate.headers,
+                        episode = contentEpisode,
+                    )
+                }
             } catch (error: Exception) {
                 val throttled = error.message.orEmpty().contains("429")
                 if (!throttled || ++attempt > DOWNLOAD_RETRIES || released) throw error

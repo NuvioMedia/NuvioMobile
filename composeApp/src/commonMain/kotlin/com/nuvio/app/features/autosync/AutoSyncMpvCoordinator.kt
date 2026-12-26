@@ -2,11 +2,14 @@ package com.nuvio.app.features.autosync
 
 import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.player.PlayerEngineController
+import com.nuvio.app.features.player.SubtitleEpisode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,12 +29,19 @@ internal interface AutoSyncMpvPlatform {
 
 /** Optional audio-based fallback when embedded AutoSync keeps the subtitle's original timing. */
 internal interface AutoSyncMpvAudioFallback {
-    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {}
+    fun setContent(
+        contentType: String?,
+        videoId: String?,
+        filename: String? = null,
+        episode: SubtitleEpisode? = null,
+    ) {}
     fun setCandidates(candidates: List<AutoSyncSubtitleCandidate>) {}
     fun setAppliedListener(listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?) {}
     fun arm()
     fun disarm()
-    fun takeOver(url: String): Boolean
+
+    /** [shownSource] is what mpv shows for [url]: the URL, or the extracted copy of a ZIP. */
+    fun takeOver(url: String, shownSource: String = url): Boolean
     /** [restoreOriginalOnMpv]: the subtitle stays on, so mpv shows the original again in place of the retimed copy. */
     fun stop(restoreOriginalOnMpv: Boolean = false)
     fun release()
@@ -61,6 +71,7 @@ internal class AutoSyncMpvCoordinator(
     private var contentType: String? = null
     private var videoId: String? = null
     private var filename: String? = null
+    private var episode: SubtitleEpisode? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AutoSyncMpvAudioFallback? = null
     private var overrides: Map<String, AutoSyncOverride> = emptyMap()
@@ -75,11 +86,17 @@ internal class AutoSyncMpvCoordinator(
     ): PlayerEngineController =
         AutoSyncMpvEngineController(controller, this, replaceExternalSubtitle)
 
-    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {
+    fun setContent(
+        contentType: String?,
+        videoId: String?,
+        filename: String? = null,
+        episode: SubtitleEpisode? = null,
+    ) {
         this.contentType = contentType
         this.videoId = videoId
         this.filename = filename
-        audioFallback?.setContent(contentType, videoId, filename)
+        this.episode = episode
+        audioFallback?.setContent(contentType, videoId, filename, episode)
     }
 
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
@@ -117,7 +134,7 @@ internal class AutoSyncMpvCoordinator(
     private fun ensureAudioFallback(): AutoSyncMpvAudioFallback? {
         audioFallback?.let { return it }
         return audioFallbackFactory?.invoke()?.also { fallback ->
-            fallback.setContent(contentType, videoId, filename)
+            fallback.setContent(contentType, videoId, filename, episode)
             fallback.setCandidates(candidates)
             fallback.setAppliedListener(appliedListener)
             audioFallback = fallback
@@ -137,20 +154,22 @@ internal class AutoSyncMpvCoordinator(
         AutoSyncPreferencesRepository.ensureLoaded()
         if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
             AutoSyncStartAction.ATTACH_ORIGINAL ||
-            !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))
+            !sourceUrl.isHttpUrl()
         ) {
+            showExtractedArchive(token, url, replaceExternalSubtitle)
             return
         }
         val override = overrides[url]
         if (override == AutoSyncOverride.DISABLED) {
             AutoSyncSyncedSubtitle.mark(url, AutoSyncState.DISABLED)
+            showExtractedArchive(token, url, replaceExternalSubtitle)
             return
         }
         val forceAudio = override == AutoSyncOverride.AUDIO
 
         val subtitleHeaders = getSubtitleHeaders(url)
-        val subtitleLanguage = candidates.firstOrNull { it.url == url }?.language
-            ?.takeIf { it.isNotBlank() } ?: getPreferredLanguage()
+        val subtitleLanguage = subtitleLanguageFor(url)
+        val playingEpisode = episode
         EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
 
         val fallback = ensureAudioFallback()
@@ -186,7 +205,12 @@ internal class AutoSyncMpvCoordinator(
                 currentPlaybackPositionMs = getPlaybackPositionMs,
                 isPlaybackPaused = isPlaybackPaused,
                 prepare = { proposal ->
-                    writeRetimedSubtitle(proposal.subtitleUrl, proposal.toResolvedTimeline(), subtitleLanguage)
+                    writeRetimedSubtitle(
+                        proposal.subtitleUrl,
+                        proposal.toResolvedTimeline(),
+                        subtitleLanguage,
+                        playingEpisode,
+                    )
                 },
                 commit = { _, path, _ ->
                     if (!isOwnerValid()) return@AutoSyncProgressiveSession false
@@ -219,6 +243,16 @@ internal class AutoSyncMpvCoordinator(
 
             var audioTookOver = false
             try {
+                // One download serves AutoSync and, for a ZIP, the extracted copy mpv shows in its place.
+                val selectedBody = async {
+                    loadOriginal(url, subtitleHeaders, subtitleLanguage, playingEpisode) { path ->
+                        // Another subtitle's synced copy may already have replaced the original.
+                        if (isOwnerValid() && activeExternalSubtitleSource == url) {
+                            replaceExternalSubtitle(url, path)
+                            activeExternalSubtitleSource = path
+                        }
+                    }
+                }
                 var outcome: AutoSyncAnalysisOutcome? = null
                 suspend fun search(searchScope: AutoSyncCandidateScope) =
                     AutomaticSubtitleSync.findTimelineRetime(
@@ -226,6 +260,7 @@ internal class AutoSyncMpvCoordinator(
                         sourceHeaders = sourceHeaders,
                         selectedSubtitleUrl = url,
                         selectedSubtitleHeaders = subtitleHeaders,
+                        selectedSubtitleBodyDeferred = selectedBody,
                         preferredLanguage = subtitleLanguage,
                         alternativeSubtitles = searchScope.alternativeCandidates(candidates),
                         alternativeSubtitlesProvider = if (searchScope.usesAlternativeProvider) {
@@ -233,6 +268,7 @@ internal class AutoSyncMpvCoordinator(
                         } else null,
                         onAnalysisOutcome = { outcome = it },
                         allowLiveReference = false,
+                        episode = playingEpisode,
                         runId = token,
                         onProposal = session::offer,
                         cacheOnReturn = false,
@@ -258,8 +294,11 @@ internal class AutoSyncMpvCoordinator(
 
                 val finalApplied = summary.applied
                 if (finalApplied == null) {
+                    // Audio sync replaces what mpv shows, so an extracted ZIP copy must be in place first.
+                    selectedBody.await()
+                    if (!isOwnerValid()) return@launch
                     audioTookOver = outcome != AutoSyncAnalysisOutcome.SUBTITLE_UNAVAILABLE &&
-                        fallback?.takeOver(url) == true
+                        fallback?.takeOver(url, activeExternalSubtitleSource) == true
                     if (!audioTookOver) {
                         markStatusIfChanged(url, summary.finalStatus.toAutoSyncState())
                     }
@@ -300,27 +339,106 @@ internal class AutoSyncMpvCoordinator(
         subtitleUrl: String,
         resolved: AutoSyncResolvedTimeline,
         languageHint: String?,
+        episode: SubtitleEpisode?,
     ): String? {
         val body = resolved.subtitleBody ?: AutomaticSubtitleSync.downloadSubtitleBody(
             url = subtitleUrl,
             headers = resolved.subtitleHeaders.ifEmpty { getSubtitleHeaders(subtitleUrl) },
             languageHint = languageHint,
+            episode = episode,
         )
         val retimed = withContext(autoSyncCpuDispatcher) {
             AutoSyncSubtitleTextRetimer.retime(body, resolved.timeline)
         } ?: return null
-        val prefix = "$LIBMPV_AUTOSYNC_FILE_PREFIX${subtitleUrl.hashCode().toHexString()}_"
+        return writeSubtitleCopy("$LIBMPV_AUTOSYNC_FILE_PREFIX${subtitleUrl.hashCode().toHexString()}_", retimed)
+    }
+
+    /**
+     * Downloads the subtitle at [url] and returns its text, or null when the download fails. mpv opens
+     * that URL itself and cannot read a ZIP, so when the subtitle comes as one, [showExtracted] gets the
+     * path of the extracted copy to load in place of the track mpv could not.
+     */
+    private suspend fun loadOriginal(
+        url: String,
+        headers: Map<String, String>,
+        languageHint: String?,
+        episode: SubtitleEpisode?,
+        showExtracted: (path: String) -> Unit,
+    ): String? {
+        val downloaded = try {
+            AutomaticSubtitleSync.downloadSubtitle(url, headers, languageHint, episode)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            return null
+        }
+        if (!downloaded.fromArchive) return downloaded.text
+        val path = try {
+            writeSubtitleCopy("${LIBMPV_AUTOSYNC_FILE_PREFIX}zip_${url.hashCode().toHexString()}_", downloaded.text)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        }
+        currentCoroutineContext().ensureActive()
+        path?.let(showExtracted)
+        return downloaded.text
+    }
+
+    /**
+     * Without an AutoSync run to share its download, a subtitle URL is fetched once here, only to
+     * show the extracted subtitle in its place when it turns out to be a ZIP.
+     */
+    private fun showExtractedArchive(
+        token: Long,
+        url: String,
+        replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
+    ) {
+        if (!url.isHttpUrl()) return
+        val headers = getSubtitleHeaders(url)
+        val language = subtitleLanguageFor(url)
+        val playingEpisode = episode
+        job = scope.launch {
+            loadOriginal(url, headers, language, playingEpisode) { path ->
+                if (token == operationToken) replaceExternalSubtitle(url, path)
+            }
+        }
+    }
+
+    /** Shows [url] on mpv without AutoSync, as an extracted copy when it comes as a ZIP. */
+    fun attachWithoutAutoSync(
+        url: String,
+        base: PlayerEngineController,
+        replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
+    ) {
+        cancel()
+        AutoSyncSyncedSubtitle.clear()
+        base.setSubtitleUri(url)
+        showExtractedArchive(operationToken, url, replaceExternalSubtitle)
+    }
+
+    /**
+     * Writes [text] to the subtitle cache under a name that starts with [prefix] and follows the
+     * content, so mpv's `cached` sub-add reuses the track when the same text is applied again.
+     */
+    private suspend fun writeSubtitleCopy(prefix: String, text: String): String? {
         val extension = when {
-            retimed.trimStart().startsWith("WEBVTT") -> "vtt"
-            retimed.contains("[Events]", ignoreCase = true) -> "ass"
+            text.trimStart().startsWith("WEBVTT") -> "vtt"
+            text.contains("[Events]", ignoreCase = true) -> "ass"
             else -> "srt"
         }
         return platform.writeSubtitleFile(
-            fileName = "$prefix${retimed.hashCode().toHexString()}.$extension",
+            fileName = "$prefix${text.hashCode().toHexString()}.$extension",
             stalePrefix = prefix,
-            content = retimed,
+            content = text,
         )
     }
+
+    private fun subtitleLanguageFor(url: String): String? =
+        candidates.firstOrNull { it.url == url }?.language?.takeIf { it.isNotBlank() } ?: getPreferredLanguage()
+
+    private fun String.isHttpUrl(): Boolean =
+        startsWith("https://", ignoreCase = true) || startsWith("http://", ignoreCase = true)
 
     /** Same digits as java.lang.Integer.toHexString. */
     private fun Int.toHexString(): String = toUInt().toString(16)
@@ -337,8 +455,12 @@ internal open class AutoSyncMpvEngineController(
     private val replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
 ) : PlayerEngineController by base, AutoSyncPlayerController {
 
-    override fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String?) =
-        coordinator.setContent(contentType, videoId, filename)
+    override fun setAutoSyncContent(
+        contentType: String?,
+        videoId: String?,
+        filename: String?,
+        episode: SubtitleEpisode?,
+    ) = coordinator.setContent(contentType, videoId, filename, episode)
 
     override fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>) =
         coordinator.setCandidates(candidates)
@@ -352,11 +474,8 @@ internal open class AutoSyncMpvEngineController(
 
     override fun canSyncToAudio(url: String): Boolean = coordinator.canSyncToAudio()
 
-    override fun setSubtitleUri(url: String) {
-        coordinator.cancel()
-        AutoSyncSyncedSubtitle.clear()
-        base.setSubtitleUri(url)
-    }
+    override fun setSubtitleUri(url: String) =
+        coordinator.attachWithoutAutoSync(url, base, replaceExternalSubtitle)
 
     override fun setSubtitleUriWithAutoSync(url: String) =
         coordinator.start(url, AutoSyncCandidateScope.STARTUP_SEARCH, base, replaceExternalSubtitle)

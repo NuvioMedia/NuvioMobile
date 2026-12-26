@@ -11,6 +11,8 @@ data class SubtitleInput(
     val url: String,
     val name: String,
     val lang: String,
+    /** The episode played, to pick its subtitle when the download is a season pack ZIP. */
+    val episode: SubtitleEpisode? = null,
 )
 
 data class ExternalPlayerPlaybackRequest(
