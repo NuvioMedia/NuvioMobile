@@ -49,11 +49,14 @@ internal class UsenetStreamSource(
     val addonId: String get() = BUILT_IN_USENET_GROUP_ID
     val addonName: String get() = BUILT_IN_USENET_GROUP_NAME
 
+    /** The name the settings give Usenet, shown for its group; null shows [addonName]. */
+    private val displayName: String? get() = config.customAddonName.takeIf { it.isNotBlank() }
+
     /** Changes with any source setting, so a held search for an older setup is not reused. */
     val configurationKey: String get() = config.hashCode().toString(16)
 
     fun loadingGroup(): AddonStreamGroup =
-        AddonStreamGroup(addonName = addonName, addonId = addonId, streams = emptyList(), isLoading = true)
+        AddonStreamGroup(addonName = addonName, addonId = addonId, streams = emptyList(), isLoading = true, displayName = displayName)
 
     fun search(): Flow<AddonStreamGroup> = flow {
         var last: AddonStreamGroup? = null
@@ -63,7 +66,8 @@ internal class UsenetStreamSource(
                 update.failure?.let { failures += it }
                 update.group?.let { group ->
                     last = group
-                    emit(group.copy(error = failures.firstOrNull().takeIf { group.streams.isEmpty() && !group.isLoading }))
+                    emit(group.copy(error = failures.firstOrNull().takeIf { group.streams.isEmpty() && !group.isLoading },
+                        displayName = displayName))
                 }
             }
         } catch (e: CancellationException) {
@@ -80,6 +84,7 @@ internal class UsenetStreamSource(
                     streams = final?.streams.orEmpty(),
                     isLoading = false,
                     error = failures.firstOrNull().takeIf { final?.streams.isNullOrEmpty() },
+                    displayName = displayName,
                 ),
             )
         }

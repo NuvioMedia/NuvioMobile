@@ -50,4 +50,19 @@ class UsenetRankingIntegrationTest {
         assertEquals(listOf(release), NewznabProtocol.arrange(listOf(release), config, series = true))
         assertTrue(NewznabProtocol.arrange(listOf(release), config, series = false).isEmpty())
     }
+
+    @Test fun `custom regex filters and track preferences both apply before the display limit`() {
+        val profile = StreamRankingProfile(rules = listOf(StreamRankingRule("Skip samples", action = StreamRankingAction.EXCLUDE,
+            conditions = listOf(StreamRankingCondition(StreamRankingField.TITLE, StreamRankingOperator.MATCHES, "sample")))))
+        val config = UsenetSourceConfiguration(ranking = StreamRankingSettings(StreamRankingPreset.CUSTOM, custom = profile),
+            audioLanguageFilters = UsenetFilterRules(preferred = listOf("nl", "en")),
+            subtitleLanguageFilters = UsenetFilterRules(included = listOf("en")), maxResults = 1)
+        val english = UsenetRelease("Movie.2160p", "en", audioLanguages = setOf("en"))
+        val dutch = UsenetRelease("Movie.720p", "nl", audioLanguages = setOf("nl"), subtitleLanguages = setOf("en"))
+        val sample = dutch.copy(title = "Movie.2160p.Sample", nzbUrl = "sample")
+        assertEquals(listOf(dutch), NewznabProtocol.arrange(listOf(english, sample, dutch), config))
+        assertEquals(listOf(english), NewznabProtocol.arrange(listOf(english, sample, dutch), config) {
+            if (it == dutch) 2 else 1
+        })
+    }
 }

@@ -237,6 +237,16 @@ internal enum class SettingsPage(
         category = SettingsCategory.Watch,
         parentPage = Usenet,
     ),
+    UsenetFilters(
+        titleRes = Res.string.usenet_filters,
+        category = SettingsCategory.Watch,
+        parentPage = Usenet,
+    ),
+    UsenetSortPriority(
+        titleRes = Res.string.usenet_sort_priority,
+        category = SettingsCategory.Watch,
+        parentPage = Usenet,
+    ),
     UsenetDiagnostics(
         titleRes = Res.string.compose_settings_page_usenet_diagnostics,
         category = SettingsCategory.Watch,
@@ -289,6 +299,8 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Catalogs -> Icons.Default.ViewModule
         SettingsPage.Usenet -> Icons.Default.Dns
         SettingsPage.UsenetSorting -> Icons.Default.Dns
+        SettingsPage.UsenetFilters -> Icons.Default.Dns
+        SettingsPage.UsenetSortPriority -> Icons.Default.Dns
         SettingsPage.UsenetDiagnostics -> Icons.Default.Dns
         SettingsPage.UsenetStats -> Icons.Default.Dns
         SettingsPage.Homescreen -> Icons.Default.Dashboard
