@@ -91,6 +91,33 @@ class TraktApiSyncRemoteTest {
     }
 
     @Test
+    fun `activity limits return the full delay without retrying`() = runTest {
+        suspend fun checkLimit(status: Int, header: String?, expectedMs: Long) {
+            val before = requests.size
+            val api = remote {
+                response("", status).copy(headers = header?.let { mapOf("ReTrY-AfTeR" to it) }.orEmpty())
+            }
+            val error = assertFailsWith<TraktActivityRateLimit> { api.fetchActivities() }
+            assertEquals(expectedMs, error.retryAfterMs)
+            assertEquals(before + 1, requests.size)
+        }
+
+        checkLimit(420, "900", 900_000L)
+        checkLimit(429, "120", 120_000L)
+        checkLimit(429, "2", TRAKT_ERROR_RETRY_INTERVAL_MS)
+        checkLimit(420, null, TRAKT_AUTOMATIC_REFRESH_INTERVAL_MS)
+        checkLimit(429, "invalid", TRAKT_AUTOMATIC_REFRESH_INTERVAL_MS)
+    }
+
+    @Test
+    fun `activity checks still retry transient server errors`() = runTest {
+        val api = remote { if (requests.size == 1) response("", 503) else response(activitiesJson) }
+
+        assertEquals("2026-12-09T09:10:19.000Z", api.fetchActivities().all)
+        assertEquals(2, requests.size)
+    }
+
+    @Test
     fun `watched shows keep the reset and every episode`() = runTest {
         val show = remote { response(watchedShowsJson, page = 1, pageCount = 1) }.fetchWatchedShows().single()
 
