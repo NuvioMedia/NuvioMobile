@@ -18,10 +18,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.player_addon_subtitle_display_format
 import org.jetbrains.compose.resources.getString
@@ -53,22 +53,22 @@ data class SubtitleRequestExtras(
     companion object {
         fun from(hints: StreamBehaviorHints): SubtitleRequestExtras? =
             SubtitleRequestExtras(
-                filename = hints.filename,
-                videoSize = hints.videoSize,
-                videoHash = hints.videoHash,
+                filename = hints.filename?.trim()?.takeIf(String::isNotBlank),
+                videoSize = hints.videoSize?.takeIf { it > 0L },
+                videoHash = hints.videoHash?.trim()?.takeIf(String::isNotBlank),
             ).takeIf { it.toPathSegment() != null }
 
         /**
          * Creates extras from stream behavior hints with a filename fallback
-         * derived from the playback URL (same pattern as NuvioTV's
-         * `streamFilenameFromUrl`).
+         * derived only from a decoded media basename in the playback URL.
+         * Blank hints do not prevent this fallback.
          */
         fun from(hints: StreamBehaviorHints, sourceUrl: String?): SubtitleRequestExtras? {
-            val filename = hints.filename ?: sourceUrl?.let(::sourceFilenameFromUrl)
             return SubtitleRequestExtras(
-                filename = filename,
-                videoSize = hints.videoSize,
-                videoHash = hints.videoHash,
+                filename = hints.filename?.trim()?.takeIf(String::isNotBlank)
+                    ?: subtitleFilenameFromPlaybackUrl(sourceUrl),
+                videoSize = hints.videoSize?.takeIf { it > 0L },
+                videoHash = hints.videoHash?.trim()?.takeIf(String::isNotBlank),
             ).takeIf { it.toPathSegment() != null }
         }
     }
@@ -129,7 +129,7 @@ internal suspend fun loadAddonSubtitles(
     }.awaitAll().flatten()
 }
 
-private suspend fun parseAddonSubtitles(response: String, request: SubtitleAddonRequest): List<AddonSubtitle> {
+internal suspend fun parseAddonSubtitles(response: String, request: SubtitleAddonRequest): List<AddonSubtitle> {
     val subtitles = Json.parseToJsonElement(response).jsonObject["subtitles"]?.jsonArray.orEmpty()
     return subtitles.mapIndexedNotNull { index, element ->
         val obj = element as? JsonObject ?: return@mapIndexedNotNull null
@@ -137,18 +137,21 @@ private suspend fun parseAddonSubtitles(response: String, request: SubtitleAddon
         val language = listOf("lang", "language", "languageCode", "locale", "label")
             .firstNotNullOfOrNull(obj::stringValue) ?: "unknown"
         val addonProvidedId = obj.stringValue("id")
+        val trackLabel = addonSubtitleDisplayLabel(
+            obj.stringValue("label"), obj.stringValue("name"), obj.stringValue("title"), "",
+        ).ifBlank { null }
         AddonSubtitle(
             id = addonProvidedId ?: "${request.addonId}_$index",
             url = url,
             language = normalizeLanguageCode(language) ?: language,
-            display = getString(
+            display = trackLabel ?: getString(
                 Res.string.player_addon_subtitle_display_format,
                 getLanguageLabelForCode(language),
                 request.addonName,
             ),
             addonName = request.addonName,
-            label = addonProvidedId?.takeIf { it != language && it != url },
-            title = obj.stringValue("label"),
+            label = trackLabel ?: addonProvidedId?.takeIf { it != language && it != url },
+            title = trackLabel,
         )
     }
 }
@@ -163,4 +166,4 @@ private fun AddonResource.supportsSubtitleType(type: String, videoId: String): B
 }
 
 private fun JsonObject.stringValue(name: String): String? =
-    this[name]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+    (this[name] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
