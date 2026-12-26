@@ -117,7 +117,8 @@ private fun SettingsPage.isEnabledByPolicy(): Boolean =
     when (this) {
         SettingsPage.SupportersContributors -> AppFeaturePolicy.supportersContributorsPageEnabled
         SettingsPage.PlaybackP2p -> P2pSettingsRepository.isVisible
-        SettingsPage.Usenet, SettingsPage.UsenetSorting, SettingsPage.UsenetDiagnostics, SettingsPage.UsenetStats ->
+        SettingsPage.Usenet, SettingsPage.UsenetSorting, SettingsPage.UsenetFilters, SettingsPage.UsenetSortPriority,
+        SettingsPage.UsenetDiagnostics, SettingsPage.UsenetStats ->
             UsenetRepository.isSupported
         SettingsPage.PlaybackBuffer -> !isIos
         else -> true
@@ -758,10 +759,14 @@ private fun MobileSettingsScreen(
                 SettingsPage.Usenet -> usenetSettingsContent(
                     isTablet = false,
                     onSortingClick = { onPageChange(SettingsPage.UsenetSorting) },
+                    onFiltersClick = { onPageChange(SettingsPage.UsenetFilters) },
+                    onSortPriorityClick = { onPageChange(SettingsPage.UsenetSortPriority) },
                     onDiagnosticsClick = { onPageChange(SettingsPage.UsenetDiagnostics) },
                     onStatsClick = { onPageChange(SettingsPage.UsenetStats) },
                 )
                 SettingsPage.UsenetSorting -> usenetSortingContent(isTablet = false)
+                SettingsPage.UsenetFilters -> usenetFiltersContent(isTablet = false)
+                SettingsPage.UsenetSortPriority -> usenetSortPriorityContent(isTablet = false)
                 SettingsPage.UsenetDiagnostics -> usenetDiagnosticsContent(isTablet = false)
                 SettingsPage.UsenetStats -> usenetStatsContent(isTablet = false)
                 SettingsPage.Addons -> addonsSettingsContent(addonListRows)
@@ -1181,10 +1186,14 @@ private fun TabletSettingsScreen(
                     SettingsPage.Usenet -> usenetSettingsContent(
                         isTablet = true,
                         onSortingClick = { openInlinePage(SettingsPage.UsenetSorting) },
+                        onFiltersClick = { openInlinePage(SettingsPage.UsenetFilters) },
+                        onSortPriorityClick = { openInlinePage(SettingsPage.UsenetSortPriority) },
                         onDiagnosticsClick = { openInlinePage(SettingsPage.UsenetDiagnostics) },
                         onStatsClick = { openInlinePage(SettingsPage.UsenetStats) },
                     )
                     SettingsPage.UsenetSorting -> usenetSortingContent(isTablet = true)
+                    SettingsPage.UsenetFilters -> usenetFiltersContent(isTablet = true)
+                    SettingsPage.UsenetSortPriority -> usenetSortPriorityContent(isTablet = true)
                     SettingsPage.UsenetDiagnostics -> usenetDiagnosticsContent(isTablet = true)
                     SettingsPage.UsenetStats -> usenetStatsContent(isTablet = true)
                     SettingsPage.Addons -> addonsSettingsContent(addonListRows)

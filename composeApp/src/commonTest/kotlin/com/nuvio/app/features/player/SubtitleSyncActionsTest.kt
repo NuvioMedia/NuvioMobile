@@ -18,6 +18,10 @@ class SubtitleSyncActionsTest {
         )
         assertEquals(
             listOf(SubtitleSyncAction.FORCE_AUDIO, SubtitleSyncAction.DISABLE),
+            subtitleSyncActions(panel(), AutoSyncState.PARTIAL, AutoSyncVia.EMBEDDED, embeddedSynced = true),
+        )
+        assertEquals(
+            listOf(SubtitleSyncAction.FORCE_AUDIO, SubtitleSyncAction.DISABLE),
             subtitleSyncActions(panel(), AutoSyncState.NOT_NEEDED, AutoSyncVia.EMBEDDED, embeddedSynced = true),
         )
     }
