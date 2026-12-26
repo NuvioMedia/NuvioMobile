@@ -24,6 +24,8 @@ data class CachedStreamLink(
     val addonLogo: String? = null,
     val streamDescription: String? = null,
     val clearKeys: String? = null,
+    val audioDelayMs: Int? = null,
+    val audioDelayLanguage: String? = null,
     /** A built-in Usenet release's NZB, kept without its indexer's API key; [url] is then blank. */
     val nzbUrl: String? = null,
     /** The kept release's name, which its binge group and outcome are found by. */
@@ -74,6 +76,8 @@ object StreamLinkCacheRepository {
         addonLogo: String? = null,
         streamDescription: String? = null,
         clearKeys: String? = null,
+        audioDelayMs: Int? = null,
+        audioDelayLanguage: String? = null,
         nzbUrl: String? = null,
         releaseTitle: String? = null,
         publishedAt: Long? = null,
@@ -100,6 +104,8 @@ object StreamLinkCacheRepository {
             addonLogo = addonLogo,
             streamDescription = streamDescription,
             clearKeys = clearKeys,
+            audioDelayMs = audioDelayMs,
+            audioDelayLanguage = audioDelayLanguage,
             nzbUrl = nzbUrl,
             releaseTitle = releaseTitle,
             publishedAt = publishedAt,

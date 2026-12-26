@@ -289,6 +289,11 @@ actual fun PlatformPlayerSurface(
                 bridge.setSubtitleDelayMs(delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS))
             }
 
+            // Only the stream's own delay reaches this: supportsAudioDelay stays false, so the panel is hidden.
+            override fun setAudioDelayMs(delayMs: Int) {
+                bridge.setAudioDelayMs(delayMs.coerceIn(AUDIO_DELAY_MIN_MS, AUDIO_DELAY_MAX_MS))
+            }
+
             override val supportsAssStyleCustomization = true
 
             override val rendersAssNatively = true

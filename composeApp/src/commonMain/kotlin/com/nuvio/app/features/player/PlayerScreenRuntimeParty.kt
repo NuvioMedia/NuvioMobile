@@ -188,6 +188,8 @@ internal fun PlayerScreenRuntime.currentPartyStream(): PartyStream? {
         streamType = activeStreamType,
         badges = stream.badges,
         clearKeys = stream.behaviorHints.clearKeys,
+        audioDelayMs = stream.behaviorHints.audioDelayMs,
+        audioDelayLanguage = stream.behaviorHints.audioDelayLanguage,
     )
 }
 

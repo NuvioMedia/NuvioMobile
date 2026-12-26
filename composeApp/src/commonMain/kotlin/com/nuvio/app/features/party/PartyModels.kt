@@ -4,6 +4,8 @@ import com.nuvio.app.features.streams.StreamBadge
 import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.StreamProxyHeaders
+import com.nuvio.app.features.streams.toStreamAudioDelayLanguage
+import com.nuvio.app.features.streams.toStreamAudioDelayMs
 import com.nuvio.app.features.streams.toStreamClearKeys
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.SerialName
@@ -58,6 +60,9 @@ data class PartyStream(
     val badges: List<StreamBadge> = emptyList(),
     // Guests need the host's ClearKey pairs to play the same stream.
     @SerialName("clear_keys") val clearKeys: String? = null,
+    // The stream's own delay hint, never the host's device delay or manual tweak.
+    @SerialName("audio_delay_ms") val audioDelayMs: Int? = null,
+    @SerialName("audio_delay_language") val audioDelayLanguage: String? = null,
 ) {
     fun toStreamItem(): StreamItem = StreamItem(
         name = name,
@@ -73,6 +78,8 @@ data class PartyStream(
             filename = filename,
             proxyHeaders = StreamProxyHeaders(request = headers, response = responseHeaders),
             clearKeys = clearKeys?.let(::JsonPrimitive).toStreamClearKeys(),
+            audioDelayMs = audioDelayMs?.let(::JsonPrimitive).toStreamAudioDelayMs(),
+            audioDelayLanguage = audioDelayLanguage?.let(::JsonPrimitive).toStreamAudioDelayLanguage(),
         ),
         badges = badges,
     )

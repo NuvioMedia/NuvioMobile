@@ -88,6 +88,8 @@ data class PluginRuntimeResult(
     val headers: Map<String, String>? = null,
     val subtitles: List<PluginSubtitleResult>? = null,
     val clearKeys: String? = null,
+    val audioDelayMs: Int? = null,
+    val audioDelayLanguage: String? = null,
 )
 
 @Serializable

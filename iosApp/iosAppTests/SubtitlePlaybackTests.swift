@@ -147,6 +147,19 @@ private final class RecordingPlayerFactory: NSObject, NuvioPlayerBridgeCreator {
 // and added once playback starts.
 @MainActor
 final class AddonSubtitleBeforeFileLoadTests: XCTestCase {
+    func testAudioDelaySetBeforeTheViewLoadsReachesMpv() throws {
+        let bridge = MPVPlayerBridgeImpl()
+        let controller = bridge.createPlayerViewController()
+        defer { bridge.destroy() }
+
+        bridge.setAudioDelayMs(delayMs: -1_250)
+        controller.loadViewIfNeeded()
+        XCTAssertEqual(try XCTUnwrap(Double(bridge.getProperty(name: "audio-delay"))), -1.25, accuracy: 0.001)
+
+        bridge.setAudioDelayMs(delayMs: 0)
+        XCTAssertEqual(try XCTUnwrap(Double(bridge.getProperty(name: "audio-delay"))), 0, accuracy: 0.001)
+    }
+
     func testSubtitleUrlSetBeforeFileLoadIsAppliedWhenLoaded() async throws {
         let bridge = MPVPlayerBridgeImpl()
         let window = try XCTUnwrap(
