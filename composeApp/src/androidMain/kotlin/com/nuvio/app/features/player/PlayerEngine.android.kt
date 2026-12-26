@@ -711,6 +711,8 @@ private fun ExoPlayerSurface(
 
     val pendingSubtitleTrackIndex = remember { mutableListOf<Int>() }
     val pendingAudioTrackSelection = remember { mutableListOf<TrackSelectionSnapshot>() }
+    // Ids of the audio tracks that were last known, which are still listed while the media loads.
+    val listedAudioTrackIds = remember { mutableListOf<String?>() }
     var subtitleSelectionJob by remember { mutableStateOf<Job?>(null) }
     val isInPip = rememberIsInPictureInPicture()
     // Player size outside PiP, so PiP subtitles keep the full-screen size relative to the video.
@@ -955,6 +957,11 @@ private fun ExoPlayerSurface(
                 }
                 if (!tracks.isEmpty) UsenetPlayback.markStartup(sourceUrl, "tracks_known")
                 exoPlayer.logCurrentTracks("onTracksChanged")
+                val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (audioGroups.isNotEmpty()) {
+                    listedAudioTrackIds.clear()
+                    audioGroups.mapTo(listedAudioTrackIds) { it.mediaTrackGroup.getFormat(0).id }
+                }
                 pendingAudioTrackSelection.firstOrNull()?.let { selection ->
                     if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }) {
                         pendingAudioTrackSelection.clear()
@@ -1187,6 +1194,14 @@ private fun ExoPlayerSurface(
                 }
 
                 override fun selectAudioTrack(index: Int) {
+                    if (exoPlayer.currentTracks.groups.none { it.type == C.TRACK_TYPE_AUDIO }) {
+                        // The media is still loading: select it once its tracks are known.
+                        pendingAudioTrackSelection.clear()
+                        val uniqueId = listedAudioTrackIds.getOrNull(index)
+                            ?.takeIf { id -> listedAudioTrackIds.count { it == id } == 1 }
+                        pendingAudioTrackSelection.add(TrackSelectionSnapshot(C.TRACK_TYPE_AUDIO, index, uniqueId))
+                        return
+                    }
                     exoPlayer.selectTrackByIndex(C.TRACK_TYPE_AUDIO, index)
                 }
 
@@ -2932,12 +2947,12 @@ private data class TrackSelectionSnapshot(
     val trackType: Int,
     val index: Int,
     val id: String?,
-    val language: String?,
-    val label: String?,
-    val sampleMimeType: String?,
-    val codecs: String?,
-    val channelCount: Int,
-    val roleFlags: Int,
+    val language: String? = null,
+    val label: String? = null,
+    val sampleMimeType: String? = null,
+    val codecs: String? = null,
+    val channelCount: Int = Format.NO_VALUE,
+    val roleFlags: Int = 0,
 )
 
 private fun ExoPlayer.captureSelectedTrack(trackType: Int): TrackSelectionSnapshot? {
