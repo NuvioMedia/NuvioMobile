@@ -116,7 +116,13 @@ internal fun StreamInfoOverlay(
                 }
             }
 
-            if (mediaInfo.audioCodec != null || mediaInfo.audioChannels != null || audioTrack?.language != null) {
+            if (
+                mediaInfo.audioCodec != null ||
+                mediaInfo.audioChannels != null ||
+                mediaInfo.audioDecoder != null ||
+                mediaInfo.audioOutputMode != null ||
+                audioTrack?.language != null
+            ) {
                 StreamInfoSection(stringResource(Res.string.stream_info_section_audio)) {
                     StreamInfoRow {
                         StreamInfoItem(stringResource(Res.string.stream_info_codec), mediaInfo.audioCodec)
@@ -132,6 +138,8 @@ internal fun StreamInfoOverlay(
                             stringResource(Res.string.stream_info_language),
                             audioTrack?.language?.takeIf { it.isNotBlank() }?.let { languageLabelForCode(it) },
                         )
+                        StreamInfoItem(stringResource(Res.string.stream_info_decoder), mediaInfo.audioDecoder)
+                        StreamInfoItem(stringResource(Res.string.stream_info_output), mediaInfo.audioOutputMode)
                     }
                 }
             }

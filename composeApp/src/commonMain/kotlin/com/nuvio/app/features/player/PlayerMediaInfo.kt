@@ -9,6 +9,8 @@ data class PlayerMediaInfo(
     val audioCodec: String? = null,
     val audioChannels: Int? = null,
     val audioSampleRate: Int? = null,
+    val audioDecoder: String? = null,
+    val audioOutputMode: String? = null,
     val audioProfiles: List<String> = emptyList(),
     val hdr: List<String> = emptyList(),
     val bitDepth: Int? = null,

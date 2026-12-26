@@ -795,6 +795,48 @@ actual object PlayerSettingsStorage {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(downmixEnabledKey))
     }
 
+    actual fun loadDownmixOnBluetooth(): Boolean? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of("downmix_on_bluetooth")
+        return if (defaults.objectForKey(key) != null) {
+            defaults.boolForKey(key)
+        } else {
+            null
+        }
+    }
+
+    actual fun saveDownmixOnBluetooth(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of("downmix_on_bluetooth"))
+    }
+
+    actual fun loadSpatialAudioMode(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of("spatial_audio_mode"))
+
+    actual fun saveSpatialAudioMode(mode: String) {
+        NSUserDefaults.standardUserDefaults.setObject(mode, forKey = ProfileScopedKey.of("spatial_audio_mode"))
+    }
+
+    actual fun loadUseSystemDolbyDecoders(): Boolean? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of("use_system_dolby_decoders")
+        return if (defaults.objectForKey(key) != null) {
+            defaults.boolForKey(key)
+        } else {
+            null
+        }
+    }
+
+    actual fun saveUseSystemDolbyDecoders(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of("use_system_dolby_decoders"))
+    }
+
+    actual fun loadDolbyDecoderFailurePolicy(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of("dolby_decoder_failure_policy"))
+
+    actual fun saveDolbyDecoderFailurePolicy(policy: String) {
+        NSUserDefaults.standardUserDefaults.setObject(policy, forKey = ProfileScopedKey.of("dolby_decoder_failure_policy"))
+    }
+
     actual fun loadAudioOutputChannels(): String? =
         NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(audioOutputChannelsKey))
 

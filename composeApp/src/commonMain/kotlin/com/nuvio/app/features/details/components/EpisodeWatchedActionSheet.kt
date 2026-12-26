@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +73,7 @@ fun EpisodeWatchedActionSheet(
     hasActiveRewatch: Boolean = false,
     onMarkRewatched: () -> Unit = {},
     onUnmarkRewatched: () -> Unit = {},
+    onDeleteDownload: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
@@ -203,6 +205,17 @@ fun EpisodeWatchedActionSheet(
                                 },
                             )
                         }
+                        if (onDeleteDownload != null) {
+                            NuvioBottomSheetDivider()
+                            NuvioBottomSheetActionRow(
+                                icon = Icons.Rounded.DeleteOutline,
+                                title = stringResource(Res.string.downloads_delete_episode_action),
+                                onClick = {
+                                    onDeleteDownload()
+                                    dismiss()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -219,6 +232,8 @@ fun SeasonWatchedActionSheet(
     onDismiss: () -> Unit,
     onToggleSeasonWatched: () -> Unit,
     onMarkPreviousSeasonsWatched: () -> Unit,
+    downloadedEpisodeCount: Int = 0,
+    onDeleteSeasonDownloads: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
@@ -266,6 +281,19 @@ fun SeasonWatchedActionSheet(
                     title = stringResource(Res.string.episode_mark_previous_seasons_watched),
                     onClick = {
                         onMarkPreviousSeasonsWatched()
+                        coroutineScope.launch {
+                            dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
+                        }
+                    },
+                )
+            }
+            if (downloadedEpisodeCount > 0 && onDeleteSeasonDownloads != null) {
+                NuvioBottomSheetDivider()
+                NuvioBottomSheetActionRow(
+                    icon = Icons.Rounded.DeleteOutline,
+                    title = stringResource(Res.string.downloads_delete_season_action, downloadedEpisodeCount),
+                    onClick = {
+                        onDeleteSeasonDownloads()
                         coroutineScope.launch {
                             dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
                         }

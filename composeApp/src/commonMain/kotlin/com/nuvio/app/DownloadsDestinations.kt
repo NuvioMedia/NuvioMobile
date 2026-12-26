@@ -14,11 +14,13 @@ internal fun DownloadsDestination(
     navController: NuvioNavigator,
     useNativeNavigation: Boolean,
     onOpenDownload: (DownloadItem) -> Unit,
+    onStreamDownload: ((DownloadItem) -> Unit)? = null,
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
     DownloadsScreen(
         onBack = onBack,
         onOpenDownload = onOpenDownload,
+        onStreamDownload = onStreamDownload,
         onOpenDetails = navController::openDownloadDetails,
         onNavigateToShow = if (useNativeNavigation) {
             { showId, title -> navController.navigate(DownloadShowRoute(showId, title)) }
@@ -33,11 +35,13 @@ internal fun DownloadShowDestination(
     route: DownloadShowRoute,
     navController: NuvioNavigator,
     onOpenDownload: (DownloadItem) -> Unit,
+    onStreamDownload: ((DownloadItem) -> Unit)? = null,
 ) {
     val onBack = rememberGuardedPopBackStack(navController, route)
     DownloadsScreen(
         onBack = onBack,
         onOpenDownload = onOpenDownload,
+        onStreamDownload = onStreamDownload,
         onOpenDetails = navController::openDownloadDetails,
         initialShowId = route.showId,
         onBackFromShow = onBack,

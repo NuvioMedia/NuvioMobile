@@ -23,6 +23,8 @@ internal actual object DownloadsPlatformDownloader {
         scheduler(context)
     }
 
+    internal fun contextOrNull(): Context? = appContext
+
     @Synchronized
     internal fun scheduler(context: Context): AndroidDownloadScheduler {
         appContext = context.applicationContext
@@ -70,7 +72,7 @@ internal actual object DownloadsPlatformDownloader {
     }
 
     actual fun removeFile(localFileUri: String?): Boolean {
-        if (localFileUri.isNullOrBlank()) return false
+        if (localFileUri.isNullOrBlank() || localFileUri.startsWith("content://")) return false
         val file = localFileUri.toLocalFileOrNull() ?: return false
         return runCatching { file.delete() }.getOrDefault(false)
     }
@@ -82,6 +84,16 @@ internal actual object DownloadsPlatformDownloader {
     }
 
     actual fun resolveLocalFileUri(localFileUri: String?, destinationFileName: String): String? {
+        if (!localFileUri.isNullOrBlank() && localFileUri.startsWith("content://")) {
+            val context = appContext ?: return localFileUri
+            return runCatching {
+                val uri = android.net.Uri.parse(localFileUri)
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use {
+                    localFileUri
+                }
+            }.getOrNull()
+        }
+
         localFileUri
             ?.toLocalFileOrNull()
             ?.takeIf { it.exists() }

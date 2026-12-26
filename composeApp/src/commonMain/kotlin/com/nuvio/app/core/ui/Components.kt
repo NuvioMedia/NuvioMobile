@@ -35,12 +35,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -143,6 +145,7 @@ fun NuvioScreenHeader(
     modifier: Modifier = Modifier,
     includeStatusBarPadding: Boolean = true,
     topPadding: Dp? = null,
+    titleStyle: TextStyle = MaterialTheme.typography.displayLarge,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -152,14 +155,16 @@ fun NuvioScreenHeader(
         !LocalNativeNavigationBarHidden.current &&
         onBack != null
     if (nativeDetailNavigation) {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(bottom = NuvioTokens.Space.s4),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-            content = actions,
-        )
+        CompositionLocalProvider(LocalContentColor provides tokens.colors.textPrimary) {
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(bottom = NuvioTokens.Space.s4),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
         return
     }
     val resolvedTopPadding = topPadding ?: if (includeStatusBarPadding) statusBarTop else NuvioTokens.Space.none
@@ -177,7 +182,7 @@ fun NuvioScreenHeader(
                 .fillMaxWidth()
                 .padding(top = resolvedTopPadding, bottom = NuvioTokens.Space.s4),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier.weight(1f),
@@ -202,17 +207,21 @@ fun NuvioScreenHeader(
                     Text(
                         text = currentTitle,
                         modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.displayLarge,
+                        style = titleStyle,
                         color = tokens.colors.textPrimary,
                         textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s2),
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions,
-            )
+            CompositionLocalProvider(LocalContentColor provides tokens.colors.textPrimary) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s2),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
         }
     }
 }

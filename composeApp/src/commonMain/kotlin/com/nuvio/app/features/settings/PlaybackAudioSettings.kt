@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,9 +16,11 @@ import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.AudioLanguageOption
 import com.nuvio.app.features.player.AudioOutputChannels
 import com.nuvio.app.features.player.AvailableLanguageOptions
+import com.nuvio.app.features.player.DolbyDecoderFailurePolicy
 import com.nuvio.app.features.player.IosAudioOutputMode
 import com.nuvio.app.features.player.NightMode
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.player.SpatialAudioMode
 import com.nuvio.app.features.player.effectiveDownmixEnabled
 import com.nuvio.app.features.player.languageLabelForCode
 import com.nuvio.app.isIos
@@ -35,6 +38,15 @@ internal fun PlaybackAudioSettings(
     var showIosAudioOutputDialog by remember { mutableStateOf(false) }
     var showDownmixChannelsDialog by remember { mutableStateOf(false) }
     var showNightModeDialog by remember { mutableStateOf(false) }
+    var showSpatialAudioDialog by remember { mutableStateOf(false) }
+    var showDolbyFailurePolicyDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!isIos) {
+            PlayerSettingsRepository.refreshSystemDolbyStatus()
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(if (isTablet) 18.dp else 12.dp)) {
         SettingsSection(
             title = stringResource(Res.string.settings_playback_page_audio),
@@ -93,10 +105,114 @@ internal fun PlaybackAudioSettings(
         }
 
         if (!isIos) {
+            val exoAudioControlsEnabled = !settings.externalPlayerEnabled &&
+                settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv
+            val dolbyStatus = settings.systemDolbyStatus
+
+            SettingsSection(
+                title = stringResource(Res.string.settings_playback_spatial_section),
+                isTablet = isTablet,
+            ) {
+                SettingsGroup(isTablet = isTablet) {
+                    val spatialBaseDesc = stringResource(Res.string.settings_playback_spatial_audio_description)
+                    val spatialStatusSuffix = if (dolbyStatus.isSpatializerSupported) {
+                        stringResource(
+                            if (dolbyStatus.isSpatializerActive) {
+                                Res.string.settings_playback_spatial_audio_active_suffix
+                            } else {
+                                Res.string.settings_playback_spatial_audio_inactive_suffix
+                            },
+                        )
+                    } else {
+                        null
+                    }
+                    val spatialDesc = if (spatialStatusSuffix != null) {
+                        "$spatialBaseDesc $spatialStatusSuffix"
+                    } else {
+                        spatialBaseDesc
+                    }
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.settings_playback_spatial_audio),
+                        description = spatialDesc,
+                        enabled = exoAudioControlsEnabled,
+                        isTablet = isTablet,
+                        trailingContent = {
+                            Text(
+                                text = spatialAudioModeLabel(settings.spatialAudioMode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.nuvio.colors.textSecondary,
+                            )
+                        },
+                        onClick = { showSpatialAudioDialog = true },
+                    )
+
+                    if (settings.spatialAudioMode != SpatialAudioMode.OFF) {
+                        SettingsGroupDivider(isTablet = isTablet)
+                        val dolbyUnsupportedText = stringResource(Res.string.settings_playback_use_system_dolby_unsupported)
+                        val dolbyBaseDesc = stringResource(Res.string.settings_playback_use_system_dolby_description)
+                        val dolbyProblematicNote = stringResource(Res.string.settings_playback_use_system_dolby_problematic_note)
+                        val dolbyAutoDisabledNote = stringResource(Res.string.settings_playback_use_system_dolby_auto_disabled_note)
+                        val dolbyDescription = if (!dolbyStatus.isSupported) {
+                            dolbyUnsupportedText
+                        } else {
+                            buildList {
+                                add(dolbyBaseDesc)
+                                if (dolbyStatus.isKnownProblematicDevice) add(dolbyProblematicNote)
+                                if (
+                                    dolbyStatus.autoDisabledReason != null &&
+                                    settings.dolbyDecoderFailurePolicy == DolbyDecoderFailurePolicy.FALLBACK_TO_FFMPEG
+                                ) {
+                                    add(dolbyAutoDisabledNote)
+                                }
+                            }.joinToString(" ")
+                        }
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_playback_use_system_dolby),
+                            description = dolbyDescription,
+                            checked = dolbyStatus.isSupported && settings.useSystemDolbyDecoders,
+                            enabled = exoAudioControlsEnabled && dolbyStatus.isSupported,
+                            isTablet = isTablet,
+                            onCheckedChange = PlayerSettingsRepository::setUseSystemDolbyDecoders,
+                        )
+
+                        if (dolbyStatus.isSupported && settings.useSystemDolbyDecoders) {
+                            SettingsGroupDivider(isTablet = isTablet)
+                            SettingsNavigationRow(
+                                title = stringResource(Res.string.settings_playback_dolby_failure_policy),
+                                description = stringResource(Res.string.settings_playback_dolby_failure_policy_description),
+                                enabled = exoAudioControlsEnabled,
+                                isTablet = isTablet,
+                                trailingContent = {
+                                    Text(
+                                        text = dolbyFailurePolicyLabel(settings.dolbyDecoderFailurePolicy),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.nuvio.colors.textSecondary,
+                                    )
+                                },
+                                onClick = { showDolbyFailurePolicyDialog = true },
+                            )
+
+                            val failReason = dolbyStatus.autoDisabledReason
+                            if (failReason != null) {
+                                SettingsGroupDivider(isTablet = isTablet)
+                                SettingsNavigationRow(
+                                    title = stringResource(Res.string.settings_playback_dolby_reset_status),
+                                    description = stringResource(
+                                        Res.string.settings_playback_dolby_reset_status_description,
+                                        failReason,
+                                    ),
+                                    enabled = exoAudioControlsEnabled,
+                                    isTablet = isTablet,
+                                    onClick = PlayerSettingsRepository::resetDolbyDecoderFailure,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // The downmix runs in the app's FFmpeg decoder, which ExoPlayer only prefers with that decoder priority.
-            val downmixAvailable = !settings.externalPlayerEnabled &&
-                settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv &&
-                settings.decoderPriority == 2
+            val downmixAvailable = exoAudioControlsEnabled && settings.decoderPriority == 2
             SettingsSection(
                 title = stringResource(Res.string.settings_playback_downmix_section),
                 isTablet = isTablet,
@@ -225,6 +341,49 @@ internal fun PlaybackAudioSettings(
         )
     }
 
+    if (showSpatialAudioDialog) {
+        SettingsChoiceDialog(
+            title = stringResource(Res.string.settings_playback_spatial_audio),
+            options = SpatialAudioMode.entries,
+            selected = settings.spatialAudioMode,
+            label = { spatialAudioModeLabel(it) },
+            description = {
+                when (it) {
+                    SpatialAudioMode.AUTO -> stringResource(Res.string.settings_playback_spatial_mode_auto_desc)
+                    SpatialAudioMode.ON -> stringResource(Res.string.settings_playback_spatial_mode_on_desc)
+                    SpatialAudioMode.OFF -> stringResource(Res.string.settings_playback_spatial_mode_off_desc)
+                }
+            },
+            onSelect = {
+                PlayerSettingsRepository.setSpatialAudioMode(it)
+                showSpatialAudioDialog = false
+            },
+            onDismiss = { showSpatialAudioDialog = false },
+        )
+    }
+
+    if (showDolbyFailurePolicyDialog) {
+        SettingsChoiceDialog(
+            title = stringResource(Res.string.settings_playback_dolby_failure_policy),
+            options = DolbyDecoderFailurePolicy.entries,
+            selected = settings.dolbyDecoderFailurePolicy,
+            label = { dolbyFailurePolicyLabel(it) },
+            description = {
+                when (it) {
+                    DolbyDecoderFailurePolicy.FALLBACK_TO_FFMPEG ->
+                        stringResource(Res.string.settings_playback_dolby_failure_fallback_desc)
+                    DolbyDecoderFailurePolicy.KEEP_TRYING ->
+                        stringResource(Res.string.settings_playback_dolby_failure_keep_trying_desc)
+                }
+            },
+            onSelect = {
+                PlayerSettingsRepository.setDolbyDecoderFailurePolicy(it)
+                showDolbyFailurePolicyDialog = false
+            },
+            onDismiss = { showDolbyFailurePolicyDialog = false },
+        )
+    }
+
     if (showIosAudioOutputDialog) {
         SettingsChoiceDialog(
             title = stringResource(Res.string.settings_playback_ios_audio_output_dialog),
@@ -245,6 +404,19 @@ internal fun PlaybackAudioSettings(
             onDismiss = { showIosAudioOutputDialog = false },
         )
     }
+}
+
+@Composable
+private fun spatialAudioModeLabel(mode: SpatialAudioMode): String = when (mode) {
+    SpatialAudioMode.AUTO -> stringResource(Res.string.settings_playback_spatial_mode_auto)
+    SpatialAudioMode.ON -> stringResource(Res.string.settings_playback_spatial_mode_on)
+    SpatialAudioMode.OFF -> stringResource(Res.string.settings_playback_spatial_mode_off)
+}
+
+@Composable
+private fun dolbyFailurePolicyLabel(policy: DolbyDecoderFailurePolicy): String = when (policy) {
+    DolbyDecoderFailurePolicy.FALLBACK_TO_FFMPEG -> stringResource(Res.string.settings_playback_dolby_failure_fallback)
+    DolbyDecoderFailurePolicy.KEEP_TRYING -> stringResource(Res.string.settings_playback_dolby_failure_keep_trying)
 }
 
 @Composable
