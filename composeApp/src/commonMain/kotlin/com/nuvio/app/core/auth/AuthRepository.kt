@@ -125,26 +125,39 @@ object AuthRepository {
         )
     }
 
-    suspend fun signUpWithEmail(email: String, password: String): Result<Unit> = runCatching {
+    suspend fun signUpWithEmail(email: String, password: String): Result<Unit> {
         _error.value = null
-        SupabaseProvider.client.auth.signUpWith(Email) {
-            this.email = email
-            this.password = password
+        val normalizedEmail = email.trim().lowercase()
+        return runCatching {
+            val user = SupabaseProvider.client.auth.signUpWith(Email) {
+                this.email = normalizedEmail
+                this.password = password
+            }
+            if (user != null && user.identities.isNullOrEmpty()) {
+                val message = getString(Res.string.auth_email_already_registered)
+                _error.value = message
+                return Result.failure(IllegalStateException(message))
+            }
+            if (SupabaseProvider.client.auth.currentSessionOrNull() == null) {
+                _error.value = getString(Res.string.auth_check_email_confirmation)
+            }
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            log.e(e) { "Email sign-up failed" }
+            _error.value = e.safeAuthErrorDescription()
+                ?: getString(Res.string.auth_sign_up_failed)
         }
-        Unit
-    }.onFailure { e ->
-        log.e(e) { "Email sign-up failed" }
-        _error.value = e.safeAuthErrorDescription()
-            ?: getString(Res.string.auth_sign_up_failed)
     }
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = runCatching {
         _error.value = null
+        val normalizedEmail = email.trim().lowercase()
         SupabaseProvider.client.auth.signInWith(Email) {
-            this.email = email
+            this.email = normalizedEmail
             this.password = password
         }
     }.onFailure { e ->
+        if (e is CancellationException) throw e
         log.e(e) { "Email sign-in failed" }
         _error.value = e.safeAuthErrorDescription()
             ?: getString(Res.string.auth_sign_in_failed)
