@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import GoogleCast
 import AVFoundation
 import Metal
 import Libmpv
@@ -52,10 +53,32 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         }
     }
 
-    func play() { playerVC?.playPlayback() }
-    func pause() { playerVC?.pausePlayback() }
-    func seekTo(positionMs: Int64) { playerVC?.seekToMs(positionMs) }
-    func seekBy(offsetMs: Int64) { playerVC?.seekByMs(offsetMs) }
+    func showCastDialog() {
+        guard let playerVC else { return }
+        playerVC.cast.present(source: playerVC.castSource)
+    }
+
+    func play() {
+        if let remote = playerVC?.cast.remote { remote.play() }
+        else { playerVC?.playPlayback() }
+    }
+
+    func pause() {
+        if let remote = playerVC?.cast.remote { remote.pause() }
+        else { playerVC?.pausePlayback() }
+    }
+
+    func seekTo(positionMs: Int64) {
+        guard let playerVC else { return }
+        if playerVC.cast.remote != nil { playerVC.cast.seek(to: positionMs) }
+        else { playerVC.seekToMs(positionMs) }
+    }
+
+    func seekBy(offsetMs: Int64) {
+        if let position = playerVC?.cast.positionMs { seekTo(positionMs: position + offsetMs) }
+        else { playerVC?.seekByMs(offsetMs) }
+    }
+
     func setSystemControlHandler(handler: PlayerSystemControlHandler?) {
         if let handler {
             ensurePlayerViewController().systemControlHandler = handler
@@ -217,10 +240,13 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     // State - refreshes position from mpv on each call (polled from Kotlin every 250ms)
     func getIsLoading() -> Bool { playerVC?.refreshPlaybackState(); return playerVC?.isPlayerLoading ?? true }
     func getIsOpening() -> Bool { !(playerVC?.isFileLoaded ?? false) }
-    func getIsPlaying() -> Bool { return playerVC?.isPlayerPlaying ?? false }
+    func getIsPlaying() -> Bool {
+        if let remote = playerVC?.cast.remote { return remote.mediaStatus?.playerState == .playing }
+        return playerVC?.isPlayerPlaying ?? false
+    }
     func getIsEnded() -> Bool { return playerVC?.isPlayerEnded ?? false }
     func getDurationMs() -> Int64 { return playerVC?.durationMs ?? 0 }
-    func getPositionMs() -> Int64 { return playerVC?.positionMs ?? 0 }
+    func getPositionMs() -> Int64 { playerVC?.cast.positionMs ?? playerVC?.positionMs ?? 0 }
     func getBufferedMs() -> Int64 { return playerVC?.bufferedMs ?? 0 }
     func getPlaybackSpeed() -> Float { playerVC?.currentSpeed ?? 1.0 }
     func getErrorMessage() -> String { playerVC?.currentErrorMessage ?? "" }
@@ -321,6 +347,9 @@ final class MPVPlayerViewController: UIViewController {
     private var pendingLoadRetryWorkItem: DispatchWorkItem?
     private var mpv: OpaquePointer?
     private var cachedNowPlayingMetadata: CachedNowPlayingMetadata?
+    fileprivate lazy var cast = CastPlayback(player: self)
+    fileprivate var castSource: CastSource?
+    var castTitle: String { cachedNowPlayingMetadata?.title ?? "Nuvio" }
     private lazy var nowPlayingController = PlayerNowPlayingController(owner: self)
     private lazy var audioSessionController: PlayerAudioSessionController = {
         let controller = PlayerAudioSessionController()
@@ -678,6 +707,9 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     private func queueLoad(_ request: PendingLoadRequest) {
+        cast.reset()
+        castSource = CastSource(request.urlString, audio: request.audioUrl,
+                                headers: request.requestHeaders, options: request.lavfOptions)
         pendingLoadRequest = request
         attemptStartPendingLoad()
     }
@@ -1084,6 +1116,8 @@ final class MPVPlayerViewController: UIViewController {
     }
 
     func destroyPlayer() {
+        cast.reset()
+        castSource = nil
         pictureInPictureController?.invalidate()
         pictureInPictureController = nil
         NotificationCenter.default.removeObserver(self)
@@ -1582,6 +1616,7 @@ final class MPVPlayerBridgeCreator: NSObject, NuvioPlayerBridgeCreator {
 
 enum NuvioPlayerRegistration {
     static func register() {
+        CastPlayback.configure()
         NuvioPlayerBridgeFactory.shared.registerFactory(creator: MPVPlayerBridgeCreator())
     }
 }

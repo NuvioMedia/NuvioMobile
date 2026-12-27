@@ -17,6 +17,7 @@ interface NuvioPlayerBridge {
         // libmpv `demuxer-lavf-o` value (ClearKey keys), empty to clear it.
         lavfOptions: String? = null
     )
+    fun showCastDialog()
     fun play()
     fun pause()
     fun seekTo(positionMs: Long)
