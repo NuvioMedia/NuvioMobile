@@ -82,6 +82,41 @@ class GeminiSubtitleEditorTest {
             }
         }
     }
+
+    @Test fun preservesTinySafetyBlockedSliceAndSkipsThoughtParts() = runBlocking {
+        var calls = 0
+        val result = editor.translate("fake", send = {
+            if (calls++ == 0) {
+                buildJsonObject {
+                    putJsonArray("candidates") {
+                        addJsonObject {
+                            put("finishReason", "STOP")
+                            putJsonObject("content") {
+                                putJsonArray("parts") {
+                                    addJsonObject { put("thought", true); put("text", "thinking...") }
+                                    addJsonObject {
+                                        put("text", buildJsonArray {
+                                            (0..79).forEach { id -> addJsonObject { put("id", id); put("text", "جملة $id") } }
+                                        }.toString())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }.toString()
+            } else {
+                buildJsonObject {
+                    putJsonArray("candidates") { addJsonObject { put("finishReason", "SAFETY") } }
+                }.toString()
+            }
+        }) {}
+        val parsed = PlayerSubtitleCueParser.parse(result, "test.srt")
+        assertEquals(81, parsed.size)
+        assertEquals("Line 80", parsed.last().text)
+        assertTrue("EditorHttpException" in EditorHttpException(403, "PERMISSION_DENIED").let { it.message.orEmpty() }.let {
+            assertEquals("Gemini HTTP 403: PERMISSION_DENIED", it); "EditorHttpException"
+        })
+    }
 }
 
 class EditorArchiveTest {
@@ -121,5 +156,29 @@ class EditorArchiveTest {
         assertEquals(2, readEditorResults(osJunkZip, "A.zip").size)
         assertFails { readEditorResults(bundle("A.srt"), "A.zip") }
         assertFails { readEditorResults(bundle("B.exe"), "A.zip") }
+    }
+
+    @Test fun readsMultiEpisodeTxtBundleAndBenignSrtTags() {
+        val txtBundle = """
+            === FILE: Show - S01E01.ar.srt ===
+            1
+            00:00:00,999 --> 00:00:02,245
+            <i>أهلًا</i>
+            سطر ثانٍ
+            سطر ثالث
+            === END FILE ===
+
+            === FILE: Show - S01E02.ar.srt ===
+            ```srt
+            1
+            00:00:00,999 --> 00:00:02,245
+            مرحبًا
+            ```
+            === END FILE ===
+        """.trimIndent()
+        val parsed = readEditorResults(txtBundle.byteInputStream(), "season.txt")
+        assertEquals(2, parsed.size)
+        assertTrue("<i>أهلًا</i>" in parsed.getValue("Show - S01E01.ar.srt"))
+        assertFalse("```" in parsed.getValue("Show - S01E02.ar.srt"))
     }
 }

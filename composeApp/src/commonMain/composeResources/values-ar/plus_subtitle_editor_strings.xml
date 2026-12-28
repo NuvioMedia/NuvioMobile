@@ -17,4 +17,8 @@
     <string name="editor_done">تم حفظ</string>
     <string name="editor_ready">جُهّز للمشاركة</string>
     <string name="editor_terms">قاموس العمل · اختياري، يُحفظ ويُشارك</string>
+    <string name="editor_import_file">استيراد النتيجة (.srt / .zip / .txt)</string>
+    <string name="editor_season_bundle_hint">مشاركة الموسم مع Gemini ترسل حزمة .txt موحّدة لتفادي خطأ ZIP، ويمكنك استيراد الملف الناتج من هنا مباشرة.</string>
+    <string name="editor_skipped_count">تم تخطي: %1$d</string>
+    <string name="editor_failed_episodes">فشل: %1$s</string>
 </resources>

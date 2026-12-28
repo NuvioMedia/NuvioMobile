@@ -1,11 +1,13 @@
 package com.nuvio.app.features.player
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.*
@@ -26,6 +28,69 @@ internal fun offerEditorResult(intent: Intent, ownPackage: String): Boolean {
     if (uri.scheme != "content" || uri.authority.orEmpty().substringAfterLast('@').startsWith(ownPackage)) return false
     offered = uri
     return true
+}
+
+internal suspend fun importEditorResultUri(
+    context: Context,
+    uri: Uri,
+    profile: Int,
+    items: List<DownloadItem>,
+    isStillCurrent: () -> Boolean,
+): Int {
+    DeviceSubtitleStorage.initialize(context.applicationContext)
+    val store = DeviceSubtitleStorage.requireStore()
+    val epoch = store.generation(profile)
+    fun current() = isStillCurrent() && profile == ProfileRepository.activeProfileId && epoch == store.generation(profile)
+    check(current())
+    val episodeCodePattern = Regex("""S\d{2}E\d{2}""", RegexOption.IGNORE_CASE)
+    val matches = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "subtitle.srt"
+        val data = requireNotNull(resolver.openInputStream(uri)).use { readEditorResults(it, name) }
+        val allTargets = items.map { it to LocalSubtitleTarget(profile, it.parentMetaId, it.videoId) }
+            .distinctBy { it.second }
+        data.map { (file, text) ->
+            val clock = PlayerSubtitleCueParser.parse(text, file).clockId()
+            val exact = allTargets.filter { (item, target) ->
+                item.resultName == file && store.matchesEditor(target, clock)
+            }
+            val matched = if (exact.isNotEmpty()) {
+                exact.single()
+            } else {
+                val clockMatches = allTargets.filter { (_, target) -> store.matchesEditor(target, clock) }
+                val code = episodeCodePattern.find(file)?.value
+                val hinted = if (code != null && clockMatches.size > 1) {
+                    clockMatches.filter { (item, _) -> item.resultName.contains(code, ignoreCase = true) }
+                } else {
+                    clockMatches
+                }
+                hinted.single()
+            }
+            Triple(matched.second, matched.first.resultName, text)
+        }.also { rows ->
+            require(rows.map { it.first.parentMetaId }.distinct().size == 1)
+            require(rows.distinctBy { it.first }.size == rows.size)
+        }
+    }
+    var saved = 0
+    for ((target, name, text) in matches) {
+        currentCoroutineContext().ensureActive()
+        check(current())
+        val old = target.devicePreference()?.addonSubtitleUrl
+        val url = withContext(Dispatchers.IO) {
+            val clock = PlayerSubtitleCueParser.parse(text, name).clockId()
+            check(store.matchesEditor(target, clock))
+            store.save(target, text, "srt", epoch, old, name)
+        }
+        check(current())
+        val copy = PickedLocalSubtitle(url, name)
+        target.activateEditorCopy(copy)
+        saved++
+        withContext(Dispatchers.IO) { store.markEditor(target, epoch, null) }
+        editorApplied.emit(target to copy)
+    }
+    return saved
 }
 
 @Composable
@@ -50,52 +115,19 @@ internal actual fun EditorReturnHost(profile: Int) {
             if (status.isEmpty()) Button(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
-                    var saved = 0
                     try {
-                        DeviceSubtitleStorage.initialize(context.applicationContext)
-                        val store = DeviceSubtitleStorage.requireStore()
-                        val epoch = store.generation(profile)
-                        fun current() = offered == uri && profile == ProfileRepository.activeProfileId &&
-                            epoch == store.generation(profile)
-                        check(current())
-                        val matches = withContext(Dispatchers.IO) {
-                            val resolver = context.contentResolver
-                            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                                ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: error("Missing name")
-                            val data = requireNotNull(resolver.openInputStream(uri)).use { readEditorResults(it, name) }
-                            data.map { (file, text) ->
-                                val clock = PlayerSubtitleCueParser.parse(text, file).clockId()
-                                val target = items.filter { it.resultName == file }
-                                    .map { LocalSubtitleTarget(profile, it.parentMetaId, it.videoId) }
-                                    .distinct()
-                                    .single { store.matchesEditor(it, clock) }
-                                Triple(target, file, text)
-                            }.also { rows ->
-                                require(rows.map { it.first.parentMetaId }.distinct().size == 1)
-                                require(rows.distinctBy { it.first }.size == rows.size)
-                            }
-                        }
-                        for ((target, name, text) in matches) {
-                            ensureActive()
-                            check(current())
-                            val old = target.devicePreference()?.addonSubtitleUrl
-                            val url = withContext(Dispatchers.IO) {
-                                val clock = PlayerSubtitleCueParser.parse(text, name).clockId()
-                                check(store.matchesEditor(target, clock))
-                                store.save(target, text, "srt", epoch, old, name)
-                            }
-                            check(current())
-                            val copy = PickedLocalSubtitle(url, name)
-                            target.activateEditorCopy(copy)
-                            saved++
-                            withContext(Dispatchers.IO) { store.markEditor(target, epoch, null) }
-                            editorApplied.emit(target to copy)
-                        }
+                        val saved = importEditorResultUri(
+                            context = context,
+                            uri = uri,
+                            profile = profile,
+                            items = items,
+                            isStillCurrent = { offered == uri },
+                        )
                         status = "$done $saved"
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
-                        status = "$failure\n$done $saved"
+                        status = failure
                     } finally { busy = false }
                 }
             }) { Text(apply) }

@@ -17,4 +17,8 @@
     <string name="editor_done">Saved</string>
     <string name="editor_ready">Prepared for sharing</string>
     <string name="editor_terms">Work glossary · optional, saved and shared</string>
+    <string name="editor_import_file">Import result (.srt / .zip / .txt)</string>
+    <string name="editor_season_bundle_hint">Whole-season shares send a unified .txt package to Gemini for compatibility, and .zip to other apps.</string>
+    <string name="editor_skipped_count">Skipped: %1$d</string>
+    <string name="editor_failed_episodes">Failed: %1$s</string>
 </resources>

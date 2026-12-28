@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import android.content.Context
+import android.net.Uri
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.downloads.*
 import com.nuvio.app.features.streams.StreamSubtitle
@@ -31,13 +33,18 @@ internal suspend fun DownloadItem.originalCode(): String? = optionalReference {
 }
 
 internal suspend fun DownloadItem.prepareEditor(
-    target: LocalSubtitleTarget, selected: String?, original: String?, online: Boolean, terms: String,
+    target: LocalSubtitleTarget,
+    selected: String?,
+    original: String?,
+    online: Boolean,
+    terms: String,
+    context: Context? = null,
 ): SubtitleEditor? {
     val tracks = mutableListOf<EditorTrack>()
     var budget = 4_000_000
     val languages = listOfNotNull(original, "ar", "en").distinct()
     fun add(language: String, body: String, name: String) {
-        val cues = PlayerSubtitleCueParser.parse(body, name).sortedBy { it.startTimeMs }
+        val cues = sanitizeEditorCues(PlayerSubtitleCueParser.parse(body, name))
         if (validEditorCues(cues) && tracks.none { it.cues == cues }) {
             tracks += EditorTrack(language, cues)
             budget -= body.encodeToByteArray().size
@@ -77,8 +84,16 @@ internal suspend fun DownloadItem.prepareEditor(
         if (!isPreferred && code != null && count(code) >= (if (code == "ar") 3 else 2)) continue
         if (!isPreferred && code == null && tracks.size >= 4) continue
         optionalReference {
-            val file = File(URI(track.url))
-            if (file.length() in 1L..minOf(1_000_000, budget).toLong()) add(track.language, file.readText(), file.name)
+            val limit = minOf(1_000_000, budget).toLong()
+            if (track.url.startsWith("content://", ignoreCase = true) && context != null) {
+                context.contentResolver.openInputStream(Uri.parse(track.url))?.use { stream ->
+                    val bytes = stream.readBoundedBytes(limit.toInt()) ?: return@optionalReference
+                    add(track.language, bytes.decodeToString(), track.display.ifBlank { "sub.srt" })
+                }
+            } else {
+                val file = File(URI(track.url))
+                if (file.length() in 1L..limit) add(track.language, file.readText(), file.name)
+            }
         }
     }
     val missing = languages.filter { count(it) == 0 }
@@ -105,4 +120,16 @@ internal suspend fun DownloadItem.prepareEditor(
     }
     if (tracks.isEmpty()) return null
     return SubtitleEditor(resultName.removeSuffix(".ar.srt"), tracks, original, terms)
+}
+
+private fun java.io.InputStream.readBoundedBytes(maxBytes: Int): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (true) {
+        val n = read(buf)
+        if (n < 0) break
+        if (out.size() + n > maxBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray().takeIf { it.isNotEmpty() }
 }

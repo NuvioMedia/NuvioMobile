@@ -12,10 +12,31 @@ internal const val editorPrompt = """أنت مترجم سمعي بصري ومح�
 سطر أو سطران، لكل متحدث سطر. استهدف ٤٢ محرفًا للسطر و١٢–١٧ محرفًا للثانية وأبطأ للأطفال دون التضحية بالمعنى. اقسم عند حدود العبارة ولا تفصل الاسم ولقبه أو الرقم ووحدته. دقق الإملاء والنحو والترقيم العربي واتجاه النص المختلط دون عكس أو وسوم أو محارف خفية زائدة.
 راجع التغييرات مجددًا مقابل المصدر ثم اقرأ النتيجة كمشاهد عربي. تحقق من ترابط الأسئلة والأجوبة والاتساق والاكتمال. لا تضع تقريرًا أو ملاحظات في الترجمة."""
 
+internal fun sanitizeEditorCues(cues: List<SubtitleSyncCue>): List<SubtitleSyncCue> =
+    cues.mapNotNull { cue ->
+        val cleaned = cue.text.replace("\r\n", "\n").trim().take(1024)
+        if (cue.startTimeMs < 0L || cleaned.isEmpty()) null
+        else {
+            val end = maxOf(cue.endTimeMs, cue.startTimeMs + 1L).coerceAtMost(359999999L)
+            if (end <= cue.startTimeMs) null else cue.copy(endTimeMs = end, text = cleaned)
+        }
+    }.sortedBy { it.startTimeMs }.take(6000)
+
 internal fun validEditorCues(cues: List<SubtitleSyncCue>) = cues.isNotEmpty() && cues.size <= 6000 &&
             cues.all { it.startTimeMs >= 0 && it.endTimeMs in (it.startTimeMs + 1)..359999999L &&
                 it.text.isNotBlank() && it.text.length <= 1024 } &&
             cues.zipWithNext().all { (a, b) -> a.startTimeMs <= b.startTimeMs }
+
+internal fun seasonChatHeader(): String = """$editorPrompt
+تعليمات إخراج الموسم الكامل:
+كل حلقة أدناه تبدأ بعنوان `=== EPISODE ... ===` وتحتوي كائن JSON فيه `output` و`input`.
+وحّد أسماء الشخصيات والألقاب والمصطلحات والأسلوب عبر جميع الحلقات.
+أعد النتيجة بأحد الشكلين التاليين (بدون شرح إضافي):
+1) ملف ZIP واحد يحتوي ملفات `.srt` فقط بالأسماء المحددة في `output` لكل حلقة.
+2) أو ملف `.txt` واحد يضم كل الحلقات بالصيغة الحرفية التالية:
+=== FILE: <output> ===
+<محتوى SRT الكامل بترميز UTF-8 وتوقيت المسار الأول حرفياً>
+=== END FILE ==="""
 
 internal class SubtitleEditor(private val title: String, tracks: List<EditorTrack>, private val original: String? = null, private val terms: String = "") {
     private val sources = tracks.filter { validEditorCues(it.cues) }.distinctBy { it.cues }
@@ -44,9 +65,12 @@ internal class SubtitleEditor(private val title: String, tracks: List<EditorTrac
         }
     }
 
+    fun episodeChatPayload(output: String = "Nuvio.ar.srt") =
+        buildJsonObject { put("output", output); put("input", data(timeline.indices)) }.toString()
+
     fun chat(output: String = "Nuvio.ar.srt") = """$editorPrompt
 كل مقطع بالترتيب رقم داخلي ثم بداية ثم نهاية ثم نص. أعد ملفاً واحداً قابلاً للتنزيل بالاسم الوارد في output بترميز UTF-8 وترقيم يبدأ من 1. حافظ حرفياً على توقيت وعدد مقاطع المسار الأول. تحقق من اكتمال آخر مقطع قبل تسليم الملف دون شرح.
-${buildJsonObject { put("output", output); put("input", data(timeline.indices)) }}"""
+${episodeChatPayload(output)}"""
 
     fun batch(range: IntRange, previous: List<String>) = buildJsonObject {
         put("referenceOnlyPreviousArabic", JsonArray(previous.takeLast(12).map { JsonPrimitive(it) }))
@@ -61,17 +85,16 @@ ${buildJsonObject { put("output", output); put("input", data(timeline.indices)) 
             require(item.getValue("id").jsonPrimitive.int == range.first + offset)
             val value = item.getValue("text").jsonPrimitive
             require(value.isString)
-            value.content.trim().also { text ->
-                require(text.length in 1..240 && text.lines().size <= 2 && text.lines().none { it.isBlank() })
+            value.content.replace("\r\n", "\n").trim().also { text ->
+                require(text.length in 1..360 && text.lines().size <= 3 && text.lines().none { it.isBlank() })
                 require(text.none { (it.isISOControl() && it != '\n') || it in "<>{}" } && "-->" !in text)
             }
-        }.also { lines ->
-            require(lines.any { line -> line.any { it in 'ء'..'ي' } })
         }
     }
 
     fun render(lines: List<String>): String {
         require(lines.size == timeline.size)
+        require(lines.any { line -> line.any { it in 'ء'..'ي' } })
         val srt = timeline.mapIndexed { id, cue ->
             "${id + 1}\n${stamp(cue.startTimeMs)} --> ${stamp(cue.endTimeMs)}\n${lines[id]}\n"
         }.joinToString("\n")

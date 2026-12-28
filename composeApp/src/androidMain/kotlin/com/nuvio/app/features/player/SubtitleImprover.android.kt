@@ -3,15 +3,27 @@ package com.nuvio.app.features.player
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -19,12 +31,11 @@ import kotlinx.coroutines.*
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
-
-import com.nuvio.app.features.downloads.DownloadItem
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.Alignment
+
+private const val CHATGPT_PACKAGE = "com.openai.chatgpt"
+private const val GEMINI_PACKAGE = "com.google.android.apps.bard"
 
 @Composable
 internal actual fun PlayerScreenRuntime.rememberSubtitleImprover(): (() -> Unit)? {
@@ -53,7 +64,10 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
     val target = video.target
     val profile = target.profileId
     val scope = rememberCoroutineScope()
-    val all = DownloadsRepository.uiState.collectAsState().value.items
+    val all = remember {
+        DownloadsRepository.ensureLoaded()
+        DownloadsRepository.uiState
+    }.collectAsState().value.items
     val candidates = all.filter { it.isPlayable && it.parentMetaId == target.parentMetaId }
     val single = candidates.firstOrNull { it.videoId == target.videoId && (source == null || it.localFileUri == source) }
     val season = candidates.filter { it.isEpisode && it.seasonNumber == video.season }
@@ -76,6 +90,7 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
     val missing = stringResource(Res.string.editor_missing)
     val done = stringResource(Res.string.editor_done)
     val shared = stringResource(Res.string.editor_ready)
+    val mismatchText = stringResource(Res.string.editor_mismatch)
     val files = if (whole) season else listOfNotNull(single)
     val selected = player?.selectedAddonSubtitle?.url
     val store = DeviceSubtitleStorage.requireStore()
@@ -85,6 +100,32 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
     fun current() = ProfileRepository.activeProfileId == profile && epoch == store.generation(profile) &&
         (player == null || player.localSubtitleTarget == target)
 
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null || job != null) return@rememberLauncherForActivityResult
+        result = ""
+        paused = false
+        job = scope.launch {
+            try {
+                progress = "…"
+                val saved = importEditorResultUri(
+                    context = context,
+                    uri = uri,
+                    profile = profile,
+                    items = all.filter { it.isPlayable },
+                    isStillCurrent = { current() },
+                )
+                result = "$done $saved"
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                result = mismatchText
+            } finally {
+                progress = ""
+                job = null
+            }
+        }
+    }
+
     fun start(destination: String?) {
         if (job != null || !current() || files.isEmpty()) return
         val glossary = terms ?: return
@@ -93,86 +134,152 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
         paused = false
         job = scope.launch {
             var completed = 0
+            var skippedCount = 0
+            val failedEpisodes = mutableListOf<String>()
+            var lastErrorDetail = ""
             var archive: File? = null
             try {
-                require(files.size <= 100 && files.distinctBy { it.resultName }.size == files.size)
-                progress = "0 / ${files.size}"
+                val cappedFiles = files.take(100)
+                val usedNames = mutableSetOf<String>()
+                val resolvedNames = cappedFiles.associate { item ->
+                    var candidateName = item.resultName
+                    if (!usedNames.add(candidateName)) {
+                        val suffix = item.videoId.filter { it.isLetterOrDigit() }.takeLast(6).ifBlank { usedNames.size.toString() }
+                        candidateName = candidateName.removeSuffix(".ar.srt") + " ($suffix).ar.srt"
+                        usedNames.add(candidateName)
+                    }
+                    item.id to candidateName
+                }
+                progress = "0 / ${cappedFiles.size}"
                 withContext(Dispatchers.IO) { store.saveEditorTerms(target, epoch, glossary) }
-                val original = if (online) withContext(Dispatchers.IO) { files.first().originalCode() } else null
+                val original = if (online) withContext(Dispatchers.IO) { cappedFiles.first().originalCode() } else null
                 val folder = File(context.cacheDir, "subtitles/editor")
-                val pack = whole && destination != null
+                // Google Gemini Android app rejects application/zip shares ("Something went wrong"),
+                // so whole-season shares to Gemini (or apps without ZIP support) pack a single .txt bundle.
+                val sendZip = whole && destination != null && destination != GEMINI_PACKAGE &&
+                    (destination.isEmpty() || canPackageHandleMime(context, destination, "application/zip"))
+                val sendSeasonTxt = whole && destination != null && !sendZip
                 val outgoing = if (destination != null) withContext(Dispatchers.IO) {
                     folder.mkdirs()
                     folder.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(2).forEach { it.delete() }
-                    File.createTempFile("Edit-", if (pack) ".zip" else ".txt", folder)
+                    File.createTempFile("Edit-", if (sendZip) ".zip" else ".txt", folder)
                 } else null
                 archive = outgoing
                 val tickets = mutableMapOf<LocalSubtitleTarget, String>()
                 var size = 0L
-                val output = if (pack) ZipOutputStream(requireNotNull(outgoing).outputStream().buffered()) else null
+                val textBundleBuilder = if (sendSeasonTxt) StringBuilder(seasonChatHeader()).append("\n\n") else null
+                val output = if (sendZip) ZipOutputStream(requireNotNull(outgoing).outputStream().buffered()) else null
                 output.use { zip ->
-                    for ((index, item) in files.withIndex()) {
+                    for ((index, item) in cappedFiles.withIndex()) {
                         ensureActive()
                         while (paused) delay(250)
                         check(current())
                         val key = LocalSubtitleTarget(profile, item.parentMetaId, item.videoId)
-                        val name = item.resultName
+                        val name = resolvedNames.getValue(item.id)
+                        val epCode = episodeShortLabel(item, index)
                         val prior = key.devicePreference()?.addonSubtitleUrl
-                        progress = "${index + 1} / ${files.size} · $name"
+                        progress = "${index + 1} / ${cappedFiles.size} · $name"
                         if (whole && skip && withContext(Dispatchers.IO) { store.copies(key).any { it.fileName == name } }) {
+                            skippedCount++
                             continue
                         }
                         val editor = withContext(Dispatchers.IO) {
-                            item.prepareEditor(key, selected.takeIf { key == target }, original, online, glossary)
-                        } ?: continue
+                            item.prepareEditor(key, selected.takeIf { key == target }, original, online, glossary, context)
+                        }
+                        if (editor == null) {
+                            failedEpisodes += epCode
+                            continue
+                        }
                         check(current())
                         if (outgoing != null) {
                             withContext(Dispatchers.IO) {
-                                val bytes = editor.chat(name).encodeToByteArray()
+                                val chunk = when {
+                                    sendSeasonTxt -> "=== EPISODE ${index + 1}/${cappedFiles.size}: $name ===\n${editor.episodeChatPayload(name)}\n\n"
+                                    else -> editor.chat(name)
+                                }
+                                val bytes = chunk.encodeToByteArray()
                                 size += bytes.size
                                 require(size <= 64_000_000)
-                                if (zip == null) outgoing.writeBytes(bytes) else {
-                                    zip.putNextEntry(ZipEntry(name.removeSuffix(".srt") + ".txt"))
-                                    zip.write(bytes)
-                                    zip.closeEntry()
+                                when {
+                                    zip != null -> {
+                                        zip.putNextEntry(ZipEntry(name.removeSuffix(".srt") + ".txt"))
+                                        zip.write(bytes)
+                                        zip.closeEntry()
+                                    }
+                                    textBundleBuilder != null -> textBundleBuilder.append(chunk)
+                                    else -> outgoing.writeBytes(bytes)
                                 }
                                 tickets[key] = editor.timeline.clockId()
                             }
+                            completed++
                         } else {
-                            val srt = withContext(Dispatchers.Default) {
-                                editor.translate(token) { count ->
-                                    withContext(Dispatchers.Main) {
-                                        check(current())
-                                        progress = "${index + 1} / ${files.size} · $name\n$count / ${editor.timeline.size}"
-                                        while (paused) delay(250)
+                            try {
+                                val srt = withContext(Dispatchers.Default) {
+                                    editor.translate(token) { count ->
+                                        withContext(Dispatchers.Main) {
+                                            check(current())
+                                            progress = "${index + 1} / ${cappedFiles.size} · $name\n$count / ${editor.timeline.size}"
+                                            while (paused) delay(250)
+                                        }
                                     }
                                 }
-                            }
-                            check(current())
-                            val url = withContext(Dispatchers.IO) { store.save(key, srt, "srt", epoch, prior, name) }
-                            check(current())
-                            val copy = PickedLocalSubtitle(url, name)
-                            if (prior == key.devicePreference()?.addonSubtitleUrl) {
-                                if (player != null && target == key) {
-                                    if (player.selectedAddonSubtitle?.url == selected) player.attachDeviceSubtitle(copy.toAddonSubtitle(label))
-                                } else key.activateEditorCopy(copy)
+                                check(current())
+                                val url = withContext(Dispatchers.IO) { store.save(key, srt, "srt", epoch, prior, name) }
+                                check(current())
+                                val copy = PickedLocalSubtitle(url, name)
+                                if (prior == key.devicePreference()?.addonSubtitleUrl) {
+                                    if (player != null && target == key) {
+                                        if (player.selectedAddonSubtitle?.url == selected) player.attachDeviceSubtitle(copy.toAddonSubtitle(label))
+                                    } else key.activateEditorCopy(copy)
+                                }
+                                completed++
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (http: EditorHttpException) {
+                                lastErrorDetail = http.message.orEmpty()
+                                if (http.code == 400 || http.code == 401 || http.code == 403) throw http
+                                failedEpisodes += epCode
+                            } catch (e: Exception) {
+                                lastErrorDetail = e.message.orEmpty()
+                                failedEpisodes += epCode
                             }
                         }
-                        completed++
                     }
                 }
-                if (completed == 0) result = missing
-                else if (outgoing != null && destination != null) {
+                if (sendSeasonTxt && outgoing != null && textBundleBuilder != null && completed > 0) {
+                    withContext(Dispatchers.IO) { outgoing.writeText(textBundleBuilder.toString()) }
+                }
+                if (completed == 0) {
+                    result = when {
+                        lastErrorDetail.isNotBlank() -> "$failure\n$lastErrorDetail"
+                        skippedCount > 0 -> "$done 0 / ${cappedFiles.size}"
+                        else -> missing
+                    }
+                } else if (outgoing != null && destination != null) {
                     withContext(Dispatchers.IO) { tickets.forEach { (key, clock) -> store.markEditor(key, epoch, clock) } }
                     check(current())
-                    context.startActivity(shareEditor(context, outgoing, destination, pack))
+                    context.startActivity(shareEditor(context, outgoing, destination, sendZip, sendSeasonTxt))
                     archive = null
-                    result = "$shared $completed / ${files.size}"
-                } else result = "$done $completed / ${files.size}"
+                    result = buildString {
+                        append("$shared $completed / ${cappedFiles.size}")
+                        if (failedEpisodes.isNotEmpty()) append("\n${failedEpisodes.joinToString(", ")}")
+                    }
+                } else {
+                    result = buildString {
+                        append("$done $completed / ${cappedFiles.size}")
+                        if (failedEpisodes.isNotEmpty()) append("\n${failedEpisodes.joinToString(", ")}")
+                        if (lastErrorDetail.isNotBlank()) append("\n$lastErrorDetail")
+                    }
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: Exception) {
-                result = if (destination == null) "$failure\n$done $completed / ${files.size}" else failure
+            } catch (e: Exception) {
+                val detail = e.message?.take(140).orEmpty()
+                result = buildString {
+                    append(failure)
+                    if (detail.isNotBlank()) append("\n$detail")
+                    if (destination == null) append("\n$done $completed / ${files.size}")
+                }
             } finally {
                 archive?.delete()
                 apiKey = ""
@@ -185,10 +292,13 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
     AlertDialog(onDismissRequest = { if (job == null) dismiss() },
         title = { Text(label) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(video.label, style = MaterialTheme.typography.titleMedium)
                 if (job != null) {
-                    LinearProgressIndicator()
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text(progress)
                     TextButton(onClick = { paused = !paused }) {
                         Text(stringResource(if (paused) Res.string.editor_resume else Res.string.editor_pause))
@@ -210,20 +320,43 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
                             Checkbox(online, { online = it })
                             Text(stringResource(Res.string.editor_online))
                         }
-                        OutlinedTextField(value = terms.orEmpty(), enabled = terms != null,
-                            onValueChange = { terms = it.take(1500) }, maxLines = 3,
-                            label = { Text(stringResource(Res.string.editor_terms)) })
+                        OutlinedTextField(
+                            value = terms.orEmpty(),
+                            enabled = terms != null,
+                            onValueChange = { terms = it.take(1500) },
+                            maxLines = 3,
+                            label = { Text(stringResource(Res.string.editor_terms)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Text(stringResource(Res.string.editor_notice), style = MaterialTheme.typography.bodyMedium)
-                        Row {
-                            TextButton(onClick = { start("com.openai.chatgpt") }) { Text("ChatGPT") }
-                            TextButton(onClick = { start("com.google.android.apps.bard") }) { Text("Gemini") }
+                        if (whole) {
+                            Text(
+                                text = stringResource(Res.string.editor_season_bundle_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        TextButton(onClick = { start("") }) { Text(stringResource(Res.string.editor_share)) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(onClick = { start(CHATGPT_PACKAGE) }) { Text("ChatGPT") }
+                            FilledTonalButton(onClick = { start(GEMINI_PACKAGE) }) { Text("Gemini") }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { start("") }) { Text(stringResource(Res.string.editor_share)) }
+                            TextButton(onClick = {
+                                importPicker.launch(arrayOf("*/*"))
+                            }) { Text(stringResource(Res.string.editor_import_file)) }
+                        }
                         HorizontalDivider()
+                        Spacer(Modifier.height(2.dp))
                         Text(stringResource(Res.string.editor_api), style = MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(value = apiKey, onValueChange = { apiKey = it.take(256) },
-                            singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                            label = { Text("Gemini API Key") })
+                        OutlinedTextField(
+                            value = apiKey,
+                            onValueChange = { apiKey = it.take(256) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            label = { Text("Gemini API Key") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
@@ -238,16 +371,43 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
         } })
 }
 
-private fun shareEditor(context: Context, file: File, destination: String, pack: Boolean): Intent {
+private fun episodeShortLabel(item: DownloadItem, index: Int): String {
+    val s = item.seasonNumber
+    val e = item.episodeNumber
+    return if (s != null && e != null) "S${s.toString().padStart(2, '0')}E${e.toString().padStart(2, '0')}" else "#${index + 1}"
+}
+
+private fun canPackageHandleMime(context: Context, packageName: String, mimeType: String): Boolean {
+    val probe = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        setPackage(packageName)
+    }
+    return probe.resolveActivity(context.packageManager) != null
+}
+
+private fun shareEditor(
+    context: Context,
+    file: File,
+    destination: String,
+    packZip: Boolean,
+    packSeasonTxt: Boolean,
+): Intent {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
-        type = if (pack) "application/zip" else "text/plain"
+        type = if (packZip) "application/zip" else "text/plain"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, if (pack)
-            "طبّق تعليمات التحرير في كل ملف. وحّد الأسماء والمصطلحات عبر الحلقات وأعد ZIP واحدًا يحوي ملفات SRT فقط بأسماء output دون تغيير."
-            else "نفّذ تعليمات التحرير في بداية الملف المرفق وأعد ملف SRT كاملًا باسم output المحدد.")
+        putExtra(
+            Intent.EXTRA_TEXT,
+            when {
+                packZip -> "طبّق تعليمات التحرير في كل ملف. وحّد الأسماء والمصطلحات عبر الحلقات وأعد ZIP واحدًا يحوي ملفات SRT فقط بأسماء output دون تغيير."
+                packSeasonTxt -> "طبّق تعليمات التحرير في بداية الملف المرفق على جميع الحلقات. وحّد الأسماء والمصطلحات عبر الموسم وأعد ملف ZIP يحوي ملفات SRT أو ملفاً واحداً يفصل كل حلقة بـ === FILE: <output> ===."
+                else -> "نفّذ تعليمات التحرير في بداية الملف المرفق وأعد ملف SRT كاملًا باسم output المحدد."
+            },
+        )
         clipData = ClipData.newUri(context.contentResolver, "subtitles", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    return if (destination.isEmpty()) Intent.createChooser(intent, null) else intent.setPackage(destination)
+    if (destination.isEmpty()) return Intent.createChooser(intent, null)
+    val targeted = Intent(intent).setPackage(destination)
+    return if (targeted.resolveActivity(context.packageManager) != null) targeted else Intent.createChooser(intent, null)
 }
