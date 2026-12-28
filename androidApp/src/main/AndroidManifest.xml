@@ -13,6 +13,11 @@
         android:name="android.hardware.wifi"
         android:required="false" />
 
+    <queries>
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.openai.chatgpt" />
+    </queries>
+
     <application
         android:name="com.nuvio.app.NuvioApplication"
         tools:remove="package,android:versionCode,android:versionName"

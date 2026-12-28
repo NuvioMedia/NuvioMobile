@@ -4,7 +4,16 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Library downloads UX, remux playback fallback, and faster 80/20 releases
+## Next build — Season subtitle Gemini sharing, API resilience, and TXT bundle import
+
+- إصلاح مشكلة «حدث خطأ ما» عند مشاركة ترجمة الموسم الكامل إلى تطبيق Gemini في أندرويد: استخدام حزمة `.txt` موحّدة (`text/plain`) بدل إرسال `.zip` غير المدعوم في مشاركة التطبيق، مع إضافة `<queries>` لتطبيقَي Gemini وChatGPT واستخدام قائمة المشاركة عند غياب التطبيق المستهدف.
+- تحسين ترجمة الموسم عبر Gemini API: توسيع حد الاستجابة إلى 2 ميجابايت مع تجاهل أجزاء التفكير (`thought`)، ومعالجة مقاطع الحجب (`SAFETY`/`RECITATION`) دون إسقاط الحلقة أو باقي الموسم، وإظهار رسالة خطأ واضحة.
+- دعم استيراد حزم المواسم بصيغة `.txt` (`=== FILE: ... ===`) وملفات `.srt` المحتوية على وسوم التنسيق البسيطة (`<i>`/`<b>`/`<u>`)، وإضافة زر استيراد مباشر داخل نافذة التحرير مع مطابقة التوقيت (`clockId`).
+- Fix Android Gemini whole-season share "Something went wrong" error by sending a unified `.txt` season package (`text/plain`) instead of an unsupported `.zip` share, adding `<queries>` visibility for Gemini/ChatGPT, and disambiguating duplicate download filenames.
+- Harden Gemini API season translation: raise response cap to 2 MB, filter `thought` parts, gracefully preserve tiny `SAFETY`/`RECITATION`-blocked slices, continue across individual episode errors, and surface structured HTTP error details.
+- Support `.txt` multi-episode result bundles, benign SRT formatting tags (`<i>`/`<b>`/`<u>`), `clockId` fallback on renamed files, and an in-dialog document picker for importing results.
+
+## Build 27 — Library downloads UX, remux playback fallback, and faster 80/20 releases
 
 - إعادة تصميم تبويب المكتبة والتنزيلات: إظهار التحميلات النشطة مع سرعة النقل الفورية، وفصل الأفلام عن المسلسلات، وإضافة زر خيارات سريعة على البوسترات وصفوف المسلسلات، وتحسين إدارة الحلقات والمواسم ومكتبة الترجمات.
 - إضافة بديل تلقائي لتشغيل ملفات الريمكس ذات شاشة سوداء (Dolby Vision Profile 7/8 إلى طبقة HEVC الأساسية مع مراقب 2.5 ثانية) على ExoPlayer مع الحفاظ على الترجمة المخصصة، وتنظيف التنزيلات المحذوفة من ملفات الجهاز خارج التطبيق.

@@ -38,6 +38,36 @@ class SubtitleEditorTest {
         assertTrue("أهلًا" in editor.batch(1..1, listOf("أهلًا")))
         assertEquals(listOf("وداعًا"), editor.validated(1..1, """[{"id":1,"text":"وداعًا"}]"""))
     }
+
+    @Test fun sanitizeEditorCuesFixesBadDurationsAndSorts() {
+        val raw = listOf(
+            SubtitleSyncCue(5000, 4000, "Second"),
+            SubtitleSyncCue(1000, 1000, "First"),
+            SubtitleSyncCue(-10, 500, "Negative"),
+            SubtitleSyncCue(2000, 3000, "   "),
+        )
+        val clean = sanitizeEditorCues(raw)
+        assertEquals(2, clean.size)
+        assertEquals("First", clean[0].text)
+        assertEquals(1001L, clean[0].endTimeMs)
+        assertEquals("Second", clean[1].text)
+        assertEquals(5001L, clean[1].endTimeMs)
+        assertTrue(validEditorCues(clean))
+    }
+
+    @Test fun seasonChatHeaderAndEpisodePayload() {
+        val header = seasonChatHeader()
+        assertTrue("=== FILE: <output> ===" in header)
+        assertTrue("=== END FILE ===" in header)
+        val payload = editor.episodeChatPayload("E01.ar.srt")
+        assertTrue("\"output\":\"E01.ar.srt\"" in payload)
+        assertTrue("\"input\":" in payload)
+    }
+
+    @Test fun allowsTinyNonArabicSliceWhileRenderRequiresArabic() {
+        assertEquals(listOf("SFX"), editor.validated(0..0, """[{"id":0,"text":"SFX"}]"""))
+        assertFails { editor.render(listOf("SFX", "Music")) }
+    }
 }
 
 class EditorNamingTest {

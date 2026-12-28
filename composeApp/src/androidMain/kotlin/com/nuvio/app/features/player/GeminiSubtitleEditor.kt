@@ -19,7 +19,9 @@ private val editorClient by lazy {
 private const val modelEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
 private const val schema = """{"type":"ARRAY","items":{"type":"OBJECT","properties":{"id":{"type":"INTEGER"},"text":{"type":"STRING"}},"required":["id","text"]}}"""
 
-private class EditorHttpException(val code: Int) : IOException("Gemini HTTP $code")
+internal class EditorHttpException(val code: Int, val detail: String = "") : IOException(
+    if (detail.isBlank()) "Gemini HTTP $code" else "Gemini HTTP $code: $detail",
+)
 
 internal suspend fun SubtitleEditor.translate(
     key: String,
@@ -55,11 +57,13 @@ internal suspend fun SubtitleEditor.translate(
             .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         val raw = send?.invoke(request) ?: sendEditorRequestWithRetry(request)
-        val candidate = Json.parseToJsonElement(raw).jsonObject
-            .getValue("candidates").jsonArray.first().jsonObject
-        val finishReason = candidate.getValue("finishReason").jsonPrimitive.content
+        val root = Json.parseToJsonElement(raw).jsonObject
+        val candidate = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
+        val finishReason = candidate?.get("finishReason")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val safetyBlocked = candidate == null ||
+            finishReason in setOf("SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII")
         val batchLines = runCatching {
-            require(finishReason == "STOP")
+            require(candidate != null && finishReason == "STOP")
             val text = candidate.getValue("content").jsonObject.getValue("parts").jsonArray
                 .filterNot { it.jsonObject["thought"]?.jsonPrimitive?.booleanOrNull == true }
                 .joinToString("") { it.jsonObject.getValue("text").jsonPrimitive.content }
@@ -72,10 +76,16 @@ internal suspend fun SubtitleEditor.translate(
             },
             onFailure = { error ->
                 if (error is CancellationException) throw error
-                if (range.count() > 10 && (finishReason == "MAX_TOKENS" || error is IllegalArgumentException)) {
+                if (range.count() > 10 && (safetyBlocked || finishReason == "MAX_TOKENS" || error is IllegalArgumentException)) {
                     val mid = range.first + range.count() / 2
                     translateRange(range.first until mid)
                     translateRange(mid..range.last)
+                } else if (safetyBlocked && range.count() <= 10) {
+                    // Preserve original cues for tiny safety-blocked slices so the whole season does not abort.
+                    for (id in range) {
+                        lines += timeline[id].text.replace("\r\n", "\n").trim().ifBlank { "…" }
+                    }
+                    progress(lines.size)
                 } else {
                     throw error
                 }
@@ -117,9 +127,18 @@ private suspend fun sendEditorRequest(request: Request): String = suspendCancell
         override fun onResponse(call: Call, response: Response) {
             continuation.resumeWith(runCatching {
                 response.use {
-                    if (!it.isSuccessful) throw EditorHttpException(it.code)
                     val source = requireNotNull(it.body).source()
-                    require(!source.request(512001L))
+                    if (!it.isSuccessful) {
+                        val preview = runCatching {
+                            source.request(16_384L)
+                            val err = source.readUtf8()
+                            Json.parseToJsonElement(err).jsonObject["error"]?.jsonObject
+                                ?.let { e -> e["status"]?.jsonPrimitive?.contentOrNull ?: e["message"]?.jsonPrimitive?.contentOrNull }
+                                .orEmpty()
+                        }.getOrDefault("")
+                        throw EditorHttpException(it.code, preview.take(120))
+                    }
+                    require(!source.request(2_097_153L))
                     source.readUtf8()
                 }
             })
