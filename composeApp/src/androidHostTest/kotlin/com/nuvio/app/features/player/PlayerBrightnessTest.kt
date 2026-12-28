@@ -41,7 +41,7 @@ class PlayerBrightnessTest {
 
     @Test
     fun brightnessChoiceSurvivesPlayerRecreationAndPreservesSystemBrightness() {
-        showPlayer()
+        showPlayer(rememberBrightness = true)
         compose.runOnIdle {
             assertEquals(77f / 255f, assertNotNull(controller).currentBrightness())
             assertNull(PlayerSettingsStorage.loadPlaybackBrightness())
@@ -71,7 +71,7 @@ class PlayerBrightnessTest {
 
     @Test
     fun unadjustedPlaybackContinuesFollowingSystemBrightness() {
-        showPlayer()
+        showPlayer(rememberBrightness = true)
         compose.runOnIdle {
             assertEquals(-1f, compose.activity.window.attributes.screenBrightness)
             assertEquals(77f / 255f, assertNotNull(controller).currentBrightness())
@@ -94,7 +94,7 @@ class PlayerBrightnessTest {
             compose.activity.window.attributes = compose.activity.window.attributes.apply { screenBrightness = 0.25f }
             PlayerSettingsStorage.savePlaybackBrightness(0f)
         }
-        showPlayer()
+        showPlayer(rememberBrightness = true)
         compose.runOnIdle {
             assertEquals(0f, assertNotNull(controller).currentBrightness())
             assertEquals(0f, compose.activity.window.attributes.screenBrightness)
@@ -109,7 +109,7 @@ class PlayerBrightnessTest {
     @Test
     fun savedBrightnessIsIgnoredWhenTouchGesturesAreDisabled() {
         compose.runOnUiThread { PlayerSettingsStorage.savePlaybackBrightness(0f) }
-        showPlayer(restoreBrightness = false)
+        showPlayer(rememberBrightness = true, touchGesturesEnabled = false)
         compose.runOnIdle {
             assertEquals(-1f, compose.activity.window.attributes.screenBrightness)
             assertEquals(77f / 255f, assertNotNull(controller).currentBrightness())
@@ -118,17 +118,45 @@ class PlayerBrightnessTest {
     }
 
     @Test
-    fun settingsSyncPreservesDeviceBrightnessWithoutExportingIt() {
+    fun brightnessAdjustmentsStayInTheCurrentSessionByDefault() {
+        PlayerSettingsStorage.savePlaybackBrightness(0.9f)
+        showPlayer(rememberBrightness = PlayerSettingsUiState().rememberBrightness)
+        compose.runOnIdle {
+            assertEquals(77f / 255f, assertNotNull(controller).currentBrightness())
+            assertEquals(0.6f, assertNotNull(controller).setBrightness(0.6f))
+            assertEquals(0.6f, compose.activity.window.attributes.screenBrightness)
+            playerVisible.value = false
+        }
+        compose.runOnIdle {
+            assertEquals(-1f, compose.activity.window.attributes.screenBrightness)
+            assertEquals(0.9f, PlayerSettingsStorage.loadPlaybackBrightness())
+            Settings.System.putInt(compose.activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 26)
+            playerVisible.value = true
+        }
+        compose.runOnIdle {
+            assertEquals(-1f, compose.activity.window.attributes.screenBrightness)
+            assertEquals(26f / 255f, assertNotNull(controller).currentBrightness())
+        }
+    }
+
+    @Test
+    fun settingsSyncTransfersThePreferenceAndKeepsBrightnessOnDevice() {
+        PlayerSettingsStorage.saveRememberBrightness(true)
         PlayerSettingsStorage.savePlaybackBrightness(0.6f)
-        assertFalse(PlayerSettingsStorage.exportToSyncPayload().containsKey("playback_brightness"))
+        val payload = PlayerSettingsStorage.exportToSyncPayload()
+        assertFalse(payload.containsKey("playback_brightness"))
         PlayerSettingsStorage.replaceFromSyncPayload(buildJsonObject {})
+        assertNull(PlayerSettingsStorage.loadRememberBrightness())
+        assertEquals(0.6f, PlayerSettingsStorage.loadPlaybackBrightness())
+        PlayerSettingsStorage.replaceFromSyncPayload(payload)
+        assertEquals(true, PlayerSettingsStorage.loadRememberBrightness())
         assertEquals(0.6f, PlayerSettingsStorage.loadPlaybackBrightness())
     }
 
-    private fun showPlayer(restoreBrightness: Boolean = true) {
+    private fun showPlayer(rememberBrightness: Boolean, touchGesturesEnabled: Boolean = true) {
         compose.setContent {
             if (playerVisible.value) {
-                val activeController = rememberPlayerGestureController(restoreBrightness)
+                val activeController = rememberPlayerGestureController(touchGesturesEnabled, rememberBrightness)
                 SideEffect { controller = activeController }
             }
         }

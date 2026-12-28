@@ -6,6 +6,9 @@ import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.party.PartyRepository
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.shuffle.EpisodeShuffleRepository
 import com.nuvio.app.features.shuffle.ShuffleSurface
@@ -27,6 +30,7 @@ import com.nuvio.app.features.p2p.P2pStreamingEngine
 import com.nuvio.app.features.p2p.P2pStreamingState
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
+import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.player.skip.SkipIntroRepository
 import com.nuvio.app.features.player.skip.segmentCategory
 import com.nuvio.app.features.player.skip.shouldAutoSkip
@@ -230,6 +234,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
     LaunchedEffect(p2pStreamingState, activeTorrentInfoHash) {
         val state = p2pStreamingState
         if (activeTorrentInfoHash != null && state is P2pStreamingState.Error) {
+            // The snapshot is cleared below, and the next source has to go on from here.
+            continueFrom(reachedPositionMs())
             p2pResolvedSourceUrl = null
             playerController = null
             playerControllerSourceUrl = null
@@ -485,6 +491,13 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
 @Composable
 private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
     val folded = LocalFold.current != null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (!playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
+            emitBackgroundStopScrobble()
+        }
+    }
 
     // The engine publishes a playback snapshot every 250ms. Reading the raw snapshot here
     // would restart these effects four times per second, so the state flags and the position
@@ -567,8 +580,12 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             isLoading = playbackSnapshot.isLoading,
             isEnded = playbackSnapshot.isEnded,
         )
-        if (playbackSnapshot.isEnded) {
-            flushWatchProgress(TrackingScrobbleAction.STOP)
+        if (playbackSnapshot.isEnded || playbackSnapshot.endedEarly) {
+            // The end counts as 100%; a stream that died mid-way stops at its real position.
+            flushWatchProgress(
+                TrackingScrobbleAction.STOP,
+                completionPercent = 100f.takeIf { playbackSnapshot.isEnded },
+            )
             previousIsPlaying = false
             pendingSeekScrobbleRestart = false
             return@LaunchedEffect
@@ -577,6 +594,9 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
         if (previousIsPlaying && !playbackSnapshot.isPlaying && !playbackSnapshot.isLoading) {
             pendingSeekScrobbleRestart = false
             flushWatchProgress(TrackingScrobbleAction.PAUSE)
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                emitBackgroundStopScrobble()
+            }
         }
 
         if (!previousIsPlaying && playbackSnapshot.isPlaying) {
@@ -654,6 +674,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playerSettingsUiState.skipIntroEnabled, networkCondition,
     ) {
         skipIntervals = emptyList()
+        contentEndIntervals = emptyList()
         apiSkipIntervals = emptyList()
         clearChapterSkipState()
         autoSkippedIntervals.clear()
@@ -667,8 +688,17 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         val season = activeSeasonNumber
         val episode = activeEpisodeNumber
         val vid = activeVideoId
+        val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
+
+        // The credits marker is resolved whether or not the skip buttons are on, because it also tells
+        // the tracker where the content ends. The repository caches the answer, so with skipping on
+        // this is the request the skip button makes anyway, not a second one.
+        launch {
+            contentEndIntervals = resolveCreditsMarkerIntervals(isMovie = isMovie, vid = vid)
+        }
+
         if (!playerSettingsUiState.skipIntroEnabled) return@LaunchedEffect
-        if ((contentType ?: parentMetaType).equals("movie", ignoreCase = true)) {
+        if (isMovie) {
             val api = SkipIntroRepository.getMovieSkipIntervals(parentMetaId, vid)
             apiSkipIntervals = api
             recomputeMergedSkipIntervals()
@@ -764,7 +794,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             val notification = current.autoSkipNotificationMessage(seekPositionMs)
             autoSkippedIntervals.add(current)
             controller.seekTo(seekPositionMs)
-            scheduleProgressSyncAfterSeek()
+            scheduleProgressSyncAfterSeek(seekPositionMs)
             publishPartyPlayback(positionMs = seekPositionMs)
             skipIntervalDismissed = true
             notification?.let { NuvioToastController.show(it, AUTO_SKIP_NOTIFICATION_DURATION_MS) }
@@ -893,6 +923,57 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
 
     LaunchedEffect(stillWatchingCountdown != null, playbackSnapshot.isPlaying) {
         onStillWatchingPlaybackChanged(playbackSnapshot.isPlaying)
+    }
+}
+
+/**
+ * Resolves the credits marker of the current item for the tracker, without regard for the skip
+ * buttons: a playback that reached the credits is over, whatever the skip settings say. The repository
+ * caches the answer, so with skipping on this is the same request the skip button makes, not a second
+ * one.
+ */
+private suspend fun PlayerScreenRuntime.resolveCreditsMarkerIntervals(
+    isMovie: Boolean,
+    vid: String?,
+): List<SkipInterval> {
+    if (isMovie) {
+        return SkipIntroRepository.getMovieSkipIntervals(
+            contentId = parentMetaId,
+            videoId = vid,
+            requireSkipIntroEnabled = false,
+        )
+    }
+    val season = activeSeasonNumber
+    val episode = activeEpisodeNumber
+    if (season == null || episode == null || vid == null) return emptyList()
+    val imdbFromContent = parentMetaId.takeIf { it.startsWith("tt") }
+        ?: (metaUiState.meta ?: playerMeta)
+            ?.takeIf { it.id == parentMetaId }
+            ?.imdbId
+            ?.takeIf { it.startsWith("tt") }
+    return when {
+        vid.startsWith("mal:") -> SkipIntroRepository.getSkipIntervalsForMal(
+            malId = vid.removePrefix("mal:").substringBefore(':'),
+            episode = episode,
+            requireSkipIntroEnabled = false,
+            imdbId = imdbFromContent,
+            imdbSeason = season,
+            imdbEpisode = episode,
+        )
+        vid.startsWith("kitsu:") -> SkipIntroRepository.getSkipIntervalsForKitsu(
+            kitsuId = vid.removePrefix("kitsu:").substringBefore(':'),
+            episode = episode,
+            requireSkipIntroEnabled = false,
+            imdbId = imdbFromContent,
+            imdbSeason = season,
+            imdbEpisode = episode,
+        )
+        else -> SkipIntroRepository.getSkipIntervals(
+            imdbId = vid.substringBefore(':').takeIf { it.startsWith("tt") },
+            season = season,
+            episode = episode,
+            requireSkipIntroEnabled = false,
+        )
     }
 }
 
@@ -1057,7 +1138,7 @@ private fun PlayerScreenRuntime.retryServerSourceAfterError(message: String?): B
     val failedUrl = activeSourceUrl
     if (credentialRefreshAttemptedSourceUrl == failedUrl) return false
     credentialRefreshAttemptedSourceUrl = failedUrl
-    val savedPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
+    val reachedPositionMs = reachedPositionMs()
     errorMessage = null
     credentialRefreshJob = scope.launch {
         val playback = ServerPlayback.fallback(failedUrl)
@@ -1069,8 +1150,7 @@ private fun PlayerScreenRuntime.retryServerSourceAfterError(message: String?): B
         externalSubtitles = playback.subtitles
         activeSourceUrl = playback.url
         activeSourceHeaders = playback.headers
-        activeInitialPositionMs = savedPositionMs
-        activeInitialProgressFraction = null
+        continueFrom(reachedPositionMs)
     }
     return true
 }

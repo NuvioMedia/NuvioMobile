@@ -33,23 +33,33 @@ class DebridStreamFormatter(
                 preferences = DebridStreamMetadata.effectivePreferences(settings),
             ),
         )
-        val formattedName = engine.render(settings.streamNameTemplate, values)
-            .lineSequence()
-            .joinToString(" ") { it.trim() }
-            .replace(whitespaceRegex, " ")
-            .trim()
-        val formattedDescription = engine.render(settings.streamDescriptionTemplate, values)
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .joinToString("\n")
-            .trim()
+        val (formattedName, formattedDescription) = render(settings, values)
 
         return stream.copy(
             name = formattedName.ifBlank { stream.name ?: DebridProviders.displayName(serviceId(stream)) },
             description = formattedDescription.ifBlank { stream.description ?: stream.title },
             badges = stream.badges,
         )
+    }
+
+    /**
+     * The name and description that [settings]' templates draw from [values], keyed like the fields
+     * of [buildValues]; either is blank when its template renders nothing. Sources with their own
+     * fields, such as built-in Usenet results, show them with the same templates.
+     */
+    fun render(settings: DebridSettings, values: Map<String, Any?>): Pair<String, String> {
+        val name = engine.render(settings.streamNameTemplate, values)
+            .lineSequence()
+            .joinToString(" ") { it.trim() }
+            .replace(whitespaceRegex, " ")
+            .trim()
+        val description = engine.render(settings.streamDescriptionTemplate, values)
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .trim()
+        return name to description
     }
 
     private fun buildValues(
@@ -162,7 +172,7 @@ class DebridStreamFormatter(
     private fun languageValues(parsed: StreamClientResolveParsed?, facts: DebridStreamFacts): List<String> =
         parsed?.languages.orEmpty().ifEmpty { facts.languages.map { it.code } }
 
-    private fun languageEmoji(language: String): String =
+    internal fun languageEmoji(language: String): String =
         when (language.lowercase()) {
             "en", "eng", "english" -> "GB"
             "hi", "hin", "hindi" -> "IN"

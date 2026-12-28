@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_subtitle_auto_sync">Samodejna uskladitev podnapisov</string>
+    <string name="settings_playback_subtitle_auto_sync_description">Uskladi izbrane podnapise dodatka s časovnico podnapisov, vdelanih v video.</string>
+    <string name="settings_playback_auto_sync_mode_aggressive">Iskanje samodejne uskladitve: Temeljito</string>
+    <string name="settings_playback_auto_sync_mode_aggressive_description">Pred uskladitvijo še naprej primerja druge podnapise in vdelane zapise za natančnejše ujemanje. Uveljavijo se le zanesljiva ujemanja.</string>
+    <string name="settings_playback_auto_sync_mode_passive">Iskanje samodejne uskladitve: Hitro</string>
+    <string name="settings_playback_auto_sync_mode_passive_description">Hitreje uporabi prvo močno ujemanje. Uveljavijo se le zanesljiva ujemanja, tako kot pri Temeljito.</string>
+    <string name="settings_playback_auto_sync_tolerance">Toleranca samodejne uskladitve: %1$s</string>
+    <string name="settings_playback_auto_sync_tolerance_description">Ohrani izvirno časovnico podnapisov, kadar bi jo uskladitev premaknila za največ toliko. Tapnite za spremembo.</string>
+    <string name="settings_playback_auto_sync_tolerance_off">Izklopljeno</string>
+    <string name="settings_playback_auto_sync_tolerance_value">%1$d ms</string>
+</resources>

@@ -19,10 +19,12 @@ import com.nuvio.app.features.tracking.TrackingProgressSnapshot
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
+import com.nuvio.app.features.tracking.localCompletionThresholdFor
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.tracking.effectiveWatchProgressSource
 import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.watching.application.WatchingActions
+import com.nuvio.app.features.watching.domain.completionFractionFor
 import com.nuvio.app.features.watching.sync.ProgressDeltaEvent
 import com.nuvio.app.features.watching.sync.ProgressSyncRecord
 import com.nuvio.app.features.watching.sync.ProgressSyncAdapter
@@ -542,6 +544,22 @@ object WatchProgressRepository {
         }
     }
 
+    /*
+     * Only the active source has a say: with the app's own progress as the source the local bar stays
+     * the one this device decides by, whatever the connected trackers count. A source that cannot
+     * name its bar leaves the local one in place rather than failing the progress save.
+     */
+    private fun sourceCompletionThreshold(contentEndPercent: Double?): Double? {
+        val provider = activeProgressProvider() ?: return null
+        val sourcePercent = try {
+            provider.completionThresholdPercent(contentEndPercent)
+        } catch (error: Throwable) {
+            log.w(error) { "${provider.providerId.storageId} completion threshold unavailable" }
+            null
+        }
+        return localCompletionThresholdFor(sourcePercent)
+    }
+
     private fun activeProgressProvider(): TrackingProgressProvider? =
         activeSource.providerId?.let(TrackingProviderRegistry::progressProvider)
 
@@ -919,8 +937,11 @@ object WatchProgressRepository {
         else -> WatchProgressDeltaDecision(WatchProgressDeltaDecisionType.IGNORE)
     }
 
-    private fun ProgressSyncRecord.toWatchProgressEntry(cached: WatchProgressEntry?): WatchProgressEntry =
-        WatchProgressEntry(
+    private fun ProgressSyncRecord.toWatchProgressEntry(cached: WatchProgressEntry?): WatchProgressEntry {
+        // A synced row carries no credits marker, so keep the one this device saved for the same release
+        // (same duration). Without it a playback stopped before the outro reads as finished at 90%.
+        val completionFraction = cached?.takeIf { it.durationMs == duration }?.completionFraction
+        return WatchProgressEntry(
             contentType = contentType,
             parentMetaId = contentId,
             parentMetaType = cached?.parentMetaType ?: contentType,
@@ -942,9 +963,11 @@ object WatchProgressRepository {
             lastStreamSubtitle = cached?.lastStreamSubtitle,
             pauseDescription = cached?.pauseDescription,
             lastSourceUrl = cached?.lastSourceUrl,
-            isCompleted = isWatchProgressComplete(position, duration, false),
+            isCompleted = isWatchProgressComplete(position, duration, false, completionFraction?.toDouble()),
+            completionFraction = completionFraction,
             progressKey = resolvedProgressKey(),
         )
+    }
 
     private fun ProgressDeltaEvent.toProgressSyncRecord(): ProgressSyncRecord =
         ProgressSyncRecord(
@@ -1171,18 +1194,32 @@ object WatchProgressRepository {
         session: WatchProgressPlaybackSession,
         snapshot: PlayerPlaybackSnapshot,
         syncRemote: Boolean = true,
+        contentEndPercent: Double? = null,
     ) {
         ensureLoaded()
-        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote)
+        upsert(
+            session = session,
+            snapshot = snapshot,
+            persist = true,
+            syncRemote = syncRemote,
+            contentEndPercent = contentEndPercent,
+        )
     }
 
     fun flushPlaybackProgress(
         session: WatchProgressPlaybackSession,
         snapshot: PlayerPlaybackSnapshot,
         syncRemote: Boolean = true,
+        contentEndPercent: Double? = null,
     ) {
         ensureLoaded()
-        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote)
+        upsert(
+            session = session,
+            snapshot = snapshot,
+            persist = true,
+            syncRemote = syncRemote,
+            contentEndPercent = contentEndPercent,
+        )
     }
 
     fun applyExternalProgress(entries: List<WatchProgressEntry>) {
@@ -1328,14 +1365,22 @@ object WatchProgressRepository {
         snapshot: PlayerPlaybackSnapshot,
         persist: Boolean,
         syncRemote: Boolean,
+        contentEndPercent: Double? = null,
     ) {
         val targetProfileId = session.profileId
         val positionMs = snapshot.positionMs.coerceAtLeast(0L)
         val durationMs = snapshot.durationMs.coerceAtLeast(0L)
+        // The credits marker says where the content really ends, and the tracker reads the same number
+        // for the same release, so the local state cannot call a playback finished before it.
+        val completionFraction = listOfNotNull(
+            completionFractionFor(contentEndPercent),
+            if (snapshot.isEnded) null else sourceCompletionThreshold(contentEndPercent),
+        ).maxOrNull()
         val isCompleted = isWatchProgressComplete(
             positionMs = positionMs,
             durationMs = durationMs,
             isEnded = snapshot.isEnded,
+            completionFraction = completionFraction,
         )
         if (!isCompleted && !shouldStoreWatchProgress(positionMs = positionMs, durationMs = durationMs)) {
             return
@@ -1370,6 +1415,7 @@ object WatchProgressRepository {
             pauseDescription = session.pauseDescription,
             lastSourceUrl = session.lastSourceUrl,
             isCompleted = isCompleted,
+            completionFraction = completionFraction?.toFloat(),
         ).normalizedCompletion()
 
         if (targetProfileId != currentProfileId || ProfileRepository.activeProfileId != targetProfileId) {

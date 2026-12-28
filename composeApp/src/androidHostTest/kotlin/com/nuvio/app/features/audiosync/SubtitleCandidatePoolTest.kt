@@ -329,4 +329,26 @@ class SubtitleCandidatePoolTest {
                 HeardWord(t, word, line)
             }
         }
+
+    @Test
+    fun projectedCoverageMergesOverlappingLinesAndAccountsForRateAndOffset() {
+        val lines = listOf(
+            Triple(0L, 3_000L, "a"),
+            Triple(2_000L, 4_000L, "b"),
+            Triple(40_000L, 43_000L, "c"),
+            Triple(90_000L, 91_000L, "d"),
+        )
+        val target = SubtitleSpeechTrack.fromCues(lines)
+        val pool = SubtitleCandidatePool(target)
+        val translated = SubtitleSpeechTrack.fromCues(lines.map { (a, b, text) ->
+            Triple((a + 5_000) * 24 / 25, (b + 5_000) * 24 / 25, text)
+        })
+        val original = SubtitleAudioAligner.JointMatch(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        val corrected = original.copy(scale = 25.0 / 24, shiftMs = -5_000.0)
+        assertEquals(1.0, pool.agreement(target, original, translated, corrected), 1e-8)
+        assertTrue(pool.agreement(target, original, translated, original) < 0.2)
+        val continuous = SubtitleSpeechTrack.fromCues(listOf(Triple(0L, 100_000L, "a")))
+        assertEquals(0.0, pool.agreement(target, original, continuous, original))
+        assertEquals(0.0, pool.agreement(target, original, SubtitleSpeechTrack.fromCues(emptyList()), original))
+    }
 }

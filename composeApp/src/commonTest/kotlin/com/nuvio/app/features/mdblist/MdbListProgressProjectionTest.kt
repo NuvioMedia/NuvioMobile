@@ -11,14 +11,34 @@ import kotlin.test.assertTrue
 
 class MdbListProgressProjectionTest {
     @Test
-    fun playbackUsesRuntimeAndStopsAtProviderCompletionThreshold() {
+    fun playbackUsesRuntime() {
         val playback = mdbListTestPlayback(79.99f).copy(media = mdbListTestMovie().media.copy(runtimeMinutes = 100))
         val entry = MdbListProgressProjection(MdbListSyncSnapshot(42, playback = listOf(playback))).progress.single()
         assertEquals(6_000_000, entry.durationMs)
         assertEquals((6_000_000L * 79.99f.toDouble() / 100).toLong(), entry.lastPositionMs)
         assertFalse(entry.isEffectivelyCompleted)
         assertEquals("mdblist_playback", entry.source)
-        assertTrue(MdbListProgressProjection(MdbListSyncSnapshot(42, playback = listOf(playback.copy(progress = 80f)))).progress.isEmpty())
+    }
+
+    @Test
+    fun pausedProgressStaysResumableAtAnyPercentageUntilMdbListRecordsTheWatch() {
+        for (percent in listOf(1f, 79.99f, 80f, 86f, 92f, 99f)) {
+            val snapshot = MdbListSyncSnapshot(42, playback = listOf(mdbListTestPlayback(percent)))
+            val entry = MdbListProgressProjection(snapshot).progress.single()
+            assertFalse(entry.isEffectivelyCompleted)
+            assertTrue(entry.isResumable)
+        }
+    }
+
+    @Test
+    fun episodeWithoutItsOwnRuntimeDoesNotTakeTheRuntimeOfTheWholeShow() {
+        val playback = mdbListTestPlayback(3f).copy(
+            type = MdbListItemType.EPISODE, season = 1, episode = 6,
+            media = mdbListTestMovie().media.copy(runtimeMinutes = 414),
+        )
+        assertEquals(0, MdbListProgressProjection(MdbListSyncSnapshot(42, playback = listOf(playback))).progress.single().durationMs)
+        val withRuntime = playback.copy(runtimeMinutes = 60)
+        assertEquals(3_600_000, MdbListProgressProjection(MdbListSyncSnapshot(42, playback = listOf(withRuntime))).progress.single().durationMs)
     }
 
     @Test

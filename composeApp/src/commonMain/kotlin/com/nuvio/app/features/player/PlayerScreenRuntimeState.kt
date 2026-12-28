@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
 import com.nuvio.app.features.addons.AddonsUiState
+import com.nuvio.app.features.autosync.AutoSyncOverride
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsUiState
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
@@ -191,9 +192,15 @@ internal class PlayerScreenRuntime(
     var lastProgressPersistEpochMs by mutableStateOf(0L)
     var previousIsPlaying by mutableStateOf(false)
     var hasRequestedScrobbleStartForCurrentItem by mutableStateOf(false)
+    /** A start was sent for this item while the playback was already past the completion bar. */
+    var hasSentStartAboveCompletionBarForCurrentItem by mutableStateOf(false)
     var scrobbleStartRequestGeneration by mutableStateOf(0L)
     var pendingSeekScrobbleRestart by mutableStateOf(false)
     var hasSentCompletionScrobbleForCurrentItem by mutableStateOf(false)
+    /** A playback session was opened for this item, even if a pause has since closed it. */
+    var hasOpenedScrobbleSessionForCurrentItem by mutableStateOf(false)
+    var scrobblePlaybackId by mutableStateOf(0L)
+    var scrobbleStartProgressPercent by mutableStateOf<Double?>(null)
     var currentTrackingMedia by mutableStateOf<TrackingMediaReference?>(null)
     var activeAddonPlayerEventTarget: AddonPlayerEventTarget? = null
     var lastAddonPlayerAction: AddonPlayerAction? = null
@@ -214,6 +221,14 @@ internal class PlayerScreenRuntime(
     var playerMetaVideos by mutableStateOf<List<MetaVideo>>(emptyList())
     var playerMeta by mutableStateOf<MetaDetails?>(null)
     var skipIntervals by mutableStateOf<List<SkipInterval>>(emptyList())
+    /**
+     * The credits marker of the current item, resolved even when the skip buttons are turned off.
+     *
+     * It answers a second question, where a playback really ends, so that the tracker does not have to
+     * rely on a percentage alone. The repository caches what it finds, so with skipping on this is the
+     * same answer the skip button asked for, not another request.
+     */
+    var contentEndIntervals by mutableStateOf<List<SkipInterval>>(emptyList())
     var chapterSkipIntervals: List<SkipInterval> = emptyList()
     var apiSkipIntervals: List<SkipInterval> = emptyList()
     var skipDetectionChapters: List<PlayerChapter> = emptyList()
@@ -269,6 +284,7 @@ internal class PlayerScreenRuntime(
     var partyPreviousKey: String? = null
     var partyAppInBackground = false
     var playbackSnapshotMark: TimeMark? = null
+    val reachedPosition = ReachedPlaybackPosition()
     var pendingSeekTarget: Pair<Long, TimeMark>? = null
     var streamMediaInfo by mutableStateOf(PlayerMediaInfo())
     var playbackEngineOverride by mutableStateOf<AndroidPlaybackEngine?>(null)
@@ -302,6 +318,9 @@ internal class PlayerScreenRuntime(
     var centerMixLevelDb by mutableStateOf(0)
     var centerMixAvailable by mutableStateOf(false)
     var subtitleAutoSyncState by mutableStateOf(SubtitleAutoSyncUiState())
+    var subtitleSyncPanel by mutableStateOf<SubtitleSyncPanelState?>(null)
+    val autoSyncOverrides = mutableMapOf<String, AutoSyncOverride>()
+    var subtitleBeforeToggleOff: SubtitleBeforeToggleOff? = null
 
     var lastSyncedSettingsResizeMode: PlayerResizeMode? = null
     var lastResetPlaybackIdentity: PlaybackKey? = null

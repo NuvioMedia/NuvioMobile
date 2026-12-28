@@ -2,6 +2,10 @@ package com.nuvio.app.features.mdblist
 
 import android.app.Application
 import android.content.Context
+import com.nuvio.app.core.sync.decodeSyncString
+import com.nuvio.app.core.sync.encodeSyncString
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -54,5 +58,43 @@ class MdbListSettingsRepositoryTest {
         assertEquals("", MdbListSettingsRepository.snapshot().apiKey)
         assertEquals(true, MdbListSettingsStorage.loadEnabled())
         assertEquals("", MdbListSettingsStorage.loadApiKey())
+    }
+
+    @Test
+    fun movingRatingProviderPersistsOrderAcrossReload() {
+        val moved = MdbListSettingsRepository.moveRatingProvider(
+            fromProviderId = MdbListMetadataService.PROVIDER_AUDIENCE,
+            toProviderId = MdbListMetadataService.PROVIDER_IMDB,
+        )
+
+        assertTrue(moved)
+        assertEquals(MdbListMetadataService.PROVIDER_AUDIENCE, MdbListSettingsRepository.snapshot().ratingOrder.first())
+
+        MdbListSettingsRepository.onProfileChanged()
+        assertEquals(MdbListMetadataService.PROVIDER_AUDIENCE, MdbListSettingsRepository.snapshot().ratingOrder.first())
+        assertEquals(
+            MdbListSettingsRepository.snapshot().ratingOrder.joinToString(","),
+            MdbListSettingsStorage.loadRatingOrder(),
+        )
+    }
+
+    @Test
+    fun ratingOrderSyncsUsingTvCompatibleKey() {
+        val tvOrder = "audience,imdb,metacritic,tomatoes,tmdb,trakt,letterboxd,mal"
+        val payload = buildJsonObject {
+            put("mdblist_rating_order", encodeSyncString(tvOrder))
+        }
+
+        MdbListSettingsStorage.replaceFromSyncPayload(payload)
+        MdbListSettingsRepository.onProfileChanged()
+
+        assertEquals(
+            listOf("audience", "imdb", "metacritic", "tomatoes", "tmdb", "trakt", "letterboxd", "mal"),
+            MdbListSettingsRepository.snapshot().ratingOrder,
+        )
+        assertEquals(
+            tvOrder,
+            MdbListSettingsStorage.exportToSyncPayload().decodeSyncString("mdblist_rating_order"),
+        )
     }
 }

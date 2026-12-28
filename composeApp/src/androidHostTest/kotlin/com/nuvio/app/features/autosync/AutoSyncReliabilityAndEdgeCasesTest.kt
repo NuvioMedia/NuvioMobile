@@ -352,6 +352,7 @@ class AutoSyncReliabilityAndEdgeCasesTest {
             val resolved = AutomaticSubtitleSync.findTimelineRetime(mkvUrl, srtUrl, emptyMap(), preferredLanguage = "en")!!
             assertTrue(resolved.timeline.confident)
             assertTrue(abs(resolved.timeline.alignmentInterceptMs + 6_150.0) <= 30.0)
+            assertEquals(unflagged.map { it.startTimeMs }, resolved.timeline.cues.map { it.startTimeMs })
         }
     }
 

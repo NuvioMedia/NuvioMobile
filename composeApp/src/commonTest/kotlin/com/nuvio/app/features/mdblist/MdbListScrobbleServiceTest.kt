@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -39,7 +40,8 @@ class MdbListScrobbleServiceTest {
                 service(harness).scrobble(harness.repository.currentScope(), action, TrackingScrobbleEvent(media, progress))
 
                 val request = harness.http.engine.requests.last()
-                assertEquals("/scrobble/${action.wireValue}", request.path)
+                assertEquals("/v2/scrobble/${action.wireValue}", request.path)
+                assertTrue(request.body.contains(""""app_name":"NuvioMobile""""))
                 assertEquals(expected, mdbListResponseElement(request.body).objectValue().text("progress")!!.toDouble(), 0.0)
                 assertTrue(harness.repository.currentSnapshot()!!.watched.isEmpty())
                 if (start) assertTrue(harness.repository.currentSnapshot()!!.playback.isEmpty())
@@ -60,7 +62,7 @@ class MdbListScrobbleServiceTest {
 
         assertTrue(harness.repository.currentSnapshot()?.watched?.isEmpty() == true)
         assertTrue(harness.repository.currentSnapshot()?.playback?.isEmpty() == true)
-        assertEquals(listOf("/scrobble/start"), harness.http.engine.requests.map { it.path })
+        assertEquals(listOf("/v2/scrobble/start"), harness.http.engine.requests.map { it.path })
     }
 
     @Test
@@ -101,6 +103,26 @@ class MdbListScrobbleServiceTest {
         val response = MdbListHttpResponse(200, """{"action":"pause","progress":30,"started_at":"2026-09-05T00:00:00Z"}""", mapOf("Date" to "Sun, 06 Sep 2026 01:00:00 GMT"))
         val receipt = decodeMdbListScrobbleReceipt(response, target, TrackingScrobbleAction.PAUSE, 0)
         assertEquals("2026-09-06T01:00:00Z", receipt.timestamp)
+    }
+
+    @Test
+    fun theAnswerOfMdbListDecidesWhetherThePlaybackWasWatched() {
+        val target = MdbListMutationTarget(MdbListItemType.MOVIE, mdbListTestMovie().media)
+        val paused = MdbListHttpResponse(200, """{"action":"pause","progress":92,"paused_at":"2026-09-06T01:00:00Z"}""")
+        val scrobbled = MdbListHttpResponse(200, """{"action":"scrobble","progress":85,"watched_at":"2026-09-06T01:00:00Z"}""")
+        assertFalse(decodeMdbListScrobbleReceipt(paused, target, TrackingScrobbleAction.STOP, 0, 90f).isWatched)
+        assertFalse(decodeMdbListScrobbleReceipt(paused, target, TrackingScrobbleAction.PAUSE, 0, 90f).isWatched)
+        assertTrue(decodeMdbListScrobbleReceipt(scrobbled, target, TrackingScrobbleAction.STOP, 0, 90f).isWatched)
+    }
+
+    @Test
+    fun aStopMdbListSkipsAfterARecentWatchLeavesTheSnapshotAsItWas() {
+        val target = MdbListMutationTarget(MdbListItemType.MOVIE, mdbListTestMovie().media)
+        val skipped = MdbListHttpResponse(200, """{"action":"skip","progress":40.0,"message":"Item recently marked as watched, ignoring stop event","watched_at":"2026-09-06T01:00:00Z"}""")
+        val receipt = decodeMdbListScrobbleReceipt(skipped, target, TrackingScrobbleAction.STOP, 0, 80f)
+        val snapshot = MdbListSyncSnapshot(42)
+        assertFalse(receipt.isWatched)
+        assertTrue(snapshot.applyScrobble(receipt) === snapshot)
     }
 
     @Test
@@ -185,6 +207,39 @@ class MdbListScrobbleServiceTest {
         service.scrobble(harness.repository.currentScope(), TrackingScrobbleAction.PAUSE, event(40.0).copy(media = event(40.0).media.copy(ids = TrackingExternalIds(mal = 100))))
         assertTrue(harness.http.engine.requests.isEmpty())
         assertFalse(harness.repository.state.value.hasLoaded)
+    }
+
+    @Test
+    fun `the call carries the threshold and a stop below it stays paused progress`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        harness.http.reply(body = """{"id":7,"action":"pause","progress":85,"paused_at":"2026-09-06T01:00:00Z"}""")
+
+        service(harness).scrobble(harness.repository.currentScope(), TrackingScrobbleAction.STOP, event(85.0), 90)
+
+        assertEquals(mapOf("min_progress" to "90"), harness.http.engine.requests.single().query)
+        assertTrue(harness.repository.currentSnapshot()!!.watched.isEmpty())
+        assertEquals(85f, harness.repository.currentSnapshot()!!.playback.single().progress, 0f)
+    }
+
+    @Test
+    fun `a conflict on a repeated stop counts as the recorded watch`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        harness.http.reply(status = 409, body = """{"error":"Item already scrobbled"}""")
+
+        service(harness).scrobble(harness.repository.currentScope(), TrackingScrobbleAction.STOP, event(95.0))
+
+        assertTrue(harness.repository.currentSnapshot()!!.watched.isNotEmpty())
+        assertTrue(harness.repository.currentSnapshot()!!.playback.isEmpty())
+    }
+
+    @Test
+    fun `a conflict on a pause is still an error`() = runTest {
+        val harness = MdbListSyncTestHarness(backgroundScope)
+        harness.http.reply(status = 409, body = """{"error":"conflict"}""")
+
+        assertFailsWith<MdbListApiException> {
+            service(harness).scrobble(harness.repository.currentScope(), TrackingScrobbleAction.PAUSE, event(95.0))
+        }
     }
 
     private fun service(harness: MdbListSyncTestHarness) = MdbListScrobbleService(harness.http.api, harness.repository)

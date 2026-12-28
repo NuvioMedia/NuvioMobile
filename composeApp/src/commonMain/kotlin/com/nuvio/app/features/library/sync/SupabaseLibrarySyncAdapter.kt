@@ -4,6 +4,7 @@ import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.tracking.TrackingListStatus
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.SerialName
@@ -110,6 +111,8 @@ internal data class LibrarySyncItem(
     override val genres: List<String> = emptyList(),
     @SerialName("addon_base_url") override val addonBaseUrl: String? = null,
     @SerialName("added_at") override val addedAt: Long = 0,
+    override val status: String? = null,
+    @SerialName("status_updated_at") override val statusUpdatedAt: Long? = null,
 ) : LibrarySyncFields
 
 @Serializable
@@ -129,6 +132,8 @@ internal data class LibraryDeltaSyncItem(
     override val genres: List<String> = emptyList(),
     @SerialName("addon_base_url") override val addonBaseUrl: String? = null,
     @SerialName("added_at") override val addedAt: Long = 0,
+    override val status: String? = null,
+    @SerialName("status_updated_at") override val statusUpdatedAt: Long? = null,
 ) : LibrarySyncFields
 
 internal interface LibrarySyncFields {
@@ -145,6 +150,8 @@ internal interface LibrarySyncFields {
     val genres: List<String>
     val addonBaseUrl: String?
     val addedAt: Long
+    val status: String?
+    val statusUpdatedAt: Long?
 }
 
 internal fun LibrarySyncFields.toLibraryItem(): LibraryItem =
@@ -162,6 +169,8 @@ internal fun LibrarySyncFields.toLibraryItem(): LibraryItem =
         posterShape = posterShape.toPosterShape(),
         addonBaseUrl = addonBaseUrl,
         savedAtEpochMs = addedAt,
+        status = TrackingListStatus.fromWireValue(status),
+        statusUpdatedAt = statusUpdatedAt ?: 0L,
     )
 
 internal fun LibraryItem.toSyncItem(): LibrarySyncItem =
@@ -179,6 +188,8 @@ internal fun LibraryItem.toSyncItem(): LibrarySyncItem =
         genres = genres,
         addonBaseUrl = addonBaseUrl,
         addedAt = savedAtEpochMs,
+        status = status?.wireValue,
+        statusUpdatedAt = status?.let { statusUpdatedAt },
     )
 
 private fun String.toPosterShape(): PosterShape =

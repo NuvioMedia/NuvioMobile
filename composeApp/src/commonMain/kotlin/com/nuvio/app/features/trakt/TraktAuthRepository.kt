@@ -66,6 +66,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             TrackingCapability.SCROBBLE,
             TrackingCapability.COMMENTS,
             TrackingCapability.RECOMMENDATIONS,
+            TrackingCapability.RATINGS,
         ),
     )
 
@@ -96,7 +97,6 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     override fun clearLocalState() {
-        TraktWatchedShowSnapshotRepository.clear()
         hasLoaded = false
         currentProfileId = 1
         profileGeneration += 1L
@@ -111,6 +111,11 @@ object TraktAuthRepository : TrackingAuthProvider {
     fun snapshot(profileId: Int = ProfileRepository.activeProfileId): TraktAuthUiState {
         ensureLoaded(profileId)
         return _uiState.value
+    }
+
+    internal fun currentAccountKey(): String? {
+        val state = authState
+        return state.userSlug?.takeIf(String::isNotBlank) ?: state.username?.takeIf(String::isNotBlank)
     }
 
     fun hasRequiredCredentials(): Boolean =
@@ -338,6 +343,8 @@ object TraktAuthRepository : TrackingAuthProvider {
             pendingAuthorizationStartedAtMillis = null,
         )
         persist(profileId)
+        TraktSyncRepository.clearCurrentProfile()
+        TraktLibraryRepository.clearCurrentProfile()
         refreshUserSettings(profileId)
         publish(
             isLoading = false,
@@ -372,6 +379,8 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         authState = TraktAuthState()
         persist(profileId)
+        TraktSyncRepository.clearCurrentProfile()
+        TraktLibraryRepository.clearCurrentProfile()
         publish(
             isLoading = false,
             statusMessage = localizedString(Res.string.trakt_disconnected_status),

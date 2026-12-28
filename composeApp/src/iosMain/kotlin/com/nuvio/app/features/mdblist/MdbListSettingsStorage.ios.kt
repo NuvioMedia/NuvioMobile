@@ -22,6 +22,7 @@ actual object MdbListSettingsStorage {
     private const val useAudienceKey = "mdblist_use_audience"
     private const val useMalKey = "mdblist_use_mal"
     private const val showOnHeroKey = "mdblist_show_on_hero"
+    private const val ratingOrderKey = "mdblist_rating_order"
     private val syncKeys = listOf(
         enabledKey,
         apiKey,
@@ -34,6 +35,7 @@ actual object MdbListSettingsStorage {
         useAudienceKey,
         useMalKey,
         showOnHeroKey,
+        ratingOrderKey,
     )
 
     actual fun loadEnabled(): Boolean? = loadBoolean(enabledKey)
@@ -103,6 +105,13 @@ actual object MdbListSettingsStorage {
         saveBoolean(showOnHeroKey, enabled)
     }
 
+    actual fun loadRatingOrder(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(ratingOrderKey))
+
+    actual fun saveRatingOrder(order: String) {
+        NSUserDefaults.standardUserDefaults.setObject(order, forKey = ProfileScopedKey.of(ratingOrderKey))
+    }
+
     private fun loadBoolean(key: String): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         val scopedKey = ProfileScopedKey.of(key)
@@ -129,6 +138,7 @@ actual object MdbListSettingsStorage {
         loadUseAudience()?.let { put(useAudienceKey, encodeSyncBoolean(it)) }
         loadUseMal()?.let { put(useMalKey, encodeSyncBoolean(it)) }
         loadShowOnHero()?.let { put(showOnHeroKey, encodeSyncBoolean(it)) }
+        loadRatingOrder()?.let { put(ratingOrderKey, encodeSyncString(it)) }
     }
 
     actual fun replaceFromSyncPayload(payload: JsonObject) {
@@ -147,5 +157,6 @@ actual object MdbListSettingsStorage {
         payload.decodeSyncBoolean(useAudienceKey)?.let(::saveUseAudience)
         payload.decodeSyncBoolean(useMalKey)?.let(::saveUseMal)
         payload.decodeSyncBoolean(showOnHeroKey)?.let(::saveShowOnHero)
+        payload.decodeSyncString(ratingOrderKey)?.let(::saveRatingOrder)
     }
 }

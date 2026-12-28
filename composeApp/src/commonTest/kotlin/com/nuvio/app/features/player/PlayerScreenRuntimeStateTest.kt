@@ -51,8 +51,10 @@ class PlayerScreenRuntimeStateTest {
         runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot())
         assertEquals(0L, runtime.playbackSnapshot.durationMs)
 
-        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(durationMs = 121_000L))
-        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(isLoading = false, isEnded = true))
+        runtime.updatePlaybackSnapshot(
+            PlayerPlaybackSnapshot(isLoading = false, isPlaying = true, positionMs = 120_800L, durationMs = 121_000L),
+        )
+        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(isLoading = false, isEnded = true, positionMs = 121_000L))
         assertTrue(runtime.isAtNextEpisodeThreshold())
     }
 
@@ -237,6 +239,20 @@ class PlayerScreenRuntimeStateTest {
         )
 
         assertEquals(442_000L, runtime.currentLaunch(testPlayerLaunch()).initialPositionMs)
+    }
+
+    @Test
+    fun nextSourceKeepsThePendingResumePositionUntilTheCurrentOnePlays() {
+        val runtime = PlayerScreenRuntime(testPlayerScreenArgs().copy(initialPositionMs = 351_000L))
+        runtime.initialSeekApplied = true
+
+        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(positionMs = 0L))
+        runtime.continueFrom(runtime.reachedPositionMs())
+        assertEquals(351_000L, runtime.activeInitialPositionMs)
+
+        runtime.updatePlaybackSnapshot(PlayerPlaybackSnapshot(isLoading = false, positionMs = 400_000L))
+        runtime.continueFrom(runtime.reachedPositionMs())
+        assertEquals(400_000L, runtime.activeInitialPositionMs)
     }
 
     @Test

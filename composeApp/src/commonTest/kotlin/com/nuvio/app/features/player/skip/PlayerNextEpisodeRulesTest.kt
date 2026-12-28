@@ -72,8 +72,44 @@ class PlayerNextEpisodeRulesTest {
         assertTrue(shouldShowWithOutro(positionMs = 2_506_000L, durationMs = 2_533_000L))
     }
 
+    private val shortTailOutro = outro(startSec = 2_524.0, endSec = 2_563.0)
+
+    private fun cardAt(
+        positionMs: Long,
+        mode: NextEpisodeThresholdMode,
+        skipIntervals: List<SkipInterval> = listOf(shortTailOutro),
+    ) = PlayerNextEpisodeRules.shouldShowNextEpisodeCard(
+        positionMs = positionMs,
+        durationMs = 2_574_000L,
+        skipIntervals = skipIntervals,
+        thresholdMode = mode,
+        thresholdPercent = 99f,
+        thresholdMinutesBeforeEnd = 1f,
+    )
+
     @Test
-    fun aShortHeuristicTailAfterAnOutroShowsNoCard() {
-        assertFalse(shouldShowWithOutro(positionMs = 2_540_000L, durationMs = 2_550_000L))
+    fun aShortHeuristicTailShowsTheCardOnceTheOutroEnds() {
+        for (mode in NextEpisodeThresholdMode.entries) {
+            assertFalse(cardAt(2_562_999L, mode))
+            assertTrue(cardAt(2_563_000L, mode))
+            assertTrue(cardAt(2_574_000L, mode))
+        }
+    }
+
+    @Test
+    fun aLongHeuristicTailShowsTheCardAtTheThreshold() {
+        val intervals = listOf(outro(startSec = 2_400.0, endSec = 2_420.0))
+        val mode = NextEpisodeThresholdMode.MINUTES_BEFORE_END
+        assertFalse(cardAt(2_513_999L, mode, intervals))
+        assertTrue(cardAt(2_514_000L, mode, intervals))
+    }
+
+    @Test
+    fun anExplicitPostCreditsSceneStillHoldsTheCardUntilTheSceneEnds() {
+        val scene = SkipInterval(startTime = 2_563.0, endTime = 2_571.0, type = "post-credits", provider = "introdb")
+        for (mode in NextEpisodeThresholdMode.entries) {
+            assertFalse(cardAt(2_570_999L, mode, listOf(shortTailOutro, scene)))
+            assertTrue(cardAt(2_571_000L, mode, listOf(shortTailOutro, scene)))
+        }
     }
 }

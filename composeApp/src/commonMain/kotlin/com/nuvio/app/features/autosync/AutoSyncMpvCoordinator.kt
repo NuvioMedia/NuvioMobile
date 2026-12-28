@@ -1,17 +1,19 @@
 package com.nuvio.app.features.autosync
 
+import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.player.PlayerEngineController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** File name prefix of the retimed subtitle copies that mpv players load. */
 internal const val LIBMPV_AUTOSYNC_FILE_PREFIX = "autosync_"
+private const val SHARED_PROVIDER_GRACE_BUDGET_MS = 10_000L
 
 /** What an mpv player needs from its platform to apply AutoSync results. */
 internal interface AutoSyncMpvPlatform {
@@ -24,7 +26,7 @@ internal interface AutoSyncMpvPlatform {
 
 /** Optional audio-based fallback when embedded AutoSync keeps the subtitle's original timing. */
 internal interface AutoSyncMpvAudioFallback {
-    fun setContent(contentType: String?, videoId: String?) {}
+    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {}
     fun setCandidates(candidates: List<AutoSyncSubtitleCandidate>) {}
     fun setAppliedListener(listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?) {}
     fun arm()
@@ -48,15 +50,20 @@ internal class AutoSyncMpvCoordinator(
     private val getSubtitleHeaders: (String) -> Map<String, String>,
     private val getPreferredLanguage: () -> String?,
     private val platform: AutoSyncMpvPlatform,
+    private val getPlaybackPositionMs: () -> Long = { -1L },
+    private val isPlaybackPaused: () -> Boolean = { false },
     private val audioFallbackFactory: (() -> AutoSyncMpvAudioFallback?)? = null,
+    private val canUseAudioFallback: () -> Boolean = { true },
 ) {
     private var job: Job? = null
     private var operationToken = 0L
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
     private var contentType: String? = null
     private var videoId: String? = null
+    private var filename: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AutoSyncMpvAudioFallback? = null
+    private var overrides: Map<String, AutoSyncOverride> = emptyMap()
 
     /**
      * [replaceExternalSubtitle] loads a local file in place of the external track that was loaded
@@ -68,10 +75,11 @@ internal class AutoSyncMpvCoordinator(
     ): PlayerEngineController =
         AutoSyncMpvEngineController(controller, this, replaceExternalSubtitle)
 
-    fun setContent(contentType: String?, videoId: String?) {
+    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {
         this.contentType = contentType
         this.videoId = videoId
-        audioFallback?.setContent(contentType, videoId)
+        this.filename = filename
+        audioFallback?.setContent(contentType, videoId, filename)
     }
 
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
@@ -83,6 +91,13 @@ internal class AutoSyncMpvCoordinator(
         appliedListener = listener
         audioFallback?.setAppliedListener(listener)
     }
+
+    fun setOverrides(value: Map<String, AutoSyncOverride>) {
+        overrides = value.toMap()
+    }
+
+    fun canSyncToAudio(): Boolean =
+        audioFallbackFactory != null && AudioSyncSettings.fallbackEnabled.value && canUseAudioFallback()
 
     fun cancel(restoreAudioSyncOriginal: Boolean = false) {
         operationToken++
@@ -102,7 +117,7 @@ internal class AutoSyncMpvCoordinator(
     private fun ensureAudioFallback(): AutoSyncMpvAudioFallback? {
         audioFallback?.let { return it }
         return audioFallbackFactory?.invoke()?.also { fallback ->
-            fallback.setContent(contentType, videoId)
+            fallback.setContent(contentType, videoId, filename)
             fallback.setCandidates(candidates)
             fallback.setAppliedListener(appliedListener)
             audioFallback = fallback
@@ -126,6 +141,12 @@ internal class AutoSyncMpvCoordinator(
         ) {
             return
         }
+        val override = overrides[url]
+        if (override == AutoSyncOverride.DISABLED) {
+            AutoSyncSyncedSubtitle.mark(url, AutoSyncState.DISABLED)
+            return
+        }
+        val forceAudio = override == AutoSyncOverride.AUDIO
 
         val subtitleHeaders = getSubtitleHeaders(url)
         val subtitleLanguage = candidates.firstOrNull { it.url == url }?.language
@@ -135,8 +156,67 @@ internal class AutoSyncMpvCoordinator(
         val fallback = ensureAudioFallback()
         fallback?.arm()
         val statusRun = AutoSyncSyncedSubtitle.start(url)
+        var activeInProgressRun: AutoSyncSyncedSubtitle.Status? = statusRun
+        val originalKey = AutoSyncSubtitleKey.of(url, subtitleHeaders)
+        val toleranceMs = AutoSyncPreferencesRepository.syncToleranceMs.value
+        val sharedCandidateDeadlineMs = autoSyncElapsedRealtimeMs() + SHARED_PROVIDER_GRACE_BUDGET_MS
 
         job = scope.launch {
+            var delayResetDone = false
+            var activeExternalSubtitleSource = url
+            var lastMarkedState: Pair<String, AutoSyncState>? = url to AutoSyncState.IN_PROGRESS
+            fun markStatusIfChanged(targetUrl: String, state: AutoSyncState) {
+                val next = targetUrl to state
+                if (lastMarkedState != next) {
+                    lastMarkedState = next
+                    val marked = AutoSyncSyncedSubtitle.mark(targetUrl, state)
+                    activeInProgressRun = if (state == AutoSyncState.IN_PROGRESS) marked else null
+                }
+            }
+
+            fun isOwnerValid(): Boolean = token == operationToken
+
+            val session = AutoSyncProgressiveSession<String>(
+                runId = token,
+                originalKey = originalKey,
+                syncToleranceMs = toleranceMs,
+                clockMs = { autoSyncElapsedRealtimeMs() },
+                delayFn = { ms -> delay(ms) },
+                isOwnerValid = ::isOwnerValid,
+                currentPlaybackPositionMs = getPlaybackPositionMs,
+                isPlaybackPaused = isPlaybackPaused,
+                prepare = { proposal ->
+                    writeRetimedSubtitle(proposal.subtitleUrl, proposal.toResolvedTimeline(), subtitleLanguage)
+                },
+                commit = { _, path, _ ->
+                    if (!isOwnerValid()) return@AutoSyncProgressiveSession false
+                    replaceExternalSubtitle(activeExternalSubtitleSource, path)
+                    activeExternalSubtitleSource = path
+                    true
+                },
+                onApplied = { proposal, keptOriginal ->
+                    val preserveReusedDelay = proposal.reused && proposal.subtitleUrl == url
+                    if (!delayResetDone && !proposal.reused) {
+                        delayResetDone = true
+                        base.setSubtitleDelayMs(0)
+                    }
+                    fallback?.disarm()
+                    AutomaticSubtitleSync.recordAppliedTimeline(sourceUrl, proposal)
+                    if (!preserveReusedDelay) {
+                        appliedListener?.invoke(proposal.subtitleUrl, 0)
+                    }
+                    AutoSyncSyncedSubtitle.publish(
+                        proposal.timeline.toAutoSyncDetails(proposal.subtitleUrl, applied = !keptOriginal),
+                    )
+                    when {
+                        keptOriginal -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.NOT_NEEDED)
+                        !proposal.partial -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.SYNCED)
+                        else -> markStatusIfChanged(proposal.subtitleUrl, AutoSyncState.IN_PROGRESS)
+                    }
+                },
+            )
+            session.start(this)
+
             var audioTookOver = false
             try {
                 var outcome: AutoSyncAnalysisOutcome? = null
@@ -153,51 +233,53 @@ internal class AutoSyncMpvCoordinator(
                         } else null,
                         onAnalysisOutcome = { outcome = it },
                         allowLiveReference = false,
+                        runId = token,
+                        onProposal = session::offer,
+                        cacheOnReturn = false,
+                        sharedCandidateDeadlineMs = sharedCandidateDeadlineMs,
                     )
-                var resolved = search(candidateScope)
+                val initialResolved = if (forceAudio) null else search(candidateScope)
                 // The restored subtitle does not fit: look for another one that does.
                 if (
-                    resolved == null && token == operationToken &&
+                    initialResolved == null &&
+                    !forceAudio &&
+                    session.currentApplied == null &&
+                    isOwnerValid() &&
                     candidateScope.searchAfterSelectedFailed(outcome)
                 ) {
-                    resolved = search(AutoSyncCandidateScope.STARTUP_SEARCH)
+                    search(AutoSyncCandidateScope.STARTUP_SEARCH)
                 }
-                currentCoroutineContext().ensureActive()
-                if (token != operationToken) return@launch
-                if (resolved == null) {
+
+                val summary = session.finishAndDrain(
+                    finalProposal = null,
+                    terminalOutcome = outcome,
+                )
+                if (!summary.ownerStillValid) return@launch
+
+                val finalApplied = summary.applied
+                if (finalApplied == null) {
                     audioTookOver = outcome != AutoSyncAnalysisOutcome.SUBTITLE_UNAVAILABLE &&
                         fallback?.takeOver(url) == true
                     if (!audioTookOver) {
-                        AutoSyncSyncedSubtitle.mark(url, outcome.toFailureState())
+                        markStatusIfChanged(url, summary.finalStatus.toAutoSyncState())
                     }
                     return@launch
                 }
 
-                val chosenUrl = resolved.subtitleUrl
-                val tolerance = AutoSyncPreferencesRepository.syncToleranceMs.value
-                val withinTolerance = tolerance > 0 && chosenUrl == url &&
-                    resolved.timeline.maxAlignmentShiftMs() <= tolerance
-                if (!withinTolerance) {
-                    val path = writeRetimedSubtitle(chosenUrl, resolved, subtitleLanguage)
-                    currentCoroutineContext().ensureActive()
-                    if (token != operationToken) return@launch
-                    if (path == null) {
-                        AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
-                        return@launch
-                    }
-                    replaceExternalSubtitle(url, path)
-                }
-                base.setSubtitleDelayMs(0)
-                appliedListener?.invoke(chosenUrl, 0)
-                AutoSyncSyncedSubtitle.mark(
-                    chosenUrl,
-                    if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED,
-                )
+                fallback?.disarm()
+                markStatusIfChanged(finalApplied.subtitleUrl, summary.finalStatus.toAutoSyncState())
             } catch (cancel: CancellationException) {
+                session.cancel()
                 throw cancel
             } catch (_: Exception) {
-                if (token == operationToken) {
-                    AutoSyncSyncedSubtitle.mark(url, AutoSyncState.FAILED)
+                session.cancel()
+                val applied = session.currentApplied
+                if (isOwnerValid()) {
+                    if (applied == null) {
+                        markStatusIfChanged(url, AutoSyncState.FAILED)
+                    } else if (applied.partial) {
+                        markStatusIfChanged(applied.subtitleUrl, AutoSyncState.PARTIAL)
+                    }
                 }
             } finally {
                 if (!audioTookOver && currentCoroutineContext().isActive) {
@@ -205,7 +287,7 @@ internal class AutoSyncMpvCoordinator(
                 }
             }
         }.also { activeJob ->
-            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) }
+            activeJob.invokeOnCompletion { AutoSyncSyncedSubtitle.end(activeInProgressRun) }
         }
     }
 
@@ -255,8 +337,8 @@ internal open class AutoSyncMpvEngineController(
     private val replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
 ) : PlayerEngineController by base, AutoSyncPlayerController {
 
-    override fun setAutoSyncContent(contentType: String?, videoId: String?) =
-        coordinator.setContent(contentType, videoId)
+    override fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String?) =
+        coordinator.setContent(contentType, videoId, filename)
 
     override fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>) =
         coordinator.setCandidates(candidates)
@@ -264,6 +346,11 @@ internal open class AutoSyncMpvEngineController(
     override fun setAutoSyncAppliedListener(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
     ) = coordinator.setAppliedListener(listener)
+
+    override fun setAutoSyncOverrides(overrides: Map<String, AutoSyncOverride>) =
+        coordinator.setOverrides(overrides)
+
+    override fun canSyncToAudio(url: String): Boolean = coordinator.canSyncToAudio()
 
     override fun setSubtitleUri(url: String) {
         coordinator.cancel()

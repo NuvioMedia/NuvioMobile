@@ -2,6 +2,8 @@
     <string name="settings_mdb_ratings_credentials_required">Connectez MDBList dans Suivi ou saisissez une clé API pour récupérer les notes.</string>
     <string name="settings_mdb_ratings_key_override_description">Une clé API prévaut sur votre compte connecté pour les notes. Effacez-la et enregistrez pour utiliser de nouveau le compte connecté.</string>
     <string name="settings_mdb_ratings_connected_account">Utilisation du compte connecté</string>
+    <string name="settings_mdb_rating_order_description">Les 3 premières notes activées et disponibles sont affichées dans le hero de l’accueil. Faites glisser la poignée pour modifier leur ordre.</string>
+    <string name="settings_mdb_rating_reorder">Réorganiser le fournisseur de notes</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">Votre liste de suivi et vos listes statiques de films et de séries</string>
     <string name="settings_mdblist_progress_description">Historique de visionnage, progression de reprise et épisode suivant depuis MDBList</string>

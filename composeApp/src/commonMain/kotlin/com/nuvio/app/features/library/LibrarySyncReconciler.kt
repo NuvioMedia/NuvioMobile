@@ -22,14 +22,15 @@ internal fun reconcileLibrarySnapshot(
     pendingUpsertKeysByKey: Map<String, LibrarySyncKey>,
     pendingDeleteKeysByKey: Map<String, LibrarySyncKey>,
 ): LibrarySnapshotReconciliation {
-    val serverItemsByKey = serverItems.associateByTo(mutableMapOf()) {
-        libraryItemKey(it.id, it.type)
+    val serverItemsByKey = serverItems.associateTo(mutableMapOf()) { item ->
+        val key = libraryItemKey(item.id, item.type)
+        key to item.withPreservedLocalStatus(localItemsByKey[key])
     }
     val pendingUpserts = pendingUpsertKeysByKey.toMutableMap()
     val pendingDeletes = pendingDeleteKeysByKey.toMutableMap()
     pendingDeletes.keys.forEach(serverItemsByKey::remove)
     pendingUpserts.keys.forEach { key ->
-        localItemsByKey[key]?.let { item -> serverItemsByKey[key] = item }
+        localItemsByKey[key]?.let { item -> serverItemsByKey[key] = item.withNewerStatusFrom(serverItemsByKey[key]) }
     }
 
     return LibrarySnapshotReconciliation(
@@ -51,10 +52,15 @@ internal fun reconcileLibraryDelta(
 
     events.sortedBy(LibraryDeltaEvent::eventId).forEach { event ->
         val key = libraryItemKey(event.item.id, event.item.type)
-        if (key in pendingUpsertKeysByKey || key in pendingDeleteKeysByKey) return@forEach
+        val operation = event.operation.trim().lowercase()
+        if (key in pendingDeleteKeysByKey) return@forEach
+        if (key in pendingUpsertKeysByKey) {
+            if (operation == "upsert") items[key]?.let { item -> items[key] = item.withNewerStatusFrom(event.item) }
+            return@forEach
+        }
 
-        when (event.operation.trim().lowercase()) {
-            "upsert" -> items[key] = event.item
+        when (operation) {
+            "upsert" -> items[key] = event.item.withPreservedLocalStatus(items[key])
             "delete" -> items.remove(key)
         }
     }
@@ -67,4 +73,20 @@ internal fun reconcileLibraryDelta(
             events.maxOfOrNull(LibraryDeltaEvent::eventId) ?: currentCursorEventId,
         ),
     )
+}
+
+private fun LibraryItem.withPreservedLocalStatus(localItem: LibraryItem?): LibraryItem =
+    if (status == null && localItem?.status != null) {
+        copy(status = localItem.status, statusUpdatedAt = localItem.statusUpdatedAt)
+    } else {
+        this
+    }
+
+private fun LibraryItem.withNewerStatusFrom(remoteItem: LibraryItem?): LibraryItem {
+    val remoteStatus = remoteItem?.status ?: return this
+    return if (remoteItem.statusUpdatedAt > statusUpdatedAt) {
+        copy(status = remoteStatus, statusUpdatedAt = remoteItem.statusUpdatedAt)
+    } else {
+        this
+    }
 }

@@ -78,14 +78,21 @@ internal object AddonManifestParser {
                             isRequired = extraElement.jsonObject.boolean("isRequired"),
                             options = extraElement.jsonObject.stringList("options"),
                             optionsLimit = extraElement.jsonObject.int("optionsLimit"),
+                            defaultValue = extraElement.jsonObject.primitiveContent("default")
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() },
                         )
                     }
                 },
+                extraRequired = catalog.array("extraRequired").mapNotNull { element ->
+                    (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                },
+                showInHome = (catalog["showInHome"] as? JsonPrimitive)?.booleanOrNull,
             )
         }
 
     private fun JsonObject.behaviorHints(): AddonBehaviorHints {
-        val hints = this["behaviorHints"]?.jsonObject ?: return AddonBehaviorHints()
+        val hints = this["behaviorHints"] as? JsonObject ?: return AddonBehaviorHints()
         return AddonBehaviorHints(
             configurable = hints.boolean("configurable"),
             configurationRequired = hints.boolean("configurationRequired"),
@@ -113,6 +120,12 @@ internal object AddonManifestParser {
 
     private fun JsonObject.boolean(name: String): Boolean =
         this[name]?.jsonPrimitive?.booleanOrNull == true
+
+    /** String or number content of a primitive field. Booleans, null and non-primitives give null. */
+    private fun JsonObject.primitiveContent(name: String): String? =
+        (this[name] as? JsonPrimitive)
+            ?.takeIf { it.isString || it.booleanOrNull == null }
+            ?.contentOrNull
 
     private fun JsonObject.int(name: String): Int? =
         this[name]?.jsonPrimitive?.contentOrNull?.toIntOrNull()

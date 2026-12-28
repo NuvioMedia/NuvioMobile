@@ -1,0 +1,18 @@
+<resources>
+    <string name="rating_rate">Oceni</string>
+    <string name="rating_your_rating">Vaša ocena</string>
+    <string name="rating_rate_episode">Oceni epizodo</string>
+    <string name="rating_rated">Ocenjeno %1$s/10</string>
+    <string name="rating_value">%1$s od 10</string>
+    <string name="rating_syncs_to">Sinhronizira se s %1$s</string>
+    <string name="rating_saved">Ocena shranjena</string>
+    <string name="rating_removed">Ocena odstranjena</string>
+    <string name="rating_failed">Vaše ocene na %1$s ni bilo mogoče posodobiti</string>
+    <string name="settings_tracking_ratings">Ocene</string>
+    <string name="settings_tracking_ratings_description">Kje se vaše ocene shranjujejo in od kod se prikazujejo</string>
+    <string name="settings_tracking_ratings_picker_subtitle">Ocenjujte naslove na njihovi strani s podrobnostmi. Vaše ocene se shranjujejo in prikazujejo iz izbrane storitve.</string>
+    <string name="settings_tracking_ratings_off_description">Skrij gumb za ocenjevanje.</string>
+    <string name="settings_tracking_ratings_simkl_description">Ocenjujte filme in serije. Ocenjevanje naslova, ki ga ni na vaših seznamih Simkl, ga doda nanje.</string>
+    <string name="settings_tracking_ratings_mdblist_description">Ocenjujte filme, serije in epizode.</string>
+    <string name="settings_tracking_ratings_trakt_description">Ocenjujte filme, serije in epizode.</string>
+</resources>
