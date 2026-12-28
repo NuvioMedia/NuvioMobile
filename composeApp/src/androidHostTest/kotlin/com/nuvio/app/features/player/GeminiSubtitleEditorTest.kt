@@ -117,6 +117,59 @@ class GeminiSubtitleEditorTest {
             assertEquals("Gemini HTTP 403: PERMISSION_DENIED", it); "EditorHttpException"
         })
     }
+
+    @Test fun extractGlossaryMemoryMergesProperNounsAcrossEpisodes() = runBlocking {
+        val srt = "1\n00:00:00,000 --> 00:00:01,500\nأهلاً مايكل، أهلاً في داندر ميفلين"
+        val updated = extractGlossaryMemory(
+            key = "fake-key",
+            title = "The Office",
+            existingTerms = "Michael -> ميشال",
+            sourceLines = listOf("Hello Michael, welcome to Dunder Mifflin"),
+            translatedSrt = srt,
+            send = {
+                buildJsonObject {
+                    putJsonArray("candidates") {
+                        addJsonObject {
+                            put("finishReason", "STOP")
+                            putJsonObject("content") {
+                                putJsonArray("parts") {
+                                    addJsonObject { put("thought", true); put("text", "extracting...") }
+                                    addJsonObject {
+                                        put(
+                                            "text",
+                                            buildJsonArray {
+                                                addJsonObject { put("src", "Michael"); put("ar", "مايكل") }
+                                                addJsonObject { put("src", "Dunder Mifflin"); put("ar", "داندر ميفلين") }
+                                            }.toString(),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }.toString()
+            },
+        )
+        assertTrue("Michael -> ميشال" in updated)
+        assertFalse("Michael -> مايكل" in updated)
+        assertTrue("Dunder Mifflin -> داندر ميفلين" in updated)
+    }
+
+    @Test fun releaseHintMatchingPrefersMatchingSourceAcrossEpisodes() {
+        val tokens = extractReleaseHintTokens("Dark.S01E01.1080p.NF.WEB-DL.ar.srt")
+        assertTrue("web" in tokens && "nf" in tokens)
+        val matching = com.nuvio.app.features.streams.StreamSubtitle(
+            url = "file:///subs/Dark.S01E02.WEB-DL.en.srt",
+            language = "en",
+            name = "Dark.S01E02.WEB-DL.en.srt",
+        )
+        val mismatched = com.nuvio.app.features.streams.StreamSubtitle(
+            url = "file:///subs/Dark.S01E02.HDTV.en.srt",
+            language = "en",
+            name = "Dark.S01E02.HDTV.en.srt",
+        )
+        assertTrue(releaseHintScore(matching, tokens) > releaseHintScore(mismatched, tokens))
+    }
 }
 
 class EditorArchiveTest {

@@ -29,6 +29,7 @@ import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.*
 import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
 import java.util.zip.ZipEntry
@@ -85,14 +86,22 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
     var progress by remember { mutableStateOf("") }
     var result by remember { mutableStateOf("") }
     var paused by remember { mutableStateOf(false) }
+    var seasonNextEpisodeIndex by remember(whole, skip, video.target, season.size) { mutableIntStateOf(0) }
+    var completedBatchesCount by remember(whole, skip, video.target, season.size) { mutableIntStateOf(0) }
+    var lastShareDestination by remember(whole, video.target) { mutableStateOf<String?>(null) }
     val label = stringResource(Res.string.subtitle_improve)
     val failure = stringResource(Res.string.editor_failure)
     val missing = stringResource(Res.string.editor_missing)
     val done = stringResource(Res.string.editor_done)
     val shared = stringResource(Res.string.editor_ready)
     val mismatchText = stringResource(Res.string.editor_mismatch)
+    val glossaryUpdatedNote = stringResource(Res.string.editor_season_glossary_updated)
     val files = if (whole) season else listOfNotNull(single)
-    val selected = player?.selectedAddonSubtitle?.url
+    val selectedSub = player?.selectedAddonSubtitle
+    val selected = selectedSub?.url
+    val selectedNameHint = remember(selectedSub) {
+        selectedSub?.let { listOfNotNull(it.display, it.label, it.title).joinToString(" ").ifBlank { null } }
+    }
     val store = DeviceSubtitleStorage.requireStore()
     val epoch = remember(profile) { store.generation(profile) }
     var terms by remember(target) { mutableStateOf<String?>(null) }
@@ -126,18 +135,25 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
         }
     }
 
-    fun start(destination: String?) {
+    fun start(destination: String?, fromBatchCursor: Boolean = false) {
         if (job != null || !current() || files.isEmpty()) return
         val glossary = terms ?: return
         val token = apiKey.trim()
         result = ""
         paused = false
+        val startIndex = if (whole && destination != null && fromBatchCursor) seasonNextEpisodeIndex else 0
+        if (destination != null && !fromBatchCursor) {
+            seasonNextEpisodeIndex = 0
+            completedBatchesCount = 0
+        }
         job = scope.launch {
             var completed = 0
             var skippedCount = 0
             val failedEpisodes = mutableListOf<String>()
             var lastErrorDetail = ""
             var archive: File? = null
+            var workingTerms = glossary.trim()
+            var glossaryAutoUpdated = false
             try {
                 val cappedFiles = files.take(100)
                 val usedNames = mutableSetOf<String>()
@@ -150,12 +166,13 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
                     }
                     item.id to candidateName
                 }
+                val startAt = if (whole && destination != null) startIndex.coerceIn(0, cappedFiles.size) else 0
                 progress = "0 / ${cappedFiles.size}"
-                withContext(Dispatchers.IO) { store.saveEditorTerms(target, epoch, glossary) }
+                withContext(Dispatchers.IO) { store.saveEditorTerms(target, epoch, workingTerms) }
                 val original = if (online) withContext(Dispatchers.IO) { cappedFiles.first().originalCode() } else null
                 val folder = File(context.cacheDir, "subtitles/editor")
                 // Google Gemini Android app rejects application/zip shares ("Something went wrong"),
-                // so whole-season shares to Gemini (or apps without ZIP support) pack a single .txt bundle.
+                // so whole-season shares to Gemini (or apps without ZIP support) pack a unified .txt bundle.
                 val sendZip = whole && destination != null && destination != GEMINI_PACKAGE &&
                     (destination.isEmpty() || canPackageHandleMime(context, destination, "application/zip"))
                 val sendSeasonTxt = whole && destination != null && !sendZip
@@ -166,90 +183,162 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
                 } else null
                 archive = outgoing
                 val tickets = mutableMapOf<LocalSubtitleTarget, String>()
+                val pendingShareEntries = mutableListOf<Triple<String, String, ByteArray>>()
                 var size = 0L
-                val textBundleBuilder = if (sendSeasonTxt) StringBuilder(seasonChatHeader()).append("\n\n") else null
-                val output = if (sendZip) ZipOutputStream(requireNotNull(outgoing).outputStream().buffered()) else null
-                output.use { zip ->
-                    for ((index, item) in cappedFiles.withIndex()) {
-                        ensureActive()
-                        while (paused) delay(250)
-                        check(current())
-                        val key = LocalSubtitleTarget(profile, item.parentMetaId, item.videoId)
-                        val name = resolvedNames.getValue(item.id)
-                        val epCode = episodeShortLabel(item, index)
-                        val prior = key.devicePreference()?.addonSubtitleUrl
-                        progress = "${index + 1} / ${cappedFiles.size} · $name"
-                        if (whole && skip && withContext(Dispatchers.IO) { store.copies(key).any { it.fileName == name } }) {
-                            skippedCount++
-                            continue
+                var nextCursor = cappedFiles.size
+                val includedLabels = mutableListOf<String>()
+                var batchSplitStopped = false
+
+                for (index in startAt until cappedFiles.size) {
+                    val item = cappedFiles[index]
+                    ensureActive()
+                    while (paused) delay(250)
+                    check(current())
+                    val key = LocalSubtitleTarget(profile, item.parentMetaId, item.videoId)
+                    val name = resolvedNames.getValue(item.id)
+                    val epCode = episodeShortLabel(item, index)
+                    val prior = key.devicePreference()?.addonSubtitleUrl
+                    progress = "${index + 1} / ${cappedFiles.size} · $name"
+                    if (whole && skip && withContext(Dispatchers.IO) { store.copies(key).any { it.fileName == name } }) {
+                        skippedCount++
+                        continue
+                    }
+                    val editor = withContext(Dispatchers.IO) {
+                        item.prepareEditor(
+                            target = key,
+                            selected = selected.takeIf { key == target },
+                            original = original,
+                            online = online,
+                            terms = workingTerms,
+                            context = context,
+                            compactSeason = whole && outgoing != null,
+                            preferredTrackNameHint = selectedNameHint,
+                        )
+                    }
+                    if (editor == null) {
+                        failedEpisodes += epCode
+                        continue
+                    }
+                    check(current())
+                    if (outgoing != null) {
+                        val chunk = when {
+                            sendSeasonTxt -> "=== EPISODE ${index + 1}/${cappedFiles.size}: $name ===\n${editor.episodeChatPayload(name)}\n\n"
+                            else -> editor.chat(name)
                         }
-                        val editor = withContext(Dispatchers.IO) {
-                            item.prepareEditor(key, selected.takeIf { key == target }, original, online, glossary, context)
+                        val bytes = chunk.encodeToByteArray()
+                        if (whole && completed >= 1 &&
+                            (completed >= DEFAULT_SEASON_CHAT_BATCH_EPISODES || size + bytes.size > DEFAULT_SEASON_CHAT_BATCH_BYTES)
+                        ) {
+                            nextCursor = index
+                            batchSplitStopped = true
+                            break
                         }
-                        if (editor == null) {
-                            failedEpisodes += epCode
-                            continue
-                        }
-                        check(current())
-                        if (outgoing != null) {
-                            withContext(Dispatchers.IO) {
-                                val chunk = when {
-                                    sendSeasonTxt -> "=== EPISODE ${index + 1}/${cappedFiles.size}: $name ===\n${editor.episodeChatPayload(name)}\n\n"
-                                    else -> editor.chat(name)
-                                }
-                                val bytes = chunk.encodeToByteArray()
-                                size += bytes.size
-                                require(size <= 64_000_000)
-                                when {
-                                    zip != null -> {
-                                        zip.putNextEntry(ZipEntry(name.removeSuffix(".srt") + ".txt"))
-                                        zip.write(bytes)
-                                        zip.closeEntry()
+                        size += bytes.size
+                        require(size <= 64_000_000)
+                        pendingShareEntries += Triple(name, chunk, bytes)
+                        includedLabels += epCode
+                        tickets[key] = editor.timeline.clockId()
+                        completed++
+                    } else {
+                        try {
+                            val srt = withContext(Dispatchers.Default) {
+                                editor.translate(token) { count ->
+                                    withContext(Dispatchers.Main) {
+                                        check(current())
+                                        progress = "${index + 1} / ${cappedFiles.size} · $name\n$count / ${editor.timeline.size}"
+                                        while (paused) delay(250)
                                     }
-                                    textBundleBuilder != null -> textBundleBuilder.append(chunk)
-                                    else -> outgoing.writeBytes(bytes)
                                 }
-                                tickets[key] = editor.timeline.clockId()
+                            }
+                            check(current())
+                            val url = withContext(Dispatchers.IO) { store.save(key, srt, "srt", epoch, prior, name) }
+                            check(current())
+                            val copy = PickedLocalSubtitle(url, name)
+                            if (prior == key.devicePreference()?.addonSubtitleUrl) {
+                                if (player != null && target == key) {
+                                    if (player.selectedAddonSubtitle?.url == selected) player.attachDeviceSubtitle(copy.toAddonSubtitle(label))
+                                } else key.activateEditorCopy(copy)
                             }
                             completed++
-                        } else {
-                            try {
-                                val srt = withContext(Dispatchers.Default) {
-                                    editor.translate(token) { count ->
-                                        withContext(Dispatchers.Main) {
-                                            check(current())
-                                            progress = "${index + 1} / ${cappedFiles.size} · $name\n$count / ${editor.timeline.size}"
-                                            while (paused) delay(250)
-                                        }
-                                    }
+                            if (whole && index < cappedFiles.lastIndex) {
+                                val updated = withContext(Dispatchers.Default) {
+                                    extractGlossaryMemory(
+                                        key = token,
+                                        title = video.label,
+                                        existingTerms = workingTerms,
+                                        sourceLines = editor.timeline.map { it.text },
+                                        translatedSrt = srt,
+                                    )
                                 }
-                                check(current())
-                                val url = withContext(Dispatchers.IO) { store.save(key, srt, "srt", epoch, prior, name) }
-                                check(current())
-                                val copy = PickedLocalSubtitle(url, name)
-                                if (prior == key.devicePreference()?.addonSubtitleUrl) {
-                                    if (player != null && target == key) {
-                                        if (player.selectedAddonSubtitle?.url == selected) player.attachDeviceSubtitle(copy.toAddonSubtitle(label))
-                                    } else key.activateEditorCopy(copy)
+                                if (updated != workingTerms && updated.isNotBlank()) {
+                                    workingTerms = updated
+                                    glossaryAutoUpdated = true
+                                    withContext(Dispatchers.IO) { store.saveEditorTerms(target, epoch, workingTerms) }
                                 }
-                                completed++
-                            } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (http: EditorHttpException) {
-                                lastErrorDetail = http.message.orEmpty()
-                                if (http.code == 400 || http.code == 401 || http.code == 403) throw http
-                                failedEpisodes += epCode
-                            } catch (e: Exception) {
-                                lastErrorDetail = e.message.orEmpty()
-                                failedEpisodes += epCode
                             }
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (http: EditorHttpException) {
+                            lastErrorDetail = http.message.orEmpty()
+                            if (http.code == 400 || http.code == 401 || http.code == 403) throw http
+                            failedEpisodes += epCode
+                        } catch (e: Exception) {
+                            lastErrorDetail = e.message.orEmpty()
+                            failedEpisodes += epCode
                         }
                     }
                 }
-                if (sendSeasonTxt && outgoing != null && textBundleBuilder != null && completed > 0) {
-                    withContext(Dispatchers.IO) { outgoing.writeText(textBundleBuilder.toString()) }
+
+                if (outgoing != null && completed > 0) {
+                    val baseCompletedBatches = if (fromBatchCursor) completedBatchesCount else 0
+                    val currentBatchNumber = baseCompletedBatches + 1
+                    val remainingEpisodesAfter = if (batchSplitStopped) (cappedFiles.size - nextCursor).coerceAtLeast(0) else 0
+                    val estimatedRemainingBatches = if (remainingEpisodesAfter > 0) {
+                        (remainingEpisodesAfter + DEFAULT_SEASON_CHAT_BATCH_EPISODES - 1) / DEFAULT_SEASON_CHAT_BATCH_EPISODES
+                    } else 0
+                    val totalBatches = currentBatchNumber + estimatedRemainingBatches
+                    val rangeLabel = when {
+                        includedLabels.size >= 2 -> "${includedLabels.first()}–${includedLabels.last()}"
+                        includedLabels.size == 1 -> includedLabels.first()
+                        else -> ""
+                    }
+                    withContext(Dispatchers.IO) {
+                        if (sendZip) {
+                            ZipOutputStream(outgoing.outputStream().buffered()).use { zip ->
+                                if (totalBatches > 1) {
+                                    val intro = seasonChatHeader(currentBatchNumber, totalBatches, rangeLabel).encodeToByteArray()
+                                    zip.putNextEntry(ZipEntry("00-BATCH-INSTRUCTIONS.txt"))
+                                    zip.write(intro)
+                                    zip.closeEntry()
+                                }
+                                for ((name, _, bytes) in pendingShareEntries) {
+                                    zip.putNextEntry(ZipEntry(name.removeSuffix(".srt") + ".txt"))
+                                    zip.write(bytes)
+                                    zip.closeEntry()
+                                }
+                            }
+                        } else if (sendSeasonTxt) {
+                            val header = seasonChatHeader(currentBatchNumber, totalBatches, rangeLabel)
+                            val body = buildString(header.length + size.toInt() + 16) {
+                                append(header).append("\n\n")
+                                pendingShareEntries.forEach { append(it.second) }
+                            }
+                            outgoing.writeText(body)
+                        } else {
+                            outgoing.writeBytes(pendingShareEntries.single().third)
+                        }
+                    }
                 }
+
+                if (glossaryAutoUpdated) {
+                    terms = workingTerms
+                }
+
                 if (completed == 0) {
+                    if (outgoing != null) {
+                        seasonNextEpisodeIndex = 0
+                        completedBatchesCount = 0
+                    }
                     result = when {
                         lastErrorDetail.isNotBlank() -> "$failure\n$lastErrorDetail"
                         skippedCount > 0 -> "$done 0 / ${cappedFiles.size}"
@@ -260,13 +349,30 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
                     check(current())
                     context.startActivity(shareEditor(context, outgoing, destination, sendZip, sendSeasonTxt))
                     archive = null
-                    result = buildString {
-                        append("$shared $completed / ${cappedFiles.size}")
-                        if (failedEpisodes.isNotEmpty()) append("\n${failedEpisodes.joinToString(", ")}")
+                    if (batchSplitStopped && nextCursor < cappedFiles.size) {
+                        val batchNum = (if (fromBatchCursor) completedBatchesCount else 0) + 1
+                        val rem = (cappedFiles.size - nextCursor).coerceAtLeast(1)
+                        val totalEst = batchNum + (rem + DEFAULT_SEASON_CHAT_BATCH_EPISODES - 1) / DEFAULT_SEASON_CHAT_BATCH_EPISODES
+                        val rangeLabel = if (includedLabels.size >= 2) "${includedLabels.first()}–${includedLabels.last()}" else includedLabels.firstOrNull().orEmpty()
+                        seasonNextEpisodeIndex = nextCursor
+                        completedBatchesCount = batchNum
+                        lastShareDestination = destination
+                        result = buildString {
+                            append(getString(Res.string.editor_season_batch_done, batchNum, totalEst, rangeLabel))
+                            if (failedEpisodes.isNotEmpty()) append("\n${failedEpisodes.joinToString(", ")}")
+                        }
+                    } else {
+                        seasonNextEpisodeIndex = 0
+                        completedBatchesCount = 0
+                        result = buildString {
+                            append("$shared $completed / ${cappedFiles.size}")
+                            if (failedEpisodes.isNotEmpty()) append("\n${failedEpisodes.joinToString(", ")}")
+                        }
                     }
                 } else {
                     result = buildString {
                         append("$done $completed / ${cappedFiles.size}")
+                        if (glossaryAutoUpdated) append("\n$glossaryUpdatedNote")
                         if (failedEpisodes.isNotEmpty()) append("\n${failedEpisodes.joinToString(", ")}")
                         if (lastErrorDetail.isNotBlank()) append("\n$lastErrorDetail")
                     }
@@ -335,6 +441,25 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (seasonNextEpisodeIndex in 1 until files.size) {
+                                val remainingCount = (files.size - seasonNextEpisodeIndex).coerceAtLeast(1)
+                                val nextBatchNum = completedBatchesCount + 1
+                                val totalBatches = completedBatchesCount +
+                                    (remainingCount + DEFAULT_SEASON_CHAT_BATCH_EPISODES - 1) / DEFAULT_SEASON_CHAT_BATCH_EPISODES
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { start(lastShareDestination ?: GEMINI_PACKAGE, fromBatchCursor = true) }) {
+                                        Text(stringResource(Res.string.editor_season_next_batch, nextBatchNum, totalBatches))
+                                    }
+                                    TextButton(onClick = {
+                                        seasonNextEpisodeIndex = 0
+                                        completedBatchesCount = 0
+                                        lastShareDestination = null
+                                        result = ""
+                                    }) {
+                                        Text(stringResource(Res.string.editor_season_reset_batches))
+                                    }
+                                }
+                            }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(onClick = { start(CHATGPT_PACKAGE) }) { Text("ChatGPT") }

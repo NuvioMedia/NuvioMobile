@@ -39,9 +39,15 @@ internal suspend fun DownloadItem.prepareEditor(
     online: Boolean,
     terms: String,
     context: Context? = null,
+    compactSeason: Boolean = false,
+    preferredTrackNameHint: String? = null,
 ): SubtitleEditor? {
     val tracks = mutableListOf<EditorTrack>()
-    var budget = 4_000_000
+    var budget = if (compactSeason) 1_500_000 else 4_000_000
+    val maxTracks = if (compactSeason) 3 else 6
+    val maxAr = if (compactSeason) 1 else 3
+    val maxOtherLang = if (compactSeason) 1 else 2
+    val maxUntyped = if (compactSeason) 2 else 4
     val languages = listOfNotNull(original, "ar", "en").distinct()
     fun add(language: String, body: String, name: String) {
         val cues = sanitizeEditorCues(PlayerSubtitleCueParser.parse(body, name))
@@ -56,7 +62,7 @@ internal suspend fun DownloadItem.prepareEditor(
     val chosen = selected ?: target.devicePreference()?.addonSubtitleUrl
     if (chosen != null && store.validate(target, chosen)) {
         val name = store.copies(target).firstOrNull { it.url == chosen }?.fileName.orEmpty()
-        local.add(StreamSubtitle(chosen, guessLanguageFromSubtitleFileName(name)))
+        local.add(StreamSubtitle(chosen, guessLanguageFromSubtitleFileName(name), name))
     }
     var personalUrl: String? = null
     if (isEpisode) {
@@ -64,25 +70,31 @@ internal suspend fun DownloadItem.prepareEditor(
             target.profileId, parentMetaId, requireNotNull(seasonNumber), requireNotNull(episodeNumber)))
         if (personal != null) {
             personalUrl = personal.url
-            local.add(StreamSubtitle(personal.url, personal.language))
+            local.add(StreamSubtitle(personal.url, personal.language, personal.fileName))
         }
     }
-    val ordered = local.sortedBy {
-        when {
-            it.url == chosen -> 0
-            it.url == personalUrl -> 1
-            languageMatchesPreference(it.language, "ar") -> 2
-            original != null && languageMatchesPreference(it.language, original) -> 3
-            languageMatchesPreference(it.language, "en") -> 4
-            else -> 5
-        }
-    }
+    val hintTokens = preferredTrackNameHint?.let(::extractReleaseHintTokens).orEmpty()
+    val ordered = local.sortedWith(
+        compareBy<StreamSubtitle>(
+            {
+                when {
+                    it.url == chosen -> 0
+                    it.url == personalUrl -> 1
+                    languageMatchesPreference(it.language, "ar") -> 2
+                    original != null && languageMatchesPreference(it.language, original) -> 3
+                    languageMatchesPreference(it.language, "en") -> 4
+                    else -> 5
+                }
+            },
+            { -releaseHintScore(it, hintTokens) },
+        ),
+    )
     for (track in ordered) {
-        if (tracks.size >= 6 || budget <= 0) break
+        if (tracks.size >= maxTracks || budget <= 0) break
         val code = languages.find { languageMatchesPreference(track.language, it) }
         val isPreferred = track.url == chosen || track.url == personalUrl
-        if (!isPreferred && code != null && count(code) >= (if (code == "ar") 3 else 2)) continue
-        if (!isPreferred && code == null && tracks.size >= 4) continue
+        if (!isPreferred && code != null && count(code) >= (if (code == "ar") maxAr else maxOtherLang)) continue
+        if (!isPreferred && code == null && tracks.size >= maxUntyped) continue
         optionalReference {
             val limit = minOf(1_000_000, budget).toLong()
             if (track.url.startsWith("content://", ignoreCase = true) && context != null) {
@@ -99,15 +111,21 @@ internal suspend fun DownloadItem.prepareEditor(
         }
     }
     val missing = languages.filter { count(it) == 0 }
-    if (online && missing.isNotEmpty() && budget > 0) optionalReference {
+    if (online && missing.isNotEmpty() && budget > 0 && tracks.size < maxTracks) optionalReference {
         withTimeoutOrNull(18_000) {
             val addons = loadAddonSubtitles(subtitleRequests.distinctBy { it.url }.take(8))
             val candidates = rankDownloadSubtitles(sourceSubtitles + addons.map {
                 StreamSubtitle(it.url, it.language, it.display)
             }, subtitlePolicy, addons.associate { it.url to it.label }).distinctBy { it.url }
             for (code in missing) {
-                for (track in candidates.filter { it.url.startsWith("https://", ignoreCase = true) && languageMatchesPreference(it.language, code) }.take(2)) {
-                    if (tracks.size >= 6 || budget <= 0 || count(code) > 0) break
+                val matchingCandidates = candidates
+                    .filter { it.url.startsWith("https://", ignoreCase = true) && languageMatchesPreference(it.language, code) }
+                    .let { list ->
+                        if (hintTokens.isEmpty()) list else list.sortedByDescending { releaseHintScore(it, hintTokens) }
+                    }
+                    .take(2)
+                for (track in matchingCandidates) {
+                    if (tracks.size >= maxTracks || budget <= 0 || count(code) > 0) break
                     optionalReference {
                         withTimeoutOrNull(5000) {
                             val limit = minOf(1_000_000, budget)
@@ -122,6 +140,26 @@ internal suspend fun DownloadItem.prepareEditor(
     }
     if (tracks.isEmpty()) return null
     return SubtitleEditor(resultName.removeSuffix(".ar.srt"), tracks, original, terms)
+}
+
+private val episodeCodeHintRegex = Regex("""\bS\d{1,2}E\d{1,3}\b""", RegexOption.IGNORE_CASE)
+private val genericHintTokens = setOf(
+    "srt", "vtt", "ass", "ssa", "sub", "subtitle", "subtitles",
+    "ar", "ara", "arabic", "en", "eng", "english", "1080p", "720p", "2160p",
+)
+
+internal fun extractReleaseHintTokens(nameOrLabel: String): Set<String> =
+    episodeCodeHintRegex.replace(nameOrLabel.substringBeforeLast('.'), " ")
+        .split(Regex("""[^A-Za-z0-9]+"""))
+        .map { it.lowercase() }
+        .filter { it.length >= 2 && it !in genericHintTokens && it.any(Char::isLetter) }
+        .toSet()
+
+internal fun releaseHintScore(track: StreamSubtitle, hintTokens: Set<String>): Int {
+    if (hintTokens.isEmpty()) return 0
+    val candidate = listOfNotNull(track.name, track.url.substringAfterLast('/')).joinToString(" ")
+    val tokens = extractReleaseHintTokens(candidate)
+    return tokens.count { it in hintTokens }
 }
 
 private fun java.io.InputStream.readBoundedBytes(maxBytes: Int): ByteArray? {

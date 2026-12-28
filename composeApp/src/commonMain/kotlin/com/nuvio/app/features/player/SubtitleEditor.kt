@@ -27,16 +27,57 @@ internal fun validEditorCues(cues: List<SubtitleSyncCue>) = cues.isNotEmpty() &&
                 it.text.isNotBlank() && it.text.length <= 1024 } &&
             cues.zipWithNext().all { (a, b) -> a.startTimeMs <= b.startTimeMs }
 
-internal fun seasonChatHeader(): String = """$editorPrompt
-تعليمات إخراج الموسم الكامل:
-كل حلقة أدناه تبدأ بعنوان `=== EPISODE ... ===` وتحتوي كائن JSON فيه `output` و`input`.
-وحّد أسماء الشخصيات والألقاب والمصطلحات والأسلوب عبر جميع الحلقات.
-أعد النتيجة بأحد الشكلين التاليين (بدون شرح إضافي):
-1) ملف ZIP واحد يحتوي ملفات `.srt` فقط بالأسماء المحددة في `output` لكل حلقة.
-2) أو ملف `.txt` واحد يضم كل الحلقات بالصيغة الحرفية التالية:
-=== FILE: <output> ===
-<محتوى SRT الكامل بترميز UTF-8 وتوقيت المسار الأول حرفياً>
-=== END FILE ==="""
+internal const val DEFAULT_SEASON_CHAT_BATCH_EPISODES = 3
+internal const val DEFAULT_SEASON_CHAT_BATCH_BYTES = 450_000
+
+internal fun mergeGlossaryTerms(existing: String, discovered: String, maxChars: Int = 1500): String {
+    val seenKeys = linkedSetOf<String>()
+    val merged = mutableListOf<String>()
+    fun addLine(raw: String) {
+        val cleaned = raw.trim().trimStart('-', '*', '•', ' ').trim()
+        if (cleaned.isBlank() || cleaned.any { it.isISOControl() }) return
+        val key = cleaned
+            .substringBefore("->")
+            .substringBefore("→")
+            .substringBefore(":")
+            .substringBefore("=")
+            .trim()
+            .lowercase()
+            .ifBlank { cleaned.lowercase() }
+        if (seenKeys.add(key)) merged += cleaned
+    }
+    existing.lines().forEach(::addLine)
+    discovered.lines().forEach(::addLine)
+    val out = StringBuilder()
+    for (line in merged) {
+        val extra = if (out.isEmpty()) line.length else line.length + 1
+        if (out.length + extra > maxChars) break
+        if (out.isNotEmpty()) out.append('\n')
+        out.append(line)
+    }
+    return out.toString()
+}
+
+internal fun seasonChatHeader(
+    batchNumber: Int = 1,
+    totalBatches: Int = 1,
+    batchRangeLabel: String = "",
+): String = buildString {
+    appendLine(editorPrompt)
+    appendLine("تعليمات إخراج الموسم الكامل:")
+    if (totalBatches > 1) {
+        val labelSuffix = if (batchRangeLabel.isNotBlank()) " ($batchRangeLabel)" else ""
+        appendLine("هذه الدفعة $batchNumber من $totalBatches$labelSuffix. التزم حرفياً بأسماء الشخصيات والمصطلحات الموحدة عبر جميع الدفعات.")
+    }
+    appendLine("كل حلقة أدناه تبدأ بعنوان `=== EPISODE ... ===` وتحتوي كائن JSON فيه `output` و`input`.")
+    appendLine("وحّد أسماء الشخصيات والألقاب والمصطلحات والأسلوب عبر جميع الحلقات.")
+    appendLine("أعد النتيجة بأحد الشكلين التاليين (بدون شرح إضافي):")
+    appendLine("1) ملف ZIP واحد يحتوي ملفات `.srt` فقط بالأسماء المحددة في `output` لكل حلقة.")
+    appendLine("2) أو ملف `.txt` واحد يضم كل الحلقات بالصيغة الحرفية التالية:")
+    appendLine("=== FILE: <output> ===")
+    appendLine("<محتوى SRT الكامل بترميز UTF-8 وتوقيت المسار الأول حرفياً>")
+    append("=== END FILE ===")
+}
 
 internal class SubtitleEditor(private val title: String, tracks: List<EditorTrack>, private val original: String? = null, private val terms: String = "") {
     private val sources = tracks.filter { validEditorCues(it.cues) }.distinctBy { it.cues }
