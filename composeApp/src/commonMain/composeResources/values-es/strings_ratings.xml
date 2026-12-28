@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rating_rate">Calificar</string>
+    <string name="rating_your_rating">Tu calificación</string>
+    <string name="rating_rate_episode">Calificar episodio</string>
+    <string name="rating_rated">Calificado con %1$s/10</string>
+    <string name="rating_value">%1$s de 10</string>
+    <string name="rating_syncs_to">Se sincroniza con %1$s</string>
+    <string name="rating_saved">Calificación guardada</string>
+    <string name="rating_removed">Calificación eliminada</string>
+    <string name="rating_failed">No se pudo actualizar tu calificación en %1$s</string>
+    <string name="settings_tracking_ratings">Calificaciones</string>
+    <string name="settings_tracking_ratings_description">Dónde se guardan y desde dónde se muestran tus calificaciones</string>
+    <string name="settings_tracking_ratings_picker_subtitle">Califica títulos desde su página de detalles. Tus calificaciones se guardan en el servicio que elijas y se muestran desde él.</string>
+    <string name="settings_tracking_ratings_off_description">Oculta el botón de calificar.</string>
+    <string name="settings_tracking_ratings_simkl_description">Califica películas y series. Si calificas un título que no está en tus listas de Simkl, se añade a ellas.</string>
+    <string name="settings_tracking_ratings_mdblist_description">Califica películas, series y episodios.</string>
+    <string name="settings_tracking_ratings_trakt_description">Califica películas, series y episodios.</string>
+</resources>
