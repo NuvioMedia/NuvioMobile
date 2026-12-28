@@ -68,6 +68,27 @@ class SubtitleEditorTest {
         assertEquals(listOf("SFX"), editor.validated(0..0, """[{"id":0,"text":"SFX"}]"""))
         assertFails { editor.render(listOf("SFX", "Music")) }
     }
+
+    @Test fun mergeGlossaryTermsDeduplicatesAndPreservesUserEntries() {
+        val merged = mergeGlossaryTerms(
+            existing = "Michael -> ميشال\nDunder Mifflin -> داندر ميفلين",
+            discovered = "- Michael -> مايكل\n• Dwight -> دوايت\nPam -> بام",
+        )
+        assertTrue("Michael -> ميشال" in merged)
+        assertFalse("Michael -> مايكل" in merged)
+        assertTrue("Dwight -> دوايت" in merged)
+        assertTrue("Pam -> بام" in merged)
+        val capped = mergeGlossaryTerms("", "Alpha -> ألفا\nBeta -> بيتا", maxChars = 15)
+        assertEquals("Alpha -> ألفا", capped)
+    }
+
+    @Test fun seasonChatHeaderIncludesBatchContextWhenMultiBatch() {
+        val batchHeader = seasonChatHeader(batchNumber = 2, totalBatches = 4, batchRangeLabel = "S01E04–S01E06")
+        assertTrue("2" in batchHeader && "4" in batchHeader)
+        assertTrue("S01E04–S01E06" in batchHeader)
+        assertTrue("=== FILE: <output> ===" in batchHeader)
+        assertTrue("=== END FILE ===" in batchHeader)
+    }
 }
 
 class EditorNamingTest {

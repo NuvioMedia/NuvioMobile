@@ -4,14 +4,16 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Season subtitle Gemini sharing, API resilience, and TXT bundle import
+## Next build — Season subtitle Gemini sharing, API resilience, and quality parity
 
 - إصلاح مشكلة «حدث خطأ ما» عند مشاركة ترجمة الموسم الكامل إلى تطبيق Gemini في أندرويد: استخدام حزمة `.txt` موحّدة (`text/plain`) بدل إرسال `.zip` غير المدعوم في مشاركة التطبيق، مع إضافة `<queries>` لتطبيقَي Gemini وChatGPT واستخدام قائمة المشاركة عند غياب التطبيق المستهدف.
-- تحسين ترجمة الموسم عبر Gemini API: توسيع حد الاستجابة إلى 2 ميجابايت مع تجاهل أجزاء التفكير (`thought`)، ومعالجة مقاطع الحجب (`SAFETY`/`RECITATION`) دون إسقاط الحلقة أو باقي الموسم، وإظهار رسالة خطأ واضحة.
+- ذاكرة معجم تلقائية عبر الحلقات في Gemini API مع تكيّف مهلة `429 Retry-After`، وتوسيع حد الاستجابة إلى 2 ميجابايت، وتجاهل أجزاء التفكير (`thought`)، ومعالجة مقاطع الحجب (`SAFETY`/`RECITATION`) دون إسقاط الحلقة أو باقي الموسم.
+- تقليص تضخم المسارات في مشاركة الموسم (أفضل ٣ مسارات للحلقة) وتقسيم المواسم الطويلة تلقائياً إلى دفعات صغيرة (٣ حلقات / ~٤٥٠ ك.ب) مع زر متابعة الدفعة التالية ومطابقة مسار المصدر بين الحلقات.
 - دعم استيراد حزم المواسم بصيغة `.txt` (`=== FILE: ... ===`) وملفات `.srt` المحتوية على وسوم التنسيق البسيطة (`<i>`/`<b>`/`<u>`)، وإضافة زر استيراد مباشر داخل نافذة التحرير مع مطابقة التوقيت (`clockId`).
-- Fix Android Gemini whole-season share "Something went wrong" error by sending a unified `.txt` season package (`text/plain`) instead of an unsupported `.zip` share, adding `<queries>` visibility for Gemini/ChatGPT, and disambiguating duplicate download filenames.
-- Harden Gemini API season translation: raise response cap to 2 MB, filter `thought` parts, gracefully preserve tiny `SAFETY`/`RECITATION`-blocked slices, continue across individual episode errors, and surface structured HTTP error details.
-- Support `.txt` multi-episode result bundles, benign SRT formatting tags (`<i>`/`<b>`/`<u>`), `clockId` fallback on renamed files, and an in-dialog document picker for importing results.
+- Fix Android Gemini whole-season share "Something went wrong" error by sending a unified `.txt` season package (`text/plain`) instead of `.zip`, adding `<queries>` visibility for Gemini/ChatGPT, and disambiguating duplicate filenames.
+- Add automatic cross-episode glossary memory and `429 Retry-After` rate-limit backoff to Gemini API season translation, raise response cap to 2 MB, filter `thought` parts, and gracefully preserve tiny `SAFETY`/`RECITATION`-blocked slices.
+- Compact whole-season chat shares (up to 3 tracks/episode), automatically split large seasons into 3-episode (~450 KB) batches with a Next Batch stepper, and match release hints across season episodes.
+- Support `.txt` multi-episode result bundles, benign SRT formatting tags (`<i>`/`<b>`/`<u>`), `clockId` fallback on renamed returns, and an in-dialog document picker for importing results.
 
 ## Build 27 — Library downloads UX, remux playback fallback, and faster 80/20 releases
 
