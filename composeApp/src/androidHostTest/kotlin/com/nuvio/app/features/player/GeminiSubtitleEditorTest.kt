@@ -157,7 +157,7 @@ class GeminiSubtitleEditorTest {
 
     @Test fun releaseHintMatchingPrefersMatchingSourceAcrossEpisodes() {
         val tokens = extractReleaseHintTokens("Dark.S01E01.1080p.NF.WEB-DL.ar.srt")
-        assertTrue("web" in tokens)
+        assertTrue("web" in tokens && "nf" in tokens)
         val matching = com.nuvio.app.features.streams.StreamSubtitle(
             url = "file:///subs/Dark.S01E02.WEB-DL.en.srt",
             language = "en",
@@ -168,8 +168,7 @@ class GeminiSubtitleEditorTest {
             language = "en",
             name = "Dark.S01E02.HDTV.en.srt",
         )
-        assertTrue(matchesReleaseHint(matching, tokens))
-        assertFalse(matchesReleaseHint(mismatched, tokens))
+        assertTrue(releaseHintScore(matching, tokens) > releaseHintScore(mismatched, tokens))
     }
 }
 

@@ -86,7 +86,7 @@ internal suspend fun DownloadItem.prepareEditor(
                     else -> 5
                 }
             },
-            { !matchesReleaseHint(it, hintTokens) },
+            { -releaseHintScore(it, hintTokens) },
         ),
     )
     for (track in ordered) {
@@ -121,7 +121,7 @@ internal suspend fun DownloadItem.prepareEditor(
                 val matchingCandidates = candidates
                     .filter { it.url.startsWith("https://", ignoreCase = true) && languageMatchesPreference(it.language, code) }
                     .let { list ->
-                        if (hintTokens.isEmpty()) list else list.sortedBy { !matchesReleaseHint(it, hintTokens) }
+                        if (hintTokens.isEmpty()) list else list.sortedByDescending { releaseHintScore(it, hintTokens) }
                     }
                     .take(2)
                 for (track in matchingCandidates) {
@@ -152,14 +152,14 @@ internal fun extractReleaseHintTokens(nameOrLabel: String): Set<String> =
     episodeCodeHintRegex.replace(nameOrLabel.substringBeforeLast('.'), " ")
         .split(Regex("""[^A-Za-z0-9]+"""))
         .map { it.lowercase() }
-        .filter { it.length >= 3 && it !in genericHintTokens && it.any(Char::isLetter) }
+        .filter { it.length >= 2 && it !in genericHintTokens && it.any(Char::isLetter) }
         .toSet()
 
-internal fun matchesReleaseHint(track: StreamSubtitle, hintTokens: Set<String>): Boolean {
-    if (hintTokens.isEmpty()) return false
+internal fun releaseHintScore(track: StreamSubtitle, hintTokens: Set<String>): Int {
+    if (hintTokens.isEmpty()) return 0
     val candidate = listOfNotNull(track.name, track.url.substringAfterLast('/')).joinToString(" ")
     val tokens = extractReleaseHintTokens(candidate)
-    return tokens.any { it in hintTokens }
+    return tokens.count { it in hintTokens }
 }
 
 private fun java.io.InputStream.readBoundedBytes(maxBytes: Int): ByteArray? {
