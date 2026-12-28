@@ -86,9 +86,11 @@ internal suspend fun DownloadItem.prepareEditor(
         optionalReference {
             val limit = minOf(1_000_000, budget).toLong()
             if (track.url.startsWith("content://", ignoreCase = true) && context != null) {
-                context.contentResolver.openInputStream(Uri.parse(track.url))?.use { stream ->
+                val uri = Uri.parse(track.url)
+                context.contentResolver.openInputStream(uri)?.use { stream ->
                     val bytes = stream.readBoundedBytes(limit.toInt()) ?: return@optionalReference
-                    add(track.language, bytes.decodeToString(), track.display.ifBlank { "sub.srt" })
+                    val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "sub.srt"
+                    add(track.language, bytes.decodeToString(), name)
                 }
             } else {
                 val file = File(URI(track.url))
