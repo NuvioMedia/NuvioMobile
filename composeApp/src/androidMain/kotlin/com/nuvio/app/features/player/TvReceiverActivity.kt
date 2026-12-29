@@ -421,7 +421,7 @@ class TvReceiverActivity : Activity() {
         infoVisible = false
         seekPreview = null
         returnMenu = -1
-        appliedAudio = false
+        appliedAudio = true
         picker = null
         menu = -1
         cues = TvCueTimeline(emptyList())
@@ -435,6 +435,7 @@ class TvReceiverActivity : Activity() {
                 .setPreferredAudioLanguages(*(manualAudio ?: list.audio).languages.toTypedArray())
                 .build()
             setMediaItem(MediaItem.fromUri(list.url(peer, item.video)), item.resume)
+            appliedAudio = false
             prepare()
             playWhenReady = true
         }

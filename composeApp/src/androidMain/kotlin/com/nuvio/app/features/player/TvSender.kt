@@ -269,12 +269,18 @@ internal class TvSession(
         check(profile == ProfileRepository.activeProfileId && downloads.map { it.id } == source.entries.map { it.id })
         val settings = PlayerSettingsRepository.uiState.value
         val saved = PlayerTrackPreferenceStorage.load(downloads.first().parentMetaId)
+        val title = downloads.first()
         val original = settings.preferredAudioLanguage == AudioLanguageOption.ORIGINAL
+        val originalCode = if (original || settings.secondaryPreferredAudioLanguage == AudioLanguageOption.ORIGINAL) {
+            val meta = com.nuvio.app.features.details.MetaDetailsRepository.peek(title.parentMetaType, title.parentMetaId)
+            normalizeLanguageCode(meta?.language)
+        } else null
+        val useFlags = original && originalCode == null
         val targets = resolvePreferredAudioLanguageTargets(
-            if (original) AudioLanguageOption.DEFAULT else settings.preferredAudioLanguage,
-            settings.secondaryPreferredAudioLanguage, DeviceLanguagePreferences.preferredLanguageCodes())
-        val audio = TvAudioPreference(targets.take(12).map { it.take(32) }, original,
-            saved?.audioName.orEmpty().take(160), saved?.audioLanguage.orEmpty().take(32))
+            if (useFlags) AudioLanguageOption.DEFAULT else settings.preferredAudioLanguage,
+            settings.secondaryPreferredAudioLanguage, DeviceLanguagePreferences.preferredLanguageCodes(), originalCode)
+        val audio = TvAudioPreference(targets.take(12).map { it.take(32) }, useFlags,
+            saved?.audioName.orEmpty().take(160), normalizeLanguageCode(saved?.audioLanguage).orEmpty().take(32))
         val palette = ThemeColors.getColorPalette(ThemeSettingsRepository.selectedTheme.value,
             ThemeSettingsRepository.customThemeColors.value)
         return TvQueue(source.port, source.token, source.entries.mapIndexed { i, entry ->
@@ -304,7 +310,7 @@ internal class TvSession(
             try {
                 check(profile == ProfileRepository.activeProfileId)
                 val entries = withContext(Dispatchers.IO) { prepareTvServedEntries(app, downloads) }
-                check(profile == ProfileRepository.activeProfileId && current === this)
+                check(profile == ProfileRepository.activeProfileId && current === this@TvSession)
                 val replacement = TvLanServer(app, entries, { PlayerSettingsRepository.uiState.value.subtitleStyle },
                     hostAddress = phone.localAddress.hostAddress)
                 prepared = replacement
@@ -402,7 +408,7 @@ internal class TvSession(
                             durationMs = duration
                             if (index in items.indices && duration in 1L..604800000L && position in 1L..duration &&
                                 (index != lastIndex || kotlin.math.abs(lastPosition - position) >= 10_000L ||
-                                    (action.type != TvCommand.POLL && position != lastPosition))) {
+                                    ((changing || action.type != TvCommand.POLL) && position != lastPosition))) {
                                 val item = items[index]
                                 check(item.id == server.entries[index].id)
                                 val playback = WatchProgressPlaybackSession(profile, item.contentType, item.parentMetaId,
@@ -468,7 +474,13 @@ private fun TvRemote(session: TvSession) {
         return
     }
     var page by remember(session, session.server) { mutableIntStateOf(0) }
-    val fonts by produceState(emptyList<SubtitleFont>(), session) {
+    var fontRefresh by remember { mutableIntStateOf(0) }
+    var fontError by remember { mutableStateOf(false) }
+    val importFont = rememberSubtitleFontImporter { result ->
+        fontError = result.isFailure
+        if (result.isSuccess) fontRefresh++
+    }
+    val fonts by produceState(emptyList<SubtitleFont>(), session, fontRefresh) {
         value = withContext(Dispatchers.IO) { SubtitleFonts.installed() }
     }
     val server = session.server
@@ -536,9 +548,10 @@ private fun TvRemote(session: TvSession) {
                             }
                         }
                         3 -> {
-                            Text(tr("لإرسال Arial أو Arial Bold، استورد ملف الخط المرخّص في إعدادات الترجمة. يُستخدم لهذه الجلسة فقط.",
-                                "Import a licensed Arial or Arial Bold file in subtitle settings. Used for this session only."))
-                            if (fonts.isEmpty()) Text(tr("أضف الخط من إعدادات الترجمة أولًا", "Import a font in subtitle settings first"))
+                            Text(tr("استورد ملفًا مرخّصًا مثل Arial أو Arial Bold ثم اضغط اسمه لإرساله لهذه الجلسة.",
+                                "Import a licensed font such as Arial or Arial Bold. Tap its name to send it for this session."))
+                            OutlinedButton(onClick = importFont) { Text(tr("استيراد خط من الجهاز", "Import font from device")) }
+                            if (fontError) Text(tr("تعذّر فتح الخط", "Unable to load font"), color = MaterialTheme.colorScheme.error)
                             fonts.forEach { font ->
                                 TextButton(onClick = { session.send(TvCommand.CUSTOM_FONT, font = font); page = 0 }) { Text(font.name) }
                             }

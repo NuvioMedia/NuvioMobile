@@ -173,6 +173,8 @@
         "androidMain/kotlin/com/nuvio/app/features/player/TvIdentity.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvReceiverActivity.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvOverlay.kt",
+        "androidApp/src/main/assets/fonts/NotoSansArabic.ttf",
+        "androidApp/src/main/assets/fonts/OFL-NotoSansArabic.txt",
         "androidMain/res/drawable/nuvio_tv_banner.xml",
         "androidMain/kotlin/com/nuvio/app/features/player/TvCastDialog.android.kt",
         "commonMain/composeResources/values/plus_tv_cast_strings.xml",
