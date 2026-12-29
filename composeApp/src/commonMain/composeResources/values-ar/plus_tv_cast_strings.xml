@@ -1,0 +1,29 @@
+<resources>
+    <string name="tv_cast_action">عرض على Google TV</string>
+    <string name="tv_cast_season_action">عرض الموسم على Google TV</string>
+    <string name="tv_cast_title">Google TV · بث بالجودة الأصلية</string>
+    <string name="tv_cast_zero_loss_note">يبث الملف الأصلي عبر الواي فاي بدون أي ضغط أو نقص في الفيديو أو الصوت، مع ترجمتك المحسّنة.</string>
+    <string name="tv_cast_ass_mode">مظهر Nuvio للـ HDR/التلفزيون (.ass) · موصى به</string>
+    <string name="tv_cast_ass_desc">يطبّق تلقائياً حجمك وخطك وموقعك وسطوع الـ HDR (%1$d%%) داخل Kodi وVLC.</string>
+    <string name="tv_cast_srt_mode">ترجمة نصية مرنة (.srt)</string>
+    <string name="tv_cast_srt_desc">يرسل .srt النقية لتعديل الحجم والخط والموقع والسطوع من داخل Kodi أو Nova.</string>
+    <string name="tv_cast_style_summary">المظهر المطبّق: الحجم %1$d · السطوع %2$d%% · الارتفاع %3$d</string>
+    <string name="tv_cast_no_wifi">تأكد من اتصال التابلت والتلفزيون بنفس شبكة الواي فاي.</string>
+    <string name="tv_cast_url_label">رابط Kodi / المتصفح</string>
+    <string name="tv_cast_m3u_label">رابط قائمة VLC / M3U</string>
+    <string name="tv_cast_copy_url">نسخ الرابط</string>
+    <string name="tv_cast_copy_m3u">نسخ M3U</string>
+    <string name="tv_cast_copied">تم النسخ</string>
+    <string name="tv_cast_open_external">فتح في تطبيق بث / مشغل</string>
+    <string name="tv_cast_steps_title">طريقة التشغيل على Google TV (بأعلى جودة)</string>
+    <string name="tv_cast_steps_body">1. في Kodi (أفضل 4K DV + ASS): الفيديوهات › إضافة مصدر › الصق رابط Kodi وتُحمل الترجمة تلقائياً.\n2. في VLC: الشبكة › بث › الصق رابط M3U.\n3. أبقِ هذه النافذة مفتوحة أثناء المشاهدة.</string>
+    <string name="tv_cast_episodes_ready">جاهز على الشبكة: %1$d</string>
+    <string name="tv_cast_sub_found">الترجمة المحسّنة مرفقة</string>
+    <string name="tv_cast_sub_missing">لا توجد ترجمة محسّنة؛ سيتم بث الفيديو مع المتاح محلياً.</string>
+    <string name="subtitle_export_action">تصدير / مشاركة</string>
+    <string name="subtitle_export_srt">مشاركة بصيغة .srt</string>
+    <string name="subtitle_export_ass">مشاركة بصيغة .ass (مظهر Nuvio للـ HDR)</string>
+    <string name="subtitle_export_save_beside">حفظ .srt و .ass بجانب الفيلم</string>
+    <string name="subtitle_export_saved_beside">تم حفظ .srt و .ass في مجلد التنزيلات</string>
+    <string name="subtitle_export_no_folder">الفيديو في تخزين التطبيق الخاص. استخدم المشاركة أو العرض على Google TV.</string>
+</resources>

@@ -48,30 +48,44 @@ suspend fun prepareExternalPlayerLaunch(
         async {
             onOverlayMessage(getString(Res.string.player_external_loading_subtitles))
 
-            val downloadedSubtitles = DownloadSubtitles.localSubtitles(request.sourceUrl)
-            val subtitles = if (downloadedSubtitles.isNotEmpty()) {
-                downloadedSubtitles
-                    .filter {
-                        languageMatchesPreference(it.language, preferredLanguage) ||
-                            (secondaryLanguage != null && languageMatchesPreference(it.language, secondaryLanguage))
-                    }
-                    .map { SubtitleInput(it.url, it.name ?: it.language, it.language) }
-                    .ifEmpty { null }
-            } else {
-                SubtitleForwarder.fetchForExternalPlayer(
-                    type = type,
-                    videoId = videoId,
-                    preferredLanguage = preferredLanguage,
-                    secondaryLanguage = secondaryLanguage,
-                    extras = subtitleExtras,
+            val target = LocalSubtitleTarget(
+                profileId = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId,
+                parentMetaId = contentId ?: videoId,
+                videoId = videoId,
+            )
+            val devicePreferred = runCatching { DeviceSubtitleStorage.resolvePreferredSubtitle(target) }.getOrNull()?.let {
+                SubtitleInput(
+                    url = it.url,
+                    name = it.fileName,
+                    lang = guessLanguageFromSubtitleFileName(it.fileName).ifBlank { "ar" },
                 )
             }
+            val downloadedSubtitles = DownloadSubtitles.localSubtitles(request.sourceUrl)
+            val resolvedList = buildList {
+                if (devicePreferred != null) add(devicePreferred)
+                if (downloadedSubtitles.isNotEmpty()) {
+                    downloadedSubtitles
+                        .filter {
+                            languageMatchesPreference(it.language, preferredLanguage) ||
+                                (secondaryLanguage != null && languageMatchesPreference(it.language, secondaryLanguage))
+                        }
+                        .mapTo(this) { SubtitleInput(it.url, it.name ?: it.language, it.language) }
+                } else {
+                    SubtitleForwarder.fetchForExternalPlayer(
+                        type = type,
+                        videoId = videoId,
+                        preferredLanguage = preferredLanguage,
+                        secondaryLanguage = secondaryLanguage,
+                        extras = subtitleExtras,
+                    )?.let(::addAll)
+                }
+            }.distinctBy { it.url }.ifEmpty { null }
 
-            if (subtitles != null) {
+            if (resolvedList != null) {
                 onOverlayMessage(getString(Res.string.player_external_downloading_subtitles))
-                val cachedSubtitles = SubtitleCacheProvider.cacheForExternalPlayer(subtitles)
+                val cachedSubtitles = SubtitleCacheProvider.cacheForExternalPlayer(resolvedList)
                 // Fallback: use original URLs if caching fails
-                cachedSubtitles ?: subtitles
+                cachedSubtitles ?: resolvedList
             } else {
                 null
             }

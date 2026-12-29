@@ -122,6 +122,7 @@ fun DownloadsScreen(
     var showSheetMetaId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteShowMetaId by rememberSaveable { mutableStateOf<String?>(null) }
     val openSubtitleLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
+    val openTvCast = com.nuvio.app.features.player.rememberTvCastOpener()
     val speeds = rememberDownloadSpeeds(uiState.items)
     val watchStatusOf = remember(watchProgressState, watchedState) {
         { item: DownloadItem -> item.watchStatus(watchProgressState) }
@@ -237,6 +238,9 @@ fun DownloadsScreen(
         watchStatus = actionsItem?.let(watchStatusOf) ?: DownloadWatchStatus(),
         onDismiss = { actionsItemId = null },
         onPlay = { actionsItem?.let(onOpenDownload) },
+        onCastToTv = openTvCast?.let { opener ->
+            actionsItem?.takeIf { it.isPlayable }?.let { item -> { opener(listOf(item)) } }
+        },
         onToggleTransfer = { actionsItem?.toggleTransfer() },
         onOpenDetails = { actionsItem?.let(onOpenDetails) },
         onDelete = { deleteItemId = actionsItem?.id },
@@ -259,11 +263,15 @@ fun DownloadsScreen(
     }?.takeIf { it.isNotEmpty() }
     if (showSheetEpisodes != null) {
         val cover = showSheetEpisodes.first()
+        val playableEpisodes = showSheetEpisodes.filter { it.isPlayable }.sortedForSeriesDownloads()
         DownloadedShowSheet(
             title = cover.title,
             onDismiss = { showSheetMetaId = null },
             onOpenEpisodes = {
                 onNavigateToShow?.invoke(cover.parentMetaId, cover.title) ?: run { selectedShowId = cover.parentMetaId }
+            },
+            onCastToTv = openTvCast?.takeIf { playableEpisodes.isNotEmpty() }?.let { opener ->
+                { opener(playableEpisodes) }
             },
             onOpenDetails = { onOpenDetails(cover) },
             onDeleteAll = { deleteShowMetaId = cover.parentMetaId },

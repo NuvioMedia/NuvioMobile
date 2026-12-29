@@ -1,0 +1,607 @@
+package com.nuvio.app.features.player
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.nuvio.app.features.downloads.DocumentDownloads
+import com.nuvio.app.features.downloads.DownloadDocuments
+import com.nuvio.app.features.downloads.DownloadItem
+import com.nuvio.app.features.downloads.DownloadSubtitles
+import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.profiles.ProfileRepository
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.Closeable
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+internal data class TvServedEntry(
+    val id: String,
+    val title: String,
+    val videoUri: String,
+    val videoFileName: String,
+    val stem: String,
+    val assFileName: String,
+    val srtFileName: String,
+    val subtitleText: String?,
+    val subtitleSourceName: String?,
+)
+
+internal class TvLanServer(
+    private val context: Context?,
+    val entries: List<TvServedEntry>,
+    private val styleProvider: () -> SubtitleStyleState,
+    private val fontNameProvider: (String) -> String? = { null },
+    hostAddress: String? = null,
+) : Closeable {
+    @Volatile var preferAss: Boolean = true
+
+    val token: String = randomSessionToken()
+    private val serverSocket = ServerSocket(0).apply { reuseAddress = true }
+    val port: Int get() = serverSocket.localPort
+    val host: String = hostAddress ?: findLocalLanIpv4Address() ?: "127.0.0.1"
+    val baseUrl: String get() = "http://$host:$port/$token"
+    val playlistUrl: String get() = "$baseUrl/playlist.m3u"
+
+    private val videoLookup = entries.associateBy { it.videoFileName }
+    private val assLookup = entries.associateBy { it.assFileName }
+    private val srtLookup = entries.associateBy { it.srtFileName }
+    private val executor: ExecutorService = Executors.newFixedThreadPool(8) { runnable ->
+        Thread(runnable, "nuvio-tv-lan").apply { isDaemon = true }
+    }
+
+    @Volatile private var closed = false
+
+    init {
+        Thread({ acceptLoop() }, "nuvio-tv-accept").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    fun primarySubtitleUrl(entry: TvServedEntry): String? {
+        if (entry.subtitleText.isNullOrBlank()) return null
+        val file = if (preferAss) entry.assFileName else entry.srtFileName
+        return "$baseUrl/${encodeUrlSegment(file)}"
+    }
+
+    fun videoUrl(entry: TvServedEntry): String = "$baseUrl/${encodeUrlSegment(entry.videoFileName)}"
+
+    private fun acceptLoop() {
+        while (!closed && !serverSocket.isClosed) {
+            try {
+                val client = serverSocket.accept()
+                if (closed) {
+                    client.close()
+                    break
+                }
+                executor.execute { handleClient(client) }
+            } catch (_: IOException) {
+                break
+            }
+        }
+    }
+
+    private fun handleClient(socket: Socket) {
+        socket.use { s ->
+            runCatching {
+                s.soTimeout = 20_000
+                s.tcpNoDelay = true
+                val input = BufferedInputStream(s.getInputStream(), 8192)
+                val output = BufferedOutputStream(s.getOutputStream(), 65536)
+                val requestLine = readAsciiLine(input) ?: return
+                val parts = requestLine.split(' ')
+                if (parts.size < 2) {
+                    writeSimpleResponse(output, 400, "Bad Request", "text/plain; charset=utf-8", ByteArray(0), headOnly = false)
+                    return
+                }
+                val method = parts[0].uppercase()
+                val rawPath = parts[1].substringBefore('?')
+                val headers = linkedMapOf<String, String>()
+                while (true) {
+                    val line = readAsciiLine(input) ?: break
+                    if (line.isEmpty()) break
+                    val colon = line.indexOf(':')
+                    if (colon > 0) {
+                        headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                    }
+                }
+                if (method != "GET" && method != "HEAD") {
+                    writeSimpleResponse(output, 405, "Method Not Allowed", "text/plain; charset=utf-8", ByteArray(0), headOnly = false)
+                    return
+                }
+                val headOnly = method == "HEAD"
+                val prefix = "/$token"
+                if (rawPath != prefix && !rawPath.startsWith("$prefix/")) {
+                    writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+                    return
+                }
+                val subPath = rawPath.removePrefix(prefix).trimStart('/')
+                val decodedName = runCatching { URLDecoder.decode(subPath, "UTF-8") }.getOrDefault(subPath)
+                when {
+                    decodedName.isEmpty() -> {
+                        val html = buildDirectoryHtml().encodeToByteArray()
+                        writeSimpleResponse(output, 200, "OK", "text/html; charset=utf-8", html, headOnly)
+                    }
+                    decodedName == "playlist.m3u" -> {
+                        val m3u = buildM3uPlaylist().encodeToByteArray()
+                        writeSimpleResponse(output, 200, "OK", "audio/x-mpegurl; charset=utf-8", m3u, headOnly)
+                    }
+                    decodedName in assLookup -> {
+                        val entry = assLookup.getValue(decodedName)
+                        val bytes = buildAssBytes(entry)
+                        if (bytes == null) {
+                            writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+                        } else {
+                            writeSimpleResponse(output, 200, "OK", "text/x-ssa; charset=utf-8", bytes, headOnly)
+                        }
+                    }
+                    decodedName in srtLookup -> {
+                        val entry = srtLookup.getValue(decodedName)
+                        val bytes = buildSrtBytes(entry)
+                        if (bytes == null) {
+                            writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+                        } else {
+                            writeSimpleResponse(output, 200, "OK", "application/x-subrip; charset=utf-8", bytes, headOnly)
+                        }
+                    }
+                    decodedName in videoLookup -> {
+                        val entry = videoLookup.getValue(decodedName)
+                        serveVideo(entry, headers["range"], output, headOnly)
+                    }
+                    else -> {
+                        writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buildAssBytes(entry: TvServedEntry): ByteArray? {
+        val raw = entry.subtitleText?.takeIf { it.isNotBlank() } ?: return null
+        val style = styleProvider()
+        val fontOverride = fontNameProvider(style.appearance.fontId)
+        val ass = exportStyledAssFromText(
+            rawSubtitleText = raw,
+            sourceName = entry.subtitleSourceName ?: entry.srtFileName,
+            style = style,
+            title = entry.title,
+            fontNameOverride = fontOverride,
+        ) ?: return null
+        return ass.encodeToByteArray()
+    }
+
+    private fun buildSrtBytes(entry: TvServedEntry): ByteArray? {
+        val raw = entry.subtitleText?.takeIf { it.isNotBlank() } ?: return null
+        val ext = (entry.subtitleSourceName ?: "").substringAfterLast('.', missingDelimiterValue = "srt").lowercase()
+        if (ext == "srt") return raw.encodeToByteArray()
+        val cues = PlayerSubtitleCueParser.parse(raw, entry.subtitleSourceName ?: "sub.$ext")
+        if (cues.isEmpty()) return raw.encodeToByteArray()
+        return cues.mapIndexed { index, cue ->
+            "${index + 1}\n${srtStamp(cue.startTimeMs)} --> ${srtStamp(maxOf(cue.endTimeMs, cue.startTimeMs + 100L))}\n${cue.text}\n"
+        }.joinToString("\n").encodeToByteArray()
+    }
+
+    private fun buildDirectoryHtml(): String = buildString {
+        appendLine("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
+        appendLine("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+        appendLine("<title>Nuvio Google TV</title>")
+        appendLine("<style>body{background:#0d1117;color:#f0f6fc;font-family:sans-serif;padding:24px;max-width:860px;margin:auto}a{color:#58a6ff;text-decoration:none}li{margin:10px 0;padding:12px;background:#161b22;border-radius:10px;list-style:none}.sub{color:#8b949e;font-size:0.9em;margin-left:12px}</style>")
+        appendLine("</head><body>")
+        appendLine("<h2>Nuvio · Google TV</h2>")
+        appendLine("<p><a href=\"playlist.m3u\">playlist.m3u</a></p>")
+        appendLine("<ul>")
+        for (entry in entries) {
+            val encodedVideo = encodeUrlSegment(entry.videoFileName)
+            append("<li><a href=\"$encodedVideo\">${escapeHtml(entry.videoFileName)}</a>")
+            if (!entry.subtitleText.isNullOrBlank()) {
+                val primarySub = if (preferAss) entry.assFileName else entry.srtFileName
+                val encodedSub = encodeUrlSegment(primarySub)
+                append(" <a class=\"sub\" href=\"$encodedSub\">${escapeHtml(primarySub)}</a>")
+            }
+            appendLine("</li>")
+        }
+        appendLine("</ul></body></html>")
+    }
+
+    private fun buildM3uPlaylist(): String = buildString {
+        appendLine("#EXTM3U")
+        for (entry in entries) {
+            appendLine("#EXTINF:-1,${entry.title.replace("\n", " ")}")
+            primarySubtitleUrl(entry)?.let { subUrl ->
+                appendLine("#EXTVLCOPT:sub-file=$subUrl")
+            }
+            appendLine(videoUrl(entry))
+        }
+    }
+
+    private fun serveVideo(
+        entry: TvServedEntry,
+        rangeHeader: String?,
+        output: OutputStream,
+        headOnly: Boolean,
+    ) {
+        val totalSize = resolveVideoSize(entry.videoUri)
+        if (totalSize == null || totalSize <= 0L) {
+            writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+            return
+        }
+        val parsedRange = parseHttpRange(rangeHeader, totalSize)
+        if (rangeHeader != null && parsedRange == null) {
+            val headers = buildString {
+                append("HTTP/1.1 416 Range Not Satisfiable\r\n")
+                append("Content-Range: bytes */$totalSize\r\n")
+                append("Accept-Ranges: bytes\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            output.write(headers.toByteArray(Charsets.US_ASCII))
+            output.flush()
+            return
+        }
+        val start = parsedRange?.first ?: 0L
+        val end = parsedRange?.second ?: (totalSize - 1L)
+        val length = end - start + 1L
+        val mime = guessVideoMime(entry.videoFileName)
+        val header = buildString {
+            if (parsedRange != null) {
+                append("HTTP/1.1 206 Partial Content\r\n")
+                append("Content-Range: bytes $start-$end/$totalSize\r\n")
+            } else {
+                append("HTTP/1.1 200 OK\r\n")
+            }
+            append("Accept-Ranges: bytes\r\n")
+            append("Content-Type: $mime\r\n")
+            append("Content-Length: $length\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(header.toByteArray(Charsets.US_ASCII))
+        if (headOnly) {
+            output.flush()
+            return
+        }
+        streamVideoRange(entry.videoUri, start, length, output)
+        output.flush()
+    }
+
+    private fun resolveVideoSize(videoUri: String): Long? {
+        if (videoUri.startsWith("file:", ignoreCase = true)) {
+            val file = runCatching { File(URI(videoUri)) }.getOrNull() ?: return null
+            return file.takeIf { it.isFile }?.length()
+        }
+        val appContext = context ?: return null
+        if (videoUri.startsWith("content:", ignoreCase = true)) {
+            val stat = runCatching {
+                appContext.contentResolver.openFileDescriptor(Uri.parse(videoUri), "r")?.use { it.statSize }
+            }.getOrNull()?.takeIf { it > 0L }
+            if (stat != null) return stat
+            return DownloadDocuments.size(appContext, videoUri)
+        }
+        return null
+    }
+
+    private fun streamVideoRange(videoUri: String, start: Long, length: Long, output: OutputStream) {
+        if (videoUri.startsWith("file:", ignoreCase = true)) {
+            val file = File(URI(videoUri))
+            FileInputStream(file).channel.use { channel ->
+                copyChannelRange(channel, start, length, output)
+            }
+            return
+        }
+        val appContext = context ?: return
+        if (videoUri.startsWith("content:", ignoreCase = true)) {
+            val pfd = appContext.contentResolver.openFileDescriptor(Uri.parse(videoUri), "r")
+            if (pfd != null) {
+                pfd.use { descriptor ->
+                    FileInputStream(descriptor.fileDescriptor).use { fis ->
+                        val channel = fis.channel
+                        val positioned = runCatching { channel.position(start); true }.getOrDefault(false)
+                        if (positioned) {
+                            copyChannelRange(channel, start, length, output, alreadyPositioned = true)
+                            return
+                        }
+                    }
+                }
+            }
+            appContext.contentResolver.openInputStream(Uri.parse(videoUri))?.use { stream ->
+                skipExact(stream, start)
+                copyStreamCount(stream, length, output)
+            }
+        }
+    }
+
+    private fun copyChannelRange(
+        channel: java.nio.channels.FileChannel,
+        start: Long,
+        length: Long,
+        output: OutputStream,
+        alreadyPositioned: Boolean = false,
+    ) {
+        if (!alreadyPositioned) channel.position(start)
+        val buffer = ByteArray(131_072)
+        val byteBuffer = ByteBuffer.wrap(buffer)
+        var remaining = length
+        while (remaining > 0L && !closed) {
+            byteBuffer.clear()
+            byteBuffer.limit(minOf(buffer.size.toLong(), remaining).toInt())
+            val read = channel.read(byteBuffer)
+            if (read <= 0) break
+            output.write(buffer, 0, read)
+            remaining -= read
+        }
+    }
+
+    private fun skipExact(stream: InputStream, bytesToSkip: Long) {
+        var left = bytesToSkip
+        val scratch = ByteArray(16_384)
+        while (left > 0L && !closed) {
+            val skipped = stream.skip(left)
+            if (skipped > 0L) {
+                left -= skipped
+            } else {
+                val read = stream.read(scratch, 0, minOf(scratch.size.toLong(), left).toInt())
+                if (read < 0) break
+                left -= read
+            }
+        }
+    }
+
+    private fun copyStreamCount(stream: InputStream, length: Long, output: OutputStream) {
+        val buffer = ByteArray(65_536)
+        var remaining = length
+        while (remaining > 0L && !closed) {
+            val read = stream.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (read <= 0) break
+            output.write(buffer, 0, read)
+            remaining -= read
+        }
+    }
+
+    private fun writeSimpleResponse(
+        output: OutputStream,
+        status: Int,
+        reason: String,
+        contentType: String,
+        body: ByteArray,
+        headOnly: Boolean,
+    ) {
+        val header = buildString {
+            append("HTTP/1.1 $status $reason\r\n")
+            append("Content-Type: $contentType\r\n")
+            append("Content-Length: ${body.size}\r\n")
+            append("Accept-Ranges: none\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        output.write(header.toByteArray(Charsets.US_ASCII))
+        if (!headOnly && body.isNotEmpty()) output.write(body)
+        output.flush()
+    }
+
+    override fun close() {
+        closed = true
+        runCatching { serverSocket.close() }
+        runCatching { executor.shutdownNow() }
+    }
+}
+
+internal fun parseHttpRange(header: String?, totalSize: Long): Pair<Long, Long>? {
+    if (header == null || totalSize <= 0L) return null
+    val spec = header.trim()
+    if (!spec.startsWith("bytes=", ignoreCase = true)) return null
+    val rangePart = spec.substring(6).substringBefore(',').trim()
+    val dash = rangePart.indexOf('-')
+    if (dash < 0) return null
+    val startText = rangePart.substring(0, dash).trim()
+    val endText = rangePart.substring(dash + 1).trim()
+    return if (startText.isEmpty()) {
+        val suffix = endText.toLongOrNull() ?: return null
+        if (suffix <= 0L) return null
+        val start = (totalSize - suffix).coerceAtLeast(0L)
+        start to (totalSize - 1L)
+    } else {
+        val start = startText.toLongOrNull() ?: return null
+        if (start < 0L || start >= totalSize) return null
+        val end = if (endText.isEmpty()) totalSize - 1L else (endText.toLongOrNull() ?: return null).coerceAtMost(totalSize - 1L)
+        if (end < start) return null
+        start to end
+    }
+}
+
+internal suspend fun prepareTvServedEntries(context: Context, items: List<DownloadItem>): List<TvServedEntry> {
+    DeviceSubtitleStorage.initialize(context.applicationContext)
+    val personalStore = PersonalSubtitleStorage.requireStore()
+    val profileId = ProfileRepository.activeProfileId
+    val usedStems = mutableSetOf<String>()
+    return items.filter { it.isPlayable }.map { item ->
+        val rawUri = requireNotNull(item.localFileUri)
+        val rawVideoName = when {
+            rawUri.startsWith("content:", ignoreCase = true) ->
+                DownloadDocuments.displayName(context, rawUri) ?: DocumentDownloads.displayName(item)
+            rawUri.startsWith("file:", ignoreCase = true) ->
+                runCatching { File(URI(rawUri)).name }.getOrNull() ?: DocumentDownloads.displayName(item)
+            else -> DocumentDownloads.displayName(item)
+        }
+        val ext = rawVideoName.substringAfterLast('.', missingDelimiterValue = "mkv")
+            .lowercase().takeIf { it.isNotBlank() && it.length <= 6 } ?: "mkv"
+        var stem = sanitizeServerFileStem(rawVideoName.substringBeforeLast('.', missingDelimiterValue = rawVideoName))
+        if (!usedStems.add(stem)) {
+            var n = 2
+            while (!usedStems.add("$stem ($n)")) n++
+            stem = "$stem ($n)"
+        }
+        val target = LocalSubtitleTarget(profileId, item.parentMetaId, item.videoId)
+        val preferredDevice = DeviceSubtitleStorage.resolvePreferredSubtitle(target)
+        val deviceText = preferredDevice?.let { readLocalSubtitleText(it.url) }
+        val (subText, subSourceName) = when {
+            deviceText != null -> deviceText to preferredDevice.fileName
+            else -> {
+                val personal = if (item.isEpisode) {
+                    personalStore.load(
+                        PersonalSubtitleKey(
+                            profileId,
+                            item.parentMetaId,
+                            requireNotNull(item.seasonNumber),
+                            requireNotNull(item.episodeNumber),
+                        ),
+                    )
+                } else null
+                val personalText = personal?.let { readLocalSubtitleText(it.url) }
+                if (personalText != null) {
+                    personalText to personal.fileName
+                } else {
+                    val locals = DownloadSubtitles.localSubtitles(rawUri)
+                    val bestLocal = locals.firstOrNull { languageMatchesPreference(it.language, "ar") }
+                        ?: locals.firstOrNull { languageMatchesPreference(it.language, "en") }
+                        ?: locals.firstOrNull()
+                    val localText = bestLocal?.let { readLocalSubtitleText(it.url) }
+                    if (localText != null) localText to (bestLocal.name ?: "sub.${bestLocal.language}.srt")
+                    else null to null
+                }
+            }
+        }
+        val displayTitle = if (item.isEpisode) {
+            val code = "S${item.seasonNumber.toString().padStart(2, '0')}E${item.episodeNumber.toString().padStart(2, '0')}"
+            listOfNotNull(item.title, code, item.episodeTitle?.takeIf { it.isNotBlank() }).joinToString(" - ")
+        } else {
+            item.title.ifBlank { stem }
+        }
+        TvServedEntry(
+            id = item.id,
+            title = displayTitle,
+            videoUri = rawUri,
+            videoFileName = "$stem.$ext",
+            stem = stem,
+            assFileName = "$stem.ar.ass",
+            srtFileName = "$stem.ar.srt",
+            subtitleText = subText,
+            subtitleSourceName = subSourceName,
+        )
+    }
+}
+
+internal fun exportImprovedSidecarsIfDownloaded(
+    context: Context,
+    target: LocalSubtitleTarget,
+    srtText: String,
+    sourceName: String,
+) {
+    val item = DownloadsRepository.uiState.value.items.firstOrNull {
+        it.isPlayable && it.parentMetaId == target.parentMetaId && it.videoId == target.videoId && it.targetFolderUri != null
+    } ?: return
+    runCatching {
+        DocumentDownloads.exportSubtitleBesideVideo(context, item, ".ar.srt", srtText)
+        val style = PlayerSettingsRepository.uiState.value.subtitleStyle
+        val fontOverride = if (style.appearance.fontId.startsWith("custom-")) {
+            SubtitleFonts.installed().firstOrNull { it.id == style.appearance.fontId }?.name
+        } else null
+        exportStyledAssFromText(srtText, sourceName, style, item.title, fontOverride)?.let { ass ->
+            DocumentDownloads.exportSubtitleBesideVideo(context, item, ".ar.ass", ass)
+        }
+    }
+}
+
+private fun readLocalSubtitleText(url: String): String? = runCatching {
+    if (!url.startsWith("file:", ignoreCase = true)) return null
+    val file = File(URI(url))
+    if (!file.isFile || file.length() !in 1L..MaxLocalSubtitleBytes) return null
+    file.readText()
+}.getOrNull()
+
+private fun findLocalLanIpv4Address(): String? = runCatching {
+    val candidates = mutableListOf<Pair<Int, String>>()
+    val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching null
+    while (interfaces.hasMoreElements()) {
+        val nif = interfaces.nextElement()
+        if (!nif.isUp || nif.isLoopback || nif.isVirtual) continue
+        val name = nif.name.lowercase()
+        val priority = when {
+            name.startsWith("wlan") -> 0
+            name.startsWith("eth") -> 1
+            else -> 2
+        }
+        val addrs = nif.inetAddresses
+        while (addrs.hasMoreElements()) {
+            val addr = addrs.nextElement()
+            if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                addr.hostAddress?.let { candidates += priority to it }
+            }
+        }
+    }
+    candidates.minByOrNull { it.first }?.second
+}.getOrNull()
+
+private fun randomSessionToken(): String {
+    val alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    val rng = SecureRandom()
+    return buildString(12) {
+        repeat(12) { append(alphabet[rng.nextInt(alphabet.length)]) }
+    }
+}
+
+private fun sanitizeServerFileStem(raw: String): String =
+    raw.trim()
+        .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim(' ', '.')
+        .take(120)
+        .ifBlank { "NuvioVideo" }
+
+private fun encodeUrlSegment(segment: String): String =
+    URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
+
+private fun escapeHtml(value: String): String = buildString(value.length) {
+    for (ch in value) {
+        when (ch) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&#39;")
+            else -> append(ch)
+        }
+    }
+}
+
+private fun guessVideoMime(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+    "mkv" -> "video/x-matroska"
+    "mp4", "m4v" -> "video/mp4"
+    "webm" -> "video/webm"
+    "mov" -> "video/quicktime"
+    "avi" -> "video/x-msvideo"
+    "ts" -> "video/mp2t"
+    else -> "application/octet-stream"
+}
+
+private fun srtStamp(ms: Long): String {
+    val safe = ms.coerceAtLeast(0L)
+    val h = safe / 3_600_000L
+    val m = (safe / 60_000L) % 60L
+    val s = (safe / 1000L) % 60L
+    val rem = safe % 1000L
+    return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')},${rem.toString().padStart(3, '0')}"
+}
+
+private fun readAsciiLine(input: InputStream): String? {
+    val out = StringBuilder(64)
+    while (true) {
+        val b = input.read()
+        if (b < 0) return if (out.isEmpty()) null else out.toString()
+        if (b == '\n'.code) break
+        if (b != '\r'.code) out.append(b.toChar())
+        if (out.length > 8192) break
+    }
+    return out.toString()
+}

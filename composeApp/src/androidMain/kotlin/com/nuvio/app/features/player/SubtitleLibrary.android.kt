@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.UploadFile
@@ -21,18 +23,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.downloads.DocumentDownloads
 import com.nuvio.app.features.downloads.DownloadSubtitles
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import java.io.File
+import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 internal data class LibraryVideo(
@@ -254,6 +263,14 @@ private fun LibraryDetails(
     close: () -> Unit,
 ) {
     val target = video.target
+    val context = LocalContext.current
+    val openTvCast = rememberTvCastOpener()
+    val downloadsSnapshot = DownloadsRepository.uiState.collectAsState().value.items
+    val matchingDownload = remember(downloadsSnapshot, target) {
+        downloadsSnapshot.firstOrNull {
+            it.isPlayable && it.parentMetaId == target.parentMetaId && it.videoId == target.videoId
+        }
+    }
     val device = DeviceSubtitleStorage.requireStore()
     val personal = PersonalSubtitleStorage.requireStore()
     val revision = remember { personal.generation(target.profileId) }
@@ -265,6 +282,7 @@ private fun LibraryDetails(
     var error by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<List<LibraryRow>>(emptyList()) }
     var confirm by remember { mutableStateOf<LibraryRow?>(null) }
+    var exportTarget by remember { mutableStateOf<LibraryRow?>(null) }
     fun current() = ProfileRepository.activeProfileId == target.profileId &&
         generation == device.generation(target.profileId) && (player == null || player.localSubtitleTarget == target)
     fun rememberVideo() {
@@ -347,7 +365,90 @@ private fun LibraryDetails(
     }
     var editing by remember(video) { mutableStateOf(false) }
     if (editing) EditorDialog(video, player, uri) { editing = false; refresh++ }
+
+    fun shareRow(row: LibraryRow, asAss: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val shareUri = withContext(Dispatchers.IO) {
+                    val rawText = File(URI(row.url)).takeIf { it.isFile }?.readText() ?: return@withContext null
+                    val safeBase = row.name.substringAfterLast(" · ").substringBeforeLast('.')
+                        .replace(Regex("[\\\\/:*?\"<>|\\s]+"), " ").trim().ifBlank { video.name }
+                    val outText = if (asAss) {
+                        val style = PlayerSettingsRepository.uiState.value.subtitleStyle
+                        val fontOverride = if (style.appearance.fontId.startsWith("custom-")) {
+                            SubtitleFonts.installed().firstOrNull { it.id == style.appearance.fontId }?.name
+                        } else null
+                        exportStyledAssFromText(rawText, row.name, style, video.label, fontOverride)
+                            ?: return@withContext null
+                    } else {
+                        rawText
+                    }
+                    val dir = File(context.cacheDir, "subtitles/export").apply { mkdirs() }
+                    dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(4).forEach { it.delete() }
+                    val ext = if (asAss) "ass" else "srt"
+                    val outFile = File(dir, "$safeBase.$ext")
+                    outFile.writeText(outText)
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+                }
+                if (shareUri != null) {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = if (asAss) "text/x-ssa" else "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, shareUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, null))
+                } else {
+                    error = true
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                error = true
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun saveRowBesideVideo(row: LibraryRow) {
+        val downloadItem = matchingDownload
+        if (downloadItem?.targetFolderUri == null) {
+            scope.launch { NuvioToastController.show(getString(Res.string.subtitle_export_no_folder)) }
+            return
+        }
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val ok = withContext(Dispatchers.IO) {
+                    val rawText = File(URI(row.url)).takeIf { it.isFile }?.readText() ?: return@withContext false
+                    val srtUri = DocumentDownloads.exportSubtitleBesideVideo(context, downloadItem, ".ar.srt", rawText)
+                    val style = PlayerSettingsRepository.uiState.value.subtitleStyle
+                    val fontOverride = if (style.appearance.fontId.startsWith("custom-")) {
+                        SubtitleFonts.installed().firstOrNull { it.id == style.appearance.fontId }?.name
+                    } else null
+                    val assText = exportStyledAssFromText(rawText, row.name, style, downloadItem.title, fontOverride)
+                    if (assText != null) {
+                        DocumentDownloads.exportSubtitleBesideVideo(context, downloadItem, ".ar.ass", assText)
+                    }
+                    srtUri != null
+                }
+                if (ok) NuvioToastController.show(getString(Res.string.subtitle_export_saved_beside))
+                else NuvioToastController.show(getString(Res.string.subtitle_export_no_folder))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                error = true
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     val pending = confirm
+    val exporting = exportTarget
     if (pending != null) {
         AlertDialog(
             onDismissRequest = { confirm = null },
@@ -360,6 +461,39 @@ private fun LibraryDetails(
             },
             dismissButton = {
                 TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) }
+            },
+        )
+    } else if (exporting != null) {
+        AlertDialog(
+            onDismissRequest = { exportTarget = null },
+            title = { Text(stringResource(Res.string.subtitle_export_action)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(exporting.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { exportTarget = null; shareRow(exporting, asAss = true) },
+                    ) {
+                        Text(stringResource(Res.string.subtitle_export_ass))
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { exportTarget = null; shareRow(exporting, asAss = false) },
+                    ) {
+                        Text(stringResource(Res.string.subtitle_export_srt))
+                    }
+                    if (matchingDownload != null) {
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { exportTarget = null; saveRowBesideVideo(exporting) },
+                        ) {
+                            Text(stringResource(Res.string.subtitle_export_save_beside))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { exportTarget = null }) { Text(stringResource(Res.string.action_cancel)) }
             },
         )
     } else AlertDialog(
@@ -386,11 +520,22 @@ private fun LibraryDetails(
                     )
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                if (uri != null || season != null || pickFile != null || addSeason != null) {
+                if (uri != null || season != null || pickFile != null || addSeason != null || matchingDownload != null) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (matchingDownload != null && openTvCast != null) {
+                            FilledTonalButton(
+                                enabled = !busy,
+                                onClick = { openTvCast(listOf(matchingDownload)) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(Res.string.tv_cast_action))
+                            }
+                        }
                         if (uri != null || season != null) {
                             FilledTonalButton(
                                 enabled = !busy,
@@ -530,6 +675,13 @@ private fun LibraryDetails(
                                                 Text(stringResource(Res.string.plus_use))
                                             }
                                         }
+                                    }
+                                    IconButton(enabled = !busy, onClick = { exportTarget = row }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = stringResource(Res.string.subtitle_export_action),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
                                     }
                                     IconButton(enabled = !busy, onClick = { confirm = row }) {
                                         Icon(

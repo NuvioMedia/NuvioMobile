@@ -81,7 +81,9 @@ internal suspend fun importEditorResultUri(
         val url = withContext(Dispatchers.IO) {
             val clock = PlayerSubtitleCueParser.parse(text, name).clockId()
             check(store.matchesEditor(target, clock))
-            store.save(target, text, "srt", epoch, old, name)
+            store.save(target, text, "srt", epoch, old, name).also {
+                exportImprovedSidecarsIfDownloaded(context, target, text, name)
+            }
         }
         check(current())
         val copy = PickedLocalSubtitle(url, name)
