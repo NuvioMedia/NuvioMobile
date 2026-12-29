@@ -193,6 +193,7 @@
         "PlayerSubtitleRestoreTest (personal episode selection, Off and deletion)",
         "SubtitleAssExporterTest",
         "TvWireTest",
+        "TvSessionTest",
         "TvLanServerTest"
       ],
       "keywords": [

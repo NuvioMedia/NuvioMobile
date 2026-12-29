@@ -4,7 +4,17 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Nuvio TV receiver, subtitle export and Gemini season sharing
+## Next build — Google TV playback and Arabic captions
+
+- أخفِ نافذة التحكم بعد الاقتران وتصفّح التطبيق أثناء البث. ارجع عبر زر TV أو أنهِ الجلسة من الإشعار.
+- اختر الحلقة أو المسار الصوتي المدعوم من التابلت أو الريموت. أرسل خطك للجلسة واضبط الحدود والخلفية والظل.
+- إصلاح اختفاء السطر الأطول عند تداخل الترجمات وضبط اتجاه العربية على واجهة التلفزيون الإنجليزية. حدّث الجهازين للحصول على كل الخيارات.
+
+- Hide paired TV controls while browsing. Reopen with the TV button or disconnect from the notification.
+- Pick an episode or supported audio track from either device. Send an imported font for this session and adjust outlines, background and shadow.
+- Preserve overlapping cues and render Arabic right-to-left on English TVs. Update both devices for all controls.
+
+## Build 29 — Nuvio TV receiver, subtitle export and Gemini season sharing
 
 - افتح Nuvio Plus على Google TV واختر التلفزيون من تنزيلات الجوال أو التابلت. طابق الرمز على الجهازين وشغّل حلقة أو موسمًا من الشبكة المنزلية دون إعادة ترميز. يعتمد توافق HDR والصوت على التلفزيون.
 - تحكم بالترجمة من الريموت أو جهاز الإرسال وعدّل الحجم والارتفاع والسطوع والخط والتوقيت. أبقِ نافذة الإرسال مفتوحة، ويمكن إطفاء الشاشة.

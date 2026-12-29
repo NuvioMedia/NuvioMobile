@@ -158,6 +158,7 @@ open class MainActivity : AppCompatActivity() {
 
         setContent {
             App()
+            com.nuvio.app.features.player.TvSessionHost()
         }
     }
 
