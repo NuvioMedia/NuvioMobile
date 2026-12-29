@@ -5,6 +5,7 @@
     <string name="autosync_status_no_reference">Sem legendas embutidas</string>
     <string name="autosync_status_no_fit">Pode não corresponder</string>
     <string name="autosync_status_in_progress">Em andamento</string>
+    <string name="autosync_status_partial">Sincronizado parcialmente</string>
     <string name="autosync_status_not_needed">Não necessária</string>
     <string name="autosync_status_synced">Sincronizada</string>
     <string name="autosync_status_title">Status da sincronização automática</string>
