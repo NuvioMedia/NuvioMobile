@@ -25,7 +25,7 @@ class TvOverlayTest {
             val ui = TvOverlay(RuntimeEnvironment.getApplication(), ar)
             val lang = if (ar) "ar" else "en"
             fun capture(screen: String, expected: String) {
-                val w = if (ar) 1920 else 1280
+                val w = when (screen) { "details" -> 3840; "audio" -> 960; else -> if (ar) 1920 else 1280 }
                 val h = w * 9 / 16
                 ui.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
@@ -54,12 +54,19 @@ class TvOverlayTest {
             capture("confirmed", if (ar) "وافق" else "confirmed")
             ui.ready("S01E03", 65000)
             capture("start", "01:05")
-            ui.choices(if (ar) "خيارات العرض" else "Playback options",
-                if (ar) listOf("الحلقات", "الصوت", "الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت") else listOf("Episodes", "Audio", "Size", "Position", "Brightness", "Font", "Delay"),
-                4, listOf("3 / 7", "eng", "46‰", "9%", "65%", "Cairo", "0 ms"))
+            ui.choices(if (ar) "الترجمة" else "Subtitles",
+                if (ar) listOf("الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت", "الحدود") else listOf("Size", "Position", "Brightness", "Font", "Delay", "Outline"),
+                2, listOf("4.6%", "9%", "65%", "Noto Arabic", "0 s", "Thin"))
             capture("settings", "65%")
             ui.playback("S01E03", if (ar) "قيد التشغيل" else "Playing", 65000, 190000)
             capture("transport", "01:05")
+            ui.playback("S01E03", if (ar) "متوقف مؤقتًا" else "Paused", 65000, 190000, paused = true, focused = 2)
+            capture("pause", if (ar) "الصوت" else "Audio")
+            ui.choices(if (ar) "الصوت" else "Audio", listOf(tvIsolate("English") + " · " + tvIsolate("DTS-HD") + " · 6 ch",
+                "العربية  ·  AAC"), 0)
+            capture("audio", "DTS-HD")
+            ui.details(listOf("المصدر" to "3840 × 2160  Dolby Vision", "Codec" to "dvhe.07.06", "Decoder" to "HEVC"))
+            capture("details", "dvhe.07.06")
         }
     }
 }

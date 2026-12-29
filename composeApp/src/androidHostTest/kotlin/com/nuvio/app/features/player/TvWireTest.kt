@@ -30,6 +30,43 @@ class TvWireTest {
 }
 
 class TvSessionTest {
+    @Test fun replaceQueueOnSameWirePreservesPreferencesAndNextAction() {
+        val movie = TvEpisode("0", "Film", "one.mkv", "one.srt")
+        val first = TvQueue(32101, "abc123456789", listOf(movie))
+        val next = TvQueue(32102, "def123456789", listOf(movie.copy(video = "two.mkv")),
+            TvAudioPreference(listOf("ar", "en"), false, "Main", "ar"), -123)
+        val bytes = ByteArrayOutputStream()
+        val out = DataOutputStream(bytes)
+        first.write(out, true)
+        TvAction(TvCommand.REPLACE).write(out)
+        next.write(out, true)
+        TvAction(TvCommand.POLL).write(out)
+        val input = DataInputStream(bytes.toByteArray().inputStream())
+        assertEquals(first, TvQueue.read(input, true))
+        assertEquals(TvCommand.REPLACE, TvAction.read(input).type)
+        assertEquals(next, TvQueue.read(input, true))
+        assertEquals(TvCommand.POLL, TvAction.read(input).type)
+        assertEquals(0, input.available())
+    }
+
+    @Test fun preferSavedThenOriginalThenLanguageAndAvoidCommentary() {
+        val tracks = listOf(TvSound("ar", "Dub", true, false, true), TvSound("en", "Commentary", false, true),
+            TvSound("en", "Original", false, false), TvSound("fr", "Main", true, false))
+        assertEquals(2, TvAudioPreference(listOf("ar"), true).choose(tracks))
+        assertEquals(0, TvAudioPreference(listOf("ar")).choose(tracks))
+        assertEquals(2, TvAudioPreference(listOf("en")).choose(tracks))
+        assertEquals(3, TvAudioPreference(listOf("ar"), true, "Main", "fr").choose(tracks))
+        assertNull(TvAudioPreference(listOf("de")).choose(tracks))
+    }
+
+    @Test fun seekingAcceleratesAndClampsAtBothEnds() {
+        assertEquals(0L, tvSeekTarget(5000, 90000, false, 0))
+        assertEquals(20000L, tvSeekTarget(10000, 90000, true, 0))
+        assertEquals(40000L, tvSeekTarget(10000, 90000, true, 5))
+        assertEquals(90000L, tvSeekTarget(55000, 90000, true, 16))
+        assertEquals("\u2068English 5.1\u2069", tvIsolate("\u202eEnglish 5.1"))
+    }
+
     @Test fun remembersOnlyMutuallyRecognizedDevicesAndExpires() {
         val generator = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }
         val sender = generator.generateKeyPair()

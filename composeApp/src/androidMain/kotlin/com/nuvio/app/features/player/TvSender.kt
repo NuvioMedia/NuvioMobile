@@ -8,6 +8,11 @@ import android.app.PendingIntent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.core.ui.ThemeColors
+import com.nuvio.app.core.ui.NuvioTheme
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -27,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.downloads.DownloadItem
+import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.watchprogress.WatchProgressPlaybackSession
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.*
@@ -161,6 +167,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             })
             val info = withTimeoutOrNull(8000) { resolved.await() } ?: error("Discovery timeout")
             val modern = info.attributes.containsKey("controls")
+            val extended = modern && info.attributes.containsKey("queue4")
             val address = if (android.os.Build.VERSION.SDK_INT >= 34) {
                 info.hostAddresses.firstOrNull { it.isTvLanAddress() } ?: error("No private IPv4")
             } else requireNotNull(info.host)
@@ -171,7 +178,12 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 phone.soTimeout = 6000
                 val input = DataInputStream(phone.getInputStream().buffered())
                 val output = DataOutputStream(phone.getOutputStream().buffered())
-                output.writeUTF(if (keys != null) RememberHello else if (modern) ReceiverControlsHello else ReceiverHello)
+                output.writeUTF(when {
+                    extended -> if (keys != null) QueueHello else QueuePinHello
+                    keys != null -> RememberHello
+                    modern -> ReceiverControlsHello
+                    else -> ReceiverHello
+                })
                 output.flush()
                 val verified = keys?.let { identifyTvPeer(it, false, input, output, identity::known) }
                 val pin = verified?.code ?: input.readUTF()
@@ -200,7 +212,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 phone.soTimeout = 20000
                 withContext(Dispatchers.Main) {
                     check(profile == ProfileRepository.activeProfileId)
-                    val session = TvSession(context.applicationContext, server, items, phone, profile, modern)
+                    val session = TvSession(context.applicationContext, server, items, phone, profile, modern, extended)
                     session.start(input, output, pairing)
                     if (verified != null) identity.remember(verified)
                 }
@@ -239,12 +251,77 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
 
 internal class TvSession(
     private val app: Context,
-    val server: TvLanServer,
-    private val items: List<DownloadItem>,
+    initialServer: TvLanServer,
+    private var items: List<DownloadItem>,
     val phone: Socket,
     private val profile: Int,
     val modern: Boolean,
+    val extended: Boolean,
 ) {
+    var server by mutableStateOf(initialServer)
+        private set
+    private data class Change(val server: TvLanServer, val items: List<DownloadItem>, val queue: TvQueue)
+    private var pending: Change? = null
+    var changing by mutableStateOf(false)
+        private set
+
+    private fun playlist(source: TvLanServer, downloads: List<DownloadItem>): TvQueue {
+        check(profile == ProfileRepository.activeProfileId && downloads.map { it.id } == source.entries.map { it.id })
+        val settings = PlayerSettingsRepository.uiState.value
+        val saved = PlayerTrackPreferenceStorage.load(downloads.first().parentMetaId)
+        val original = settings.preferredAudioLanguage == AudioLanguageOption.ORIGINAL
+        val targets = resolvePreferredAudioLanguageTargets(
+            if (original) AudioLanguageOption.DEFAULT else settings.preferredAudioLanguage,
+            settings.secondaryPreferredAudioLanguage, DeviceLanguagePreferences.preferredLanguageCodes())
+        val audio = TvAudioPreference(targets.take(12).map { it.take(32) }, original,
+            saved?.audioName.orEmpty().take(160), saved?.audioLanguage.orEmpty().take(32))
+        val palette = ThemeColors.getColorPalette(ThemeSettingsRepository.selectedTheme.value,
+            ThemeSettingsRepository.customThemeColors.value)
+        return TvQueue(source.port, source.token, source.entries.mapIndexed { i, entry ->
+            val item = downloads[i]
+            val resume = WatchProgressRepository.progressForVideo(item.videoId, item.parentMetaId,
+                item.seasonNumber, item.episodeNumber)?.takeUnless { it.isEffectivelyCompleted }
+                ?.lastPositionMs?.coerceIn(0L, 604800000L) ?: 0L
+            TvEpisode(i.toString(), entry.title.take(512), entry.videoFileName,
+                if (entry.subtitleText.isNullOrBlank()) "" else entry.srtFileName, resume)
+        }, audio, palette.secondary.toArgb())
+    }
+
+    fun replace(downloads: List<DownloadItem>) {
+        if (changing || current !== this || downloads.isEmpty()) return
+        expanded = true
+        if (items.map { it.id } == downloads.map { it.id }) return
+        if (!extended || downloads.size > ReceiverLimit) {
+            val ar = app.resources.configuration.locales[0].language == "ar"
+            android.widget.Toast.makeText(app, if (!extended) {
+                if (ar) "حدّث تطبيق التلفزيون لتبديل الفيديو" else "Update the TV app to switch videos"
+            } else if (ar) "اختر حلقات أقل" else "Select fewer episodes", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        changing = true
+        scope.launch {
+            var prepared: TvLanServer? = null
+            try {
+                check(profile == ProfileRepository.activeProfileId)
+                val entries = withContext(Dispatchers.IO) { prepareTvServedEntries(app, downloads) }
+                check(profile == ProfileRepository.activeProfileId && current === this)
+                val replacement = TvLanServer(app, entries, { PlayerSettingsRepository.uiState.value.subtitleStyle },
+                    hostAddress = phone.localAddress.hostAddress)
+                prepared = replacement
+                replacement.onlyPeer = phone.inetAddress
+                pending = Change(replacement, downloads, playlist(replacement, downloads))
+                check(commands.trySend(TvAction(TvCommand.REPLACE) to null).isSuccess)
+                prepared = null
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                pending = null
+                changing = false
+                android.widget.Toast.makeText(app, if (app.resources.configuration.locales[0].language == "ar")
+                    "تعذّر تجهيز الفيديو الجديد" else "Could not prepare the new video", android.widget.Toast.LENGTH_LONG).show()
+            } finally { prepared?.close() }
+        }
+    }
+
     companion object {
         var current by mutableStateOf<TvSession?>(null)
             private set
@@ -261,7 +338,7 @@ internal class TvSession(
     var audio by mutableStateOf(emptyList<String>())
 
     fun send(cmd: TvCommand, index: Int = -1, font: SubtitleFont? = null) {
-        commands.trySend(TvAction(cmd, index, episode) to font)
+        if (!changing) commands.trySend(TvAction(cmd, index, episode) to font)
     }
 
     fun end() {
@@ -269,6 +346,7 @@ internal class TvSession(
         current = null
         commands.close()
         runCatching { phone.close() }
+        pending?.server?.close()
         server.close()
         scope.cancel()
         app.stopService(service)
@@ -287,19 +365,8 @@ internal class TvSession(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val resume = withContext(Dispatchers.Main) {
-                        items.map { item ->
-                            WatchProgressRepository.progressForVideo(item.videoId, item.parentMetaId,
-                                item.seasonNumber, item.episodeNumber)?.takeUnless { it.isEffectivelyCompleted }
-                                ?.lastPositionMs?.coerceIn(0L, 604800000L) ?: 0L
-                        }
-                    }
-                    val queue = TvQueue(server.port, server.token, server.entries.mapIndexed { i, entry ->
-                        TvEpisode(i.toString(), entry.title.take(512), entry.videoFileName,
-                            if (entry.subtitleText.isNullOrBlank()) "" else entry.srtFileName, resume[i])
-                    })
-                    withContext(Dispatchers.Main) { check(profile == ProfileRepository.activeProfileId) }
-                    pairing.start(queue, output)
+                    val queue = withContext(Dispatchers.Main) { playlist(server, items) }
+                    pairing.start(queue, output, extended)
                     var lastIndex = -1
                     var lastPosition = 0L
                     var action = TvAction(TvCommand.POLL)
@@ -316,6 +383,17 @@ internal class TvSession(
                         } else emptyList()
                         withContext(Dispatchers.Main) {
                             check(profile == ProfileRepository.activeProfileId)
+                            if (action.type == TvCommand.REPLACE) {
+                                val next = requireNotNull(pending)
+                                val previous = server
+                                server = next.server
+                                items = next.items
+                                pending = null
+                                changing = false
+                                lastIndex = -1
+                                lastPosition = 0L
+                                previous.close()
+                            }
                             require(index in items.indices)
                             episode = index
                             audio = choices
@@ -345,6 +423,9 @@ internal class TvSession(
                             action = TvAction(TvCommand.POLL)
                         }
                         action.write(output)
+                        if (action.type == TvCommand.REPLACE) {
+                            withContext(Dispatchers.Main) { requireNotNull(pending).queue }.write(output, true)
+                        }
                         if (action.type == TvCommand.CUSTOM_FONT && font != null && bytes != null) {
                             output.writeUTF(font.name.take(80))
                             output.writeInt(bytes.size)
@@ -366,13 +447,10 @@ internal class TvSession(
 @Composable
 internal fun TvSessionHost() {
     val session = TvSession.current ?: return
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = androidx.compose.ui.graphics.Color(0xFF76EFCC),
-        onPrimary = androidx.compose.ui.graphics.Color(0xFF071722),
-        surfaceContainerHigh = androidx.compose.ui.graphics.Color(0xFF102332),
-        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF1B4249),
-        onSecondaryContainer = androidx.compose.ui.graphics.Color.White,
-    )) { TvRemote(session) }
+    val theme by ThemeSettingsRepository.selectedTheme.collectAsStateWithLifecycle()
+    val amoled by ThemeSettingsRepository.amoledEnabled.collectAsStateWithLifecycle()
+    val custom by ThemeSettingsRepository.customThemeColors.collectAsStateWithLifecycle()
+    NuvioTheme(appTheme = theme, amoled = amoled, customThemeColors = custom) { TvRemote(session) }
 }
 
 @Composable
@@ -389,7 +467,7 @@ private fun TvRemote(session: TvSession) {
         }
         return
     }
-    var page by remember(session) { mutableIntStateOf(0) }
+    var page by remember(session, session.server) { mutableIntStateOf(0) }
     val fonts by produceState(emptyList<SubtitleFont>(), session) {
         value = withContext(Dispatchers.IO) { SubtitleFonts.installed() }
     }
@@ -403,6 +481,7 @@ private fun TvRemote(session: TvSession) {
                     2 -> tr("الصوت", "Audio")
                     3 -> tr("خط مخصص", "Custom font")
                     4 -> tr("إعدادات الترجمة", "Subtitle controls")
+                    5 -> tr("تغيير الفيديو", "Change video")
                     else -> "Google TV"
                 }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(server.entries[session.episode].title, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -411,7 +490,10 @@ private fun TvRemote(session: TvSession) {
         confirmButton = { Button(onClick = { hide() }) { Text(tr("إخفاء", "Hide")) } },
         dismissButton = { TextButton(onClick = session::end) { Text(tr("إنهاء البث", "End stream")) } },
         text = {
-            key(page) {
+            if (session.changing) Column {
+                Text(tr("جارٍ تبديل الفيديو…", "Switching video…"))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else key(page) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (page != 0) TextButton(onClick = { page = if (page == 3) 4 else 0 }) { Text(tr("رجوع", "Back")) }
                     if (page == 0) {
@@ -426,7 +508,22 @@ private fun TvRemote(session: TvSession) {
                         }
                     }
                     if (page == 4) Text(session.status.substringAfter('\n').substringAfter('\n'), style = MaterialTheme.typography.bodyMedium)
+                    if (page == 0 && session.extended) {
+                        FilledTonalButton(onClick = { page = 5 }, modifier = Modifier.fillMaxWidth()) { Text(tr("تغيير الفيديو", "Change video")) }
+                    }
                     when (page) {
+                        5 -> {
+                            val downloads by DownloadsRepository.uiState.collectAsStateWithLifecycle()
+                            val available = downloads.completedItems.filter { it.isPlayable }
+                            if (available.isEmpty()) Text(tr("لا توجد تنزيلات جاهزة", "No downloads ready"))
+                            available.forEach { video ->
+                                val name = if (video.isEpisode) video.title + "  " +
+                                    tvIsolate("S${video.seasonNumber}E${video.episodeNumber}") + "  " + video.episodeTitle.orEmpty() else video.title
+                                TextButton(onClick = { session.replace(listOf(video)); page = 0 }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(name, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
                         1 -> server.entries.forEachIndexed { index, item ->
                             TextButton(onClick = { session.send(TvCommand.EPISODE, index); page = 0 }) {
                                 Text((if (index == session.episode) "▶  " else "") + item.title)
@@ -439,8 +536,8 @@ private fun TvRemote(session: TvSession) {
                             }
                         }
                         3 -> {
-                            Text(tr("أرسل خطًا موثوقًا تملك إذن مشاركته. يُستخدم لهذه الجلسة فقط.",
-                                "Send a trusted font you may share. Used for this session only."))
+                            Text(tr("لإرسال Arial أو Arial Bold، استورد ملف الخط المرخّص في إعدادات الترجمة. يُستخدم لهذه الجلسة فقط.",
+                                "Import a licensed Arial or Arial Bold file in subtitle settings. Used for this session only."))
                             if (fonts.isEmpty()) Text(tr("أضف الخط من إعدادات الترجمة أولًا", "Import a font in subtitle settings first"))
                             fonts.forEach { font ->
                                 TextButton(onClick = { session.send(TvCommand.CUSTOM_FONT, font = font); page = 0 }) { Text(font.name) }

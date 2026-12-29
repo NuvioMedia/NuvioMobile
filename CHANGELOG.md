@@ -4,7 +4,17 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Google TV interface and tablet remote
+## Next build — TV player, direct video switching and audio preferences
+
+- واجهة تلفزيون بخط Nuvio، وشريط وقت تفاعلي ومعاينة موضع الانتقال. ارجع من القائمة الفرعية إلى الزر السابق.
+- بدّل الفيلم من «تغيير الفيديو» على جهاز الإرسال دون قطع الجلسة. حدّث الطرفين لتفعيل التبديل ونقل تفضيلات الصوت واللون.
+- معلومات مستقلة للمصدر ومفكّك الفيديو ودعم الشاشة. أضيف خط Noto Sans Arabic العادي والعريض للترجمة.
+
+- TV playback now uses Nuvio typography, a seek preview and layered Back navigation.
+- Change video from the sender without ending the session. Update both devices to switch queues and carry audio preferences and accent color.
+- Separate source metadata, decoder path and display capabilities. Add regular and bold Noto Sans Arabic captions.
+
+## Build 32 — Google TV interface and tablet remote
 
 - شاشة استقبال تعرض اسم التلفزيون وخطوات الاتصال، ورمز اقتران كبير يوضّح متى يلزم التأكيد على جهاز الإرسال.
 - قائمة جانبية على التلفزيون تعرض الاختيار والقيم الحالية. يظهر شريط الوقت أعلى الفيديو عند التقديم والترجيع.
