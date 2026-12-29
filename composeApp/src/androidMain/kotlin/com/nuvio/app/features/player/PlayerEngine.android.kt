@@ -2970,17 +2970,21 @@ private fun ExoPlayer.captureSelectedTrack(trackType: Int): TrackSelectionSnapsh
 }
 
 private fun ExoPlayer.restoreTrackSelection(selection: TrackSelectionSnapshot): Boolean {
+    // Several tracks can match, so the one at the same position goes first.
+    fun selectMatch(description: String, matches: (Format) -> Boolean): Boolean =
+        selectTrackByPredicate(selection.trackType, "index=${selection.index} $description") { idx, format ->
+            idx == selection.index && matches(format)
+        } || selectTrackByPredicate(selection.trackType, description) { _, format -> matches(format) }
+
     selection.id?.takeIf { it.isNotBlank() }?.let { id ->
-        val restored = selectTrackByPredicate(selection.trackType, "id=$id") { _, format ->
-            format.id == id
-        }
+        val restored = selectMatch("id=$id") { format -> format.id == id }
         if (restored) {
             return true
         }
     }
 
     selection.label?.takeIf { it.isNotBlank() }?.let { label ->
-        val restored = selectTrackByPredicate(selection.trackType, "label=$label") { _, format ->
+        val restored = selectMatch("label=$label") { format ->
             format.label.equals(label, ignoreCase = true) &&
                 (selection.language.isNullOrBlank() ||
                     format.language.equals(selection.language, ignoreCase = true))
