@@ -163,7 +163,15 @@
         "commonMain/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatching.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/SubtitleSelectionModel.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerSubtitleRouting.android.kt",
-        "iosMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleLibrary.ios.kt"
+        "iosMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleLibrary.ios.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/SubtitleAssExporter.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/TvCastBridge.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/TvLanServer.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/TvCastDialog.android.kt",
+        "commonMain/composeResources/values/plus_tv_cast_strings.xml",
+        "commonMain/composeResources/values-ar/plus_tv_cast_strings.xml",
+        "commonMain/kotlin/com/nuvio/app/features/player/ExternalPlayerLaunchCoordinator.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/ExternalPlayerPlatform.android.kt"
       ],
       "depends": [
         "player-engines"
@@ -178,7 +186,9 @@
         "EditorArchiveTest",
         "SeasonSubtitleZipTest",
         "PersonalSubtitleStoreTest",
-        "PlayerSubtitleRestoreTest (personal episode selection, Off and deletion)"
+        "PlayerSubtitleRestoreTest (personal episode selection, Off and deletion)",
+        "SubtitleAssExporterTest",
+        "TvLanServerTest"
       ],
       "keywords": [
         "LocalSubtitlePicker",
@@ -203,7 +213,9 @@
         "androidHostTest/kotlin/com/nuvio/app/features/player/PersonalSubtitleStoreTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleZipTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatchingTest.kt",
-        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerSubtitleRestoreTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerSubtitleRestoreTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/player/SubtitleAssExporterTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/TvLanServerTest.kt"
       ]
     },
     {
