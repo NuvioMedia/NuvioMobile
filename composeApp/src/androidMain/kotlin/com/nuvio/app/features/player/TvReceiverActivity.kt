@@ -384,7 +384,7 @@ class TvReceiverActivity : Activity() {
         if (waitingForPlay) return
         val time = (player?.currentPosition ?: return) - offset
         val value = if (!captions) "" else cues.at(time).ifEmpty {
-            if (menu >= 0) "مثال على الترجمة العربية" else ""
+            if (menu >= 2) "مثال على الترجمة العربية" else ""
         }
         if (caption.text.toString() != value) {
             caption.textDirection = if (needsArabicDirection(value)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_FIRST_STRONG_LTR
@@ -473,8 +473,8 @@ class TvReceiverActivity : Activity() {
     private fun technicalInfo(): String {
         val exo = player ?: return ""
         val format = exo.videoFormat
-        val displayDv = windowManager.defaultDisplay.hdrCapabilities.supportedHdrTypes
-            .contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)
+        val displayDv = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes
+            ?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
         val fps = format?.frameRate?.takeIf { it > 0 }?.let { "${it} fps" }.orEmpty()
         val buffered = tvTime(exo.totalBufferedDuration)
         val capability = if (displayDv) tr("معلن", "reported") else tr("غير معلن", "not reported")
@@ -486,19 +486,19 @@ class TvReceiverActivity : Activity() {
 
     private fun fontName() = listOf("Sans", "Serif", "Bold", customName)[look.font]
     private val options = listOf(
+        TvCommand.EPISODE to TvCommand.EPISODE, TvCommand.AUDIO to TvCommand.AUDIO,
         TvCommand.SMALLER to TvCommand.BIGGER, TvCommand.LOWER to TvCommand.HIGHER,
         TvCommand.DIMMER to TvCommand.LIGHTER, TvCommand.FONT to TvCommand.FONT,
         TvCommand.EARLIER to TvCommand.LATER, TvCommand.CAPTIONS to TvCommand.CAPTIONS,
-        TvCommand.EPISODE to TvCommand.EPISODE, TvCommand.AUDIO to TvCommand.AUDIO,
         TvCommand.THINNER to TvCommand.THICKER, TvCommand.BOX to TvCommand.BOX,
         TvCommand.SHADOW to TvCommand.SHADOW, TvCommand.RESET to TvCommand.RESET,
     )
     private fun displayMenu() {
-        val names = if (arabic) listOf("الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت", "الترجمة", "الحلقات", "الصوت", "الحدود", "الخلفية", "الظل", "إعادة ضبط")
-            else listOf("Size", "Position", "Brightness", "Font", "Delay", "Captions", "Episodes", "Audio", "Outline", "Box", "Shadow", "Reset")
-        val values = listOf("${look.size}‰", "${look.bottom}%", "${look.light}%", fontName(), "${offset} ms",
-            if (captions) tr("مفعّلة", "On") else tr("متوقفة", "Off"), "${episode + 1} / ${queue?.episodes?.size}",
-            tr("اختيار", "Select"), "${look.outline} / 6", "${look.box} / 4", "${look.shadow} / 3", "OK")
+        val names = if (arabic) listOf("الحلقات", "الصوت", "الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت", "الترجمة", "الحدود", "الخلفية", "الظل", "إعادة ضبط")
+            else listOf("Episodes", "Audio", "Size", "Position", "Brightness", "Font", "Delay", "Captions", "Outline", "Box", "Shadow", "Reset")
+        val values = listOf("${episode + 1} / ${queue?.episodes?.size}", player?.audioFormat?.language ?: tr("اختيار", "Select"),
+            "${look.size}‰", "${look.bottom}%", "${look.light}%", fontName(), "${offset} ms",
+            if (captions) tr("مفعّلة", "On") else tr("متوقفة", "Off"), "${look.outline} / 6", "${look.box} / 4", "${look.shadow} / 3", "OK")
         hide?.cancel()
         panel.choices(tr("خيارات العرض", "Playback options"), names, menu, values)
     }
@@ -609,11 +609,11 @@ class TvReceiverActivity : Activity() {
                 }
                 else -> return super.onKeyDown(keyCode, event)
             }
-            if (menu >= 0) displayMenu()
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) displayMenu()
             return true
         }
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> { menu = 0; displayMenu() }
+            KeyEvent.KEYCODE_DPAD_UP -> { menu = if (queue?.episodes?.size == 1) 1 else 0; displayMenu() }
             KeyEvent.KEYCODE_DPAD_DOWN -> command(TvCommand.INFO)
             KeyEvent.KEYCODE_DPAD_LEFT -> command(TvCommand.BACKWARD)
             KeyEvent.KEYCODE_DPAD_RIGHT -> command(TvCommand.FORWARD)
@@ -621,6 +621,8 @@ class TvReceiverActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> command(TvCommand.AUDIO)
             KeyEvent.KEYCODE_MEDIA_NEXT -> command(TvCommand.NEXT)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> command(TvCommand.PREVIOUS)
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { player?.play(); transport() }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { player?.pause(); transport() }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> command(TvCommand.TOGGLE)
             KeyEvent.KEYCODE_BACK -> link?.close()
             else -> return super.onKeyDown(keyCode, event)

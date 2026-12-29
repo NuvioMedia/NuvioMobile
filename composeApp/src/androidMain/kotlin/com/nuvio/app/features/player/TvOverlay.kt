@@ -64,6 +64,12 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             setTextColor(color)
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             gravity = Gravity.CENTER_VERTICAL or align
+            // Anchor Latin names and clocks to the same edge as the adjacent Arabic labels.
+            textAlignment = when (align) {
+                Gravity.START -> TEXT_ALIGNMENT_VIEW_START
+                Gravity.END -> TEXT_ALIGNMENT_VIEW_END
+                else -> TEXT_ALIGNMENT_CENTER
+            }
             textDirection = if (latin) TEXT_DIRECTION_LTR else TEXT_DIRECTION_FIRST_STRONG
             includeFontPadding = false
             maxLines = lines

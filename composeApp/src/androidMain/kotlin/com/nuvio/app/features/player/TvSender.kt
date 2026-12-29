@@ -417,7 +417,7 @@ private fun TvRemote(session: TvSession) {
                     if (page == 0) {
                         if (session.status.startsWith("OK ")) Text(tr("تم الاقتران. اضغط OK بالريموت أو تشغيل هنا.",
                             "Paired. Press OK on the TV or Play here."), color = MaterialTheme.colorScheme.primary)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        else if (session.status.isNotBlank()) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             if (session.durationMs > 0) LinearProgressIndicator(
                                 progress = { (session.positionMs.toFloat() / session.durationMs).coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth()
@@ -458,7 +458,10 @@ private fun TvRemote(session: TvSession) {
                                     control("+", more)
                                 }
                             }
-                            if (session.status.startsWith("OK ")) {
+                            if (session.status.isBlank()) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text(tr("بانتظار رد التلفزيون…", "Waiting for TV…"))
+                            } else if (session.status.startsWith("OK ")) {
                                 Button(onClick = { session.send(TvCommand.TOGGLE) }, modifier = Modifier.fillMaxWidth()) {
                                     Text(tr("بدء العرض", "Start playback"))
                                 }

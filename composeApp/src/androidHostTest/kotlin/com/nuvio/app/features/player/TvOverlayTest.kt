@@ -55,8 +55,8 @@ class TvOverlayTest {
             ui.ready("S01E03", 65000)
             capture("start", "01:05")
             ui.choices(if (ar) "خيارات العرض" else "Playback options",
-                if (ar) listOf("الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت") else listOf("Size", "Position", "Brightness", "Font", "Delay"),
-                2, listOf("46‰", "9%", "65%", "Cairo", "0 ms"))
+                if (ar) listOf("الحلقات", "الصوت", "الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت") else listOf("Episodes", "Audio", "Size", "Position", "Brightness", "Font", "Delay"),
+                4, listOf("3 / 7", "eng", "46‰", "9%", "65%", "Cairo", "0 ms"))
             capture("settings", "65%")
             ui.playback("S01E03", if (ar) "قيد التشغيل" else "Playing", 65000, 190000)
             capture("transport", "01:05")
