@@ -212,7 +212,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 phone.soTimeout = 20000
                 withContext(Dispatchers.Main) {
                     check(profile == ProfileRepository.activeProfileId)
-                    val session = TvSession(context.applicationContext, server, items, phone, profile, modern, extended)
+                    val session = TvSession(context.applicationContext, server, items, phone, profile, modern, extended, extended && info.attributes.containsKey("subs1"))
                     session.start(input, output, pairing)
                     if (verified != null) identity.remember(verified)
                 }
@@ -257,6 +257,7 @@ internal class TvSession(
     private val profile: Int,
     val modern: Boolean,
     val extended: Boolean,
+    private val multiSubtitles: Boolean = false,
 ) {
     var server by mutableStateOf(initialServer)
         private set
@@ -289,7 +290,8 @@ internal class TvSession(
                 item.seasonNumber, item.episodeNumber)?.takeUnless { it.isEffectivelyCompleted }
                 ?.lastPositionMs?.coerceIn(0L, 604800000L) ?: 0L
             TvEpisode(i.toString(), entry.title.take(512), entry.videoFileName,
-                if (entry.subtitleText.isNullOrBlank()) "" else entry.srtFileName, resume)
+                if (entry.subtitleText.isNullOrBlank()) "" else entry.srtFileName, resume,
+                if (multiSubtitles) entry.tracks else null)
         }, audio, palette.secondary.toArgb())
     }
 

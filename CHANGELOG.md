@@ -4,7 +4,17 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — TV player, direct video switching and audio preferences
+## Build 34 — Google TV controls and subtitle selection
+
+- اختيار ملفات الترجمة والمسارات النصية المدمجة من التلفزيون. علامة ✓ للمسار الحالي، والتظليل الأبيض لموضع الريموت.
+- نقل الاختيار المحفوظ وتأخير الملف تلقائيًا عند توفرهما. حدّث التابلت والتلفزيون معًا.
+- أيقونات وتحكم مستوحيان من Nuvio TV، شريط للجزء المحمّل وتأكيد قبل إنهاء البث.
+
+- Select local subtitles and supported embedded text tracks on the receiver. A check marks the current track independently of remote focus.
+- Carry the saved selection and file delay when available. Update both devices.
+- Adapt Nuvio TV controls, show buffered progress and confirm before ending the stream.
+
+## Build 33 — TV player, direct video switching and audio preferences
 
 - واجهة تلفزيون بخط Nuvio، وشريط وقت تفاعلي ومعاينة موضع الانتقال. ارجع من القائمة الفرعية إلى الزر السابق.
 - بدّل الفيلم من «تغيير الفيديو» على جهاز الإرسال دون قطع الجلسة. حدّث الطرفين لتفعيل التبديل ونقل تفضيلات الصوت واللون.

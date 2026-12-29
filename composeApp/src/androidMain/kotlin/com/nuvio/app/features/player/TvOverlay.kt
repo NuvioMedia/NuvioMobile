@@ -2,6 +2,9 @@ package com.nuvio.app.features.player
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import com.nuvio.app.core.ui.ThemeColors
 import kotlin.math.roundToInt
@@ -173,10 +176,10 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         for (index in first until minOf(first + 5, rows.size)) {
             val top = 136 + (index - first) * 68
             val active = selected == index
-            if (active) box(82, top, 516, 62, accent, 14)
+            if (active) box(82, top, 516, 62, white, 14, Color.BLACK)
             label(rows[index], 101, top, if (values == null) 478 else 248, 62, if (values == null) 22 else 24,
-                if (active) ink else white, active, lines = if (values == null) 2 else 1)
-            if (values != null) label(values[index], 350, top, 228, 62, 22, if (active) ink else muted, active, Gravity.END)
+                if (active) Color.BLACK else white, active, lines = if (values == null) 2 else 1)
+            if (values != null) label(values[index], 350, top, 228, 62, 22, if (active) Color.BLACK else muted, active, Gravity.END)
         }
         val hint = if (values == null) tr("موافق للاختيار    •    رجوع للقائمة", "OK Select     •     Back")
             else tr("يمين ويسار للتعديل    •    رجوع للإغلاق", "◀ ▶ Adjust    •    Back to close")
@@ -204,8 +207,76 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             146, 570, 980, 46, 20, muted)
     }
 
+    fun confirmEnd(end: Boolean) {
+        begin(false)
+        box(0, 0, 1280, 720, 0x88000000.toInt(), 0)
+        box(274, 224, 732, 272, 0xff161616.toInt(), 30, 0x44ffffff)
+        label(tr("إنهاء البث؟", "End this stream?"), 316, 256, 648, 66, 34, white, true, Gravity.CENTER)
+        val labels = listOf(tr("استمرار المشاهدة", "Keep watching"), tr("إنهاء البث", "End stream"))
+        labels.forEachIndexed { i, name ->
+            val active = (i == 1) == end
+            val x = 316 + 336 * i
+            box(x, 363, 312, 78, if (active) white else 0xff303030.toInt(), 39)
+            label(name, x, 363, 312, 78, 24, if (active) Color.BLACK else white, active, Gravity.CENTER)
+        }
+    }
+
+    // Native View port of NuvioMedia/NuvioTV 1.1.1 PlayerScreen.ControlButton and
+    // PlayerProgressFill (GPL-3.0). Keep the SurfaceView, existing remote focus owner and caption plane.
+    private class Control(context: Context, val index: Int, val paused: Boolean, val focused: Boolean) : View(context) {
+        private val pen = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val path = Path()
+        override fun onDraw(c: Canvas) {
+            c.scale(width / 48f, height / 48f)
+            if (focused) {
+                pen.color = Color.WHITE
+                c.drawCircle(24f, 24f, 23f, pen)
+            }
+            pen.color = if (focused) Color.BLACK else Color.WHITE
+            when (index) {
+                0 -> if (paused) {
+                    path.rewind()
+                    path.moveTo(18f, 12f); path.lineTo(36f, 24f); path.lineTo(18f, 36f); path.close()
+                    c.drawPath(path, pen)
+                } else {
+                    c.drawRect(15f, 13f, 21f, 35f, pen)
+                    c.drawRect(27f, 13f, 33f, 35f, pen)
+                }
+                1 -> {
+                    c.drawRoundRect(9f, 13f, 39f, 35f, 3f, 3f, pen)
+                    pen.color = if (focused) Color.WHITE else Color.BLACK
+                    pen.textAlign = Paint.Align.CENTER
+                    pen.typeface = Typeface.DEFAULT_BOLD
+                    pen.textSize = 15f
+                    c.drawText("CC", 24f, 29f, pen)
+                }
+                2 -> {
+                    path.rewind()
+                    path.moveTo(10f, 19f); path.lineTo(16f, 19f); path.lineTo(23f, 12f)
+                    path.lineTo(23f, 36f); path.lineTo(16f, 29f); path.lineTo(10f, 29f); path.close()
+                    c.drawPath(path, pen)
+                    pen.style = Paint.Style.STROKE
+                    pen.strokeWidth = 2.6f
+                    c.drawArc(16f, 17f, 30f, 31f, -55f, 110f, false, pen)
+                    c.drawArc(10f, 10f, 38f, 38f, -55f, 110f, false, pen)
+                    pen.style = Paint.Style.FILL
+                }
+                3 -> {
+                    c.drawCircle(24f, 24f, 13f, pen)
+                    pen.color = if (focused) Color.WHITE else Color.BLACK
+                    c.drawCircle(24f, 18f, 1.8f, pen)
+                    c.drawRect(22.5f, 22f, 25.5f, 32f, pen)
+                }
+                else -> for (y in 15..31 step 8) {
+                    c.drawCircle(12f, y.toFloat(), 2f, pen)
+                    c.drawRect(18f, y - 1.5f, 37f, y + 1.5f, pen)
+                }
+            }
+        }
+    }
+
     fun playback(title: String, state: String, position: Long, duration: Long,
-        paused: Boolean = false, preview: Long? = null, focused: Int = -1, hasEpisodes: Boolean = true) {
+        paused: Boolean = false, preview: Long? = null, focused: Int = -1, hasEpisodes: Boolean = true, buffered: Long = 0L) {
         begin(false)
         fun shade(y: Int, h: Int, direction: GradientDrawable.Orientation) {
             val scrim = View(context)
@@ -234,23 +305,30 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             else -> tr("يمين ويسار للتنقل   •   أسفل للخيارات", "Left / right to seek   •   Down for controls")
         }
         label(hint, 290, 472, 700, 46, 22, white, align = Gravity.CENTER)
-        box(75, 534, 1130, 7, 0x55ffffff, 4)
+        val thick = if (focused < 0) 10 else 6
+        val y = 538 - thick / 2
+        box(75, y, 1130, thick, 0x44ffffff, 5)
         if (duration > 0) {
+            val cached = (1130.0 * buffered.coerceIn(0, duration) / duration).roundToInt()
+            if (cached > 0) box(if (ar) 1205 - cached else 75, y, cached, thick, 0x59ffffff, 5)
             val filled = (1130.0 * time.coerceIn(0, duration) / duration).roundToInt()
-            if (filled > 0) box(if (ar) 1205 - filled else 75, 534, filled, 7, accent, 4)
+            if (filled > 0) box(if (ar) 1205 - filled else 75, y, filled, thick, accent, 5)
             // place() mirrors Arabic controls. Map the physical seek position back to logical coordinates.
             val thumbLeft = 75 + filled - 10
-            box(if (ar) 1280 - thumbLeft - 21 else thumbLeft, 527, 21, 21, accent, 11)
+            if (focused < 0) box(if (ar) 1280 - thumbLeft - 21 else thumbLeft, 527, 21, 21, white, 11)
         }
         val actions = listOf(if (paused) tr("تشغيل", "Play") else tr("إيقاف مؤقت", "Pause"),
             tr("الترجمة", "Subtitles"), tr("الصوت", "Audio"), tr("المعلومات", "Info"),
             tr("الحلقات", "Episodes")).take(if (hasEpisodes) 5 else 4)
-        val step = 1140 / actions.size
         actions.forEachIndexed { index, name ->
-            val x = 75 + index * step
+            val x = 77 + index * 102
             val active = index == focused
-            box(x, 585, step - 12, 66, if (active) accent else 0xcb252525.toInt(), 33)
-            label(name, x, 585, step - 12, 66, 23, if (active) ink else white, true, Gravity.CENTER)
+            val icon = Control(context, index, paused, active)
+            icon.contentDescription = name
+            icon.isSelected = active
+            place(icon, x, 577, 78, 78)
         }
+        val currentAction = actions.getOrNull(focused) ?: tr("شريط الوقت", "Timeline")
+        label(currentAction, 604, 583, 600, 66, 27, white, true, Gravity.END)
     }
 }

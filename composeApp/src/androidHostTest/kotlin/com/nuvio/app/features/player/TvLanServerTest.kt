@@ -6,6 +6,25 @@ import java.net.URL
 import kotlin.test.*
 
 class TvLanServerTest {
+    @Test fun onlyBoundReceiverCanReadEpisodeTracksByIndex() {
+        val files = listOf("العربية", "English").map { text ->
+            File.createTempFile("tv-sub", ".srt").apply { writeText("1\n00:00:01,000 --> 00:00:04,000\n$text") }
+        }
+        try {
+            val sources = files.map { TvLocalTrack(it.toURI().toString(), it.name) }
+            val entry = TvServedEntry("e", "Title", "", "sample.mkv", "sample", "sample.ass",
+                "sample.srt", null, null, sources, TvSubtitles(listOf("ar", "en"), 1, 500),
+                com.nuvio.app.features.profiles.ProfileRepository.activeProfileId)
+            TvLanServer(null, listOf(entry), { error("No ASS conversion") }, hostAddress = "127.0.0.1").use { server ->
+                fun url(i: Int) = URL("${server.baseUrl}/${tvSubtitlePath(0, i)}")
+                assertFailsWith<java.io.FileNotFoundException> { url(0).readText() }
+                server.onlyPeer = java.net.InetAddress.getByName("127.0.0.1")
+                files.forEachIndexed { i, file -> assertEquals(file.readText(), url(i).readText()) }
+                assertFailsWith<java.io.FileNotFoundException> { url(2).readText() }
+            }
+        } finally { files.forEach { it.delete() } }
+    }
+
     @Test fun servesDirectoryM3uAssSrtAndPartialVideoRanges() {
         val tempFile = File.createTempFile("nuvio-tv-test", ".mkv")
         tempFile.writeBytes("0123456789ABCDEF".encodeToByteArray())

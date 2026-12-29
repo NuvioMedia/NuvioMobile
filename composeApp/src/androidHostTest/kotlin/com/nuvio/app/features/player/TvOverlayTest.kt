@@ -73,6 +73,14 @@ class TvOverlayTest {
             capture("seek", "2:00:00")
             ui.playback("S01E03", if (ar) "متوقف مؤقتًا" else "Paused", 65000, 190000, paused = true, focused = 2)
             capture("pause", if (ar) "الصوت" else "Audio")
+            ui.confirmEnd(false)
+            capture("continue", if (ar) "استمرار المشاهدة" else "Keep watching")
+            ui.confirmEnd(true)
+            capture("end", if (ar) "إنهاء البث" else "End stream")
+            ui.choices(if (ar) "الترجمة" else "Subtitles", listOf(
+                if (ar) "إعدادات الترجمة" else "Subtitle settings", if (ar) "إيقاف" else "Off",
+                "✓  1 · العربية · S01E03.srt", "2 · English · S01E03.vtt"), 3)
+            capture("tracks", "English")
             ui.choices(if (ar) "الصوت" else "Audio", listOf(tvIsolate("English") + " · " + tvIsolate("DTS-HD") + " · 6 ch",
                 "العربية  ·  AAC"), 0)
             capture("audio", "DTS-HD")
