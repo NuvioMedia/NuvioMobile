@@ -238,7 +238,9 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         if (duration > 0) {
             val filled = (1130.0 * time.coerceIn(0, duration) / duration).roundToInt()
             if (filled > 0) box(if (ar) 1205 - filled else 75, 534, filled, 7, accent, 4)
-            box(75 + filled - 10, 527, 21, 21, accent, 11)
+            // place() mirrors Arabic controls. Map the physical seek position back to logical coordinates.
+            val thumbLeft = 75 + filled - 10
+            box(if (ar) 1280 - thumbLeft - 21 else thumbLeft, 527, 21, 21, accent, 11)
         }
         val actions = listOf(if (paused) tr("تشغيل", "Play") else tr("إيقاف مؤقت", "Pause"),
             tr("الترجمة", "Subtitles"), tr("الصوت", "Audio"), tr("المعلومات", "Info"),
