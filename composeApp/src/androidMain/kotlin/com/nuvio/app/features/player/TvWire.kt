@@ -13,6 +13,30 @@ internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress
 
+/** Both confirmations are mandatory. Never send a playlist while only one side has agreed. */
+internal class TvPairing {
+    private var local = false
+    private var remote = false
+    private var sent = false
+
+    @Synchronized fun confirmLocal() { local = true }
+
+    fun readRemote(input: DataInputStream) {
+        check(input.readBoolean()) { "TV declined" }
+        synchronized(this) { remote = true }
+    }
+
+    fun start(queue: TvQueue, output: DataOutputStream) {
+        synchronized(this) {
+            check(local && remote && !sent)
+            sent = true
+        }
+        queue.write(output)
+        TvAction(TvCommand.POLL).write(output)
+        output.flush()
+    }
+}
+
 internal data class TvEpisode(val id: String, val title: String, val video: String, val subtitle: String, val resume: Long = 0)
 internal data class TvQueue(val port: Int, val token: String, val episodes: List<TvEpisode>) {
     init {

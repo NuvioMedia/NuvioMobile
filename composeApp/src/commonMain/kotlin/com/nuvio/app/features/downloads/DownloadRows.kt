@@ -15,6 +15,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import nuvio.composeapp.generated.resources.action_play
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -161,6 +163,7 @@ internal fun DownloadedShowRow(
 
 @Composable
 internal fun DownloadedEpisodeRow(
+    offerTv: Boolean,
     item: DownloadItem,
     watchStatus: DownloadWatchStatus,
     onPlay: () -> Unit,
@@ -178,10 +181,15 @@ internal fun DownloadedEpisodeRow(
             formatBytes(item.sizeOnDiskBytes),
             watchStatusText(watchStatus),
         ).joinToString(DownloadTextSeparator),
-        onClick = onPlay,
+        onClick = if (offerTv) onOpenActions else onPlay,
         onLongClick = onOpenActions,
         trailing = {
-            MoreActionsButton(onClick = onOpenActions)
+            Row {
+                if (offerTv) IconButton(onClick = onPlay) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.action_play))
+                }
+                MoreActionsButton(onClick = onOpenActions)
+            }
         },
     )
 }

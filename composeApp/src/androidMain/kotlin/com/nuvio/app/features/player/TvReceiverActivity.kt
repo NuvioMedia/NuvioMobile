@@ -110,16 +110,24 @@ class TvReceiverActivity : Activity() {
                 while (isActive) {
                     val socket = withContext(Dispatchers.IO) { server.accept() }
                     link = socket
+                    var notice = ""
                     try {
                         if (socket.inetAddress.isTvLanAddress()) session(socket)
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { /* Unpaired, timed out or peer disconnected. */ }
+                    catch (failure: Exception) {
+                        notice = when {
+                            queue == null -> tr("لم يكتمل الاقتران. أعد المحاولة من جهاز الإرسال.", "Pairing interrupted. Retry from the sender.")
+                            player == null -> tr("تعذر بدء المشغل.", "Could not start player.")
+                            else -> tr("انتهى الاتصال بجهاز الإرسال.", "Sender connection ended.")
+                        }
+                        android.util.Log.w("NuvioTV", "Session ended: ${failure.javaClass.simpleName}")
+                    }
                     finally {
                         runCatching { socket.close() }
                         if (link === socket) {
                             link = null
                             resetSession()
-                            show(welcome, true)
+                            show(if (notice.isBlank()) welcome else "$notice\n$welcome", true)
                         }
                     }
                 }
@@ -165,9 +173,13 @@ class TvReceiverActivity : Activity() {
         val confirmation = CompletableDeferred<Boolean>()
         accept = confirmation
         show("$code\n" + tr("طابق الرمز ثم اضغط موافق على الجهازين\nرجوع للرفض", "Match the code and confirm on both devices\nBack to decline"), true)
-        if (withTimeoutOrNull(45000) { confirmation.await() } != true) return
+        val approved = withTimeoutOrNull(45000) { confirmation.await() } == true
+        if (!approved) {
+            withContext(Dispatchers.IO) { output.writeBoolean(false); output.flush() }
+            return
+        }
         accept = null
-        show(tr("بانتظار تأكيد الجهاز…", "Waiting for the sender…"), true)
+        show("$code\n" + tr("تم التأكيد هنا. أكّد الرمز على الجوال أو التابلت", "TV confirmed. Confirm the code on your phone or tablet"), true)
         val list = withContext(Dispatchers.IO) {
             socket.soTimeout = 45000
             output.writeBoolean(true)
@@ -459,10 +471,12 @@ class TvReceiverActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val ok = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+        val ok = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A
         accept?.let { pending ->
             if (ok || keyCode == KeyEvent.KEYCODE_BACK) { pending.complete(ok); return true }
         }
+        if (event.repeatCount > 0 && ok) return true
         if (queue == null) return super.onKeyDown(keyCode, event)
         picker?.let { type ->
             when (keyCode) {

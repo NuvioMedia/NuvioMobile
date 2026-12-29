@@ -4,7 +4,15 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Google TV playback and Arabic captions
+## Next build — Episode casting and pairing feedback
+
+- اضغط على الحلقة المكتملة لعرض خيارات التشغيل أو العرض على Google TV. زر ▶ يشغّلها مباشرة على جهازك. تتوفر خيارات البث أيضًا من قائمة البوستر في المكتبة.
+- يبقى رمز الاقتران ظاهرًا حتى تأكيد الجهازين، مع توضيح الخطوة المتبقية وزر لإعادة البحث عند الفشل. يبدأ طلب حالة المشغّل فور إرسال الحلقة.
+
+- Tap a downloaded episode to choose local playback or Watch on Google TV. Use ▶ for immediate local playback. Library poster menus also offer casting.
+- Keep the pairing code visible while waiting for both confirmations, show which device needs attention, and request player status immediately after sending the episode.
+
+## Build 30 — Google TV playback and Arabic captions
 
 - أخفِ نافذة التحكم بعد الاقتران وتصفّح التطبيق أثناء البث. ارجع عبر زر TV أو أنهِ الجلسة من الإشعار.
 - اختر الحلقة أو المسار الصوتي المدعوم من التابلت أو الريموت. أرسل خطك للجلسة واضبط الحدود والخلفية والظل.
