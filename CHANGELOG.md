@@ -4,7 +4,17 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Episode casting and pairing feedback
+## Next build — Google TV interface and tablet remote
+
+- شاشة استقبال تعرض اسم التلفزيون وخطوات الاتصال، ورمز اقتران كبير يوضّح متى يلزم التأكيد على جهاز الإرسال.
+- قائمة جانبية على التلفزيون تعرض الاختيار والقيم الحالية. يظهر شريط الوقت أعلى الفيديو عند التقديم والترجيع.
+- زر بث مباشر على بوسترات التنزيلات الجاهزة وبجانب الحلقات والأفلام. لوحة تحكم تعرض التقدّم وتفصل إعدادات الترجمة عن التشغيل.
+
+- TV setup now shows the device name, pairing steps, a large code and confirmation state.
+- Navigate a highlighted TV side menu with current values. A top playback bar shows seek progress.
+- Cast from downloaded posters and rows. The sender remote separates playback and subtitle controls.
+
+## Build 31 — Episode casting and pairing feedback
 
 - اضغط على الحلقة المكتملة لعرض خيارات التشغيل أو العرض على Google TV. زر ▶ يشغّلها مباشرة على جهازك. تتوفر خيارات البث أيضًا من قائمة البوستر في المكتبة.
 - يبقى رمز الاقتران ظاهرًا حتى تأكيد الجهازين، مع توضيح الخطوة المتبقية وزر لإعادة البحث عند الفشل. يبدأ طلب حالة المشغّل فور إرسال الحلقة.

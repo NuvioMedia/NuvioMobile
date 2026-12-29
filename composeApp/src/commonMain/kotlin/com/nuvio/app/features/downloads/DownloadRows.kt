@@ -18,6 +18,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import nuvio.composeapp.generated.resources.action_play
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tv
+import nuvio.composeapp.generated.resources.tv_cast_action
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +97,7 @@ internal fun ActiveDownloadRow(
 
 @Composable
 internal fun DownloadedMovieRow(
+    cast: ((List<DownloadItem>) -> Unit)?,
     item: DownloadItem,
     watchStatus: DownloadWatchStatus,
     onPlay: () -> Unit,
@@ -115,7 +118,10 @@ internal fun DownloadedMovieRow(
             watchStatusText(watchStatus)?.let { StatusText(text = it) }
         },
         trailing = {
-            MoreActionsButton(onClick = onOpenActions)
+            Row {
+                CastButton(item, cast)
+                MoreActionsButton(onClick = onOpenActions)
+            }
         },
     )
 }
@@ -163,7 +169,7 @@ internal fun DownloadedShowRow(
 
 @Composable
 internal fun DownloadedEpisodeRow(
-    offerTv: Boolean,
+    cast: ((List<DownloadItem>) -> Unit)?,
     item: DownloadItem,
     watchStatus: DownloadWatchStatus,
     onPlay: () -> Unit,
@@ -181,11 +187,12 @@ internal fun DownloadedEpisodeRow(
             formatBytes(item.sizeOnDiskBytes),
             watchStatusText(watchStatus),
         ).joinToString(DownloadTextSeparator),
-        onClick = if (offerTv) onOpenActions else onPlay,
+        onClick = if (cast != null && item.isPlayable) onOpenActions else onPlay,
         onLongClick = onOpenActions,
         trailing = {
             Row {
-                if (offerTv) IconButton(onClick = onPlay) {
+                CastButton(item, cast)
+                if (cast != null && item.isPlayable) IconButton(onClick = onPlay) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.action_play))
                 }
                 MoreActionsButton(onClick = onOpenActions)
@@ -306,6 +313,15 @@ private fun TransferButton(
                     modifier = Modifier.size(NuvioTokens.Icon.sm),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun CastButton(item: DownloadItem, cast: ((List<DownloadItem>) -> Unit)?) {
+    if (cast != null && item.isPlayable) {
+        IconButton(onClick = { cast(listOf(item)) }) {
+            Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

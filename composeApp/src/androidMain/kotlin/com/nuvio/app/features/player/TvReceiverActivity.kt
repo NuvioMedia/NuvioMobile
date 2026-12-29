@@ -3,7 +3,6 @@ package com.nuvio.app.features.player
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
@@ -34,7 +33,7 @@ class TvReceiverActivity : Activity() {
     private var customName = ""
     private var picker: TvCommand? = null
     private var choice = 0
-    private val panel by lazy { TextView(this) }
+    private val panel by lazy { TvOverlay(this, arabic) }
     private val prefs by lazy { getSharedPreferences("tv-look", MODE_PRIVATE) }
     private val nsd by lazy { getSystemService(NsdManager::class.java) }
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
@@ -59,9 +58,7 @@ class TvReceiverActivity : Activity() {
     private var subtitleStatus = ""
     private val arabic get() = resources.configuration.locales[0].language == "ar"
     private fun tr(ar: String, en: String) = if (arabic) ar else en
-    private val welcome get() = tr("جاهز للاستقبال\nمن التنزيلات اختر «عرض على Google TV»\nعلى نفس الشبكة المنزلية", "Ready to play\nChoose Watch on Google TV in Downloads\nConnect both devices to your home network")
-    private val brand = "NUVIO   +     /     TV"
-    private val center = FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)
+    private var device = "Nuvio • ${android.os.Build.MODEL.take(30)}"
 
     @Suppress("DEPRECATION")
     override fun onCreate(state: Bundle?) {
@@ -75,11 +72,7 @@ class TvReceiverActivity : Activity() {
         caption.visibility = View.INVISIBLE
         caption.setPadding(24, 8, 24, 8)
         root.addView(caption, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        panel.setTextColor(Color.WHITE)
-        panel.gravity = Gravity.CENTER
-        panel.setPadding(36, 28, 36, 28)
-        panel.setLineSpacing(5f, 1.12f)
-        root.addView(panel, center)
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         look = TvLook(prefs.getInt("size", 46), prefs.getInt("bottom", 9),
             prefs.getInt("light", 65), prefs.getInt("font", 0),
@@ -89,20 +82,43 @@ class TvReceiverActivity : Activity() {
 
     private fun show(message: String, permanent: Boolean = false) {
         hide?.cancel()
-        val idle = queue == null
-        panel.layoutParams = if (idle) center else FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
-        panel.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            if (idle) intArrayOf(0xff133f4a.toInt(), 0xff181b32.toInt()) else intArrayOf(0xdd0b1d2a.toInt(), 0xaa11131c.toInt()))
-        panel.textSize = if (idle) 26f else 18f
-        panel.text = if (idle) "$brand\n\n$message" else message
-        panel.visibility = View.VISIBLE
+        if (queue == null) {
+            panel.lobby(device, notice = message)
+            return
+        }
+        if (picker != null || menu >= 0) {
+            if (!permanent) return
+            menu = -1
+            picker = null
+        }
+        panel.banner(message)
         if (!permanent) hide = scope.launch { delay(4000); panel.visibility = View.GONE }
+    }
+
+    private fun transport() {
+        if (picker != null || menu >= 0) return
+        val exo = player ?: return
+        val title = queue?.episodes?.getOrNull(episode)?.title ?: return
+        hide?.cancel()
+        hide = scope.launch {
+            repeat(8) {
+                val state = when {
+                    exo.playerError != null -> tr("تعذّر التشغيل", "Playback error")
+                    exo.playbackState == Player.STATE_BUFFERING -> tr("جارٍ التحميل", "Buffering")
+                    exo.isPlaying -> tr("قيد التشغيل", "Playing")
+                    else -> tr("متوقف مؤقتًا", "Paused")
+                }
+                panel.playback(title, state, exo.currentPosition, exo.duration)
+                delay(500)
+            }
+            panel.visibility = View.GONE
+        }
     }
 
     override fun onStart() {
         super.onStart()
         scope = MainScope()
-        show(welcome, true)
+        show("", true)
         scope.launch {
             try {
                 val server = withContext(Dispatchers.IO) { ServerSocket(0, 2).also { listener = it } }
@@ -127,7 +143,7 @@ class TvReceiverActivity : Activity() {
                         if (link === socket) {
                             link = null
                             resetSession()
-                            show(if (notice.isBlank()) welcome else "$notice\n$welcome", true)
+                            show(notice, true)
                         }
                     }
                 }
@@ -139,10 +155,15 @@ class TvReceiverActivity : Activity() {
     private fun advertise(port: Int) {
         val callback = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {
-                runOnUiThread { if (registration === this && link == null) show("${info.serviceName}\n$welcome", true) }
+                runOnUiThread {
+                    if (registration === this) {
+                        device = info.serviceName
+                        if (link == null) panel.lobby(device)
+                    }
+                }
             }
             override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) {
-                runOnUiThread { if (registration === this) show(tr("تعذّر الاكتشاف. تحقق من الشبكة", "Discovery unavailable. Check network."), true) }
+                runOnUiThread { if (registration === this && link == null) show(tr("تعذّر الاكتشاف. تحقق من الشبكة", "Discovery unavailable. Check network."), true) }
             }
             override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) = Unit
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
@@ -172,14 +193,14 @@ class TvReceiverActivity : Activity() {
         }
         val confirmation = CompletableDeferred<Boolean>()
         accept = confirmation
-        show("$code\n" + tr("طابق الرمز ثم اضغط موافق على الجهازين\nرجوع للرفض", "Match the code and confirm on both devices\nBack to decline"), true)
+        panel.lobby(device, code)
         val approved = withTimeoutOrNull(45000) { confirmation.await() } == true
         if (!approved) {
             withContext(Dispatchers.IO) { output.writeBoolean(false); output.flush() }
             return
         }
         accept = null
-        show("$code\n" + tr("تم التأكيد هنا. أكّد الرمز على الجوال أو التابلت", "TV confirmed. Confirm the code on your phone or tablet"), true)
+        panel.lobby(device, code, confirmed = true)
         val list = withContext(Dispatchers.IO) {
             socket.soTimeout = 45000
             output.writeBoolean(true)
@@ -275,7 +296,7 @@ class TvReceiverActivity : Activity() {
             prepare()
             playWhenReady = true
         }
-        show(item.title + "\n" + tr("موافق للتشغيل والإيقاف · أعلى للخيارات · أسفل للمعلومات", "OK play/pause · Up options · Down info"))
+        transport()
         if (item.subtitle.isEmpty()) return
         subtitleJob = scope.launch {
             val loaded = withContext(Dispatchers.IO) {
@@ -390,12 +411,9 @@ class TvReceiverActivity : Activity() {
             return
         }
         choice = choice.coerceIn(rows.indices)
-        val first = (choice - 2).coerceIn(0, maxOf(0, rows.size - 5))
+        hide?.cancel()
         val heading = if (picker == TvCommand.AUDIO) tr("الصوت", "Audio") else tr("الحلقات", "Episodes")
-        show("$heading    ${choice + 1}/${rows.size}    ▲ ▼   OK\n" +
-            (first until minOf(first + 5, rows.size)).joinToString("\n") {
-                (if (choice == it) "▶   " else "") + rows[it].take(66)
-            }, true)
+        panel.choices(heading, rows, choice)
     }
 
     private fun summary(): String {
@@ -428,7 +446,11 @@ class TvReceiverActivity : Activity() {
     private fun displayMenu() {
         val names = if (arabic) listOf("الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت", "الترجمة", "الحلقات", "الصوت", "الحدود", "الخلفية", "الظل", "إعادة ضبط")
             else listOf("Size", "Position", "Brightness", "Font", "Delay", "Captions", "Episodes", "Audio", "Outline", "Box", "Shadow", "Reset")
-        show("◀   ${names[menu]}   ▶     ·     ▲ ▼     ·     OK\n${summary()}", true)
+        val values = listOf("${look.size}‰", "${look.bottom}%", "${look.light}%", fontName(), "${offset} ms",
+            if (captions) tr("مفعّلة", "On") else tr("متوقفة", "Off"), "${episode + 1} / ${queue?.episodes?.size}",
+            tr("اختيار", "Select"), "${look.outline} / 6", "${look.box} / 4", "${look.shadow} / 3", "OK")
+        hide?.cancel()
+        panel.choices(tr("خيارات العرض", "Playback options"), names, menu, values)
     }
 
     private fun command(cmd: TvCommand) {
@@ -455,7 +477,7 @@ class TvReceiverActivity : Activity() {
             TvCommand.LATER -> offset = minOf(offset + 100, 60000)
             TvCommand.EARLIER -> offset = maxOf(offset - 100, -60000)
             TvCommand.RETRY -> play(episode)
-            TvCommand.INFO -> show(summary())
+            TvCommand.INFO -> { show(summary()); return }
             else -> {
                 if (cmd == TvCommand.RESET) { offset = 0; captions = true }
                 look = if (cmd == TvCommand.FONT && customFont != null) look.copy(font = (look.font + 1) % 4)
@@ -467,7 +489,12 @@ class TvReceiverActivity : Activity() {
                 style()
             }
         }
-        if (menu >= 0) displayMenu() else if (cmd != TvCommand.NEXT && cmd != TvCommand.PREVIOUS) show(summary())
+        when {
+            menu >= 0 -> displayMenu()
+            cmd == TvCommand.NEXT || cmd == TvCommand.PREVIOUS -> Unit
+            cmd == TvCommand.TOGGLE || cmd == TvCommand.FORWARD || cmd == TvCommand.BACKWARD -> transport()
+            else -> show(summary())
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -477,6 +504,10 @@ class TvReceiverActivity : Activity() {
             if (ok || keyCode == KeyEvent.KEYCODE_BACK) { pending.complete(ok); return true }
         }
         if (event.repeatCount > 0 && ok) return true
+        if (queue == null && link != null && keyCode == KeyEvent.KEYCODE_BACK) {
+            runCatching { link?.close() }
+            return true
+        }
         if (queue == null) return super.onKeyDown(keyCode, event)
         picker?.let { type ->
             when (keyCode) {
@@ -497,16 +528,16 @@ class TvReceiverActivity : Activity() {
             return true
         }
         if (menu >= 0) {
-            if (ok && options[menu].first in listOf(TvCommand.EPISODE, TvCommand.AUDIO)) {
-                command(options[menu].first)
+            if (ok) {
+                command(options[menu].second)
                 return true
             }
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP -> menu = (menu + options.lastIndex) % options.size
                 KeyEvent.KEYCODE_DPAD_DOWN -> menu = (menu + 1) % options.size
-                KeyEvent.KEYCODE_DPAD_LEFT -> command(options[menu].first)
-                KeyEvent.KEYCODE_DPAD_RIGHT -> command(options[menu].second)
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (options[menu].first != TvCommand.RESET) command(options[menu].first)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (options[menu].second != TvCommand.RESET) command(options[menu].second)
+                KeyEvent.KEYCODE_BACK -> {
                     menu = -1; panel.visibility = View.GONE; return true
                 }
                 else -> return super.onKeyDown(keyCode, event)
@@ -531,6 +562,7 @@ class TvReceiverActivity : Activity() {
     }
 
     private fun resetSession() {
+        hide?.cancel()
         accept = null
         queue = null
         picker = null

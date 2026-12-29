@@ -192,6 +192,7 @@ fun LibraryScreen(
         }
     }
     val downloadSpeeds = rememberDownloadSpeeds(downloadsUiState.items)
+    val castDownload = com.nuvio.app.features.player.rememberTvCastOpener()
     var downloadActionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadDeleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadShowSheetKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -516,6 +517,7 @@ fun LibraryScreen(
             } else if (sourceMode == LibraryViewMode.Downloads) {
                 libraryDownloadsContent(
                     entries = downloadEntries,
+                    onCast = castDownload,
                     queue = visibleSeasonQueue,
                     holds = seasonQueueHolds,
                     columns = gridColumns,
@@ -684,6 +686,7 @@ fun LibraryScreen(
     }
 
     LibraryDownloadOverlays(
+        cast = castDownload,
         downloads = downloadsUiState.items,
         entries = downloadEntries,
         actionsItemId = downloadActionsItemId,
@@ -707,6 +710,7 @@ fun LibraryScreen(
 /** The Downloads tab's sheets and confirmations: item actions, show actions, delete and settings. */
 @Composable
 private fun LibraryDownloadOverlays(
+    cast: ((List<DownloadItem>) -> Unit)?,
     downloads: List<DownloadItem>,
     entries: List<LibraryDownloadEntry>,
     actionsItemId: String?,
@@ -728,7 +732,6 @@ private fun LibraryDownloadOverlays(
         WatchProgressRepository.uiState
     }.collectAsStateWithLifecycle()
 
-    val cast = com.nuvio.app.features.player.rememberTvCastOpener()
     val actionsItem = actionsItemId?.let { id -> downloads.firstOrNull { it.id == id } }
     DownloadActionSheet(
         item = actionsItem,

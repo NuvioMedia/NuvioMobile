@@ -8,6 +8,11 @@ import android.app.PendingIntent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tv
 import android.content.Context
 import android.content.Intent
 import android.net.nsd.NsdManager
@@ -116,9 +121,14 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
         }
         Text(tr("افتح Nuvio Plus على التلفزيون", "Open Nuvio Plus on your TV"), style = MaterialTheme.typography.titleMedium)
         if (problem) Text(tr("انقطع الاتصال. تحقق من الشبكة ثم أعد المحاولة", "Connection ended. Check the network and retry."))
-        if (devices.isEmpty()) Text(tr("أبحث عن تلفزيون على الشبكة المحلية…", "Finding TVs on this network…"))
+        if (devices.isEmpty() && !problem) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(tr("جارٍ البحث على الشبكة المنزلية…", "Finding TVs on this network…"))
+        }
         devices.values.toList().forEach { device ->
             Button(onClick = { problem = false; peer = device }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Tv, null)
+                Spacer(Modifier.width(12.dp))
                 Text(device.serviceName.take(60))
             }
         }
@@ -185,16 +195,20 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
         }
     }
     Text(destination.serviceName, style = MaterialTheme.typography.titleMedium)
-    Column {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (code.isBlank()) LinearProgressIndicator() else {
-            Text(code, style = MaterialTheme.typography.headlineLarge)
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+                Text(code, Modifier.padding(horizontal = 24.dp, vertical = 10.dp), style = MaterialTheme.typography.displaySmall)
+            }
+            Text(if (remoteConfirmed) tr("✓ وافق التلفزيون", "✓ TV confirmed") else tr("١  •  التلفزيون", "1  •  TV"),
+                style = MaterialTheme.typography.labelLarge)
             Text(when {
                 !remoteConfirmed -> tr("طابق الرمز ثم اضغط OK بريموت التلفزيون", "Match the code and press OK on the TV remote")
                 !localConfirmed -> tr("وافق التلفزيون. أكّد تطابق الرمز هنا", "TV confirmed. Confirm the matching code here")
                 else -> tr("جارٍ فتح الفيديو…", "Opening video…")
             })
             if (!localConfirmed) {
-                Button(onClick = { pairing.confirmLocal(); localConfirmed = true; pending.complete(true) }) {
+                Button(modifier = Modifier.fillMaxWidth(), onClick = { pairing.confirmLocal(); localConfirmed = true; pending.complete(true) }) {
                     Text(tr("الرمز مطابق", "Codes match"))
                 }
             }
@@ -221,6 +235,8 @@ internal class TvSession(
     private val service = Intent(app, TvPlaybackService::class.java)
     var expanded by mutableStateOf(true)
     var status by mutableStateOf("")
+    var positionMs by mutableLongStateOf(0L)
+    var durationMs by mutableLongStateOf(-1L)
     var episode by mutableIntStateOf(0)
     var audio by mutableStateOf(emptyList<String>())
 
@@ -284,6 +300,8 @@ internal class TvSession(
                             episode = index
                             audio = choices
                             status = report
+                            positionMs = position
+                            durationMs = duration
                             if (index in items.indices && duration in 1L..604800000L && position in 1L..duration &&
                                 (index != lastIndex || kotlin.math.abs(lastPosition - position) >= 10_000L ||
                                     (action.type != TvCommand.POLL && position != lastPosition))) {
@@ -328,11 +346,26 @@ internal class TvSession(
 @Composable
 internal fun TvSessionHost() {
     val session = TvSession.current ?: return
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF76EFCC),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF071722),
+        surfaceContainerHigh = androidx.compose.ui.graphics.Color(0xFF102332),
+        secondaryContainer = androidx.compose.ui.graphics.Color(0xFF1B4249),
+        onSecondaryContainer = androidx.compose.ui.graphics.Color.White,
+    )) { TvRemote(session) }
+}
+
+@Composable
+private fun TvRemote(session: TvSession) {
     val ar = LocalContext.current.resources.configuration.locales[0].language == "ar"
     fun tr(a: String, en: String) = if (ar) a else en
     if (!session.expanded) {
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(end = 12.dp, bottom = 88.dp), contentAlignment = Alignment.BottomEnd) {
-            FilledTonalButton(onClick = { session.expanded = true }) { Text("TV  ·  ▶") }
+            FilledTonalButton(onClick = { session.expanded = true }) {
+                Icon(Icons.Rounded.Tv, null)
+                Spacer(Modifier.width(8.dp))
+                Text(tr("تحكم بالبث", "TV remote"))
+            }
         }
         return
     }
@@ -342,69 +375,103 @@ internal fun TvSessionHost() {
     }
     val server = session.server
     fun hide() { session.expanded = false }
-    AlertDialog(onDismissRequest = { if (page == 0) hide() else page = 0 },
-        title = { Text(server.entries[session.episode].title, maxLines = 2) },
+    AlertDialog(onDismissRequest = { if (page == 0) hide() else page = if (page == 3) 4 else 0 },
+        title = {
+            Column {
+                Text(when (page) {
+                    1 -> tr("الحلقات", "Episodes")
+                    2 -> tr("الصوت", "Audio")
+                    3 -> tr("خط مخصص", "Custom font")
+                    4 -> tr("إعدادات الترجمة", "Subtitle controls")
+                    else -> "Google TV"
+                }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(server.entries[session.episode].title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        },
         confirmButton = { Button(onClick = { hide() }) { Text(tr("إخفاء", "Hide")) } },
         dismissButton = { TextButton(onClick = session::end) { Text(tr("إنهاء البث", "End stream")) } },
         text = {
-            Column {
-                Text(session.status, style = MaterialTheme.typography.bodyMedium)
-                if (page != 0) TextButton(onClick = { page = 0 }) { Text(tr("رجوع", "Back")) }
-                key(page) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        when (page) {
-                            1 -> server.entries.forEachIndexed { index, item ->
-                                TextButton(onClick = { session.send(TvCommand.EPISODE, index); page = 0 }) {
-                                    Text((if (index == session.episode) "▶  " else "") + item.title)
+            key(page) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (page != 0) TextButton(onClick = { page = if (page == 3) 4 else 0 }) { Text(tr("رجوع", "Back")) }
+                    if (page == 0) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            if (session.durationMs > 0) LinearProgressIndicator(
+                                progress = { (session.positionMs.toFloat() / session.durationMs).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("${tvTime(session.positionMs)}   /   ${tvTime(session.durationMs)}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (page == 4) Text(session.status.substringAfter('\n').substringAfter('\n'), style = MaterialTheme.typography.bodyMedium)
+                    when (page) {
+                        1 -> server.entries.forEachIndexed { index, item ->
+                            TextButton(onClick = { session.send(TvCommand.EPISODE, index); page = 0 }) {
+                                Text((if (index == session.episode) "▶  " else "") + item.title)
+                            }
+                        }
+                        2 -> {
+                            if (session.audio.isEmpty()) Text(tr("لا توجد مسارات صوتية متاحة", "No available audio tracks"))
+                            session.audio.forEachIndexed { index, name ->
+                                TextButton(onClick = { session.send(TvCommand.AUDIO, index); page = 0 }) { Text(name) }
+                            }
+                        }
+                        3 -> {
+                            Text(tr("أرسل خطًا موثوقًا تملك إذن مشاركته. يُستخدم لهذه الجلسة فقط.",
+                                "Send a trusted font you may share. Used for this session only."))
+                            if (fonts.isEmpty()) Text(tr("أضف الخط من إعدادات الترجمة أولًا", "Import a font in subtitle settings first"))
+                            fonts.forEach { font ->
+                                TextButton(onClick = { session.send(TvCommand.CUSTOM_FONT, font = font); page = 0 }) { Text(font.name) }
+                            }
+                        }
+                        else -> {
+                            @Composable fun control(label: String, cmd: TvCommand) {
+                                OutlinedButton(onClick = { session.send(cmd) }) { Text(label) }
+                            }
+                            @Composable fun adjust(label: String, less: TvCommand, more: TvCommand) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, Modifier.weight(1f))
+                                    control("−", less)
+                                    Spacer(Modifier.width(6.dp))
+                                    control("+", more)
                                 }
                             }
-                            2 -> {
-                                if (session.audio.isEmpty()) Text(tr("لا توجد مسارات صوتية متاحة", "No available audio tracks"))
-                                session.audio.forEachIndexed { index, name ->
-                                    TextButton(onClick = { session.send(TvCommand.AUDIO, index); page = 0 }) { Text(name) }
+                            if (page == 0) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        control("−10s", TvCommand.BACKWARD)
+                                        Button(onClick = { session.send(TvCommand.TOGGLE) }) {
+                                            Text(if (session.status.startsWith("▶")) tr("إيقاف", "Pause") else tr("تشغيل", "Play"))
+                                        }
+                                        control("+10s", TvCommand.FORWARD)
+                                    }
                                 }
-                            }
-                            3 -> {
-                                Text(tr("أرسل خطًا موثوقًا تملك إذن مشاركته. يُستخدم لهذه الجلسة فقط.",
-                                    "Send a trusted font you may share. Used for this session only."))
-                                if (fonts.isEmpty()) Text(tr("أضف الخط من إعدادات الترجمة أولًا", "Import a font in subtitle settings first"))
-                                fonts.forEach { font ->
-                                    TextButton(onClick = { session.send(TvCommand.CUSTOM_FONT, font = font); page = 0 }) { Text(font.name) }
-                                }
-                            }
-                            else -> {
-                                @Composable fun control(label: String, cmd: TvCommand) {
-                                    OutlinedButton(onClick = { session.send(cmd) }) { Text(label) }
-                                }
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    control("−10s", TvCommand.BACKWARD)
-                                    control("▶ / Ⅱ", TvCommand.TOGGLE)
-                                    control("+10s", TvCommand.FORWARD)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (server.entries.size > 1) {
+                                        if (session.modern) OutlinedButton(onClick = { page = 1 }) { Text(tr("الحلقات", "Episodes")) }
                                         control(tr("السابقة", "Previous"), TvCommand.PREVIOUS)
                                         control(tr("التالية", "Next"), TvCommand.NEXT)
                                     }
+                                    if (session.modern) OutlinedButton(onClick = { page = 2 }) { Text(tr("الصوت", "Audio")) }
+                                    FilledTonalButton(onClick = { page = 4 }) { Text(tr("الترجمة", "Subtitles")) }
+                                }
+                                Text(session.status.lineSequence().take(2).joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { session.send(TvCommand.INFO) }) { Text(tr("إظهار التفاصيل على التلفزيون", "Show details on TV")) }
+                            } else {
+                                adjust(tr("الحجم", "Size"), TvCommand.SMALLER, TvCommand.BIGGER)
+                                adjust(tr("الارتفاع", "Position"), TvCommand.LOWER, TvCommand.HIGHER)
+                                adjust(tr("السطوع", "Brightness"), TvCommand.DIMMER, TvCommand.LIGHTER)
+                                adjust(tr("التوقيت  0.1 ث", "Delay  0.1 s"), TvCommand.EARLIER, TvCommand.LATER)
+                                if (session.modern) adjust(tr("الحدود", "Outline"), TvCommand.THINNER, TvCommand.THICKER)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    control(tr("إظهار أو إخفاء", "Toggle captions"), TvCommand.CAPTIONS)
+                                    control(tr("الخط", "Font"), TvCommand.FONT)
                                     if (session.modern) {
-                                        if (server.entries.size > 1) OutlinedButton(onClick = { page = 1 }) { Text(tr("الحلقات", "Episodes")) }
-                                        OutlinedButton(onClick = { page = 2 }) { Text(tr("الصوت", "Audio")) }
                                         OutlinedButton(onClick = { page = 3 }) { Text(tr("خط مخصص", "Send font")) }
-                                        control(tr("حدود −", "Outline −"), TvCommand.THINNER)
-                                        control(tr("حدود +", "Outline +"), TvCommand.THICKER)
                                         control(tr("الخلفية", "Box"), TvCommand.BOX)
                                         control(tr("الظل", "Shadow"), TvCommand.SHADOW)
                                     }
-                                    control(tr("الترجمة", "Captions"), TvCommand.CAPTIONS)
-                                    control(tr("الخط", "Font"), TvCommand.FONT)
-                                    control("A−", TvCommand.SMALLER)
-                                    control("A+", TvCommand.BIGGER)
-                                    control("↓", TvCommand.LOWER)
-                                    control("↑", TvCommand.HIGHER)
-                                    control("☀−", TvCommand.DIMMER)
-                                    control("☀+", TvCommand.LIGHTER)
-                                    control("−0.1s", TvCommand.EARLIER)
-                                    control("+0.1s", TvCommand.LATER)
                                     control(tr("إعادة ضبط", "Reset"), TvCommand.RESET)
-                                    control(tr("التفاصيل", "Info"), TvCommand.INFO)
                                 }
                             }
                         }

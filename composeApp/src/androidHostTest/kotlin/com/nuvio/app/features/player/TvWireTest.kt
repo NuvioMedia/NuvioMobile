@@ -30,6 +30,12 @@ class TvWireTest {
 }
 
 class TvSessionTest {
+    @Test fun playbackClockHandlesMoviesAndUnknownDuration() {
+        assertEquals("01:05", tvTime(65999))
+        assertEquals("2:05:07", tvTime(7507000))
+        assertEquals("–:––", tvTime(Long.MIN_VALUE))
+    }
+
     @Test fun pairedEpisodeStartsWithImmediatePollOnlyOnceInEitherOrder() {
         val episode = TvEpisode("0", "مسلسل S01E03", "show 03.mkv", "show 03.ar.srt", 41000)
         val queue = TvQueue(35432, "a12345678901", listOf(episode))
