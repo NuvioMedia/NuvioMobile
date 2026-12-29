@@ -155,7 +155,7 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         label(tr("تم الاقتران", "Connected"), 90, 162, 1100, 78, 48, white, true, Gravity.CENTER)
         label(title, 155, 249, 970, 115, 34, muted, true, Gravity.CENTER, lines = 2)
         box(370, 401, 540, 90, accent, 45)
-        val action = if (resume > 0) tr("للمتابعة من", "Resume at") + " " + tvTime(resume)
+        val action = if (resume > 0) tr("للمتابعة من", "Resume at") + " " + tvIsolate(tvTime(resume))
             else tr("لبدء العرض", "Start playback")
         label(tvIsolate("OK") + "    " + tvIsolate(action), 380, 401, 520, 90, 32, ink, true, Gravity.CENTER)
         label(tr("رجوع لإنهاء الاتصال", "Back to disconnect"), 120, 554, 1040, 52, 23, muted, align = Gravity.CENTER)
@@ -209,11 +209,11 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         begin(false)
         fun shade(y: Int, h: Int, direction: GradientDrawable.Orientation) {
             val scrim = View(context)
-            scrim.background = GradientDrawable(direction, intArrayOf(0xed000000.toInt(), 0x99000000.toInt(), Color.TRANSPARENT))
+            scrim.background = GradientDrawable(direction, intArrayOf(0xf5000000.toInt(), 0xe5000000.toInt(), 0xcc000000.toInt(), 0xb8000000.toInt(), Color.TRANSPARENT))
             place(scrim, 0, y, 1280, h)
         }
-        shade(0, 205, GradientDrawable.Orientation.TOP_BOTTOM)
-        shade(413, 307, GradientDrawable.Orientation.BOTTOM_TOP)
+        shade(0, 212, GradientDrawable.Orientation.TOP_BOTTOM)
+        shade(390, 330, GradientDrawable.Orientation.BOTTOM_TOP)
         label("Nuvio Plus", 72, 37, 330, 38, 21, accent, true, latin = true)
         label(title, 72, 78, 880, 62, 34, white, true)
         label(state, 962, 79, 246, 60, 23, muted, align = Gravity.END)
@@ -233,12 +233,12 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             focused >= 0 -> tr("موافق للاختيار   •   أعلى للوقت", "OK to select   •   Up for timeline")
             else -> tr("يمين ويسار للتنقل   •   أسفل للخيارات", "Left / right to seek   •   Down for controls")
         }
-        label(hint, 290, 472, 700, 46, 21, muted, align = Gravity.CENTER)
+        label(hint, 290, 472, 700, 46, 22, white, align = Gravity.CENTER)
         box(75, 534, 1130, 7, 0x55ffffff, 4)
         if (duration > 0) {
             val filled = (1130.0 * time.coerceIn(0, duration) / duration).roundToInt()
             if (filled > 0) box(if (ar) 1205 - filled else 75, 534, filled, 7, accent, 4)
-            box((if (ar) 1205 - filled else 75) - 10, 527, 21, 21, accent, 11)
+            box(75 + filled - 10, 527, 21, 21, accent, 11)
         }
         val actions = listOf(if (paused) tr("تشغيل", "Play") else tr("إيقاف مؤقت", "Pause"),
             tr("الترجمة", "Subtitles"), tr("الصوت", "Audio"), tr("المعلومات", "Info"),
