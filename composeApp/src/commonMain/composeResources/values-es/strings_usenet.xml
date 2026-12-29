@@ -49,7 +49,7 @@
     <string name="usenet_priority">Prioridad</string>
     <string name="usenet_priority_value">Prioridad %1$d</string>
     <string name="usenet_provider_priority_hint">Los proveedores con la misma prioridad comparten el tráfico. Los de prioridad más baja solo se usan para los artículos que faltan en los de prioridad más alta.</string>
-    <string name="usenet_indexer_priority_hint">La prioridad ordena tus indexadores. Decide qué copia de un lanzamiento repetido se conserva cuando «Ocultar duplicados» está activado, y en qué indexadores se busca primero cuando «Prioridades bajas solo como respaldo» está activado.</string>
+    <string name="usenet_indexer_priority_hint">La prioridad ordena tus indexadores. Si activas «Ocultar lanzamientos repetidos», determina qué copia se conserva. Si activas «Buscar en prioridades más bajas solo como alternativa», determina en qué indexadores se busca primero.</string>
     <string name="usenet_fetch_limit">Límite de obtención</string>
     <string name="usenet_search_mode">Modo de búsqueda</string>
     <string name="usenet_search_auto">Automático</string>
