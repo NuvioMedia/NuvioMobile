@@ -72,12 +72,16 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal actual fun rememberTvCastOpener(): ((List<DownloadItem>) -> Unit)? {
     var activeItems by remember { mutableStateOf<List<DownloadItem>?>(null) }
-    activeItems?.let { items ->
+    val session = TvSession.current
+    LaunchedEffect(session) { if (session != null) activeItems = null }
+    if (session == null) activeItems?.let { items ->
         TvCastDialog(items = items, onDismiss = { activeItems = null })
     }
     return { items ->
         val playable = items.filter { it.isPlayable }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
-        if (playable.isNotEmpty()) activeItems = playable
+        val live = TvSession.current
+        if (live != null) live.expanded = true
+        else if (playable.isNotEmpty()) activeItems = playable
     }
 }
 
@@ -124,7 +128,7 @@ private fun TvCastDialog(
     }
 
     DisposableEffect(Unit) {
-        onDispose { server?.close() }
+        onDispose { if (TvSession.current?.server !== server) server?.close() }
     }
 
     val copiedText = stringResource(Res.string.tv_cast_copied)

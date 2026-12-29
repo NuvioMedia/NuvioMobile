@@ -8,6 +8,7 @@ import java.net.URLEncoder
 
 internal const val ReceiverServiceType = "_nuvioplus._tcp."
 internal const val ReceiverHello = "NuvioTV/1"
+internal const val ReceiverControlsHello = "NuvioTV/2"
 internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress
@@ -61,10 +62,13 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
 
 internal enum class TvCommand {
     POLL, TOGGLE, BACKWARD, FORWARD, NEXT, PREVIOUS, BIGGER, SMALLER, HIGHER, LOWER, LIGHTER, DIMMER,
-    FONT, CAPTIONS, LATER, EARLIER, RESET, INFO, RETRY, STOP
+    FONT, CAPTIONS, LATER, EARLIER, RESET, INFO, RETRY, STOP, EPISODE, AUDIO, CUSTOM_FONT,
+    THICKER, THINNER, BOX, SHADOW
 }
 
-internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: Int = 65, val font: Int = 0) {
+internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: Int = 65, val font: Int = 0,
+    val outline: Int = 2, val box: Int = 0, val shadow: Int = 1,
+) {
     fun change(command: TvCommand): TvLook = when (command) {
         TvCommand.BIGGER -> copy(size = (size + 2).coerceAtMost(86))
         TvCommand.SMALLER -> copy(size = (size - 2).coerceAtLeast(22))
@@ -73,7 +77,64 @@ internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: I
         TvCommand.LIGHTER -> copy(light = (light + 5).coerceAtMost(100))
         TvCommand.DIMMER -> copy(light = (light - 5).coerceAtLeast(10))
         TvCommand.FONT -> copy(font = (font + 1) % 3)
+        TvCommand.THICKER -> copy(outline = (outline + 1).coerceAtMost(6))
+        TvCommand.THINNER -> copy(outline = (outline - 1).coerceAtLeast(0))
+        TvCommand.BOX -> copy(box = (box + 1) % 5)
+        TvCommand.SHADOW -> copy(shadow = (shadow + 1) % 4)
         TvCommand.RESET -> TvLook()
         else -> this
     }
+}
+
+internal const val TvAudioLimit = 64
+
+/** Sender indexes are valid only in the episode that produced the list. */
+internal data class TvAction(val type: TvCommand, val index: Int = -1, val episode: Int = -1) {
+    fun write(out: DataOutputStream) {
+        out.writeUTF(type.name)
+        if (type == TvCommand.AUDIO || type == TvCommand.EPISODE) {
+            out.writeInt(index)
+            out.writeInt(episode)
+        }
+    }
+
+    companion object {
+        fun read(input: DataInputStream): TvAction {
+            val type = TvCommand.valueOf(input.readUTF())
+            return if (type == TvCommand.AUDIO || type == TvCommand.EPISODE)
+                TvAction(type, input.readInt(), input.readInt()) else TvAction(type)
+        }
+    }
+}
+
+/** Prefix maxima keep earlier, still-visible cues alive across short overlapping ones and seeks. */
+internal class TvCueTimeline(input: List<SubtitleSyncCue>) {
+    private val cues = input.sortedBy { it.startTimeMs }
+    private val ends = LongArray(cues.size)
+    init {
+        for (i in cues.indices) ends[i] = maxOf(cues[i].endTimeMs, if (i == 0) 0L else ends[i - 1])
+    }
+    fun at(time: Long): String {
+        var left = 0
+        var right = ends.size
+        while (left < right) {
+            val mid = (left + right) ushr 1
+            if (ends[mid] <= time) left = mid + 1 else right = mid
+        }
+        if (left >= cues.size || cues[left].startTimeMs > time) return ""
+        return buildString {
+            for (i in left until cues.size) {
+                val cue = cues[i]
+                if (cue.startTimeMs > time) break
+                if (cue.endTimeMs > time) {
+                    if (isNotEmpty()) append('\n')
+                    append(cue.text)
+                }
+            }
+        }
+    }
+}
+
+internal fun needsArabicDirection(text: String) = text.any {
+    it in '\u0600'..'\u06ff' || it in '\u0750'..'\u077f' || it in '\ufb50'..'\ufdff' || it in '\ufe70'..'\ufeff'
 }

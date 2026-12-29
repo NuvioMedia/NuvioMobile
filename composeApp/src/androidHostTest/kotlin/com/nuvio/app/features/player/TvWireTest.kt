@@ -28,3 +28,38 @@ class TvWireTest {
         assertEquals(TvLook(), look.change(TvCommand.RESET))
     }
 }
+
+class TvSessionTest {
+    @Test fun overlappingCaptionsResumeIncludingAfterASeek() {
+        val cues = TvCueTimeline(listOf(
+            SubtitleSyncCue(500, 900, "short"), SubtitleSyncCue(0, 2000, "1. مرحبًا؟"),
+            SubtitleSyncCue(500, 1100, "second"),
+        ))
+        assertEquals("", cues.at(-1))
+        assertEquals("1. مرحبًا؟\nshort\nsecond", cues.at(500))
+        assertEquals("1. مرحبًا؟\nsecond", cues.at(900))
+        assertEquals("1. مرحبًا؟", cues.at(1500))
+        assertEquals("", cues.at(2000))
+        assertTrue(needsArabicDirection(cues.at(30)))
+        assertFalse(needsArabicDirection("Episode 1"))
+    }
+
+    @Test fun controlMessagesPreserveEpisodeAndDoNotDesynchronizePolls() {
+        val actions = listOf(TvAction(TvCommand.AUDIO, 2, 4), TvAction(TvCommand.POLL), TvAction(TvCommand.EPISODE, 6))
+        val bytes = ByteArrayOutputStream()
+        val out = DataOutputStream(bytes)
+        actions.forEach { it.write(out) }
+        val input = DataInputStream(bytes.toByteArray().inputStream())
+        assertEquals(actions, actions.map { TvAction.read(input) })
+        assertEquals(0, input.available())
+    }
+
+    @Test fun boundedEffectsResetToDefaults() {
+        var look = TvLook()
+        repeat(11) { look = look.change(TvCommand.THICKER).change(TvCommand.BOX).change(TvCommand.SHADOW) }
+        assertEquals(6, look.outline)
+        assertEquals(1, look.box)
+        assertEquals(0, look.shadow)
+        assertEquals(TvLook(), look.change(TvCommand.RESET))
+    }
+}
