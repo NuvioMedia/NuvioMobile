@@ -51,6 +51,8 @@ internal class TvLanServer(
     @Volatile var preferAss: Boolean = true
 
     val token: String = randomSessionToken()
+    @Volatile var onlyPeer: java.net.InetAddress? = null
+    private val clients = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
     private val serverSocket = ServerSocket(0).apply { reuseAddress = true }
     val port: Int get() = serverSocket.localPort
     val host: String = hostAddress ?: findLocalLanIpv4Address() ?: "127.0.0.1"
@@ -89,7 +91,19 @@ internal class TvLanServer(
                     client.close()
                     break
                 }
-                executor.execute { handleClient(client) }
+                if (clients.size >= 16 || (onlyPeer != null && onlyPeer != client.inetAddress)) {
+                    client.close()
+                    continue
+                }
+                clients.add(client)
+                try {
+                    executor.execute {
+                        try { handleClient(client) } finally { clients.remove(client) }
+                    }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    clients.remove(client)
+                    client.close()
+                }
             } catch (_: IOException) {
                 break
             }
@@ -112,7 +126,9 @@ internal class TvLanServer(
                 val method = parts[0].uppercase()
                 val rawPath = parts[1].substringBefore('?')
                 val headers = linkedMapOf<String, String>()
+                var lines = 0
                 while (true) {
+                    if (++lines > 64) return
                     val line = readAsciiLine(input) ?: break
                     if (line.isEmpty()) break
                     val colon = line.indexOf(':')
@@ -393,6 +409,7 @@ internal class TvLanServer(
     override fun close() {
         closed = true
         runCatching { serverSocket.close() }
+        clients.forEach { runCatching { it.close() } }
         runCatching { executor.shutdownNow() }
     }
 }
@@ -546,8 +563,8 @@ private fun findLocalLanIpv4Address(): String? = runCatching {
 private fun randomSessionToken(): String {
     val alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
     val rng = SecureRandom()
-    return buildString(12) {
-        repeat(12) { append(alphabet[rng.nextInt(alphabet.length)]) }
+    return buildString(32) {
+        repeat(32) { append(alphabet[rng.nextInt(alphabet.length)]) }
     }
 }
 

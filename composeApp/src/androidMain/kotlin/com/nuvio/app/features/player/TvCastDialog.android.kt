@@ -76,7 +76,7 @@ internal actual fun rememberTvCastOpener(): ((List<DownloadItem>) -> Unit)? {
         TvCastDialog(items = items, onDismiss = { activeItems = null })
     }
     return { items ->
-        val playable = items.filter { it.isPlayable }
+        val playable = items.filter { it.isPlayable }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
         if (playable.isNotEmpty()) activeItems = playable
     }
 }
@@ -89,6 +89,7 @@ private fun TvCastDialog(
     val context = LocalContext.current
     val playerSettings by PlayerSettingsRepository.uiState.collectAsStateWithLifecycle()
     val currentStyle = playerSettings.subtitleStyle
+    var advanced by remember { mutableStateOf(false) }
     var preferAss by remember { mutableStateOf(true) }
     var server by remember { mutableStateOf<TvLanServer?>(null) }
     var copiedMessage by remember { mutableStateOf("") }
@@ -189,131 +190,135 @@ private fun TvCastDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = preferAss,
-                            onClick = { preferAss = true },
-                            label = { Text(stringResource(Res.string.tv_cast_ass_mode)) },
-                        )
-                        FilterChip(
-                            selected = !preferAss,
-                            onClick = { preferAss = false },
-                            label = { Text(stringResource(Res.string.tv_cast_srt_mode)) },
-                        )
-                    }
-                    Text(
-                        text = if (preferAss) {
-                            stringResource(Res.string.tv_cast_ass_desc, currentStyle.appearance.brightness)
-                        } else {
-                            stringResource(Res.string.tv_cast_srt_desc)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (preferAss) {
+                    ReceiverControls(activeServer, items)
+                    TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "−  Kodi / VLC" else "+  Kodi / VLC") }
+                    if (advanced) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = preferAss,
+                                onClick = { preferAss = true },
+                                label = { Text(stringResource(Res.string.tv_cast_ass_mode)) },
+                            )
+                            FilterChip(
+                                selected = !preferAss,
+                                onClick = { preferAss = false },
+                                label = { Text(stringResource(Res.string.tv_cast_srt_mode)) },
+                            )
+                        }
                         Text(
-                            text = stringResource(
-                                Res.string.tv_cast_style_summary,
-                                currentStyle.fontSizeSp,
-                                currentStyle.appearance.brightness,
-                                currentStyle.bottomOffset,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = if (preferAss) {
+                                stringResource(Res.string.tv_cast_ass_desc, currentStyle.appearance.brightness)
+                            } else {
+                                stringResource(Res.string.tv_cast_srt_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    val rootDirUrl = "${activeServer.baseUrl}/"
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        if (preferAss) {
+                            Text(
+                                text = stringResource(
+                                    Res.string.tv_cast_style_summary,
+                                    currentStyle.fontSizeSp,
+                                    currentStyle.appearance.brightness,
+                                    currentStyle.bottomOffset,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        val rootDirUrl = "${activeServer.baseUrl}/"
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.tv_cast_url_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = rootDirUrl,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                )
+                                Text(
+                                    text = stringResource(Res.string.tv_cast_m3u_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                                Text(
+                                    text = activeServer.playlistUrl,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                )
+                            }
+                        }
+                        if (copiedMessage.isNotBlank()) {
                             Text(
-                                text = stringResource(Res.string.tv_cast_url_label),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = rootDirUrl,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            )
-                            Text(
-                                text = stringResource(Res.string.tv_cast_m3u_label),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                            Text(
-                                text = activeServer.playlistUrl,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                text = copiedMessage,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                    }
-                    if (copiedMessage.isNotBlank()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedButton(onClick = { copy("Kodi", rootDirUrl) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(Res.string.tv_cast_copy_url))
+                            }
+                            OutlinedButton(onClick = { copy("M3U", activeServer.playlistUrl) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(Res.string.tv_cast_copy_m3u))
+                            }
+                        }
+                        val first = activeServer.entries.first()
+                        TextButton(
+                            onClick = {
+                                val subUrl = activeServer.primarySubtitleUrl(first)
+                                val request = ExternalPlayerPlaybackRequest(
+                                    sourceUrl = activeServer.videoUrl(first),
+                                    title = first.title,
+                                    subtitles = subUrl?.let {
+                                        listOf(
+                                            SubtitleInput(
+                                                url = it,
+                                                name = if (preferAss) first.assFileName else first.srtFileName,
+                                                lang = "ar",
+                                            ),
+                                        )
+                                    },
+                                )
+                                when (val res = ExternalPlayerPlatform.buildIntent(request, null)) {
+                                    is ExternalPlayerIntentResult.Success -> {
+                                        val intent = (res.intent as Intent)
+                                        runCatching { context.startActivity(Intent.createChooser(intent, null)) }
+                                    }
+                                    else -> Unit
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(Res.string.tv_cast_open_external))
+                        }
                         Text(
-                            text = copiedMessage,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = stringResource(Res.string.tv_cast_steps_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = stringResource(Res.string.tv_cast_steps_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        OutlinedButton(onClick = { copy("Kodi", rootDirUrl) }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(Res.string.tv_cast_copy_url))
-                        }
-                        OutlinedButton(onClick = { copy("M3U", activeServer.playlistUrl) }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(Res.string.tv_cast_copy_m3u))
-                        }
-                    }
-                    val first = activeServer.entries.first()
-                    TextButton(
-                        onClick = {
-                            val subUrl = activeServer.primarySubtitleUrl(first)
-                            val request = ExternalPlayerPlaybackRequest(
-                                sourceUrl = activeServer.videoUrl(first),
-                                title = first.title,
-                                subtitles = subUrl?.let {
-                                    listOf(
-                                        SubtitleInput(
-                                            url = it,
-                                            name = if (preferAss) first.assFileName else first.srtFileName,
-                                            lang = "ar",
-                                        ),
-                                    )
-                                },
-                            )
-                            when (val res = ExternalPlayerPlatform.buildIntent(request, null)) {
-                                is ExternalPlayerIntentResult.Success -> {
-                                    val intent = (res.intent as Intent)
-                                    runCatching { context.startActivity(Intent.createChooser(intent, null)) }
-                                }
-                                else -> Unit
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.tv_cast_open_external))
-                    }
-                    Text(
-                        text = stringResource(Res.string.tv_cast_steps_title),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = stringResource(Res.string.tv_cast_steps_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         },

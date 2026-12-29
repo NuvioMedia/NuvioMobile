@@ -167,6 +167,10 @@
         "commonMain/kotlin/com/nuvio/app/features/player/SubtitleAssExporter.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/TvCastBridge.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvLanServer.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/TvSender.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/TvWire.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/TvReceiverActivity.kt",
+        "androidMain/res/drawable/nuvio_tv_banner.xml",
         "androidMain/kotlin/com/nuvio/app/features/player/TvCastDialog.android.kt",
         "commonMain/composeResources/values/plus_tv_cast_strings.xml",
         "commonMain/composeResources/values-ar/plus_tv_cast_strings.xml",
@@ -188,6 +192,7 @@
         "PersonalSubtitleStoreTest",
         "PlayerSubtitleRestoreTest (personal episode selection, Off and deletion)",
         "SubtitleAssExporterTest",
+        "TvWireTest",
         "TvLanServerTest"
       ],
       "keywords": [
@@ -215,6 +220,7 @@
         "commonTest/kotlin/com/nuvio/app/features/player/SeasonSubtitleMatchingTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerSubtitleRestoreTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleAssExporterTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/TvWireTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/TvLanServerTest.kt"
       ]
     },

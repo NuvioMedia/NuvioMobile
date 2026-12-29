@@ -9,7 +9,25 @@
     <!-- Nuvio Plus (Build 15): declares right-to-left support like the app (androidApp already sets it,
          so the merged app manifest is unchanged). Host tests use this library manifest; without it
          Android lays Arabic screens out left to right there, unlike in the app. -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application android:supportsRtl="true">
+        <activity
+            android:name="com.nuvio.app.features.player.TvReceiverActivity"
+            android:exported="true"
+            android:banner="@drawable/nuvio_tv_banner"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name="com.nuvio.app.features.player.TvPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <service
             android:name="com.nuvio.app.features.downloads.DownloadsTransferJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
