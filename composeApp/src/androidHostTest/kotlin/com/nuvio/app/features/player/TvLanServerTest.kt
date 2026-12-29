@@ -79,6 +79,29 @@ class TvLanServerTest {
         }
     }
 
+    @Test fun directPlayPreservesBytesAcrossFourGiBBoundary() {
+        val file = File.createTempFile("remux-range", ".mkv")
+        val start = (1L shl 32) - 8192
+        val payload = ByteArray(262147) { (it % 251).toByte() }
+        try {
+            java.io.RandomAccessFile(file, "rw").use {
+                it.seek(start)
+                it.write(payload)
+            }
+            val entry = TvServedEntry("0", "Sample", file.toURI().toString(), "sample.mkv",
+                "sample", "sample.ass", "sample.srt", null, null)
+            TvLanServer(null, listOf(entry), { SubtitleStyleState() }, hostAddress = "127.0.0.1").use { server ->
+                val conn = URL(server.videoUrl(entry)).openConnection() as HttpURLConnection
+                try {
+                    conn.setRequestProperty("Range", "bytes=$start-")
+                    assertEquals(206, conn.responseCode)
+                    assertEquals("bytes $start-${file.length() - 1}/${file.length()}", conn.getHeaderField("Content-Range"))
+                    assertContentEquals(payload, conn.inputStream.use { it.readBytes() })
+                } finally { conn.disconnect() }
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun parsesHttpRangesCleanly() {
         assertEquals(0L to 99L, parseHttpRange("bytes=0-", 100L))
         assertEquals(10L to 25L, parseHttpRange("bytes=10-25", 100L))

@@ -200,6 +200,7 @@ fun DownloadsScreen(
         if (showId == null) {
             seasonQueueContent(entries = queueEntries, holds = queueHolds, showPauseAll = uiState.activeItems.isEmpty())
             downloadsRootContent(
+                cast = openTvCast,
                 items = uiState.items,
                 allPaused = queueHolds.allPausedProfiles.isNotEmpty(),
                 speeds = speeds,
@@ -218,7 +219,7 @@ fun DownloadsScreen(
                 showPauseAll = false,
             )
             downloadsShowContent(
-                offerTv = openTvCast != null,
+                cast = openTvCast,
                 episodes = showEpisodes,
                 manageSeason = { selectedSeason = it; manage = true },
                 speeds = speeds,
@@ -292,6 +293,7 @@ fun DownloadsScreen(
 }
 
 private fun LazyListScope.downloadsRootContent(
+    cast: ((List<DownloadItem>) -> Unit)?,
     items: List<DownloadItem>,
     allPaused: Boolean,
     speeds: Map<String, Long>,
@@ -358,6 +360,7 @@ private fun LazyListScope.downloadsRootContent(
         }
         items(items = movies, key = { it.key }) { entry ->
             DownloadedMovieRow(
+                cast = cast,
                 item = entry.item,
                 watchStatus = watchStatusOf(entry.item),
                 onPlay = { onPlay(entry.item) },
@@ -390,6 +393,7 @@ private fun LazyListScope.downloadsRootContent(
         items(items = entries, key = { it.key }) { entry ->
             when (entry) {
                 is DownloadedEntry.Movie -> DownloadedMovieRow(
+                    cast = cast,
                     item = entry.item,
                     watchStatus = watchStatusOf(entry.item),
                     onPlay = { onPlay(entry.item) },
@@ -710,7 +714,7 @@ private fun LazyListScope.seasonQueueEntries(pending: List<SeasonQueueEntry>) {
 }
 
 private fun LazyListScope.downloadsShowContent(
-    offerTv: Boolean,
+    cast: ((List<DownloadItem>) -> Unit)?,
     manageSeason: (Int) -> Unit,
     episodes: List<DownloadItem>,
     speeds: Map<String, Long>,
@@ -759,7 +763,7 @@ private fun LazyListScope.downloadsShowContent(
             items(items = seasonEpisodes, key = { it.id }) { item ->
                 if (item.status == DownloadStatus.Completed) {
                     DownloadedEpisodeRow(
-                        offerTv = offerTv && item.isPlayable,
+                        cast = cast,
                         item = item,
                         watchStatus = watchStatusOf(item),
                         onPlay = { onPlay(item) },

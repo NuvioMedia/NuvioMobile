@@ -162,3 +162,15 @@ internal class TvCueTimeline(input: List<SubtitleSyncCue>) {
 internal fun needsArabicDirection(text: String) = text.any {
     it in '\u0600'..'\u06ff' || it in '\u0750'..'\u077f' || it in '\ufb50'..'\ufdff' || it in '\ufe70'..'\ufeff'
 }
+
+internal fun tvTime(ms: Long): String {
+    if (ms < 0) return "–:––"
+    val seconds = ms / 1000
+    val hours = seconds / 3600
+    val minutes = (seconds / 60 % 60).toString().padStart(2, '0')
+    return (if (hours > 0) "$hours:" else "") + minutes + ":" + (seconds % 60).toString().padStart(2, '0')
+}
+
+internal fun tvDolbyVision(codecs: String?): Boolean = codecs.orEmpty().split(',').any {
+    it.trim().substringBefore('.').lowercase() in setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
+}

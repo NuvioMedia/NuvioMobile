@@ -18,6 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tv
+import nuvio.composeapp.generated.resources.tv_cast_action
+import nuvio.composeapp.generated.resources.tv_cast_season_action
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreVert
@@ -162,6 +165,7 @@ internal fun LazyListScope.libraryDownloadsContent(
     onSettingsClick: () -> Unit,
     onEntryClick: (LibraryDownloadEntry) -> Unit,
     onEntryLongClick: (LibraryDownloadEntry) -> Unit,
+    onCast: ((List<DownloadItem>) -> Unit)? = null,
     activeDownloads: List<DownloadItem> = emptyList(),
     speeds: Map<String, Long> = emptyMap(),
     onToggleTransfer: (DownloadItem) -> Unit = {},
@@ -251,6 +255,7 @@ internal fun LazyListScope.libraryDownloadsContent(
             },
             onEntryClick = onEntryClick,
             onEntryLongClick = onEntryLongClick,
+            onCast = onCast,
         )
         libraryDownloadPosterGrid(
             sectionKey = "series",
@@ -265,6 +270,7 @@ internal fun LazyListScope.libraryDownloadsContent(
             },
             onEntryClick = onEntryClick,
             onEntryLongClick = onEntryLongClick,
+            onCast = onCast,
         )
     } else {
         libraryDownloadPosterGrid(
@@ -274,6 +280,7 @@ internal fun LazyListScope.libraryDownloadsContent(
             headerLabel = null,
             onEntryClick = onEntryClick,
             onEntryLongClick = onEntryLongClick,
+            onCast = onCast,
         )
     }
 }
@@ -285,6 +292,7 @@ private fun LazyListScope.libraryDownloadPosterGrid(
     headerLabel: (@Composable () -> String)?,
     onEntryClick: (LibraryDownloadEntry) -> Unit,
     onEntryLongClick: (LibraryDownloadEntry) -> Unit,
+    onCast: ((List<DownloadItem>) -> Unit)? = null,
 ) {
     if (headerLabel != null) {
         item(key = "library-downloads-header-$sectionKey") {
@@ -307,6 +315,7 @@ private fun LazyListScope.libraryDownloadPosterGrid(
         ) {
             row.forEach { entry ->
                 DownloadPosterTile(
+                    onCast = onCast,
                     entry = entry,
                     modifier = Modifier.weight(1f),
                     onClick = { onEntryClick(entry) },
@@ -378,6 +387,7 @@ private fun LibraryDownloadsSummary(
 
 @Composable
 private fun DownloadPosterTile(
+    onCast: ((List<DownloadItem>) -> Unit)?,
     entry: LibraryDownloadEntry,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -456,6 +466,17 @@ private fun DownloadPosterTile(
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
+                }
+            }
+            if (onCast != null && (entry.playableMovie != null || entry.isSeries && entry.completed.any { it.isPlayable })) {
+                IconButton(
+                    onClick = { onCast(entry.completed.filter { it.isPlayable }) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp),
+                ) {
+                    Box(Modifier.size(36.dp).background(Color(0xEB0B1926), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Tv, stringResource(if (entry.isSeries) Res.string.tv_cast_season_action else Res.string.tv_cast_action),
+                            tint = Color(0xFF76EFCC), modifier = Modifier.size(21.dp))
+                    }
                 }
             }
             if (state == DownloadStatus.Downloading || state == DownloadStatus.Paused) {
