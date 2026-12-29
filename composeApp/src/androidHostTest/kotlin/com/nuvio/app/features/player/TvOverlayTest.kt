@@ -39,6 +39,11 @@ class TvOverlayTest {
                 File(folder, "tv-$screen-$lang.png").outputStream().use {
                     assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
+                val thumb = Bitmap.createScaledBitmap(image, 640, 360, true)
+                File("build/reports/plus-thumbs").apply { mkdirs() }.resolve("tv-$screen-$lang.png").outputStream().use {
+                    thumb.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                thumb.recycle()
                 image.recycle()
             }
             ui.lobby("Nuvio • TCL C855")
@@ -47,6 +52,8 @@ class TvOverlayTest {
             capture("code", "105827")
             ui.lobby("Nuvio • TCL C855", "105827", true)
             capture("confirmed", if (ar) "وافق" else "confirmed")
+            ui.ready("S01E03", 65000)
+            capture("start", "01:05")
             ui.choices(if (ar) "خيارات العرض" else "Playback options",
                 if (ar) listOf("الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت") else listOf("Size", "Position", "Brightness", "Font", "Delay"),
                 2, listOf("46‰", "9%", "65%", "Cairo", "0 ms"))

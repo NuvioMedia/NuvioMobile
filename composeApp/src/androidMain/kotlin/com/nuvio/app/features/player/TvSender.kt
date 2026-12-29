@@ -92,6 +92,10 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
     val manager = remember { context.getSystemService(NsdManager::class.java) }
     val pending = remember(peer) { CompletableDeferred<Boolean>() }
     val profile = remember(server) { ProfileRepository.activeProfileId }
+    val identity = remember(profile) { TvIdentity(context.applicationContext, "sender.$profile") }
+    var canRemember by remember(peer) { mutableStateOf(false) }
+    var remembered by remember(peer) { mutableStateOf(false) }
+    var forgotten by remember { mutableStateOf(false) }
     val pairing = remember(peer) { TvPairing() }
     val phone = remember(peer) { Socket() }
     val destination = peer
@@ -133,6 +137,9 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             }
         }
         TextButton(onClick = { problem = false; scan++ }) { Text(tr("إعادة البحث", "Scan again")) }
+        TextButton(onClick = { identity.forget(); forgotten = true }, enabled = !forgotten) {
+            Text(if (forgotten) tr("تم نسيان التلفزيون", "TV forgotten") else tr("نسيان التلفزيون المحفوظ", "Forget saved TV"))
+        }
         return
     }
     DisposableEffect(phone) {
@@ -159,18 +166,29 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             } else requireNotNull(info.host)
             require(address.isTvLanAddress() && info.port in 1024..65535)
             withContext(Dispatchers.IO) {
+                val keys = if (modern && info.attributes.containsKey("remember")) identity.keys() else null
                 phone.connect(InetSocketAddress(address, info.port), 5000)
                 phone.soTimeout = 6000
                 val input = DataInputStream(phone.getInputStream().buffered())
                 val output = DataOutputStream(phone.getOutputStream().buffered())
-                output.writeUTF(if (modern) ReceiverControlsHello else ReceiverHello)
+                output.writeUTF(if (keys != null) RememberHello else if (modern) ReceiverControlsHello else ReceiverHello)
                 output.flush()
-                val pin = input.readUTF()
+                val verified = keys?.let { identifyTvPeer(it, false, input, output, identity::known) }
+                val pin = verified?.code ?: input.readUTF()
                 require(pin.matches(Regex("[0-9]{6}")))
                 stage = tr("لم يكتمل تأكيد التلفزيون. طابق الرمز ثم اضغط OK بالريموت.",
                     "TV confirmation failed or expired. Match the code and press OK on the remote.")
                 phone.soTimeout = 50000
-                withContext(Dispatchers.Main) { code = pin }
+                withContext(Dispatchers.Main) {
+                    canRemember = verified != null
+                    code = pin
+                    if (verified?.remembered == true) {
+                        remembered = true
+                        pairing.confirmLocal()
+                        localConfirmed = true
+                        pending.complete(true)
+                    }
+                }
                 // Read the TV acknowledgement immediately. A refusal or timeout must not
                 // leave the tablet waiting for a local tap on an already closed connection.
                 pairing.readRemote(input)
@@ -184,6 +202,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                     check(profile == ProfileRepository.activeProfileId)
                     val session = TvSession(context.applicationContext, server, items, phone, profile, modern)
                     session.start(input, output, pairing)
+                    if (verified != null) identity.remember(verified)
                 }
             }
         } catch (error: CancellationException) { throw error }
@@ -196,7 +215,8 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
     }
     Text(destination.serviceName, style = MaterialTheme.typography.titleMedium)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (code.isBlank()) LinearProgressIndicator() else {
+        if (remembered) Text(tr("جارٍ الاتصال بالتلفزيون المحفوظ…", "Connecting to saved TV…"))
+        else if (code.isBlank()) LinearProgressIndicator() else {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
                 Text(code, Modifier.padding(horizontal = 24.dp, vertical = 10.dp), style = MaterialTheme.typography.displaySmall)
             }
@@ -209,7 +229,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             })
             if (!localConfirmed) {
                 Button(modifier = Modifier.fillMaxWidth(), onClick = { pairing.confirmLocal(); localConfirmed = true; pending.complete(true) }) {
-                    Text(tr("الرمز مطابق", "Codes match"))
+                    Text(if (canRemember) tr("تأكيد وحفظ التلفزيون", "Confirm and remember TV") else tr("الرمز مطابق", "Codes match"))
                 }
             }
         }
@@ -395,6 +415,8 @@ private fun TvRemote(session: TvSession) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (page != 0) TextButton(onClick = { page = if (page == 3) 4 else 0 }) { Text(tr("رجوع", "Back")) }
                     if (page == 0) {
+                        if (session.status.startsWith("OK ")) Text(tr("تم الاقتران. اضغط OK بالريموت أو تشغيل هنا.",
+                            "Paired. Press OK on the TV or Play here."), color = MaterialTheme.colorScheme.primary)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             if (session.durationMs > 0) LinearProgressIndicator(
                                 progress = { (session.positionMs.toFloat() / session.durationMs).coerceIn(0f, 1f) },
@@ -436,7 +458,14 @@ private fun TvRemote(session: TvSession) {
                                     control("+", more)
                                 }
                             }
-                            if (page == 0) {
+                            if (session.status.startsWith("OK ")) {
+                                Button(onClick = { session.send(TvCommand.TOGGLE) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(tr("بدء العرض", "Start playback"))
+                                }
+                                if (server.entries.size > 1 && session.modern) {
+                                    OutlinedButton(onClick = { page = 1 }) { Text(tr("الحلقات", "Episodes")) }
+                                }
+                            } else if (page == 0) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                         control("−10s", TvCommand.BACKWARD)

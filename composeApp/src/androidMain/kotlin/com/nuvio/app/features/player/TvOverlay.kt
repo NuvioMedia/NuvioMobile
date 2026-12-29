@@ -113,9 +113,21 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         val footer = when {
             notice.isNotBlank() -> notice
             pairing -> tr("رجوع لإلغاء الاقتران", "Back to cancel pairing")
-            else -> tr("وصّل الجهازين بالشبكة المنزلية نفسها", "Connect both devices to the same home network")
+            else -> tr("نفس الشبكة المنزلية   •   زر القائمة لنسيان الجهاز", "Same home network   •   Menu to forget device")
         }
         label(footer, 82, 600, 1116, 72, 23, if (notice.isBlank()) muted else 0xffffcc88.toInt(), lines = 2)
+    }
+
+    fun ready(title: String, resume: Long) {
+        begin(true)
+        label("NUVIO +", 90, 60, 1100, 56, 32, mint, true, Gravity.CENTER, latin = true)
+        label(tr("تم الاقتران", "Connected"), 90, 162, 1100, 78, 48, white, true, Gravity.CENTER)
+        label(title, 155, 249, 970, 115, 34, muted, true, Gravity.CENTER, lines = 2)
+        box(370, 401, 540, 90, mint, 45)
+        val action = if (resume > 0) tr("للمتابعة من", "Resume at") + " " + tvTime(resume)
+            else tr("لبدء العرض", "Start playback")
+        label("OK    $action", 380, 401, 520, 90, 32, ink, true, Gravity.CENTER)
+        label(tr("رجوع لإنهاء الاتصال", "Back to disconnect"), 120, 554, 1040, 52, 23, muted, align = Gravity.CENTER)
     }
 
     fun choices(title: String, rows: List<String>, selected: Int, values: List<String>? = null) {

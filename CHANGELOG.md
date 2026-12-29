@@ -8,10 +8,12 @@ Newest first.
 
 - شاشة استقبال تعرض اسم التلفزيون وخطوات الاتصال، ورمز اقتران كبير يوضّح متى يلزم التأكيد على جهاز الإرسال.
 - قائمة جانبية على التلفزيون تعرض الاختيار والقيم الحالية. يظهر شريط الوقت أعلى الفيديو عند التقديم والترجيع.
+- انتظار OK بعد الاقتران لبدء العرض. يتذكّر الطرفان آخر جهاز لمدة ٣٠ يومًا من آخر اتصال عند توفر مخزن المفاتيح. تظهر صيغة المصدر ودعم الشاشة لـ Dolby Vision ضمن معلومات التشغيل.
 - زر بث مباشر على بوسترات التنزيلات الجاهزة وبجانب الحلقات والأفلام. لوحة تحكم تعرض التقدّم وتفصل إعدادات الترجمة عن التشغيل.
 
 - TV setup now shows the device name, pairing steps, a large code and confirmation state.
 - Navigate a highlighted TV side menu with current values. A top playback bar shows seek progress.
+- Press OK to start after pairing. Remember the last device for 30 days after use when Android Keystore is available. Playback info distinguishes source format from reported Dolby Vision display support.
 - Cast from downloaded posters and rows. The sender remote separates playback and subtitle controls.
 
 ## Build 31 — Episode casting and pairing feedback

@@ -169,6 +169,8 @@
         "androidMain/kotlin/com/nuvio/app/features/player/TvLanServer.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvSender.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvWire.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/TvTrust.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/TvIdentity.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvReceiverActivity.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvOverlay.kt",
         "androidMain/res/drawable/nuvio_tv_banner.xml",

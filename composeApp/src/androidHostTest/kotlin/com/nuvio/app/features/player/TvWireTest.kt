@@ -30,6 +30,49 @@ class TvWireTest {
 }
 
 class TvSessionTest {
+    @Test fun remembersOnlyMutuallyRecognizedDevicesAndExpires() {
+        val generator = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }
+        val sender = generator.generateKeyPair()
+        val tv = generator.generateKeyPair()
+        fun connect(savedSender: String?, savedTv: String?): Pair<TvPeer, TvPeer> {
+            val address = java.net.InetAddress.getLoopbackAddress()
+            java.net.ServerSocket(0, 1, address).use { server ->
+                val receiver = java.util.concurrent.FutureTask {
+                    server.accept().use { socket ->
+                        socket.soTimeout = 5000
+                        identifyTvPeer(tv, true, DataInputStream(socket.getInputStream()),
+                            DataOutputStream(socket.getOutputStream())) { it == savedSender }
+                    }
+                }
+                kotlin.concurrent.thread(isDaemon = true) { receiver.run() }
+                val remote = java.net.Socket(address, server.localPort).use { socket ->
+                    socket.soTimeout = 5000
+                    identifyTvPeer(sender, false, DataInputStream(socket.getInputStream()),
+                        DataOutputStream(socket.getOutputStream())) { it == savedTv }
+                }
+                return receiver.get() to remote
+            }
+        }
+        val (phone, screen) = connect(null, null)
+        assertEquals(phone.code, screen.code)
+        assertEquals(6, screen.code.length)
+        assertFalse(phone.remembered || screen.remembered)
+        val linked = connect(phone.fingerprint, screen.fingerprint)
+        assertTrue(linked.first.remembered && linked.second.remembered)
+        val forgotten = connect(null, screen.fingerprint)
+        assertFalse(forgotten.first.remembered || forgotten.second.remembered)
+        assertTrue(isRecentTv("tv", 1, "tv", TrustWindowMs))
+        assertFalse(isRecentTv("tv", 1, "tv", TrustWindowMs + 1))
+        assertFalse(isRecentTv("tv", 200, "tv", 100))
+        assertFalse(isRecentTv("tv", 1, "other", 2))
+    }
+
+    @Test fun distinguishDolbyVisionCodecLabelsFromOrdinaryHevc() {
+        assertTrue(tvDolbyVision("dvhe.07.06"))
+        assertTrue(tvDolbyVision("mp4a.40.2, dvh1.08.04"))
+        assertFalse(tvDolbyVision("hvc1.2.4.L153.B0"))
+        assertFalse(tvDolbyVision(null))
+    }
     @Test fun playbackClockHandlesMoviesAndUnknownDuration() {
         assertEquals("01:05", tvTime(65999))
         assertEquals("2:05:07", tvTime(7507000))
