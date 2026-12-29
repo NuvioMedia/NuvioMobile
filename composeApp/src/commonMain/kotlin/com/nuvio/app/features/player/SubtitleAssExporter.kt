@@ -138,12 +138,12 @@ private fun formatAssTimestamp(ms: Long): String {
 
 private fun formatAssCueText(text: String): String {
     var out = text
-        .replace(srtItalicOpen, "{\\i1}")
-        .replace(srtItalicClose, "{\\i0}")
-        .replace(srtBoldOpen, "{\\b1}")
-        .replace(srtBoldClose, "{\\b0}")
-        .replace(srtUnderlineOpen, "{\\u1}")
-        .replace(srtUnderlineClose, "{\\u0}")
+        .replace(srtItalicOpen) { "{\\i1}" }
+        .replace(srtItalicClose) { "{\\i0}" }
+        .replace(srtBoldOpen) { "{\\b1}" }
+        .replace(srtBoldClose) { "{\\b0}" }
+        .replace(srtUnderlineOpen) { "{\\u1}" }
+        .replace(srtUnderlineClose) { "{\\u0}" }
         .replace(srtOtherTag, "")
     val lines = out.lines().mapNotNull { line ->
         val trimmed = line.trim()
