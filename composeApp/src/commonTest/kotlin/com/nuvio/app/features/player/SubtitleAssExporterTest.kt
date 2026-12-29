@@ -48,9 +48,9 @@ class SubtitleAssExporterTest {
         assertTrue("&H00808080" in ass || "&H007F7F7F" in ass)
         // Bold flag -1
         assertTrue(",-1,0,0,0," in ass)
-        // ASS timing 0:01:02.34 .. 0:01:05.78 and italic override
+        // ASS timing 0:01:02.34 .. 0:01:05.78 and RTL Arabic cue
         assertTrue("Dialogue: 0,0:01:02.34,0:01:05.78,Default,,0,0,0,," in ass)
-        assertTrue("{\\i1}مرحباً{\\i0}" in ass)
+        assertTrue("مرحباً بالعالم" in ass)
         assertTrue("\u202B" in ass)
         // SDH cue stripped
         assertFalse("MUSIC PLAYING" in ass)
@@ -62,12 +62,13 @@ class SubtitleAssExporterTest {
             appearance = SubtitleAppearance(fontId = "custom-1234"),
         )
         val ass = buildStyledAssSubtitle(
-            cues = listOf(SubtitleSyncCue(0L, 1500L, "Hello")),
+            cues = listOf(SubtitleSyncCue(0L, 1500L, "<i>Hello</i>")),
             style = style,
             fontNameOverride = "Cairo",
         )
         assertTrue(",Cairo," in ass)
         assertTrue(",3,4,0,2," in ass)
         assertTrue("Dialogue: 0,0:00:00.00,0:00:01.50," in ass)
+        assertTrue("{\\i1}Hello{\\i0}" in ass)
     }
 }
