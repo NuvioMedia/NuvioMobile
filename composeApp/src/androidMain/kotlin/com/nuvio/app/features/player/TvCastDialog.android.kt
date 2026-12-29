@@ -80,7 +80,7 @@ internal actual fun rememberTvCastOpener(): ((List<DownloadItem>) -> Unit)? {
     return { items ->
         val playable = items.filter { it.isPlayable }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
         val live = TvSession.current
-        if (live != null) live.expanded = true
+        if (live != null) live.replace(playable)
         else if (playable.isNotEmpty()) activeItems = playable
     }
 }

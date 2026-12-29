@@ -9,6 +9,8 @@ import java.net.URLEncoder
 internal const val ReceiverServiceType = "_nuvioplus._tcp."
 internal const val ReceiverHello = "NuvioTV/1"
 internal const val ReceiverControlsHello = "NuvioTV/2"
+internal const val QueueHello = "NuvioTV/4"
+internal const val QueuePinHello = "NuvioTV/4-pin"
 internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress
@@ -26,19 +28,33 @@ internal class TvPairing {
         synchronized(this) { remote = true }
     }
 
-    fun start(queue: TvQueue, output: DataOutputStream) {
+    fun start(queue: TvQueue, output: DataOutputStream, extended: Boolean = false) {
         synchronized(this) {
             check(local && remote && !sent)
             sent = true
         }
-        queue.write(output)
+        queue.write(output, extended)
         TvAction(TvCommand.POLL).write(output)
         output.flush()
     }
 }
 
 internal data class TvEpisode(val id: String, val title: String, val video: String, val subtitle: String, val resume: Long = 0)
-internal data class TvQueue(val port: Int, val token: String, val episodes: List<TvEpisode>) {
+internal data class TvAudioPreference(
+    val languages: List<String> = emptyList(),
+    val original: Boolean = false,
+    val track: String = "",
+    val language: String = "",
+) {
+    init {
+        require(languages.size <= 12 && languages.all { it.length <= 32 })
+        require(track.length <= 160 && language.length <= 32)
+    }
+}
+
+internal data class TvQueue(val port: Int, val token: String, val episodes: List<TvEpisode>,
+    val audio: TvAudioPreference = TvAudioPreference(), val accent: Int = -1,
+) {
     init {
         require(port in 1024..65535 && token.matches(Regex("[A-Za-z0-9]{12,64}")))
         require(episodes.size in 1..ReceiverLimit)
@@ -58,7 +74,7 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
         return "http://${peer.hostAddress}:$port/$token/" + URLEncoder.encode(name, "UTF-8").replace("+", "%20")
     }
 
-    fun write(output: DataOutputStream) {
+    fun write(output: DataOutputStream, extended: Boolean = false) {
         output.writeInt(port)
         output.writeUTF(token)
         output.writeInt(episodes.size)
@@ -69,17 +85,30 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
             output.writeUTF(item.subtitle)
             output.writeLong(item.resume)
         }
+        if (extended) {
+            output.writeInt(audio.languages.size)
+            audio.languages.forEach { output.writeUTF(it) }
+            output.writeBoolean(audio.original)
+            output.writeUTF(audio.track)
+            output.writeUTF(audio.language)
+            output.writeInt(accent)
+        }
         output.flush()
     }
 
     companion object {
-        fun read(input: DataInputStream): TvQueue {
+        fun read(input: DataInputStream, extended: Boolean = false): TvQueue {
             val port = input.readInt()
             val token = input.readUTF()
             val count = input.readInt()
             require(count in 1..ReceiverLimit)
             fun field(limit: Int) = input.readUTF().also { require(it.length <= limit) }
-            return TvQueue(port, token, List(count) { TvEpisode(field(256), field(512), field(256), field(256), input.readLong()) })
+            val episodes = List(count) { TvEpisode(field(256), field(512), field(256), field(256), input.readLong()) }
+            if (!extended) return TvQueue(port, token, episodes)
+            val n = input.readInt()
+            require(n in 0..12)
+            val audio = TvAudioPreference(List(n) { field(32) }, input.readBoolean(), field(160), field(32))
+            return TvQueue(port, token, episodes, audio, input.readInt())
         }
     }
 }
@@ -87,7 +116,7 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
 internal enum class TvCommand {
     POLL, TOGGLE, BACKWARD, FORWARD, NEXT, PREVIOUS, BIGGER, SMALLER, HIGHER, LOWER, LIGHTER, DIMMER,
     FONT, CAPTIONS, LATER, EARLIER, RESET, INFO, RETRY, STOP, EPISODE, AUDIO, CUSTOM_FONT,
-    THICKER, THINNER, BOX, SHADOW
+    THICKER, THINNER, BOX, SHADOW, REPLACE
 }
 
 internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: Int = 65, val font: Int = 0,
@@ -174,3 +203,34 @@ internal fun tvTime(ms: Long): String {
 internal fun tvDolbyVision(codecs: String?): Boolean = codecs.orEmpty().split(',').any {
     it.trim().substringBefore('.').lowercase() in setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
 }
+
+internal data class TvSound(val language: String, val label: String, val primary: Boolean, val alternate: Boolean, val dubbed: Boolean = false)
+
+internal fun TvAudioPreference.choose(tracks: List<TvSound>): Int? {
+    fun match(test: (TvSound) -> Boolean) = tracks.indexOfFirst(test).takeIf { it >= 0 }
+    fun languageMatch(code: String, candidate: TvSound) = code.isNotBlank() &&
+        code.substringBefore('-').equals(candidate.language.substringBefore('-'), true)
+    if (track.isNotBlank()) match { it.label.equals(track, true) && (language.isBlank() || languageMatch(language, it)) }?.let { return it }
+    match { !it.alternate && languageMatch(language, it) }?.let { return it }
+    if (original) {
+        match { !it.alternate && !it.dubbed && Regex("""(?i)\boriginal\b|الأصلي""").containsMatchIn(it.label) }?.let { return it }
+        match { !it.alternate && !it.dubbed && it.primary }?.let { return it }
+    }
+    for (target in languages) {
+        match { !it.alternate && languageMatch(target, it) && it.primary }?.let { return it }
+        match { !it.alternate && languageMatch(target, it) }?.let { return it }
+    }
+    return null
+}
+
+internal fun tvSeekTarget(position: Long, duration: Long, right: Boolean, repeats: Int): Long {
+    val amount = when {
+        repeats >= 15 -> 60000L
+        repeats >= 5 -> 30000L
+        else -> 10000L
+    }
+    return (position + if (right) amount else -amount).coerceIn(0L, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+}
+
+internal fun tvIsolate(value: String): String =
+    "\u2068" + value.filterNot { it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' || it.isISOControl() } + "\u2069"

@@ -2,6 +2,9 @@ package com.nuvio.app.features.player
 
 import android.content.Context
 import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.nuvio.app.core.ui.ThemeColors
+import kotlin.math.roundToInt
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -11,40 +14,61 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 
-/** A 16:9 design surface, scaled independently of Android TV's logical density.
- * Only the controls are scaled. The video SurfaceView and captions are siblings. */
+/** Measure in the current TV viewport. Never scale a pre-rasterized/clipped view hierarchy. */
 internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayout(context) {
     private val stage = FrameLayout(context)
-    private val mint = 0xff76efcc.toInt()
-    private val ink = 0xff071722.toInt()
-    private val muted = 0xffbdcdda.toInt()
+    private val palette = ThemeColors.White
+    private var accent = palette.secondary.toArgb()
+    private var ink = palette.onSecondary.toArgb()
+    private val muted = 0xffc0c0c0.toInt()
     private val white = Color.WHITE
+    private val regular = uiFont("regular", Typeface.DEFAULT)
+    private val boldFace = uiFont("bold", Typeface.DEFAULT_BOLD)
+    private fun uiFont(weight: String, fallback: Typeface): Typeface = runCatching {
+        Typeface.createFromAsset(context.assets, "composeResources/nuvio.composeapp.generated.resources/font/jetbrains_sans_$weight.ttf")
+    }.getOrDefault(fallback)
     private fun tr(a: String, e: String) = if (ar) a else e
+    private data class Bounds(val x: Int, val y: Int, val w: Int, val h: Int, val size: Int, val radius: Int)
 
-    init {
-        addView(stage, LayoutParams(1280, 720, Gravity.CENTER))
-        stage.layoutDirection = if (ar) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
+    fun accent(color: Int) {
+        accent = color or Color.BLACK
+        if (Color.luminance(accent) < 0.1f) accent = palette.secondary.toArgb()
+        ink = if (Color.luminance(accent) > 0.18f) Color.BLACK else Color.WHITE
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        val scale = minOf(w / 1280f, h / 720f)
-        stage.scaleX = scale
-        stage.scaleY = scale
+    init {
+        addView(stage, LayoutParams(-1, -1))
+        stage.layoutDirection = LAYOUT_DIRECTION_LTR
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val unit = minOf(w / 1280f, h / 720f)
+        for (i in 0 until stage.childCount) {
+            val view = stage.getChildAt(i)
+            val bounds = view.tag as Bounds
+            val params = view.layoutParams as LayoutParams
+            params.leftMargin = ((w - 1280 * unit) / 2 + bounds.x * unit).roundToInt()
+            params.topMargin = ((h - 720 * unit) / 2 + bounds.y * unit).roundToInt()
+            params.width = (bounds.w * unit).roundToInt().coerceAtLeast(1)
+            params.height = (bounds.h * unit).roundToInt().coerceAtLeast(1)
+            if (view is TextView) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, bounds.size * unit)
+            if (bounds.radius >= 0) (view.background as? GradientDrawable)?.cornerRadius = bounds.radius * unit
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun begin(idle: Boolean) {
         stage.removeAllViews()
         visibility = VISIBLE
         background = if (idle) GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xff103844.toInt(), 0xff081624.toInt(), 0xff111327.toInt())) else null
+            intArrayOf(palette.backgroundCard.toArgb(), palette.background.toArgb(), Color.BLACK)) else null
     }
 
-    private fun place(view: View, x: Int, y: Int, w: Int, h: Int) {
-        stage.addView(view, LayoutParams(w, h, Gravity.START or Gravity.TOP).apply {
-            marginStart = x
-            topMargin = y
-        })
+    private fun place(view: View, x: Int, y: Int, w: Int, h: Int, size: Int = 0, radius: Int = -1) {
+        view.tag = Bounds(if (ar) 1280 - x - w else x, y, w, h, size, radius)
+        stage.addView(view, LayoutParams(w, h, Gravity.START or Gravity.TOP))
     }
 
     private fun box(x: Int, y: Int, w: Int, h: Int, color: Int, radius: Int = 18, border: Int = 0) {
@@ -54,7 +78,7 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             setColor(color)
             if (border != 0) setStroke(2, border)
         }
-        place(tile, x, y, w, h)
+        place(tile, x, y, w, h, radius = radius)
     }
 
     private fun label(text: String, x: Int, y: Int, w: Int, h: Int, size: Int, color: Int = white,
@@ -62,7 +86,8 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         val field = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, size.toFloat())
             setTextColor(color)
-            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            layoutDirection = if (ar) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
+            typeface = if (bold) boldFace else regular
             gravity = Gravity.CENTER_VERTICAL or align
             // Anchor Latin names and clocks to the same edge as the adjacent Arabic labels.
             textAlignment = when (align) {
@@ -70,18 +95,18 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
                 Gravity.END -> TEXT_ALIGNMENT_VIEW_END
                 else -> TEXT_ALIGNMENT_CENTER
             }
-            textDirection = if (latin) TEXT_DIRECTION_LTR else TEXT_DIRECTION_FIRST_STRONG
+            textDirection = if (latin) TEXT_DIRECTION_LTR else if (ar) TEXT_DIRECTION_FIRST_STRONG_RTL else TEXT_DIRECTION_FIRST_STRONG_LTR
             includeFontPadding = false
             maxLines = lines
             ellipsize = TextUtils.TruncateAt.END
             this.text = text
         }
-        place(field, x, y, w, h)
+        place(field, x, y, w, h, size = size)
     }
 
     fun lobby(device: String, code: String? = null, confirmed: Boolean = false, notice: String = "") {
         begin(true)
-        label("NUVIO +", 82, 48, 270, 50, 32, mint, true, latin = true)
+        label("Nuvio Plus", 82, 48, 270, 50, 32, accent, true, latin = true)
         label("Google TV", 878, 48, 320, 50, 23, muted, align = Gravity.END, latin = true)
         box(82, 119, 1116, 2, 0x35ffffff)
         val pairing = code != null
@@ -97,21 +122,21 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             else -> tr("اختر هذا التلفزيون من تنزيلات Nuvio Plus على الجوال أو التابلت.", "Choose this TV in Nuvio Plus Downloads on your phone or tablet.")
         }
         label(lead, 82, 282, 530, 142, 29, muted, lines = 3)
-        label(tr("اسم التلفزيون", "TV name"), 82, 475, 530, 38, 21, mint, true)
+        label(tr("اسم التلفزيون", "TV name"), 82, 475, 530, 38, 21, accent, true)
         label(device, 82, 515, 536, 52, 29, white, true)
-        box(670, 182, 528, 380, 0xc0142939.toInt(), 32, 0x3549dfc6)
+        box(670, 182, 528, 380, palette.backgroundElevated.toArgb(), 32, 0x29ffffff)
         if (code != null) {
             label(tr("رمز الاقتران", "Pairing code"), 698, 222, 472, 54, 26, muted, align = Gravity.CENTER)
             label(code, 688, 282, 492, 136, 108, white, true, Gravity.CENTER, latin = true)
-            box(726, 447, 416, 68, mint, 34)
-            label(if (confirmed) tr("بانتظار جهاز الإرسال", "Waiting for sender") else tr("OK   للموافقة", "OK   Confirm"),
+            box(726, 447, 416, 68, accent, 34)
+            label(if (confirmed) tr("بانتظار جهاز الإرسال", "Waiting for sender") else tr("موافقة    " + tvIsolate("OK"), "OK   Confirm"),
                 730, 447, 408, 68, 27, ink, true, Gravity.CENTER)
         } else {
             val steps = if (ar) listOf("افتح التنزيلات", "اختر عرض على Google TV", "طابق الرمز على الجهازين")
                 else listOf("Open Downloads", "Select Watch on Google TV", "Match both codes")
             steps.forEachIndexed { i, name ->
                 val top = 232 + i * 105
-                box(702, top, 55, 55, mint, 28)
+                box(702, top, 55, 55, accent, 28)
                 label((i + 1).toString(), 702, top, 55, 55, 26, ink, true, Gravity.CENTER)
                 label(name, 779, top - 10, 395, 75, 26, white, true, lines = 2)
             }
@@ -126,54 +151,106 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
 
     fun ready(title: String, resume: Long) {
         begin(true)
-        label("NUVIO +", 90, 60, 1100, 56, 32, mint, true, Gravity.CENTER, latin = true)
+        label("Nuvio Plus", 90, 60, 1100, 56, 32, accent, true, Gravity.CENTER, latin = true)
         label(tr("تم الاقتران", "Connected"), 90, 162, 1100, 78, 48, white, true, Gravity.CENTER)
         label(title, 155, 249, 970, 115, 34, muted, true, Gravity.CENTER, lines = 2)
-        box(370, 401, 540, 90, mint, 45)
-        val action = if (resume > 0) tr("للمتابعة من", "Resume at") + " " + tvTime(resume)
+        box(370, 401, 540, 90, accent, 45)
+        val action = if (resume > 0) tr("للمتابعة من", "Resume at") + " " + tvIsolate(tvTime(resume))
             else tr("لبدء العرض", "Start playback")
-        label("OK    $action", 380, 401, 520, 90, 32, ink, true, Gravity.CENTER)
+        label(tvIsolate("OK") + "    " + tvIsolate(action), 380, 401, 520, 90, 32, ink, true, Gravity.CENTER)
         label(tr("رجوع لإنهاء الاتصال", "Back to disconnect"), 120, 554, 1040, 52, 23, muted, align = Gravity.CENTER)
     }
 
     fun choices(title: String, rows: List<String>, selected: Int, values: List<String>? = null) {
         begin(false)
         val first = (selected - 2).coerceIn(0, maxOf(rows.size - 5, 0))
-        box(64, 48, 552, 496, 0xf30b1926.toInt(), 24, 0x3649dfc6)
+        box(64, 48, 552, 496, 0xf5141414.toInt(), 24, 0x30ffffff)
         label(title, 96, 67, 355, 56, 29, white, true)
-        label("${selected + 1} / ${rows.size}", 455, 67, 128, 56, 22, mint, align = Gravity.END, latin = true)
+        if (rows.size > 5) {
+            box(603, 137, 4, 330, 0x40ffffff, 2)
+            box(603, 137 + first * 330 / rows.size, 4, maxOf(10, 1650 / rows.size), accent, 2)
+        }
         for (index in first until minOf(first + 5, rows.size)) {
             val top = 136 + (index - first) * 68
             val active = selected == index
-            if (active) box(82, top, 516, 62, mint, 14)
+            if (active) box(82, top, 516, 62, accent, 14)
             label(rows[index], 101, top, if (values == null) 478 else 248, 62, if (values == null) 22 else 24,
                 if (active) ink else white, active, lines = if (values == null) 2 else 1)
             if (values != null) label(values[index], 350, top, 228, 62, 22, if (active) ink else muted, active, Gravity.END)
         }
-        val hint = if (values == null) tr("OK اختيار     •     رجوع للإغلاق", "OK Select     •     Back to close")
-            else tr("◀ ▶ تعديل     •     OK اختيار     •     رجوع", "◀ ▶ Adjust    •    OK Select    •    Back")
+        val hint = if (values == null) tr("موافق للاختيار    •    رجوع للقائمة", "OK Select     •     Back")
+            else tr("يمين ويسار للتعديل    •    رجوع للإغلاق", "◀ ▶ Adjust    •    Back to close")
         label(hint, 96, 479, 490, 50, 20, muted)
     }
 
     fun banner(message: String) {
         begin(false)
         val height = 42 + (message.count { it == '\n' } + 2).coerceAtMost(5) * 37
-        box(65, 43, 1150, height, 0xeb091724.toInt())
+        box(65, 43, 1150, height, 0xef171717.toInt())
         label(message, 92, 48, 1096, height - 10, 24, white, lines = 5)
     }
 
-    fun playback(title: String, state: String, position: Long, duration: Long) {
+    fun details(rows: List<Pair<String, String>>) {
         begin(false)
-        box(65, 43, 1150, 158, 0xed091724.toInt())
-        label(title, 96, 55, 840, 51, 29, white, true)
-        label(state, 944, 55, 241, 51, 24, mint, true, Gravity.END)
-        box(96, 116, 1088, 6, 0x55ffffff)
-        if (duration > 0) {
-            val filled = (1088 * position.coerceIn(0, duration) / duration).toInt()
-            if (filled > 0) box(if (ar) 1184 - filled else 96, 116, filled, 6, mint)
+        box(106, 62, 1068, 576, 0xf5151515.toInt(), 28, 0x30ffffff)
+        label(tr("معلومات التشغيل", "Playback details"), 146, 84, 700, 58, 32, white, true)
+        rows.take(7).forEachIndexed { index, pair ->
+            val y = 158 + index * 57
+            box(146, y, 986, 1, 0x22ffffff, 0)
+            label(pair.first, 146, y, 280, 56, 22, muted)
+            label(pair.second, 430, y, 702, 56, 22, white, true, Gravity.END)
         }
-        label("${tvTime(position)}  /  ${tvTime(duration)}", 96, 132, 330, 50, 23, white, latin = true)
-        label(tr("OK تشغيل وإيقاف     •     ▲ خيارات     •     ▼ معلومات", "OK Play / pause     •     ▲ Options     •     ▼ Info"),
-            427, 132, 757, 50, 22, muted, align = Gravity.END)
+        label(tr("دعم الشاشة لا يؤكد وضع الصورة الحالي. اضغط رجوع للإغلاق.", "Display support does not confirm active HDR. Back to close."),
+            146, 570, 980, 46, 20, muted)
+    }
+
+    fun playback(title: String, state: String, position: Long, duration: Long,
+        paused: Boolean = false, preview: Long? = null, focused: Int = -1, hasEpisodes: Boolean = true) {
+        begin(false)
+        fun shade(y: Int, h: Int, direction: GradientDrawable.Orientation) {
+            val scrim = View(context)
+            scrim.background = GradientDrawable(direction, intArrayOf(0xf5000000.toInt(), 0xe5000000.toInt(), 0xcc000000.toInt(), 0xb8000000.toInt(), Color.TRANSPARENT))
+            place(scrim, 0, y, 1280, h)
+        }
+        shade(0, 212, GradientDrawable.Orientation.TOP_BOTTOM)
+        shade(390, 330, GradientDrawable.Orientation.BOTTOM_TOP)
+        label("Nuvio Plus", 72, 37, 330, 38, 21, accent, true, latin = true)
+        label(title, 72, 78, 880, 62, 34, white, true)
+        label(state, 962, 79, 246, 60, 23, muted, align = Gravity.END)
+        if (preview != null || paused) {
+            val text = if (preview != null) tvTime(preview) else "▶"
+            box(542, 313, 196, 88, 0xbe171717.toInt(), 44, 0x44ffffff)
+            label(text, 542, 313, 196, 88, 32, white, true, Gravity.CENTER, latin = true)
+        }
+        val time = preview ?: position
+        label(tvTime(time), if (ar) 1010 else 72, 472, 198, 46, 24, white, true,
+            if (ar) Gravity.END else Gravity.START, latin = true)
+        val remaining = if (duration > 0) "−" + tvTime((duration - time).coerceAtLeast(0)) else "–:––"
+        label(remaining, if (ar) 72 else 1010, 472, 198, 46, 24, white, true,
+            if (ar) Gravity.START else Gravity.END, latin = true)
+        val hint = when {
+            preview != null -> tr("موافق للانتقال   •   رجوع للإلغاء", "OK to seek   •   Back to cancel")
+            focused >= 0 -> tr("موافق للاختيار   •   أعلى للوقت", "OK to select   •   Up for timeline")
+            else -> tr("يمين ويسار للتنقل   •   أسفل للخيارات", "Left / right to seek   •   Down for controls")
+        }
+        label(hint, 290, 472, 700, 46, 22, white, align = Gravity.CENTER)
+        box(75, 534, 1130, 7, 0x55ffffff, 4)
+        if (duration > 0) {
+            val filled = (1130.0 * time.coerceIn(0, duration) / duration).roundToInt()
+            if (filled > 0) box(if (ar) 1205 - filled else 75, 534, filled, 7, accent, 4)
+            // place() mirrors Arabic controls. Map the physical seek position back to logical coordinates.
+            val thumbLeft = 75 + filled - 10
+            box(if (ar) 1280 - thumbLeft - 21 else thumbLeft, 527, 21, 21, accent, 11)
+        }
+        val actions = listOf(if (paused) tr("تشغيل", "Play") else tr("إيقاف مؤقت", "Pause"),
+            tr("الترجمة", "Subtitles"), tr("الصوت", "Audio"), tr("المعلومات", "Info"),
+            tr("الحلقات", "Episodes")).take(if (hasEpisodes) 5 else 4)
+        val step = 1140 / actions.size
+        actions.forEachIndexed { index, name ->
+            val x = 75 + index * step
+            val active = index == focused
+            box(x, 585, step - 12, 66, if (active) accent else 0xcb252525.toInt(), 33)
+            label(name, x, 585, step - 12, 66, 23, if (active) ink else white, true, Gravity.CENTER)
+        }
     }
 }

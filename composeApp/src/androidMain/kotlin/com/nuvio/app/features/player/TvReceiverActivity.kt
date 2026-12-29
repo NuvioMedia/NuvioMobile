@@ -13,6 +13,8 @@ import android.widget.TextView
 import androidx.media3.common.*
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
@@ -61,6 +63,20 @@ class TvReceiverActivity : Activity() {
     private val identity by lazy { TvIdentity(applicationContext, "receiver") }
     private var keys: java.security.KeyPair? = null
     private var decoderName: String? = null
+    @Volatile private var decoderMime: String? = null
+    private var appliedAudio = false
+    private var manualAudio: TvAudioPreference? = null
+    private var seekPreview: Long? = null
+    private var hud = false
+    private var rail = false
+    private var railIndex = 0
+    private var infoVisible = false
+    private var returnMenu = -1
+    private val noto by lazy { runCatching { Typeface.createFromAsset(assets, "fonts/NotoSansArabic.ttf") }.getOrDefault(Typeface.SANS_SERIF) }
+    private val notoBold by lazy {
+        if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(noto, 700, false)
+        else Typeface.create(noto, Typeface.BOLD)
+    }
     private var waitingForPlay = false
     private var device = "Nuvio • ${android.os.Build.MODEL.take(30)}"
 
@@ -95,28 +111,80 @@ class TvReceiverActivity : Activity() {
             menu = -1
             picker = null
         }
+        hud = false
+        rail = false
+        infoVisible = false
+        seekPreview = null
         panel.banner(message)
         if (!permanent) hide = scope.launch { delay(4000); panel.visibility = View.GONE }
     }
 
     private fun transport() {
-        if (picker != null || menu >= 0) return
+        if (picker != null || menu >= 0 || infoVisible || waitingForPlay) return
         val exo = player ?: return
         val title = queue?.episodes?.getOrNull(episode)?.title ?: return
         hide?.cancel()
+        hud = true
         hide = scope.launch {
-            repeat(8) {
+            var elapsed = 0
+            while (isActive && hud) {
                 val state = when {
+                    seekPreview != null -> tr("اختيار الموضع", "Seek")
                     exo.playerError != null -> tr("تعذّر التشغيل", "Playback error")
                     exo.playbackState == Player.STATE_BUFFERING -> tr("جارٍ التحميل", "Buffering")
                     exo.isPlaying -> tr("قيد التشغيل", "Playing")
                     else -> tr("متوقف مؤقتًا", "Paused")
                 }
-                panel.playback(title, state, exo.currentPosition, exo.duration)
-                delay(500)
+                panel.playback(title, state, exo.currentPosition, exo.duration,
+                    !exo.playWhenReady, seekPreview, if (rail) railIndex else -1, (queue?.episodes?.size ?: 0) > 1)
+                delay(1000)
+                if (++elapsed >= 4 && exo.isPlaying && !rail && seekPreview == null) break
+                if (elapsed >= 15 && !rail && seekPreview == null) break
             }
+            hud = false
             panel.visibility = View.GONE
         }
+    }
+
+    private fun closeTransport() {
+        hide?.cancel()
+        seekPreview = null
+        hud = false
+        rail = false
+        panel.visibility = View.GONE
+    }
+
+    private fun openControls(index: Int) {
+        rail = true
+        railIndex = index
+        transport()
+    }
+
+    private fun operateControls(key: Int, ok: Boolean): Boolean {
+        val count = if ((queue?.episodes?.size ?: 0) > 1) 5 else 4
+        when {
+            key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_DPAD_UP -> rail = false
+            key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val step = if ((key == KeyEvent.KEYCODE_DPAD_RIGHT) != arabic) 1 else -1
+                railIndex = (railIndex + step + count) % count
+            }
+            ok -> {
+                rail = false
+                hud = false
+                hide?.cancel()
+                when (railIndex) {
+                    0 -> command(TvCommand.TOGGLE)
+                    1 -> { menu = 0; displayMenu() }
+                    2 -> command(TvCommand.AUDIO)
+                    3 -> command(TvCommand.INFO)
+                    4 -> command(TvCommand.EPISODE)
+                }
+                return true
+            }
+            else -> return false
+        }
+        transport()
+        return true
     }
 
     override fun onStart() {
@@ -178,6 +246,7 @@ class TvReceiverActivity : Activity() {
             it.serviceName = "Nuvio • ${android.os.Build.MODEL.take(30)}"
             it.serviceType = ReceiverServiceType
             it.setAttribute("controls", "2")
+            it.setAttribute("queue4", "1")
             if (keys != null) it.setAttribute("remember", "1")
             it.port = port
         }, NsdManager.PROTOCOL_DNS_SD, callback)
@@ -187,12 +256,14 @@ class TvReceiverActivity : Activity() {
         val input = DataInputStream(socket.getInputStream().buffered())
         val output = DataOutputStream(socket.getOutputStream().buffered())
         var modern = false
+        var extended = false
         var peerProof: TvPeer? = null
         val code = withContext(Dispatchers.IO) {
             socket.soTimeout = 5000
             val hello = input.readUTF()
-            modern = hello == ReceiverControlsHello || hello == RememberHello
-            if (hello == RememberHello) {
+            extended = hello == QueueHello || hello == QueuePinHello
+            modern = extended || hello == ReceiverControlsHello || hello == RememberHello
+            if (hello == RememberHello || hello == QueueHello) {
                 val peer = identifyTvPeer(requireNotNull(keys), true, input, output, identity::known)
                 peerProof = peer
                 return@withContext peer.code
@@ -219,12 +290,23 @@ class TvReceiverActivity : Activity() {
             socket.soTimeout = 45000
             output.writeBoolean(true)
             output.flush()
-            TvQueue.read(input)
+            TvQueue.read(input, extended)
         }
         peerProof?.let { identity.remember(it) }
         queue = list
+        panel.accent(list.accent)
         waitingForPlay = modern
-        player = ExoPlayer.Builder(this)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory {
+                val delegate = super.getCodecAdapterFactory()
+                return MediaCodecAdapter.Factory { config ->
+                    val adapter = delegate.createAdapter(config)
+                    if (config.codecInfo.mimeType.startsWith("video/")) decoderMime = config.codecInfo.mimeType
+                    adapter
+                }
+            }
+        }.setEnableDecoderFallback(true)
+        player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client)))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .build().apply {
@@ -238,11 +320,21 @@ class TvReceiverActivity : Activity() {
                     }
                 })
                 addListener(object : Player.Listener {
+                    override fun onTracksChanged(tracks: Tracks) {
+                        if (appliedAudio || waitingForPlay || player == null) return
+                        val choices = audioChoices()
+                        if (choices.isEmpty()) return
+                        appliedAudio = true
+                        val pref = manualAudio ?: queue?.audio ?: return
+                        val index = pref.choose(choices.map { it.sound }) ?: return
+                        val selected = choices[index]
+                        if (!selected.group.isTrackSelected(selected.track)) selectAudio(index, false)
+                    }
                     override fun onVideoSizeChanged(videoSize: VideoSize) = fit()
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY) retries = 0
                         if (playbackState == Player.STATE_ENDED) {
-                            if (episode < list.episodes.lastIndex) play(episode + 1)
+                            if (episode < (queue?.episodes?.lastIndex ?: 0)) play(episode + 1)
                             else show(tr("انتهى العرض · رجوع لإنهاء الجلسة", "Finished · Back to disconnect"), true)
                         }
                     }
@@ -263,11 +355,19 @@ class TvReceiverActivity : Activity() {
                 val action = withContext(Dispatchers.IO) { TvAction.read(input) }
                 when (action.type) {
                     TvCommand.STOP -> return
+                    TvCommand.REPLACE -> {
+                        require(extended)
+                        val replacement = withContext(Dispatchers.IO) { TvQueue.read(input, true) }
+                        queue = replacement
+                        panel.accent(replacement.accent)
+                        manualAudio = null
+                        play(0)
+                    }
                     TvCommand.POLL -> Unit
                     TvCommand.AUDIO -> if (modern && action.episode == episode) selectAudio(action.index)
                     TvCommand.EPISODE -> if (modern && action.episode == episode && action.index != episode) {
                         if (waitingForPlay) {
-                            list.episodes.getOrNull(action.index)?.let {
+                            queue?.episodes?.getOrNull(action.index)?.let {
                                 episode = action.index
                                 panel.ready(it.title, it.resume)
                             }
@@ -315,6 +415,13 @@ class TvReceiverActivity : Activity() {
         subtitleJob?.cancel()
         retries = 0
         episode = index
+        hud = false
+        rail = false
+        railIndex = 0
+        infoVisible = false
+        seekPreview = null
+        returnMenu = -1
+        appliedAudio = true
         picker = null
         menu = -1
         cues = TvCueTimeline(emptyList())
@@ -324,8 +431,11 @@ class TvReceiverActivity : Activity() {
         caption.visibility = View.INVISIBLE
         player?.apply {
             trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_AUDIO).build()
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .setPreferredAudioLanguages(*(manualAudio ?: list.audio).languages.toTypedArray())
+                .build()
             setMediaItem(MediaItem.fromUri(list.url(peer, item.video)), item.resume)
+            appliedAudio = false
             prepare()
             playWhenReady = true
         }
@@ -368,6 +478,8 @@ class TvReceiverActivity : Activity() {
             1 -> Typeface.SERIF
             2 -> Typeface.DEFAULT_BOLD
             3 -> customFont ?: Typeface.DEFAULT
+            4 -> noto
+            5 -> notoBold
             else -> Typeface.SANS_SERIF
         }
         val scale = root.height / 1080f
@@ -376,15 +488,17 @@ class TvReceiverActivity : Activity() {
         caption.setShadowLayer(4f * scale * look.shadow, 0f, 2f * scale * look.shadow, Color.BLACK)
         caption.invalidate()
         val params = caption.layoutParams as FrameLayout.LayoutParams
-        val margin = root.height * look.bottom / 100
+        val margin = root.height * maxOf(look.bottom, if (hud) 36 else 0) / 100
         if (params.bottomMargin != margin) { params.bottomMargin = margin; caption.layoutParams = params }
     }
 
     private fun updateCue() {
         if (waitingForPlay) return
+        if ((caption.layoutParams as FrameLayout.LayoutParams).bottomMargin !=
+            root.height * maxOf(look.bottom, if (hud) 36 else 0) / 100) style()
         val time = (player?.currentPosition ?: return) - offset
         val value = if (!captions) "" else cues.at(time).ifEmpty {
-            if (menu >= 2) "مثال على الترجمة العربية" else ""
+            if (menu >= 0) tr("مثال على الترجمة العربية", "Subtitle preview") else ""
         }
         if (caption.text.toString() != value) {
             caption.textDirection = if (needsArabicDirection(value)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_FIRST_STRONG_LTR
@@ -409,7 +523,7 @@ class TvReceiverActivity : Activity() {
         }.getOrNull()
     }
 
-    private data class AudioChoice(val group: Tracks.Group, val track: Int, val name: String)
+    private data class AudioChoice(val group: Tracks.Group, val track: Int, val name: String, val sound: TvSound)
 
     private fun audioChoices(): List<AudioChoice> = buildList {
         val groups = player?.currentTracks?.groups ?: return@buildList
@@ -418,18 +532,34 @@ class TvReceiverActivity : Activity() {
             for (i in 0 until group.length) {
                 if (!group.isTrackSupported(i)) continue
                 val format = group.getTrackFormat(i)
-                val label = listOfNotNull(format.language, format.label, format.sampleMimeType?.removePrefix("audio/"),
-                    format.channelCount.takeIf { it > 0 }?.let { "${it}ch" }).distinct().joinToString(" · ")
-                val mark = if (group.isTrackSelected(i)) "✓ " else ""
-                add(AudioChoice(group, i, "$mark${size + 1}  $label".take(150)))
+                val language = normalizeLanguageCode(format.language).orEmpty()
+                val flags = format.roleFlags
+                val alternate = flags and (C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO) != 0
+                val sound = TvSound(language, format.label.orEmpty(),
+                    flags and C.ROLE_FLAG_MAIN != 0 || format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0, alternate, flags and C.ROLE_FLAG_DUB != 0)
+                val locale = java.util.Locale.forLanguageTag(language)
+                val name = locale.getDisplayLanguage(resources.configuration.locales[0])
+                    .takeUnless { language.isBlank() || language == "und" || it.isBlank() } ?: tr("مسار", "Track") + " ${size + 1}"
+                val formatName = format.sampleMimeType?.removePrefix("audio/")?.uppercase()?.removePrefix("VND.")
+                val label = listOfNotNull(name, formatName, format.channelCount.takeIf { it > 0 }?.let { "${it} ch" },
+                    format.label?.substringBefore(" / ")?.trim()?.take(38)?.takeIf { it.isNotBlank() && !name.equals(it, true) })
+                    .distinct().joinToString("  ·  ") { tvIsolate(it) }
+                val mark = if (group.isTrackSelected(i)) "✓  " else ""
+                add(AudioChoice(group, i, "$mark$label".take(150), sound))
                 if (size == TvAudioLimit) return@buildList
             }
         }
     }
 
-    private fun selectAudio(index: Int) {
+    private fun selectAudio(index: Int, manual: Boolean = true) {
         val exo = player ?: return
         val selected = audioChoices().getOrNull(index) ?: return
+        appliedAudio = true
+        if (manual) {
+            val sound = selected.sound
+            manualAudio = TvAudioPreference(listOf(sound.language).filter { it.isNotBlank() }, false,
+                sound.label.take(160), sound.language.take(32))
+        }
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setOverrideForType(TrackSelectionOverride(selected.group.mediaTrackGroup, listOf(selected.track))).build()
     }
@@ -461,46 +591,75 @@ class TvReceiverActivity : Activity() {
             video?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"
             else -> video?.sampleMimeType.orEmpty()
         }
-        val seconds = exo.currentPosition / 1000
         val state = if (exo.playerError != null) exo.playerError?.errorCodeName else if (exo.isPlaying) "▶" else "Ⅱ"
-        return "$state  ${episode + 1}/${queue?.episodes?.size}   ${seconds / 60}:${(seconds % 60).toString().padStart(2,'0')}  ·  $subtitleStatus\n" +
-            tr("المصدر", "Source") + "   ${video?.height ?: 0}p $range   ${audio?.sampleMimeType ?: "—"}\n" +
-            "${look.size}‰   ↑${look.bottom}%   ☀ ${look.light}%   ${fontName()}   ${offset}ms\n" +
-            tr("حدود ${look.outline} · خلفية ${look.box} · ظل ${look.shadow}", "Outline ${look.outline} · Box ${look.box} · Shadow ${look.shadow}")
+        val path = when (decoderMime) {
+            MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
+            MimeTypes.VIDEO_H265 -> "HEVC"
+            else -> decoderMime?.removePrefix("video/").orEmpty()
+        }
+        val source = tvIsolate("${video?.height ?: 0}p $range")
+        val audioName = tvIsolate(listOfNotNull(audio?.language, audio?.sampleMimeType?.removePrefix("audio/")).joinToString(" "))
+        val effect = tr("الحدود", "Outline") + "  " + tvIsolate(outlineName()) + "   •   " +
+            tr("الخلفية", "Box") + "  " + tvIsolate("${look.box * 50 * 100 / 255}%") + "   •   " + shadowName()
+        return ("$state  " + tvIsolate(tvTime(exo.currentPosition)) + "   ·   $subtitleStatus\n" +
+            tr("المصدر", "Source") + "  $source   ·   " + tr("المفكّك", "Decoder") + "  " + tvIsolate(path) + "   ·   $audioName\n" +
+            tvIsolate(fontName()) + "   " + tvIsolate("${look.size / 10.0}%   ↑${look.bottom}%   ☀ ${look.light}%   ${offset}ms") + "\n" + effect).take(400)
     }
 
     @Suppress("DEPRECATION")
-    private fun technicalInfo(): String {
-        val exo = player ?: return ""
+    private fun technicalInfo() {
+        val exo = player ?: return
         val format = exo.videoFormat
+        val dv = format?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION || tvDolbyVision(format?.codecs)
         val displayDv = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes
             ?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
-        val fps = format?.frameRate?.takeIf { it > 0 }?.let { "${it} fps" }.orEmpty()
-        val buffered = tvTime(exo.totalBufferedDuration)
-        val capability = if (displayDv) tr("معلن", "reported") else tr("غير معلن", "not reported")
-        return summary().lineSequence().drop(1).firstOrNull().orEmpty() + "\n" +
-            listOfNotNull(format?.codecs?.take(48), fps, decoderName?.take(60)).joinToString("   ·   ") +
-            "\n" + tr("دعم الشاشة لـ Dolby Vision", "Dolby Vision display support") + "   $capability" +
-            "\n" + tr("نقل مباشر   •   المخزون المؤقت", "Direct stream   •   Buffered") + "   $buffered"
+        val fps = format?.frameRate?.takeIf { it > 0 }?.let { "   ${it} fps" }.orEmpty()
+        val source = if (dv) "Dolby Vision" else when (format?.colorInfo?.colorTransfer) {
+            C.COLOR_TRANSFER_ST2084 -> "HDR PQ"
+            C.COLOR_TRANSFER_HLG -> "HLG"
+            else -> format?.sampleMimeType.orEmpty()
+        }
+        val capability = if (displayDv) tr("معلن", "Reported") else tr("غير معلن", "Not reported")
+        val path = when (decoderMime) {
+            MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
+            MimeTypes.VIDEO_H265 -> if (dv) tr("HEVC  •  طبقة الأساس", "HEVC  •  Base layer") else "HEVC"
+            else -> decoderMime ?: "—"
+        }
+        hide?.cancel()
+        infoVisible = true
+        railIndex = 3
+        hud = false
+        panel.details(listOf(
+            tr("المصدر", "Source") to "${format?.width ?: 0} × ${format?.height ?: 0}   $source$fps",
+            tr("الترميز", "Codec") to (format?.codecs ?: "—"),
+            tr("مسار الفيديو", "Video decoder") to path,
+            tr("المفكّك", "Decoder name") to (decoderName ?: "—"),
+            "Dolby Vision" to (tr("دعم الشاشة", "Display support") + "   " + capability),
+            tr("الصوت", "Audio") to listOfNotNull(exo.audioFormat?.language, exo.audioFormat?.sampleMimeType).joinToString("   "),
+            tr("التخزين المؤقت", "Buffered") to tvTime(exo.totalBufferedDuration)
+        ))
     }
 
-    private fun fontName() = listOf("Sans", "Serif", "Bold", customName)[look.font]
+    private fun fontName() = listOf("Sans", "Serif", "Bold", customName, "Noto Arabic", "Noto Bold")[look.font]
     private val options = listOf(
-        TvCommand.EPISODE to TvCommand.EPISODE, TvCommand.AUDIO to TvCommand.AUDIO,
         TvCommand.SMALLER to TvCommand.BIGGER, TvCommand.LOWER to TvCommand.HIGHER,
         TvCommand.DIMMER to TvCommand.LIGHTER, TvCommand.FONT to TvCommand.FONT,
         TvCommand.EARLIER to TvCommand.LATER, TvCommand.CAPTIONS to TvCommand.CAPTIONS,
         TvCommand.THINNER to TvCommand.THICKER, TvCommand.BOX to TvCommand.BOX,
         TvCommand.SHADOW to TvCommand.SHADOW, TvCommand.RESET to TvCommand.RESET,
     )
+    private fun outlineName() = (if (arabic) listOf("بلا حدود", "رفيعة جدًا", "رفيعة", "متوسطة", "سميكة", "عريضة", "عريضة جدًا")
+        else listOf("Off", "Hairline", "Thin", "Medium", "Thick", "Wide", "Extra wide"))[look.outline]
+    private fun shadowName() = (if (arabic) listOf("بلا ظل", "خفيف", "متوسط", "قوي")
+        else listOf("Off", "Soft", "Medium", "Strong"))[look.shadow]
     private fun displayMenu() {
-        val names = if (arabic) listOf("الحلقات", "الصوت", "الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت", "الترجمة", "الحدود", "الخلفية", "الظل", "إعادة ضبط")
-            else listOf("Episodes", "Audio", "Size", "Position", "Brightness", "Font", "Delay", "Captions", "Outline", "Box", "Shadow", "Reset")
-        val values = listOf("${episode + 1} / ${queue?.episodes?.size}", player?.audioFormat?.language ?: tr("اختيار", "Select"),
-            "${look.size}‰", "${look.bottom}%", "${look.light}%", fontName(), "${offset} ms",
-            if (captions) tr("مفعّلة", "On") else tr("متوقفة", "Off"), "${look.outline} / 6", "${look.box} / 4", "${look.shadow} / 3", "OK")
+        val names = if (arabic) listOf("الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت", "إظهار الترجمة", "الحدود", "الخلفية", "الظل", "إعادة ضبط")
+            else listOf("Size", "Position", "Brightness", "Font", "Delay", "Show captions", "Outline", "Background", "Shadow", "Reset")
+        val values = listOf("${look.size / 10.0}%", "${look.bottom}%", "${look.light}%", fontName(), "${offset / 1000.0} " + tr("ث", "s"),
+            if (captions) tr("نعم", "On") else tr("لا", "Off"), outlineName(),
+            if (look.box == 0) tr("شفافة", "Clear") else "${look.box * 50 * 100 / 255}%", shadowName(), "OK")
         hide?.cancel()
-        panel.choices(tr("خيارات العرض", "Playback options"), names, menu, values)
+        panel.choices(tr("الترجمة", "Subtitles"), names, menu, values)
     }
 
     private fun command(cmd: TvCommand) {
@@ -509,9 +668,14 @@ class TvReceiverActivity : Activity() {
             if (cmd == TvCommand.TOGGLE) play(episode)
             return
         }
+        if (cmd != TvCommand.INFO) infoVisible = false
         when (cmd) {
             TvCommand.EPISODE, TvCommand.AUDIO -> {
+                returnMenu = menu
                 menu = -1
+                hud = false
+                rail = false
+                railIndex = if (cmd == TvCommand.AUDIO) 2 else 4
                 picker = cmd
                 choice = if (cmd == TvCommand.EPISODE) episode else audioChoices().indexOfFirst { it.group.isTrackSelected(it.track) }
                 displayPicker()
@@ -531,10 +695,13 @@ class TvReceiverActivity : Activity() {
             TvCommand.LATER -> offset = minOf(offset + 100, 60000)
             TvCommand.EARLIER -> offset = maxOf(offset - 100, -60000)
             TvCommand.RETRY -> play(episode)
-            TvCommand.INFO -> { show(technicalInfo()); return }
+            TvCommand.INFO -> { technicalInfo(); return }
             else -> {
                 if (cmd == TvCommand.RESET) { offset = 0; captions = true }
-                look = if (cmd == TvCommand.FONT && customFont != null) look.copy(font = (look.font + 1) % 4)
+                look = if (cmd == TvCommand.FONT) {
+                    val fonts = if (customFont == null) listOf(0, 2, 4, 5, 1) else listOf(0, 2, 4, 5, 1, 3)
+                    look.copy(font = fonts[(fonts.indexOf(look.font) + 1) % fonts.size])
+                }
                     else look.change(cmd)
                 prefs.edit().putInt("size", look.size).putInt("bottom", look.bottom)
                     .putInt("light", look.light).putInt("outline", look.outline)
@@ -547,7 +714,7 @@ class TvReceiverActivity : Activity() {
             menu >= 0 -> displayMenu()
             cmd == TvCommand.NEXT || cmd == TvCommand.PREVIOUS -> Unit
             cmd == TvCommand.TOGGLE || cmd == TvCommand.FORWARD || cmd == TvCommand.BACKWARD -> transport()
-            else -> show(summary())
+            else -> show(summary().substringAfter('\n').substringAfter('\n'))
         }
     }
 
@@ -568,6 +735,7 @@ class TvReceiverActivity : Activity() {
             return true
         }
         if (queue == null) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount > 0 && keyCode == KeyEvent.KEYCODE_BACK) return true
         if (waitingForPlay) {
             when {
                 ok || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> play(episode)
@@ -575,6 +743,14 @@ class TvReceiverActivity : Activity() {
                 else -> return super.onKeyDown(keyCode, event)
             }
             return true
+        }
+        if (infoVisible) {
+            infoVisible = false
+            if (ok || keyCode == KeyEvent.KEYCODE_BACK) {
+                openControls(3)
+                return true
+            }
+            closeTransport()
         }
         picker?.let { type ->
             when (keyCode) {
@@ -584,9 +760,13 @@ class TvReceiverActivity : Activity() {
                 KeyEvent.KEYCODE_DPAD_RIGHT -> choice += 5
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                     picker = null
-                    panel.visibility = View.GONE
-                    if (ok && type == TvCommand.AUDIO) selectAudio(choice)
-                    else if (ok && choice != episode) play(choice)
+                    if (ok && type == TvCommand.EPISODE && choice != episode) {
+                        play(choice)
+                    } else {
+                        if (ok && type == TvCommand.AUDIO) selectAudio(choice)
+                        if (returnMenu >= 0) { menu = returnMenu; displayMenu() }
+                        else openControls(railIndex)
+                    }
                     return true
                 }
                 else -> return super.onKeyDown(keyCode, event)
@@ -605,26 +785,45 @@ class TvReceiverActivity : Activity() {
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (options[menu].first != TvCommand.RESET) command(options[menu].first)
                 KeyEvent.KEYCODE_DPAD_RIGHT -> if (options[menu].second != TvCommand.RESET) command(options[menu].second)
                 KeyEvent.KEYCODE_BACK -> {
-                    menu = -1; panel.visibility = View.GONE; return true
+                    menu = -1; openControls(1); return true
                 }
                 else -> return super.onKeyDown(keyCode, event)
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) displayMenu()
             return true
         }
+        if (rail && operateControls(keyCode, ok)) return true
+        if (seekPreview != null) {
+            when {
+                ok -> {
+                    player?.seekTo(requireNotNull(seekPreview))
+                    seekPreview = null
+                    transport()
+                    return true
+                }
+                keyCode == KeyEvent.KEYCODE_BACK -> { seekPreview = null; transport(); return true }
+                keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> return true
+            }
+        }
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> { menu = if (queue?.episodes?.size == 1) 1 else 0; displayMenu() }
-            KeyEvent.KEYCODE_DPAD_DOWN -> command(TvCommand.INFO)
-            KeyEvent.KEYCODE_DPAD_LEFT -> command(TvCommand.BACKWARD)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> command(TvCommand.FORWARD)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> openControls(0)
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val exo = player ?: return true
+                if (exo.isCurrentMediaItemSeekable) {
+                    seekPreview = tvSeekTarget(seekPreview ?: exo.currentPosition, exo.duration,
+                        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, event.repeatCount)
+                }
+                transport()
+            }
             KeyEvent.KEYCODE_MENU -> command(TvCommand.EPISODE)
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> command(TvCommand.AUDIO)
             KeyEvent.KEYCODE_MEDIA_NEXT -> command(TvCommand.NEXT)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> command(TvCommand.PREVIOUS)
             KeyEvent.KEYCODE_MEDIA_PLAY -> { player?.play(); transport() }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { player?.pause(); transport() }
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> command(TvCommand.TOGGLE)
-            KeyEvent.KEYCODE_BACK -> link?.close()
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_NUMPAD_ENTER -> command(TvCommand.TOGGLE)
+            KeyEvent.KEYCODE_BACK -> if (hud) closeTransport() else link?.close()
             else -> return super.onKeyDown(keyCode, event)
         }
         return true
@@ -637,6 +836,12 @@ class TvReceiverActivity : Activity() {
         waitingForPlay = false
         decoderName = null
         picker = null
+        manualAudio = null
+        seekPreview = null
+        infoVisible = false
+        hud = false
+        rail = false
+        returnMenu = -1
         customFont = null
         customName = ""
         look = look.copy(font = prefs.getInt("font", 0))
