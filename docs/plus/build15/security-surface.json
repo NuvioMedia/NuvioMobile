@@ -2,6 +2,10 @@
  "note": "Reviewed attack surface of the Nuvio Plus release APK (P6-01, P6-03, P6-05). Checked against every built APK by .github/plus/security-surface.py; any new or removed line fails until reviewed here. Build 14 baseline with Build 26 subtitle return filters reviewed against all four APKs in run 50879854874.",
  "surface": [
   {
+   "line": "exported activity com.nuvio.app.features.player.TvReceiverActivity permission=None filters=[android.intent.action.MAIN]",
+   "reason": "Leanback launcher only. Ignores incoming intents. TV and sender both confirm pairing before playback. Only private LAN peers and peer-relative escaped media filenames, no redirects or new provider. Use on trusted networks only."
+  },
+  {
    "line": "application allowBackup=false",
    "reason": "App data (accounts, add-ons, settings) is not copied by Android backup."
   },
