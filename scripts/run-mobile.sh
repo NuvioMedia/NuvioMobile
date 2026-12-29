@@ -11,7 +11,7 @@ IOS_PROJECT="$ROOT_DIR/iosApp/iosApp.xcodeproj"
 IOS_SCHEME="iosApp"
 IOS_DERIVED_DATA_BASE="$ROOT_DIR/build/ios-derived"
 IOS_APP_NAME="Nuvio.app"
-IOS_BUNDLE_ID="com.nuvio.app.Nuvio"
+IOS_BUNDLE_ID="com.nuvio.app"
 IOS_PREFERRED_DEVICE_MODEL="iPhone 14 Pro"
 
 usage() {
