@@ -110,7 +110,14 @@ internal actual object ExternalPlayerPlatform {
         if (!subtitles.isNullOrEmpty()) {
             val subtitleUris = subtitles.map { Uri.parse(it.url) }.toTypedArray()
             val subtitleNames = subtitles.map { it.name }.toTypedArray()
-            val subtitleFilenames = subtitles.map { "${it.lang}_${it.name}.srt" }.toTypedArray()
+            val subtitleFilenames = subtitles.map { sub ->
+                val ext = sub.url.substringBefore('?').substringAfterLast('.', missingDelimiterValue = "")
+                    .lowercase().takeIf { it in LocalSubtitleExtensions }
+                    ?: sub.name.substringAfterLast('.', missingDelimiterValue = "").lowercase().takeIf { it in LocalSubtitleExtensions }
+                    ?: "srt"
+                val base = sub.name.removeSuffix(".$ext")
+                "${sub.lang}_$base.$ext"
+            }.toTypedArray()
 
             // Grant read permission for content:// URIs via ClipData.
             // FLAG_GRANT_READ_URI_PERMISSION only covers intent.data, not extras.
@@ -119,7 +126,7 @@ internal actual object ExternalPlayerPlatform {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             val clipData = android.content.ClipData(
                 "subtitles",
-                arrayOf("application/x-subrip", "text/vtt"),
+                arrayOf("application/x-subrip", "text/vtt", "text/x-ssa", "text/plain"),
                 android.content.ClipData.Item(subtitleUris.first())
             )
             subtitleUris.drop(1).forEach { subtitleUri ->

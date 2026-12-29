@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import nuvio.composeapp.generated.resources.action_retry
 import nuvio.composeapp.generated.resources.plus_repair
 import nuvio.composeapp.generated.resources.compose_action_pause
 import nuvio.composeapp.generated.resources.cw_action_go_to_details
+import nuvio.composeapp.generated.resources.tv_cast_action
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,6 +49,7 @@ internal fun DownloadActionSheet(
     watchStatus: DownloadWatchStatus,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
+    onCastToTv: (() -> Unit)? = null,
     onToggleTransfer: () -> Unit,
     onOpenDetails: () -> Unit,
     onDelete: () -> Unit,
@@ -100,6 +103,13 @@ internal fun DownloadActionSheet(
                     icon = Icons.Rounded.Refresh,
                     title = stringResource(if (item.downloadedBytes > 0 && item.downloadedBytes == item.totalBytes) Res.string.plus_repair else Res.string.action_retry),
                     onClick = { dismissAfter(onToggleTransfer) },
+                )
+            }
+            if (item.isPlayable && onCastToTv != null) {
+                NuvioBottomSheetActionRow(
+                    icon = Icons.Rounded.Tv,
+                    title = stringResource(Res.string.tv_cast_action),
+                    onClick = { dismissAfter(onCastToTv) },
                 )
             }
             NuvioBottomSheetActionRow(

@@ -4,12 +4,16 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Season subtitle Gemini sharing, API resilience, and quality parity
+## Next build — Google TV zero-loss cast, Nuvio HDR subtitle export, and season Gemini parity
 
+- بث الأفلام والمواسم المحمّلة إلى **Google TV** عبر شبكة الواي فاي بجودة الملف الأصلية `100%` دون أي ضغط (دعم HTTP 206 Range لـ 4K Dolby Vision / Remux) مع روابط جاهزة لـ Kodi وVLC من شاشة التنزيلات ومكتبة الترجمات.
+- تحويل الترجمة المحسّنة عند التصدير أو البث إلى `.ass` مطبَّق فيه حجمك وخطك وموقعك وسطوع الـ HDR (`10%–100%`) المخصص في نيفيو، مع إبقاء خيار `.srt` النقي، وحفظ تلقائي للنسختين بجانب الفيلم في مجلد التنزيلات وأزرار مشاركة/تصدير في مكتبة الترجمات، وتمرير الترجمة المحسّنة للمشغلات الخارجية.
 - إصلاح مشكلة «حدث خطأ ما» عند مشاركة ترجمة الموسم الكامل إلى تطبيق Gemini في أندرويد: استخدام حزمة `.txt` موحّدة (`text/plain`) بدل إرسال `.zip` غير المدعوم في مشاركة التطبيق، مع إضافة `<queries>` لتطبيقَي Gemini وChatGPT واستخدام قائمة المشاركة عند غياب التطبيق المستهدف.
 - ذاكرة معجم تلقائية عبر الحلقات في Gemini API مع تكيّف مهلة `429 Retry-After`، وتوسيع حد الاستجابة إلى 2 ميجابايت، وتجاهل أجزاء التفكير (`thought`)، ومعالجة مقاطع الحجب (`SAFETY`/`RECITATION`) دون إسقاط الحلقة أو باقي الموسم.
 - تقليص تضخم المسارات في مشاركة الموسم (أفضل ٣ مسارات للحلقة) وتقسيم المواسم الطويلة تلقائياً إلى دفعات صغيرة (٣ حلقات / ~٤٥٠ ك.ب) مع زر متابعة الدفعة التالية ومطابقة مسار المصدر بين الحلقات.
 - دعم استيراد حزم المواسم بصيغة `.txt` (`=== FILE: ... ===`) وملفات `.srt` المحتوية على وسوم التنسيق البسيطة (`<i>`/`<b>`/`<u>`)، وإضافة زر استيراد مباشر داخل نافذة التحرير مع مطابقة التوقيت (`clockId`).
+- Stream downloaded movies and seasons directly to **Google TV** over Wi-Fi at 100% original quality (HTTP 206 byte-range streaming for 4K Remux, Kodi directory index, VLC M3U playlist) with improved subtitles attached.
+- Export and stream Nuvio-styled `.ass` subtitles preserving font, size, vertical position, outline, shadow, and HDR brightness (`10%–100%`), alongside plain `.srt` export/share, automatic SAF folder sidecars, and forwarding improved subtitles to external players.
 - Fix Android Gemini whole-season share "Something went wrong" error by sending a unified `.txt` season package (`text/plain`) instead of `.zip`, adding `<queries>` visibility for Gemini/ChatGPT, and disambiguating duplicate filenames.
 - Add automatic cross-episode glossary memory and `429 Retry-After` rate-limit backoff to Gemini API season translation, raise response cap to 2 MB, filter `thought` parts, and gracefully preserve tiny `SAFETY`/`RECITATION`-blocked slices.
 - Compact whole-season chat shares (up to 3 tracks/episode), automatically split large seasons into 3-episode (~450 KB) batches with a Next Batch stepper, and match release hints across season episodes.

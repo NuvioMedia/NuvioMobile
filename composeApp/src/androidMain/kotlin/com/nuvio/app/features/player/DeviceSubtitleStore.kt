@@ -221,6 +221,17 @@ internal actual object DeviceSubtitleStorage {
     actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean =
         withContext(Dispatchers.IO) { store?.validate(target, url) == true }
 
+    actual suspend fun resolvePreferredSubtitle(target: LocalSubtitleTarget): PickedLocalSubtitle? =
+        withContext(Dispatchers.IO) {
+            val current = store ?: return@withContext null
+            val savedUrl = target.devicePreference()?.addonSubtitleUrl
+            if (savedUrl != null && current.validate(target, savedUrl)) {
+                return@withContext current.copies(target).firstOrNull { it.url == savedUrl }
+                    ?: PickedLocalSubtitle(savedUrl, "Nuvio.ar.srt")
+            }
+            current.copies(target).firstOrNull()
+        }
+
     actual fun removeProfile(profileId: Int) {
         store?.removeProfile(profileId)
         PersonalSubtitleStorage.removeProfile(profileId)

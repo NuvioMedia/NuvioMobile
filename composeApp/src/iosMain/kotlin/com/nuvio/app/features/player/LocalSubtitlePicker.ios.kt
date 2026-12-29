@@ -11,6 +11,7 @@ internal actual fun rememberLocalSubtitlePicker(
 internal actual object DeviceSubtitleStorage {
     actual fun ownsUrl(target: LocalSubtitleTarget, url: String): Boolean = false
     actual suspend fun validate(target: LocalSubtitleTarget, url: String): Boolean = false
+    actual suspend fun resolvePreferredSubtitle(target: LocalSubtitleTarget): PickedLocalSubtitle? = null
     actual fun removeProfile(profileId: Int) = Unit
 }
 
@@ -22,3 +23,6 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
 
 @androidx.compose.runtime.Composable
 internal actual fun EditorReturnHost(profile: Int) = Unit
+
+@Composable
+internal actual fun rememberTvCastOpener(): ((List<com.nuvio.app.features.downloads.DownloadItem>) -> Unit)? = null

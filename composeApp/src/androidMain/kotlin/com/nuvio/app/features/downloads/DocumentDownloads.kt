@@ -148,6 +148,31 @@ internal object DocumentDownloads {
         return true
     }
 
+    /** Writes or replaces a readable subtitle file right next to [item] in the user's download folder. */
+    fun exportSubtitleBesideVideo(context: Context, item: DownloadItem, suffixWithDot: String, content: String): Uri? {
+        val treeUri = item.targetFolderUri?.takeIf { DownloadDocuments.hasPermission(context, it) } ?: return null
+        val tree = Uri.parse(treeUri)
+        val folder = folderFor(context, item)
+        val videoName = item.localFileUri?.let { DownloadDocuments.displayName(context, it) } ?: displayName(item)
+        val videoStem = videoName.substringBeforeLast('.').ifBlank { "video" }
+        val targetName = DownloadDocuments.sanitizeDocumentName("$videoStem$suffixWithDot")
+        val document = DownloadDocuments.findChild(context.contentResolver, tree, folder, targetName)
+            ?: DownloadDocuments.createFile(context, folder, targetName, "application/octet-stream")
+        context.contentResolver.openOutputStream(document, "wt")?.use { output ->
+            output.write(content.encodeToByteArray())
+        } ?: return null
+        item.localFileUri?.let { docUri ->
+            val subDir = subtitleDirectory(context, docUri)
+            subDir.mkdirs()
+            val listFile = File(subDir, EXPORTED_LIST)
+            val existing = if (listFile.isFile) listFile.readLines().toMutableSet() else mutableSetOf()
+            if (existing.add(document.toString())) {
+                listFile.writeText(existing.joinToString("\n"))
+            }
+        }
+        return document
+    }
+
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
             .joinToString("") { "%02x".format(it) }

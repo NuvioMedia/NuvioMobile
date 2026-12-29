@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import nuvio.composeapp.generated.resources.downloads_location_failed
 import nuvio.composeapp.generated.resources.downloads_settings_title
 import nuvio.composeapp.generated.resources.downloads_show_delete_all
 import nuvio.composeapp.generated.resources.downloads_show_episodes
+import nuvio.composeapp.generated.resources.tv_cast_season_action
 import org.jetbrains.compose.resources.stringResource
 
 /** Download location, Wi-Fi only and subtitle languages, in a sheet instead of a separate page. */
@@ -91,6 +93,7 @@ internal fun DownloadedShowSheet(
     title: String,
     onDismiss: () -> Unit,
     onOpenEpisodes: () -> Unit,
+    onCastToTv: (() -> Unit)? = null,
     onOpenDetails: () -> Unit,
     onDeleteAll: () -> Unit,
 ) {
@@ -128,6 +131,13 @@ internal fun DownloadedShowSheet(
                 title = stringResource(Res.string.downloads_show_episodes),
                 onClick = { dismissAfter(onOpenEpisodes) },
             )
+            if (onCastToTv != null) {
+                NuvioBottomSheetActionRow(
+                    icon = Icons.Rounded.Tv,
+                    title = stringResource(Res.string.tv_cast_season_action),
+                    onClick = { dismissAfter(onCastToTv) },
+                )
+            }
             NuvioBottomSheetActionRow(
                 icon = Icons.Rounded.Info,
                 title = stringResource(Res.string.cw_action_go_to_details),

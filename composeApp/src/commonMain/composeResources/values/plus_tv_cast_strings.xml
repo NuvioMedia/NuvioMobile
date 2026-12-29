@@ -1,0 +1,29 @@
+<resources>
+    <string name="tv_cast_action">Watch on Google TV</string>
+    <string name="tv_cast_season_action">Watch season on Google TV</string>
+    <string name="tv_cast_title">Google TV · Bit-for-Bit Stream</string>
+    <string name="tv_cast_zero_loss_note">Streams the original file directly over Wi-Fi with zero video or audio compression, plus your improved subtitle.</string>
+    <string name="tv_cast_ass_mode">Nuvio HDR style (.ass) · Recommended</string>
+    <string name="tv_cast_ass_desc">Applies your Nuvio size, font, bottom position, and HDR brightness (%1$d%%) automatically on Kodi &amp; VLC.</string>
+    <string name="tv_cast_srt_mode">Plain text subtitle (.srt)</string>
+    <string name="tv_cast_srt_desc">Sends plain .srt so you customize size, font, position, and color directly in Kodi or Nova on Google TV.</string>
+    <string name="tv_cast_style_summary">Applied style: size %1$d · brightness %2$d%% · offset %3$d</string>
+    <string name="tv_cast_no_wifi">Connect tablet and Google TV to the same Wi-Fi network.</string>
+    <string name="tv_cast_url_label">Kodi / Browser link</string>
+    <string name="tv_cast_m3u_label">VLC / M3U playlist link</string>
+    <string name="tv_cast_copy_url">Copy link</string>
+    <string name="tv_cast_copy_m3u">Copy M3U</string>
+    <string name="tv_cast_copied">Copied</string>
+    <string name="tv_cast_open_external">Open in player / cast app</string>
+    <string name="tv_cast_steps_title">How to play on Google TV (full quality)</string>
+    <string name="tv_cast_steps_body">1. Kodi (best 4K DV + ASS): Videos › Add source › paste the Kodi link. Subtitles load automatically.\n2. VLC: Network › Stream › paste the M3U link.\n3. Keep this window open while watching.</string>
+    <string name="tv_cast_episodes_ready">Ready on network: %1$d</string>
+    <string name="tv_cast_sub_found">Improved subtitle attached</string>
+    <string name="tv_cast_sub_missing">No improved subtitle found; video only or local track used.</string>
+    <string name="subtitle_export_action">Share / Export</string>
+    <string name="subtitle_export_srt">Share as .srt</string>
+    <string name="subtitle_export_ass">Share as .ass (Nuvio HDR style)</string>
+    <string name="subtitle_export_save_beside">Save .srt &amp; .ass beside video</string>
+    <string name="subtitle_export_saved_beside">Saved .srt &amp; .ass in download folder</string>
+    <string name="subtitle_export_no_folder">Video is in private app storage. Use Share or Watch on Google TV instead.</string>
+</resources>

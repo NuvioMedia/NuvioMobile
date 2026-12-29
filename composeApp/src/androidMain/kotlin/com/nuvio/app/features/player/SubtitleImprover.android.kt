@@ -251,7 +251,11 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
                                 }
                             }
                             check(current())
-                            val url = withContext(Dispatchers.IO) { store.save(key, srt, "srt", epoch, prior, name) }
+                            val url = withContext(Dispatchers.IO) {
+                                store.save(key, srt, "srt", epoch, prior, name).also {
+                                    exportImprovedSidecarsIfDownloaded(context, key, srt, name)
+                                }
+                            }
                             check(current())
                             val copy = PickedLocalSubtitle(url, name)
                             if (prior == key.devicePreference()?.addonSubtitleUrl) {
