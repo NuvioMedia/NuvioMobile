@@ -77,16 +77,27 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
     fun tr(a: String, en: String) = if (ar) a else en
     val devices = remember { mutableStateMapOf<String, NsdServiceInfo>() }
     var peer by remember { mutableStateOf<NsdServiceInfo?>(null) }
-    var code by remember { mutableStateOf("") }
+    var code by remember(peer) { mutableStateOf("") }
+    var localConfirmed by remember(peer) { mutableStateOf(false) }
+    var remoteConfirmed by remember(peer) { mutableStateOf(false) }
+    var failure by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf(false) }
     var scan by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val manager = remember { context.getSystemService(NsdManager::class.java) }
     val pending = remember(peer) { CompletableDeferred<Boolean>() }
     val profile = remember(server) { ProfileRepository.activeProfileId }
+    val pairing = remember(peer) { TvPairing() }
     val phone = remember(peer) { Socket() }
     val destination = peer
     if (destination == null) {
+        if (failure.isNotBlank()) {
+            Text(failure, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { failure = ""; problem = false; scan++ }) {
+                Text(tr("إعادة البحث", "Scan again"))
+            }
+            return
+        }
         DisposableEffect(scan) {
             devices.clear()
             val callback = object : NsdManager.DiscoveryListener {
@@ -121,6 +132,8 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
         }
     }
     LaunchedEffect(phone) {
+        var stage = tr("تعذر الاتصال بالتلفزيون. افتح Nuvio على الجهازين وأعد البحث.",
+            "Cannot reach the TV. Open Nuvio on both devices and scan again.")
         try {
             val resolved = CompletableDeferred<NsdServiceInfo>()
             manager.resolveService(destination, object : NsdManager.ResolveListener {
@@ -144,29 +157,47 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 output.flush()
                 val pin = input.readUTF()
                 require(pin.matches(Regex("[0-9]{6}")))
+                stage = tr("لم يكتمل تأكيد التلفزيون. طابق الرمز ثم اضغط OK بالريموت.",
+                    "TV confirmation failed or expired. Match the code and press OK on the remote.")
+                phone.soTimeout = 50000
                 withContext(Dispatchers.Main) { code = pin }
-                check(withTimeoutOrNull(45000) { pending.await() } == true)
-                phone.soTimeout = 45000
-                check(input.readBoolean())
-                phone.soTimeout = 10000
+                // Read the TV acknowledgement immediately. A refusal or timeout must not
+                // leave the tablet waiting for a local tap on an already closed connection.
+                pairing.readRemote(input)
+                stage = tr("انتهت مهلة تأكيد الرمز على جهاز الإرسال.", "Sender confirmation timed out.")
+                withContext(Dispatchers.Main) { remoteConfirmed = true }
+                check(withTimeoutOrNull(40000) { pending.await() } == true)
+                stage = tr("تعذر بدء خدمة البث. أبق التطبيق مفتوحًا وأعد المحاولة.",
+                    "Could not start streaming. Keep the app open and retry.")
+                phone.soTimeout = 20000
                 withContext(Dispatchers.Main) {
                     check(profile == ProfileRepository.activeProfileId)
                     val session = TvSession(context.applicationContext, server, items, phone, profile, modern)
-                    session.start(input, output)
+                    session.start(input, output, pairing)
                 }
             }
         } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { problem = true }
-        finally {
-            if (peer === destination) { peer = null; code = "" }
+        catch (_: Exception) {
+            if (isActive && peer === destination) {
+                failure = stage
+                peer = null
+            }
         }
     }
     Text(destination.serviceName, style = MaterialTheme.typography.titleMedium)
     Column {
         if (code.isBlank()) LinearProgressIndicator() else {
             Text(code, style = MaterialTheme.typography.headlineLarge)
-            Text(tr("تأكد من تطابق الرمز واضغط موافق بالريموت ثم أكّد هنا", "Match the code. Press OK on your TV and confirm here."))
-            Button(onClick = { pending.complete(true); code = "" }) { Text(tr("الرمز مطابق", "Codes match")) }
+            Text(when {
+                !remoteConfirmed -> tr("طابق الرمز ثم اضغط OK بريموت التلفزيون", "Match the code and press OK on the TV remote")
+                !localConfirmed -> tr("وافق التلفزيون. أكّد تطابق الرمز هنا", "TV confirmed. Confirm the matching code here")
+                else -> tr("جارٍ فتح الفيديو…", "Opening video…")
+            })
+            if (!localConfirmed) {
+                Button(onClick = { pairing.confirmLocal(); localConfirmed = true; pending.complete(true) }) {
+                    Text(tr("الرمز مطابق", "Codes match"))
+                }
+            }
         }
     }
     TextButton(onClick = { peer = null; code = "" }) { Text(tr("إلغاء", "Cancel")) }
@@ -207,7 +238,7 @@ internal class TvSession(
         app.stopService(service)
     }
 
-    fun start(input: DataInputStream, output: DataOutputStream) {
+    fun start(input: DataInputStream, output: DataOutputStream, pairing: TvPairing) {
         check(current == null && profile == ProfileRepository.activeProfileId)
         server.onlyPeer = phone.inetAddress
         current = this
@@ -227,24 +258,16 @@ internal class TvSession(
                                 ?.lastPositionMs?.coerceIn(0L, 604800000L) ?: 0L
                         }
                     }
-                    TvQueue(server.port, server.token, server.entries.mapIndexed { i, entry ->
+                    val queue = TvQueue(server.port, server.token, server.entries.mapIndexed { i, entry ->
                         TvEpisode(i.toString(), entry.title.take(512), entry.videoFileName,
                             if (entry.subtitleText.isNullOrBlank()) "" else entry.srtFileName, resume[i])
-                    }).write(output)
+                    })
+                    withContext(Dispatchers.Main) { check(profile == ProfileRepository.activeProfileId) }
+                    pairing.start(queue, output)
                     var lastIndex = -1
                     var lastPosition = 0L
+                    var action = TvAction(TvCommand.POLL)
                     while (isActive) {
-                        val (action, font) = withTimeoutOrNull(650) { commands.receive() } ?: (TvAction(TvCommand.POLL) to null)
-                        withContext(Dispatchers.Main) { check(profile == ProfileRepository.activeProfileId) }
-                        val bytes = font?.let { SubtitleFontStorage.read(it.id) }
-                        if (font != null && (bytes == null || !isSupportedSubtitleFont("font.ttf", bytes))) continue
-                        action.write(output)
-                        if (font != null && bytes != null) {
-                            output.writeUTF(font.name.take(80))
-                            output.writeInt(bytes.size)
-                            output.write(bytes)
-                        }
-                        output.flush()
                         val report = input.readUTF()
                         require(report.length <= 400)
                         val index = input.readInt()
@@ -275,6 +298,21 @@ internal class TvSession(
                                 lastPosition = position
                             }
                         }
+                        val next = withTimeoutOrNull(650) { commands.receive() }
+                        action = next?.first ?: TvAction(TvCommand.POLL)
+                        val font = next?.second
+                        withContext(Dispatchers.Main) { check(profile == ProfileRepository.activeProfileId) }
+                        val bytes = font?.let { SubtitleFontStorage.read(it.id) }
+                        if (font != null && (bytes == null || !isSupportedSubtitleFont("font.ttf", bytes))) {
+                            action = TvAction(TvCommand.POLL)
+                        }
+                        action.write(output)
+                        if (action.type == TvCommand.CUSTOM_FONT && font != null && bytes != null) {
+                            output.writeUTF(font.name.take(80))
+                            output.writeInt(bytes.size)
+                            output.write(bytes)
+                        }
+                        output.flush()
                     }
                 }
             } catch (cancel: CancellationException) { throw cancel }

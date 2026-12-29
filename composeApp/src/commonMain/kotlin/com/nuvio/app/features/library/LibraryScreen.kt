@@ -728,9 +728,13 @@ private fun LibraryDownloadOverlays(
         WatchProgressRepository.uiState
     }.collectAsStateWithLifecycle()
 
+    val cast = com.nuvio.app.features.player.rememberTvCastOpener()
     val actionsItem = actionsItemId?.let { id -> downloads.firstOrNull { it.id == id } }
     DownloadActionSheet(
         item = actionsItem,
+        onCastToTv = cast?.let { open ->
+            actionsItem?.takeIf { it.isPlayable }?.let { item -> { open(listOf(item)) } }
+        },
         watchStatus = actionsItem?.watchStatus(watchProgressState) ?: DownloadWatchStatus(),
         onDismiss = { onActionsItemChange(null) },
         onPlay = { actionsItem?.let { item -> onOpenDownload?.invoke(item) } },
@@ -755,6 +759,9 @@ private fun LibraryDownloadOverlays(
     if (showEntry != null) {
         DownloadedShowSheet(
             title = showEntry.title,
+            onCastToTv = cast?.let { open ->
+                showEntry.completed.filter { it.isPlayable }.takeIf { it.isNotEmpty() }?.let { items -> { open(items) } }
+            },
             onDismiss = { onShowSheetChange(null) },
             onOpenEpisodes = { onOpenShow?.invoke(showEntry.metaId, showEntry.title) },
             onOpenDetails = { onOpenDetails(showEntry.metaType, showEntry.metaId, showEntry.title) },

@@ -30,6 +30,40 @@ class TvWireTest {
 }
 
 class TvSessionTest {
+    @Test fun pairedEpisodeStartsWithImmediatePollOnlyOnceInEitherOrder() {
+        val episode = TvEpisode("0", "مسلسل S01E03", "show 03.mkv", "show 03.ar.srt", 41000)
+        val queue = TvQueue(35432, "a12345678901", listOf(episode))
+        for (localFirst in listOf(true, false)) {
+            val pairing = TvPairing()
+            val bytes = ByteArrayOutputStream()
+            val out = DataOutputStream(bytes)
+            fun confirmTv() = pairing.readRemote(DataInputStream(byteArrayOf(1).inputStream()))
+            if (localFirst) pairing.confirmLocal() else confirmTv()
+            assertFailsWith<IllegalStateException> { pairing.start(queue, out) }
+            assertEquals(0, bytes.size())
+            if (localFirst) confirmTv() else pairing.confirmLocal()
+            pairing.start(queue, out)
+            assertFailsWith<IllegalStateException> { pairing.start(queue, out) }
+            val input = DataInputStream(bytes.toByteArray().inputStream())
+            assertEquals(queue, TvQueue.read(input))
+            assertEquals(TvAction(TvCommand.POLL), TvAction.read(input))
+            assertEquals(0, input.available())
+        }
+    }
+
+    @Test fun rejectedOrDisconnectedReceiverGetsNoPlaylist() {
+        for (response in listOf(byteArrayOf(0), byteArrayOf())) {
+            val pairing = TvPairing()
+            pairing.confirmLocal()
+            assertFails { pairing.readRemote(DataInputStream(response.inputStream())) }
+            val bytes = ByteArrayOutputStream()
+            assertFailsWith<IllegalStateException> {
+                pairing.start(TvQueue(31234, "a12345678901", listOf(TvEpisode("1", "Movie", "a.mp4", ""))), DataOutputStream(bytes))
+            }
+            assertEquals(0, bytes.size())
+        }
+    }
+
     @Test fun overlappingCaptionsResumeIncludingAfterASeek() {
         val cues = TvCueTimeline(listOf(
             SubtitleSyncCue(500, 900, "short"), SubtitleSyncCue(0, 2000, "1. مرحبًا؟"),
