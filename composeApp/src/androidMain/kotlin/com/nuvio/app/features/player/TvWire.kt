@@ -39,7 +39,25 @@ internal class TvPairing {
     }
 }
 
-internal data class TvEpisode(val id: String, val title: String, val video: String, val subtitle: String, val resume: Long = 0)
+internal const val TvSubtitleLimit = 24
+private const val SubtitleQueueMarker = 0x53554231
+
+// Only labels and indices cross the control channel. Never accept a file path from a receiver.
+internal data class TvSubtitles(
+    val names: List<String>, val selected: Int, val delayMs: Int,
+    val embeddedLanguage: String = "", val embeddedName: String = "",
+) {
+    init {
+        require(names.size <= TvSubtitleLimit && names.all { it.length in 1..96 })
+        require(selected in -1 until names.size && delayMs in -60000..60000)
+        require(embeddedLanguage.length <= 32 && embeddedName.length <= 96)
+    }
+}
+
+internal fun tvSubtitlePath(episode: Int, track: Int) = "tv-track-$episode-$track.srt"
+
+internal data class TvEpisode(val id: String, val title: String, val video: String, val subtitle: String,
+    val resume: Long = 0, val tracks: TvSubtitles? = null)
 internal data class TvAudioPreference(
     val languages: List<String> = emptyList(),
     val original: Boolean = false,
@@ -77,6 +95,8 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
     fun write(output: DataOutputStream, extended: Boolean = false) {
         output.writeInt(port)
         output.writeUTF(token)
+        val withTracks = extended && episodes.all { it.tracks != null }
+        if (withTracks) output.writeInt(SubtitleQueueMarker)
         output.writeInt(episodes.size)
         episodes.forEach { item ->
             output.writeUTF(item.id)
@@ -84,6 +104,14 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
             output.writeUTF(item.video)
             output.writeUTF(item.subtitle)
             output.writeLong(item.resume)
+            if (withTracks) with(requireNotNull(item.tracks)) {
+                output.writeInt(names.size)
+                names.forEach { output.writeUTF(it) }
+                output.writeInt(selected)
+                output.writeInt(delayMs)
+                output.writeUTF(embeddedLanguage)
+                output.writeUTF(embeddedName)
+            }
         }
         if (extended) {
             output.writeInt(audio.languages.size)
@@ -100,10 +128,19 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
         fun read(input: DataInputStream, extended: Boolean = false): TvQueue {
             val port = input.readInt()
             val token = input.readUTF()
-            val count = input.readInt()
+            val header = input.readInt()
+            val withTracks = extended && header == SubtitleQueueMarker
+            val count = if (withTracks) input.readInt() else header
             require(count in 1..ReceiverLimit)
             fun field(limit: Int) = input.readUTF().also { require(it.length <= limit) }
-            val episodes = List(count) { TvEpisode(field(256), field(512), field(256), field(256), input.readLong()) }
+            val episodes = List(count) {
+                val item = TvEpisode(field(256), field(512), field(256), field(256), input.readLong())
+                if (!withTracks) item else {
+                    val size = input.readInt()
+                    require(size in 0..TvSubtitleLimit)
+                    item.copy(tracks = TvSubtitles(List(size) { field(96) }, input.readInt(), input.readInt(), field(32), field(96)))
+                }
+            }
             if (!extended) return TvQueue(port, token, episodes)
             val n = input.readInt()
             require(n in 0..12)
@@ -167,6 +204,8 @@ internal class TvCueTimeline(input: List<SubtitleSyncCue>) {
     init {
         for (i in cues.indices) ends[i] = maxOf(cues[i].endTimeMs, if (i == 0) 0L else ends[i - 1])
     }
+    fun atPlayback(positionMs: Long, delayMs: Int) = at(positionMs - delayMs)
+
     fun at(time: Long): String {
         var left = 0
         var right = ends.size

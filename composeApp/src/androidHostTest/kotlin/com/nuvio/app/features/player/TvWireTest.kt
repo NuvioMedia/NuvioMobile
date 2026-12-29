@@ -8,6 +8,34 @@ class TvWireTest {
     private val item = TvEpisode("1", "مسلسل", "E 01.mkv", "E 01.ar.srt")
     private val queue = TvQueue(32100, "a12345678901", listOf(item, item.copy(id = "2")))
 
+    @Test fun tracksPreserveTabletSelectionDelayAndOldQueueLayout() {
+        val list = TvSubtitles(listOf("English", "العربية"), 1, -350)
+        val off = TvSubtitles(listOf("Old"), -1, 0)
+        val updated = queue.copy(episodes = listOf(item.copy(tracks = list), item.copy(id = "2", tracks = off)))
+        for (extended in listOf(true, false)) {
+            val bytes = ByteArrayOutputStream()
+            val out = DataOutputStream(bytes)
+            updated.write(out, extended)
+            out.writeInt(915)
+            val input = DataInputStream(bytes.toByteArray().inputStream())
+            assertEquals(if (extended) updated else queue, TvQueue.read(input, extended))
+            assertEquals(915, input.readInt())
+        }
+        assertFailsWith<IllegalArgumentException> { list.copy(selected = 2) }
+        assertFailsWith<IllegalArgumentException> { list.copy(delayMs = 60001) }
+        assertFailsWith<IllegalArgumentException> { list.copy(names = List(25) { "a" }) }
+    }
+
+    @Test fun mediaClockKeepsDelayAcrossLongPlaybackPausesAndBackwardSeeks() {
+        val times = listOf(500L, 3600000L, 10800000L)
+        val timeline = TvCueTimeline(times.map { SubtitleSyncCue(it, it + 1000, "cue$it") })
+        for (delay in listOf(-300, 0, 850)) for (start in times + times.reversed()) {
+            assertEquals("", timeline.atPlayback(start + delay - 1, delay))
+            repeat(2) { assertEquals("cue$start", timeline.atPlayback(start + delay, delay)) }
+            assertEquals("", timeline.atPlayback(start + delay + 1000, delay))
+        }
+    }
+
     @Test fun preservesEpisodeOrderAndUsesOnlyTheConnectedPeer() {
         val buffer = ByteArrayOutputStream()
         queue.write(DataOutputStream(buffer))

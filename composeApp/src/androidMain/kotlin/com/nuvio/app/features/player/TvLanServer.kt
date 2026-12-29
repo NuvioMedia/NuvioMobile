@@ -29,6 +29,8 @@ import java.security.SecureRandom
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
+internal data class TvLocalTrack(val url: String, val name: String, val language: String = "")
+
 internal data class TvServedEntry(
     val id: String,
     val title: String,
@@ -39,6 +41,9 @@ internal data class TvServedEntry(
     val srtFileName: String,
     val subtitleText: String?,
     val subtitleSourceName: String?,
+    val sources: List<TvLocalTrack> = emptyList(),
+    val tracks: TvSubtitles = TvSubtitles(emptyList(), -1, 0),
+    val owner: Int? = null,
 )
 
 internal class TvLanServer(
@@ -59,6 +64,11 @@ internal class TvLanServer(
     val baseUrl: String get() = "http://$host:$port/$token"
     val playlistUrl: String get() = "$baseUrl/playlist.m3u"
 
+    private val trackLookup = buildMap<String, Pair<TvServedEntry, TvLocalTrack>> {
+        this@TvLanServer.entries.forEachIndexed { i, entry ->
+            entry.sources.forEachIndexed { j, track -> put(tvSubtitlePath(i, j), entry to track) }
+        }
+    }
     private val videoLookup = entries.associateBy { it.videoFileName }
     private val assLookup = entries.associateBy { it.assFileName }
     private val srtLookup = entries.associateBy { it.srtFileName }
@@ -156,6 +166,14 @@ internal class TvLanServer(
                     decodedName == "playlist.m3u" -> {
                         val m3u = buildM3uPlaylist().encodeToByteArray()
                         writeSimpleResponse(output, 200, "OK", "audio/x-mpegurl; charset=utf-8", m3u, headOnly)
+                    }
+                    decodedName in trackLookup && onlyPeer == socket.inetAddress -> {
+                        val (entry, track) = trackLookup.getValue(decodedName)
+                        val raw = if (entry.owner == ProfileRepository.activeProfileId) readLocalSubtitleText(track.url, context) else null
+                        val bytes = raw?.let { buildSrtBytes(entry.copy(subtitleText = it, subtitleSourceName = track.url.substringAfterLast('/').substringBefore("?"))) }
+                        if (bytes == null || bytes.size > MaxLocalSubtitleBytes) {
+                            writeSimpleResponse(output, 404, "Not Found", "text/plain", ByteArray(0), headOnly)
+                        } else writeSimpleResponse(output, 200, "OK", "application/x-subrip; charset=utf-8", bytes, headOnly)
                     }
                     decodedName in assLookup -> {
                         val entry = assLookup.getValue(decodedName)
@@ -460,35 +478,48 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             stem = "$stem ($n)"
         }
         val target = LocalSubtitleTarget(profileId, item.parentMetaId, item.videoId)
-        val preferredDevice = DeviceSubtitleStorage.resolvePreferredSubtitle(target)
-        val deviceText = preferredDevice?.let { readLocalSubtitleText(it.url) }
-        val (subText, subSourceName) = when {
-            deviceText != null -> deviceText to preferredDevice.fileName
-            else -> {
-                val personal = if (item.isEpisode) {
-                    personalStore.load(
-                        PersonalSubtitleKey(
-                            profileId,
-                            item.parentMetaId,
-                            requireNotNull(item.seasonNumber),
-                            requireNotNull(item.episodeNumber),
-                        ),
-                    )
-                } else null
-                val personalText = personal?.let { readLocalSubtitleText(it.url) }
-                if (personalText != null) {
-                    personalText to personal.fileName
-                } else {
-                    val locals = DownloadSubtitles.localSubtitles(rawUri)
-                    val bestLocal = locals.firstOrNull { languageMatchesPreference(it.language, "ar") }
-                        ?: locals.firstOrNull { languageMatchesPreference(it.language, "en") }
-                        ?: locals.firstOrNull()
-                    val localText = bestLocal?.let { readLocalSubtitleText(it.url) }
-                    if (localText != null) localText to (bestLocal.name ?: "sub.${bestLocal.language}.srt")
-                    else null to null
-                }
-            }
-        }
+        check(ProfileRepository.activeProfileId == profileId)
+        val saved = PlayerTrackPreferenceStorage.load(item.parentMetaId)
+        val preferred = target.devicePreference()?.addonSubtitleUrl
+        val key = if (item.isEpisode) PersonalSubtitleKey(profileId, item.parentMetaId,
+            requireNotNull(item.seasonNumber), requireNotNull(item.episodeNumber)) else null
+        val personal = key?.let { personalStore.load(it) }
+        val personalUrl = personal?.url?.takeIf { key != null && !PersonalSubtitleStorage.isSuppressed(key) }
+        val devices = DeviceSubtitleStorage.requireStore().copies(target)
+        val locals = DownloadSubtitles.localSubtitles(rawUri)
+        val settings = PlayerSettingsRepository.uiState.value
+        val languages = resolvePreferredSubtitleLanguageTargets(settings.preferredSubtitleLanguage,
+            settings.secondaryPreferredSubtitleLanguage, DeviceLanguagePreferences.preferredLanguageCodes())
+        val sources = buildList {
+            devices.forEach { add(TvLocalTrack(it.url, it.fileName)) }
+            if (personal != null) add(TvLocalTrack(personal.url, personal.fileName))
+            locals.forEach { add(TvLocalTrack(it.url, it.name ?: it.url.substringAfterLast('/'), it.language)) }
+        }.distinctBy { it.url }
+        val explicit = sources.firstOrNull { it.url == preferred } ?: sources.firstOrNull { it.url == personalUrl }
+        val internal = explicit == null && saved?.subtitleType == PersistedSubtitleSelectionType.INTERNAL
+        val off = explicit == null && saved?.subtitleType == PersistedSubtitleSelectionType.DISABLED
+        val downloaded = sources.filter { track -> locals.any { it.url == track.url } }
+        val best = explicit ?: downloaded.firstOrNull { it.url == saved?.addonSubtitleUrl }
+            ?: downloaded.firstOrNull { it.name == saved?.subtitleName }
+            ?: (listOfNotNull(saved?.subtitleLanguage) + languages + listOf("ar", "en")).firstNotNullOfOrNull { lang ->
+                downloaded.firstOrNull { languageMatchesPreference(it.language, lang) }
+            } ?: downloaded.firstOrNull() ?: sources.firstOrNull { it.url != personal?.url }
+        val ordered = sources.sortedByDescending { it == best }.take(TvSubtitleLimit)
+        val selected = if (internal || off || best == null) -1 else 0
+        val legacy = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
+        val delay = if (best != null && best.url == personalUrl && selected >= 0) {
+            PlayerTrackPreferenceStorage.loadSubtitleDelayMs("personal/" + target.preferenceKey + "/" + best.url.substringAfterLast('/'))
+        } else PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
+            ?: if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null
+        val tracks = TvSubtitles(ordered.mapIndexed { n, t ->
+            ("${n+1} · " + listOf(t.language, t.name.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "))
+                .filterNot { it.isISOControl() }.take(96)
+        }, selected, (delay ?: 0).coerceIn(-60000, 60000),
+            if (internal) saved?.subtitleLanguage.orEmpty().take(32) else "",
+            if (internal) saved?.subtitleName.orEmpty().take(96) else "")
+        check(ProfileRepository.activeProfileId == profileId)
+        val subSourceName = best?.name
+        val subText = best?.let { readLocalSubtitleText(it.url, context) }
         val displayTitle = if (item.isEpisode) {
             val code = "S${item.seasonNumber.toString().padStart(2, '0')}E${item.episodeNumber.toString().padStart(2, '0')}"
             listOfNotNull(item.title, code, item.episodeTitle?.takeIf { it.isNotBlank() }).joinToString(" - ")
@@ -505,6 +536,7 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             srtFileName = "$stem.ar.srt",
             subtitleText = subText,
             subtitleSourceName = subSourceName,
+            sources = ordered, tracks = tracks, owner = profileId,
         )
     }
 }
@@ -530,7 +562,20 @@ internal fun exportImprovedSidecarsIfDownloaded(
     }
 }
 
-private fun readLocalSubtitleText(url: String): String? = runCatching {
+private fun readLocalSubtitleText(url: String, context: Context? = null): String? = runCatching {
+    if (url.startsWith("content:", ignoreCase = true)) {
+        return context?.contentResolver?.openInputStream(Uri.parse(url))?.bufferedReader()?.use { reader ->
+            val result = StringBuilder()
+            val block = CharArray(8192)
+            while (true) {
+                val n = reader.read(block)
+                if (n < 0) break
+                require(result.length + n <= MaxLocalSubtitleBytes)
+                result.append(block, 0, n)
+            }
+            result.toString()
+        }
+    }
     if (!url.startsWith("file:", ignoreCase = true)) return null
     val file = File(URI(url))
     if (!file.isFile || file.length() !in 1L..MaxLocalSubtitleBytes) return null
