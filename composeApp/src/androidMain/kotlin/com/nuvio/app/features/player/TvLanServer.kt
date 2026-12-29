@@ -64,8 +64,8 @@ internal class TvLanServer(
     val baseUrl: String get() = "http://$host:$port/$token"
     val playlistUrl: String get() = "$baseUrl/playlist.m3u"
 
-    private val trackLookup = buildMap {
-        entries.forEachIndexed { i, entry ->
+    private val trackLookup = buildMap<String, Pair<TvServedEntry, TvLocalTrack>> {
+        this@TvLanServer.entries.forEachIndexed { i, entry ->
             entry.sources.forEachIndexed { j, track -> put(tvSubtitlePath(i, j), entry to track) }
         }
     }

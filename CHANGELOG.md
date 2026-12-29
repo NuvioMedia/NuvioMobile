@@ -4,7 +4,7 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Build 34 — Google TV controls and subtitle selection
+## Next build — Google TV controls and subtitle selection
 
 - اختيار ملفات الترجمة والمسارات النصية المدمجة من التلفزيون. علامة ✓ للمسار الحالي، والتظليل الأبيض لموضع الريموت.
 - نقل الاختيار المحفوظ وتأخير الملف تلقائيًا عند توفرهما. حدّث التابلت والتلفزيون معًا.
