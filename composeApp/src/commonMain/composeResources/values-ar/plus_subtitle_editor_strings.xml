@@ -19,8 +19,6 @@
     <string name="editor_terms">قاموس العمل · اختياري، يُحفظ ويُشارك</string>
     <string name="editor_import_file">استيراد النتيجة (.srt / .zip / .txt)</string>
     <string name="editor_season_bundle_hint">المواسم الطويلة تحتفظ بأفضل ٣ مسارات للحلقة وتُقسّم تلقائياً إلى دفعات صغيرة لضمان نفس جودة الحلقة الواحدة في Gemini وChatGPT.</string>
-    <string name="editor_skipped_count">تم تخطي: %1$d</string>
-    <string name="editor_failed_episodes">فشل: %1$s</string>
     <string name="editor_season_next_batch">مشاركة الدفعة التالية (%1$d/%2$d)</string>
     <string name="editor_season_batch_done">تم تجهيز الدفعة %1$d/%2$d (%3$s). استورد النتيجة عند عودتك ثم أكمل الدفعة التالية.</string>
     <string name="editor_season_reset_batches">البدء من الدفعة الأولى</string>

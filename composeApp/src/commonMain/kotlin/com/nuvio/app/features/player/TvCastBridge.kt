@@ -5,3 +5,6 @@ import com.nuvio.app.features.downloads.DownloadItem
 
 @Composable
 internal expect fun rememberTvCastOpener(): ((List<DownloadItem>) -> Unit)?
+
+@Composable
+internal expect fun rememberTvReceiverLauncher(): (() -> Unit)?

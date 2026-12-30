@@ -86,9 +86,21 @@ internal actual fun rememberTvCastOpener(): ((List<DownloadItem>) -> Unit)? {
 }
 
 @Composable
-private fun TvCastDialog(
+internal actual fun rememberTvReceiverLauncher(): (() -> Unit)? {
+    val context = LocalContext.current
+    return {
+        runCatching {
+            context.startActivity(Intent(context, TvReceiverActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
+@Composable
+internal fun TvCastDialog(
     items: List<DownloadItem>,
     onDismiss: () -> Unit,
+    initialEpisode: Int = 0,
+    initialPositionMs: Long = 0L,
 ) {
     val context = LocalContext.current
     val playerSettings by PlayerSettingsRepository.uiState.collectAsStateWithLifecycle()
@@ -98,8 +110,26 @@ private fun TvCastDialog(
     var server by remember { mutableStateOf<TvLanServer?>(null) }
     var copiedMessage by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
+    var networkTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
-    LaunchedEffect(items) {
+    DisposableEffect(context) {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { networkTick++ }
+            override fun onLost(network: android.net.Network) { networkTick++ }
+            override fun onLinkPropertiesChanged(network: android.net.Network, linkProperties: android.net.LinkProperties) {
+                networkTick++
+            }
+        }
+        val registered = cm != null && runCatching { cm.registerDefaultNetworkCallback(callback); true }.getOrDefault(false)
+        onDispose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
+    }
+
+    LaunchedEffect(items, networkTick) {
+        if (server != null && server?.host != "127.0.0.1") {
+            val freshHost = withContext(Dispatchers.IO) { findPreferredLanHost() }
+            if (freshHost == null || freshHost == server?.host) return@LaunchedEffect
+        }
         server?.close()
         server = null
         failed = false
@@ -194,7 +224,7 @@ private fun TvCastDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    ReceiverControls(activeServer, items)
+                    ReceiverControls(activeServer, items, initialEpisode, initialPositionMs)
                     TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "−  Kodi / VLC" else "+  Kodi / VLC") }
                     if (advanced) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

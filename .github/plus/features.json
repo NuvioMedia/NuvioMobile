@@ -166,6 +166,7 @@
         "iosMain/kotlin/com/nuvio/app/features/player/PersonalSubtitleLibrary.ios.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/SubtitleAssExporter.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/TvCastBridge.kt",
+        "commonMain/kotlin/com/nuvio/app/features/settings/AboutSettingsPage.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvLanServer.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvSender.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvWire.kt",

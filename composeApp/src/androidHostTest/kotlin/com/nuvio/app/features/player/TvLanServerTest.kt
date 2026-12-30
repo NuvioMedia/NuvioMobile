@@ -128,4 +128,53 @@ class TvLanServerTest {
         assertNull(parseHttpRange("bytes=100-120", 100L))
         assertNull(parseHttpRange("bytes=50-10", 100L))
     }
+
+    @Test fun convertsWebVttEvenWithoutExtensionAndEmitsDelayHeader() {
+        val vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:03.500\nمرحباً"
+        val file = File.createTempFile("tv-vtt", "").apply { writeText(vtt) }
+        try {
+            val track = TvLocalTrack(file.toURI().toString(), file.name)
+            val entry = TvServedEntry(
+                id = "e1",
+                title = "Episode 1",
+                videoUri = "",
+                videoFileName = "ep1.mkv",
+                stem = "ep1",
+                assFileName = "ep1.ar.ass",
+                srtFileName = "ep1.ar.srt",
+                subtitleText = vtt,
+                subtitleSourceName = file.name,
+                sources = listOf(track),
+                tracks = TvSubtitles(listOf("ar"), 0, 0),
+                owner = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId,
+            )
+            TvLanServer(null, listOf(entry), { SubtitleStyleState() }, hostAddress = "127.0.0.1").use { server ->
+                server.onlyPeer = java.net.InetAddress.getByName("127.0.0.1")
+                val conn = URL("${server.baseUrl}/${tvSubtitlePath(0, 0)}").openConnection() as HttpURLConnection
+                try {
+                    assertEquals(200, conn.responseCode)
+                    assertEquals("0", conn.getHeaderField("X-Nuvio-Delay"))
+                    val body = conn.inputStream.bufferedReader().readText()
+                    assertFalse(body.startsWith("WEBVTT"))
+                    assertTrue("00:00:01,000 --> 00:00:03,500" in body)
+                    assertTrue("مرحباً" in body)
+                } finally { conn.disconnect() }
+            }
+        } finally { file.delete() }
+    }
+
+    @Test fun preservesPostSmartSyncManualDelay() {
+        val dir = java.nio.file.Files.createTempDirectory("tv-delay-test").toFile()
+        val syncedAfterZero = File(dir, "sync_0.srt").apply { createNewFile() }
+        val syncedAfterPreDelay = File(dir, "sync_-3000.srt").apply { createNewFile() }
+        try {
+            assertEquals(0, resolvePostSmartDelayMs(null, 0))
+            assertEquals(200, resolvePostSmartDelayMs(null, 200))
+            assertEquals(200, resolvePostSmartDelayMs(syncedAfterZero, 200))
+            assertEquals(200, resolvePostSmartDelayMs(syncedAfterPreDelay, 200))
+            assertEquals(0, resolvePostSmartDelayMs(syncedAfterPreDelay, -3000))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

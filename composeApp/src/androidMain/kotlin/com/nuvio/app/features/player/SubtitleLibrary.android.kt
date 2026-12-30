@@ -532,7 +532,11 @@ private fun LibraryDetails(
                         if (matchingDownload != null && openTvCast != null) {
                             FilledTonalButton(
                                 enabled = !busy,
-                                onClick = { openTvCast(listOf(matchingDownload)) },
+                                onClick = {
+                                    val hadActiveTvSession = TvSession.current != null
+                                    openTvCast(listOf(matchingDownload))
+                                    if (hadActiveTvSession) close()
+                                },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
                                 Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(16.dp))

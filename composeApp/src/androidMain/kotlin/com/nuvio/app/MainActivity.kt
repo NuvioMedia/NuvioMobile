@@ -81,6 +81,18 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
+        val uiMode = getSystemService(android.app.UiModeManager::class.java)?.currentModeType
+        if (savedInstanceState == null &&
+            intent?.action == Intent.ACTION_MAIN &&
+            intent?.data == null &&
+            !intent.getBooleanExtra(EXTRA_OPEN_FULL_APP, false) &&
+            uiMode == Configuration.UI_MODE_TYPE_TELEVISION
+        ) {
+            super.onCreate(savedInstanceState)
+            startActivity(Intent(this, com.nuvio.app.features.player.TvReceiverActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge(
             navigationBarStyle = SystemBarStyle.dark(
                 scrim = 0xFF020404.toInt(),
@@ -209,3 +221,5 @@ open class MainActivity : AppCompatActivity() {
         handleAppUrl(appUrl)
     }
 }
+
+internal const val EXTRA_OPEN_FULL_APP = "nuvio_full_app"

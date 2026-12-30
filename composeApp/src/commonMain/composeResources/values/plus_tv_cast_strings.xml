@@ -26,4 +26,6 @@
     <string name="subtitle_export_save_beside">Save .srt &amp; .ass beside video</string>
     <string name="subtitle_export_saved_beside">Saved .srt &amp; .ass in download folder</string>
     <string name="subtitle_export_no_folder">Video is in private app storage. Use Share or Watch on Google TV instead.</string>
+    <string name="tv_receiver_open_title">Google TV Receiver mode</string>
+    <string name="tv_receiver_open_desc">Open the TV receiver screen to pair and stream from your phone or tablet</string>
 </resources>
