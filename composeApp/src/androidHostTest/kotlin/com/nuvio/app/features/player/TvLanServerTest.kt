@@ -164,8 +164,9 @@ class TvLanServerTest {
     }
 
     @Test fun preservesPostSmartSyncManualDelay() {
-        val syncedAfterZero = File.createTempFile("sync_0", ".srt")
-        val syncedAfterPreDelay = File.createTempFile("sync_-3000", ".srt")
+        val dir = java.nio.file.Files.createTempDirectory("tv-delay-test").toFile()
+        val syncedAfterZero = File(dir, "sync_0.srt").apply { createNewFile() }
+        val syncedAfterPreDelay = File(dir, "sync_-3000.srt").apply { createNewFile() }
         try {
             assertEquals(0, resolvePostSmartDelayMs(null, 0))
             assertEquals(200, resolvePostSmartDelayMs(null, 200))
@@ -173,8 +174,7 @@ class TvLanServerTest {
             assertEquals(200, resolvePostSmartDelayMs(syncedAfterPreDelay, 200))
             assertEquals(0, resolvePostSmartDelayMs(syncedAfterPreDelay, -3000))
         } finally {
-            syncedAfterZero.delete()
-            syncedAfterPreDelay.delete()
+            dir.deleteRecursively()
         }
     }
 }
