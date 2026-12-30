@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sync_setting_title">مزامنة الترجمة مع الصوت.</string>
+    <string name="audio_sync_setting_description">يزامن الترجمة مع الحوار عندما تتعذر المزامنة التلقائية في العثور على تطابق موثوق.</string>
+    <string name="audio_sync_model_title">نموذج التعرّف على الكلام الإنجليزي (%1$d ميغابايت)</string>
+    <string name="audio_sync_model_description">اختياري. يتعرّف على الكلام الإنجليزي ويطابقه مع ملفات الترجمة الإنجليزية الخارجية، لمزامنة أسرع وأدق. يستهلك قدرًا أكبر من المعالج والذاكرة.</string>
+    <string name="audio_sync_model_downloading">جارٍ التنزيل… %1$d%%</string>
+    <string name="audio_sync_model_ready">تم التنزيل. إذا تأثرت سلاسة التشغيل، فاحذف النموذج لتتم المزامنة باكتشاف الكلام فقط.</string>
+    <string name="audio_sync_model_failed">فشل التنزيل. حدّد لإعادة المحاولة. لا يزال اكتشاف الكلام يعمل.</string>
+    <string name="audio_sync_model_download">تنزيل</string>
+    <string name="audio_sync_model_delete">حذف</string>
+    <string name="audio_sync_sampling_title">أخذ عينات الصوت</string>
+    <string name="audio_sync_sampling_description">يستمع إلى الحوار قبل وصول التشغيل إليه، للعثور على المزامنة في وقت أقرب.</string>
+    <string name="audio_sync_sampling_off">إيقاف</string>
+    <string name="audio_sync_sampling_low">منخفض</string>
+    <string name="audio_sync_sampling_high">مرتفع</string>
+    <string name="audio_sync_sampling_off_description">يستمع إلى ما يجري تشغيله فقط، لذا تستغرق المزامنة وقتًا أطول. لا يعمل مع مشغّل mpv.</string>
+    <string name="audio_sync_sampling_low_description">يستمع مسبقًا إلى بضعة مشاهد حوارية عبر اتصال إضافي واحد، بما يصل إلى 75 ميغابايت لكل عنوان. ويُستخدم أيضًا بدلًا من «مرتفع» على الشبكات محدودة البيانات.</string>
+    <string name="audio_sync_sampling_high_description">أسرع مزامنة. يستمع مسبقًا إلى مشاهد أكثر عبر عدة اتصالات، بما يصل عادةً إلى 150 ميغابايت لكل عنوان، ويستهلك قدرًا أكبر من المعالج. تحدّ بعض الخوادم من عدد الاتصالات المسموح بها.</string>
+    <string name="licenses_attributions_audio_sync_title">مزامنة الترجمة بالصوت</string>
+    <string name="licenses_attributions_audio_sync_body">يستخدم اكتشاف الكلام أوزان Silero VAD v5 ‏(MIT، ‏Silero Team). ويستخدم التعرّف الاختياري على الكلام مكتبة sherpa-onnx ‏(Apache-2.0، ‏k2-fsa) ونموذجها الإنجليزي Zipformer GigaSpeech ‏(Apache-2.0).</string>
+    <string name="licenses_attributions_audio_sync_license">تُرفق الإشعارات الكاملة مع التطبيق في licenses/audio_sync_NOTICE.md.</string>
+</resources>
