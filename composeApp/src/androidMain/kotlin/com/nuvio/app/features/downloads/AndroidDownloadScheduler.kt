@@ -236,6 +236,13 @@ internal class AndroidDownloadScheduler(val context: Context) {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
         val destination = File(directory, fileName)
+        val syncProfile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+        fun afterCompletion() {
+            runCatching {
+                val done = store.get(fileName)?.takeIf { it.generation == transfer.generation } ?: return
+                com.nuvio.app.features.player.scheduleSmart(context, done.item, true, syncProfile)
+            }
+        }
         val client = if (network != null) {
             downloadHttpClient.newBuilder()
                 .socketFactory(network.socketFactory)
@@ -256,6 +263,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
             if (!isActive(transfer)) return@withLock false
             if (transfer.item.targetFolderUri != null) {
                 executeToFolder(transfer, destination, client, onProgress)
+                afterCompletion()
                 return@withLock false
             }
             var lastProgressAt = 0L
@@ -301,6 +309,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     errorMessage = null,
                 ))
             }
+            afterCompletion()
             false
         } catch (cancelled: CancellationException) {
             throw cancelled

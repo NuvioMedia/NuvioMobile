@@ -44,6 +44,7 @@ internal data class TvServedEntry(
     val sources: List<TvLocalTrack> = emptyList(),
     val tracks: TvSubtitles = TvSubtitles(emptyList(), -1, 0),
     val owner: Int? = null,
+    val timingTarget: LocalSubtitleTarget? = null,
 )
 
 internal class TvLanServer(
@@ -170,7 +171,11 @@ internal class TvLanServer(
                     decodedName in trackLookup && onlyPeer == socket.inetAddress -> {
                         val (entry, track) = trackLookup.getValue(decodedName)
                         val raw = if (entry.owner == ProfileRepository.activeProfileId) readLocalSubtitleText(track.url, context) else null
-                        val bytes = raw?.let { buildSrtBytes(entry.copy(subtitleText = it, subtitleSourceName = track.url.substringAfterLast('/').substringBefore("?"))) }
+                        val bytes = raw?.let {
+                            val copy = entry.timingTarget?.let { key -> timingFiles(key, entry.videoUri, track.url).find(raw) }
+                            buildSrtBytes(entry.copy(subtitleText = copy?.readText() ?: raw,
+                                subtitleSourceName = copy?.name ?: track.url.substringAfterLast('/').substringBefore("?")))
+                        }
                         if (bytes == null || bytes.size > MaxLocalSubtitleBytes) {
                             writeSimpleResponse(output, 404, "Not Found", "text/plain", ByteArray(0), headOnly)
                         } else writeSimpleResponse(output, 200, "OK", "application/x-subrip; charset=utf-8", bytes, headOnly)
@@ -511,10 +516,15 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             PlayerTrackPreferenceStorage.loadSubtitleDelayMs("personal/" + target.preferenceKey + "/" + best.url.substringAfterLast('/'))
         } else PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
             ?: if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null
+        val effectiveDelay = if (delay != null && delay != 0 && best != null && selected >= 0) {
+            val cache = timingFiles(target, rawUri, best.url)
+            val copy = if (cache.hasCopy()) readLocalSubtitleText(best.url, context)?.let(cache::find) else null
+            if (copy?.savedSmartDelay() == delay) 0 else delay
+        } else 0
         val tracks = TvSubtitles(ordered.mapIndexed { n, t ->
             ("${n+1} · " + listOf(t.language, t.name.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "))
                 .filterNot { it.isISOControl() }.take(96)
-        }, selected, (delay ?: 0).coerceIn(-60000, 60000),
+        }, selected, effectiveDelay.coerceIn(-60000, 60000),
             if (internal) saved?.subtitleLanguage.orEmpty().take(32) else "",
             if (internal) saved?.subtitleName.orEmpty().take(96) else "")
         check(ProfileRepository.activeProfileId == profileId)
@@ -536,7 +546,7 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             srtFileName = "$stem.ar.srt",
             subtitleText = subText,
             subtitleSourceName = subSourceName,
-            sources = ordered, tracks = tracks, owner = profileId,
+            sources = ordered, tracks = tracks, owner = profileId, timingTarget = target,
         )
     }
 }
@@ -562,7 +572,7 @@ internal fun exportImprovedSidecarsIfDownloaded(
     }
 }
 
-private fun readLocalSubtitleText(url: String, context: Context? = null): String? = runCatching {
+internal fun readLocalSubtitleText(url: String, context: Context? = null): String? = runCatching {
     if (url.startsWith("content:", ignoreCase = true)) {
         return context?.contentResolver?.openInputStream(Uri.parse(url))?.bufferedReader()?.use { reader ->
             val result = StringBuilder()

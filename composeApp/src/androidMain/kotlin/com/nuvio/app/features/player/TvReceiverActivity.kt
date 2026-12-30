@@ -53,6 +53,11 @@ class TvReceiverActivity : Activity() {
     private var offset = 0
     private var cues = TvCueTimeline(emptyList())
     private var subtitleJob: Job? = null
+    private var syncCounter = 0
+    private var syncRequest = 0
+    private var syncMode = 0
+    private val smartAvailable get() = queue?.episodes?.firstOrNull()?.id == "sync1-0"
+    private val firstTrack get() = if (smartAvailable) 6 else 2
     private var selectedText = -1
     private var embedded = false
     private var autoText = false
@@ -256,6 +261,7 @@ class TvReceiverActivity : Activity() {
             it.setAttribute("controls", "2")
             it.setAttribute("queue4", "1")
             it.setAttribute("subs1", "1")
+            it.setAttribute("sync1", "1")
             if (keys != null) it.setAttribute("remember", "1")
             it.port = port
         }, NsdManager.PROTOCOL_DNS_SD, callback)
@@ -368,6 +374,21 @@ class TvReceiverActivity : Activity() {
             while (true) {
                 val action = withContext(Dispatchers.IO) { TvAction.read(input) }
                 when (action.type) {
+                    TvCommand.SYNCED, TvCommand.NO_FIT, TvCommand.ALIGNED -> {
+                        if (smartAvailable && syncRequest > 0 && action.index == syncRequest && action.episode == episode) {
+                            syncRequest = 0
+                            if (action.type == TvCommand.SYNCED) {
+                                offset = if (syncMode == 3) queue?.episodes?.getOrNull(episode)?.tracks?.takeIf { it.selected == selectedText }?.delayMs ?: 0 else 0
+                                selectText(selectedText)
+                            }
+                            val message = when (action.type) {
+                                TvCommand.NO_FIT -> tr("لم تتوفر مطابقة موثوقة، بقي التوقيت كما هو", "No reliable match. Timing unchanged.")
+                                TvCommand.ALIGNED -> tr("توقيت الأصل متوافق", "Original timing matches")
+                                else -> if (syncMode == 3) tr("استُعيد الأصل", "Original restored") else tr("تمت المزامنة", "Subtitles synced")
+                            }
+                            if (picker == TvCommand.CAPTIONS) displayPicker() else if (!infoVisible) show(message)
+                        }
+                    }
                     TvCommand.STOP -> return
                     TvCommand.REPLACE -> {
                         require(extended)
@@ -401,6 +422,10 @@ class TvReceiverActivity : Activity() {
                     else -> command(action.type)
                 }
                 val audio = if (modern) audioChoices().map { it.name } else emptyList()
+                val request = syncRequest
+                val textTrack = selectedText
+                val mode = syncMode
+                val smart = smartAvailable
                 val status = summary()
                 val index = episode
                 val position = player?.currentPosition ?: 0
@@ -413,6 +438,11 @@ class TvReceiverActivity : Activity() {
                     if (modern) {
                         output.writeInt(audio.size)
                         audio.forEach { output.writeUTF(it) }
+                        if (smart) {
+                            output.writeInt(request)
+                            output.writeInt(textTrack)
+                            output.writeInt(mode)
+                        }
                     }
                     output.flush()
                 }
@@ -434,6 +464,7 @@ class TvReceiverActivity : Activity() {
         autoText = false
         textDelays.clear()
         selectedText = -1
+        syncRequest = 0
         captions = true
         hud = false
         rail = false
@@ -509,6 +540,7 @@ class TvReceiverActivity : Activity() {
         autoText = false
         subtitleJob?.cancel()
         if (selectedText >= 0 && !embedded) textDelays[selectedText] = offset
+        syncRequest = 0
         selectedText = index
         embedded = track != null
         captions = index >= 0
@@ -555,7 +587,7 @@ class TvReceiverActivity : Activity() {
         rail = false
         hud = false
         picker = TvCommand.CAPTIONS
-        choice = if (captions) selectedText + 2 else 1
+        choice = if (captions) selectedText + firstTrack else 1
         displayPicker()
     }
 
@@ -672,8 +704,12 @@ class TvReceiverActivity : Activity() {
             val names = externalNames() + embeddedChoices().mapIndexed { n, t ->
                 tr("مدمجة", "Embedded") + " ${n + 1} · " + tvIsolate("${t.lang} ${t.name}".trim())
             }
-            listOf(tr("إعدادات الترجمة", "Subtitle settings"), tr("إيقاف", "Off")) + names
-        }.mapIndexed { i, name -> if (i == (if (captions) selectedText + 2 else 1)) "✓  $name" else name }
+            val sync = if (smartAvailable) listOf(
+                if (syncRequest > 0) tr("إلغاء المزامنة…", "Cancel sync…") else tr("مزامنة ذكية", "Smart sync"),
+                tr("مزامنة مع الصوت", "Sync with audio"), tr("مزامنة مع ترجمة أخرى", "Sync with subtitles"),
+                tr("استعادة توقيت الأصل", "Restore original timing")) else emptyList()
+            listOf(tr("إعدادات الترجمة", "Subtitle settings"), tr("إيقاف", "Off")) + sync + names
+        }.mapIndexed { i, name -> if (i == (if (captions) selectedText + firstTrack else 1)) "✓  $name" else name }
         else -> queue?.episodes.orEmpty().mapIndexed { i, item -> if (i == episode) "✓  " + item.title else item.title }
     }
 
@@ -779,6 +815,7 @@ class TvReceiverActivity : Activity() {
             if (cmd == TvCommand.TOGGLE) play(episode)
             return
         }
+        if (cmd == TvCommand.EARLIER || cmd == TvCommand.LATER || cmd == TvCommand.RESET || cmd == TvCommand.CAPTIONS) syncRequest = 0
         if (cmd != TvCommand.INFO) infoVisible = false
         when (cmd) {
             TvCommand.EPISODE, TvCommand.AUDIO -> {
@@ -887,7 +924,20 @@ class TvReceiverActivity : Activity() {
                         displayMenu()
                         return true
                     }
-                    if (type == TvCommand.CAPTIONS && ok) selectText(choice - 2)
+                    if (type == TvCommand.CAPTIONS && ok && choice in 2 until firstTrack) {
+                        when {
+                            selectedText !in externalNames().indices || !captions || embedded ->
+                                show(tr("اختر ملف ترجمة أولًا", "Select an external subtitle first"))
+                            choice == 2 && syncRequest > 0 -> { syncRequest = 0; openControls(1) }
+                            else -> {
+                                syncMode = choice - 2
+                                syncRequest = ++syncCounter
+                                show(tr("جارٍ ضبط التوقيت على جهاز الإرسال…", "Checking timing on sender…"))
+                            }
+                        }
+                        return true
+                    }
+                    if (type == TvCommand.CAPTIONS && ok) selectText(if (choice == 1) -1 else choice - firstTrack)
                     if (ok && type == TvCommand.EPISODE && choice != episode) {
                         play(choice)
                     } else {

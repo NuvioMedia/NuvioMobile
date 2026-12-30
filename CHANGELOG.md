@@ -4,7 +4,17 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Google TV controls and subtitle selection
+## Next build — Smart subtitle timing
+
+- مزامنة الترجمة الخارجية من مكتبة الترجمة للبث والتنزيلات، مع اختيار الصوت أو مرجع نصي واستعادة الأصل.
+- تحليل حلقات الموسم المحمّلة في الخلفية وخيار المزامنة بعد التنزيل. على التلفزيون افتح CC واطلب التحليل من التابلت بعد تحديث الطرفين.
+- يعتمد التحليل على توفر عينات قابلة للقراءة. عند ضعف الأدلة يبقى التوقيت الحالي.
+
+- Sync external subtitles during streaming or offline playback. Use speech or subtitle timing and keep the original.
+- Queue downloaded seasons, opt in to post-download sync, or request analysis from the TV via CC after updating both devices.
+- Sources must allow sampling. Inconclusive matches leave playback unchanged.
+
+## Build 34 — Google TV controls and subtitle selection
 
 - اختيار ملفات الترجمة والمسارات النصية المدمجة من التلفزيون. علامة ✓ للمسار الحالي، والتظليل الأبيض لموضع الريموت.
 - نقل الاختيار المحفوظ وتأخير الملف تلقائيًا عند توفرهما. حدّث التابلت والتلفزيون معًا.

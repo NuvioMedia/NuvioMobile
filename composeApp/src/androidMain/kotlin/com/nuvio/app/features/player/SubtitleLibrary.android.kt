@@ -3,6 +3,8 @@ package com.nuvio.app.features.player
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,6 +81,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
         DeviceSubtitleStorage.initialize(context)
         DeviceSubtitleStorage.requireStore()
     }
+    if (player != null) RestoreSmart(player)
     val generation = remember(profile, current) { device.generation(profile) }
     if (player != null && current != null && player.deviceSubtitleRestoreTarget == current.target &&
         player.deviceSubtitles.isNotEmpty()) {
@@ -511,7 +514,7 @@ private fun LibraryDetails(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (error) {
                     Text(
                         text = stringResource(Res.string.subtitle_load_from_device_failed),
@@ -520,6 +523,7 @@ private fun LibraryDetails(
                     )
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                SmartPanel(player, video, matchingDownload, downloadsSnapshot)
                 if (uri != null || season != null || pickFile != null || addSeason != null || matchingDownload != null) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

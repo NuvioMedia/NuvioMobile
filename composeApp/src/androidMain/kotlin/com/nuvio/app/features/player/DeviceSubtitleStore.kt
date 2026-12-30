@@ -18,6 +18,7 @@ internal class DeviceSubtitleStore(filesDir: File, rootName: String = "local-sub
         File(profileDirectory(target.profileId), digest(target.parentMetaId.encodeToByteArray()))
     private fun videoDirectory(target: LocalSubtitleTarget) =
         File(workDirectory(target), digest(target.videoId.encodeToByteArray()))
+    fun timingDirectory(target: LocalSubtitleTarget) = File(videoDirectory(target), "timing")
 
     // A document picker can outlive the profile that launched it, even if the id is reused.
     private val profileGenerations = mutableMapOf<Int, Long>()

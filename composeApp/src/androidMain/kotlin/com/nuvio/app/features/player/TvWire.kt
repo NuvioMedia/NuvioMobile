@@ -153,7 +153,7 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
 internal enum class TvCommand {
     POLL, TOGGLE, BACKWARD, FORWARD, NEXT, PREVIOUS, BIGGER, SMALLER, HIGHER, LOWER, LIGHTER, DIMMER,
     FONT, CAPTIONS, LATER, EARLIER, RESET, INFO, RETRY, STOP, EPISODE, AUDIO, CUSTOM_FONT,
-    THICKER, THINNER, BOX, SHADOW, REPLACE
+    THICKER, THINNER, BOX, SHADOW, REPLACE, SYNCED, NO_FIT, ALIGNED
 }
 
 internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: Int = 65, val font: Int = 0,
@@ -178,11 +178,13 @@ internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: I
 
 internal const val TvAudioLimit = 64
 
+internal val TvCommand.isSyncReply get() = this == TvCommand.SYNCED || this == TvCommand.NO_FIT || this == TvCommand.ALIGNED
+
 /** Sender indexes are valid only in the episode that produced the list. */
 internal data class TvAction(val type: TvCommand, val index: Int = -1, val episode: Int = -1) {
     fun write(out: DataOutputStream) {
         out.writeUTF(type.name)
-        if (type == TvCommand.AUDIO || type == TvCommand.EPISODE) {
+        if (type == TvCommand.AUDIO || type == TvCommand.EPISODE || type.isSyncReply) {
             out.writeInt(index)
             out.writeInt(episode)
         }
@@ -191,7 +193,7 @@ internal data class TvAction(val type: TvCommand, val index: Int = -1, val episo
     companion object {
         fun read(input: DataInputStream): TvAction {
             val type = TvCommand.valueOf(input.readUTF())
-            return if (type == TvCommand.AUDIO || type == TvCommand.EPISODE)
+            return if (type == TvCommand.AUDIO || type == TvCommand.EPISODE || type.isSyncReply)
                 TvAction(type, input.readInt(), input.readInt()) else TvAction(type)
         }
     }
