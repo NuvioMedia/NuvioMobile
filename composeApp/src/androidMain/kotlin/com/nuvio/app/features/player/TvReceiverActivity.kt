@@ -378,7 +378,7 @@ class TvReceiverActivity : Activity() {
                         if (smartAvailable && syncRequest > 0 && action.index == syncRequest && action.episode == episode) {
                             syncRequest = 0
                             if (action.type == TvCommand.SYNCED) {
-                                offset = 0
+                                offset = if (syncMode == 3) queue?.episodes?.getOrNull(episode)?.tracks?.takeIf { it.selected == selectedText }?.delayMs ?: 0 else 0
                                 selectText(selectedText)
                             }
                             val message = when (action.type) {

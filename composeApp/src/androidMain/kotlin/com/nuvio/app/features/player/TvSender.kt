@@ -383,7 +383,7 @@ internal class TvSession(
                             output == null -> TvCommand.NO_FIT
                             !output.changed -> TvCommand.ALIGNED
                             else -> {
-                                synchronized(device) { if (valid()) cache.save(raw, output) }
+                                synchronized(device) { if (valid()) cache.save(raw, output, if (entry.tracks.selected == entry.sources.indexOf(selected)) entry.tracks.delayMs else 0) }
                                 TvCommand.SYNCED
                             }
                         }

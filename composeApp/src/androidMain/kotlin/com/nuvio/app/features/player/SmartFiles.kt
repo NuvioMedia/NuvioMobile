@@ -1,9 +1,10 @@
 package com.nuvio.app.features.player
 
 import android.content.Context
-import android.net.Uri
 import android.util.AtomicFile
 import androidx.work.*
+import com.nuvio.app.features.downloads.DownloadsCodec
+import com.nuvio.app.features.downloads.DownloadsStorage
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadsPlatformDownloader
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -22,23 +23,35 @@ internal fun mediaKey(value: String): String = if (value.startsWith("file:")) ru
 private fun syncHash(value: String) = MessageDigest.getInstance("SHA-256")
     .digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) }
 
+internal fun File.savedSmartDelay() = nameWithoutExtension.substringAfterLast("_").toIntOrNull()
+
 internal class SmartFiles(val dir: File, video: String, track: String) {
     private val prefix = syncHash(mediaKey(video) + "\u0000" + mediaKey(track)) + "-"
+    private val key = dir.absolutePath + "/" + prefix
+    private val revision = synchronized(guard) { guard[key] ?: 0L }
     private fun entries() = dir.listFiles().orEmpty().filter {
         it.name.startsWith(prefix) && it.extension in setOf("srt", "vtt", "ass") && it.isFile
     }
     fun hasCopy() = entries().isNotEmpty()
     fun find(raw: String): File? {
         val name = prefix + syncHash(raw)
-        return entries().firstOrNull { it.nameWithoutExtension == name && it.length() in 1..MaxLocalSubtitleBytes.toLong() }
+        return entries().firstOrNull { it.nameWithoutExtension.substringBefore("_") == name && it.length() in 1..MaxLocalSubtitleBytes.toLong() }
     }
-    fun undo() = synchronized(guard) { entries().forEach { check(it.delete()) } }
-    fun save(raw: String, result: SyncOutput): File = synchronized(guard) {
+    private fun prior(files: List<File>) = files.firstOrNull()?.savedSmartDelay()
+    fun undo(): Int? = synchronized(guard) {
+        guard[key] = (guard[key] ?: 0L) + 1
+        val files = entries()
+        files.forEach { check(it.delete()) }
+        prior(files)
+    }
+    fun save(raw: String, result: SyncOutput, previousDelay: Int = 0): File = synchronized(guard) {
+        check((guard[key] ?: 0L) == revision)
         require(result.changed && result.extension in setOf("srt", "vtt", "ass"))
         val bytes = result.body.encodeToByteArray()
         require(bytes.size in 1..MaxLocalSubtitleBytes)
         check(dir.isDirectory || dir.mkdirs())
-        val file = File(dir, prefix + syncHash(raw) + "." + result.extension)
+        val backup = prior(entries()) ?: previousDelay
+        val file = File(dir, prefix + syncHash(raw) + "_" + backup + "." + result.extension)
         val atomic = AtomicFile(file)
         val stream = atomic.startWrite()
         try { stream.write(bytes); atomic.finishWrite(stream) }
@@ -48,7 +61,7 @@ internal class SmartFiles(val dir: File, video: String, track: String) {
             .sortedByDescending { it.lastModified() }.drop(11).forEach { it.delete() }
         file
     }
-    private companion object { val guard = Any() }
+    private companion object { val guard = mutableMapOf<String, Long>() }
 }
 
 internal fun timingFiles(target: LocalSubtitleTarget, video: String, url: String) =
@@ -79,6 +92,10 @@ class SmartSubtitleWorker(context: Context, params: WorkerParameters) : Coroutin
                     item.id == inputData.getString("item") && store.get(file)?.item == item &&
                     (!inputData.getBoolean("automatic", false) || autoSmart(app, profile))
                 if (!current()) return@withLock Result.success()
+                DownloadsStorage.initialize(app)
+                val owned = DownloadsCodec.decodeItems(DownloadsStorage.loadPayload(profile).orEmpty())
+                    .any { it.id == item.id && it.fileName == item.fileName && it.videoId == item.videoId }
+                if (!owned) return@withLock Result.success()
                 DeviceSubtitleStorage.initialize(app)
                 PlayerTrackPreferenceStorage.initialize(app)
                 val device = DeviceSubtitleStorage.requireStore()

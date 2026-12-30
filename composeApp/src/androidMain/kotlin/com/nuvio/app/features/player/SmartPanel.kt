@@ -1,6 +1,8 @@
 package com.nuvio.app.features.player
 
 import android.content.Context
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -13,7 +15,6 @@ import com.nuvio.app.features.autosync.AutoSyncPlayerController
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.profiles.ProfileRepository
-import java.io.File
 import kotlinx.coroutines.*
 
 private fun PlayerScreenRuntime.smartTrack(sub: AddonSubtitle) = SmartText(sub.url,
@@ -46,7 +47,10 @@ internal fun RestoreSmart(player: PlayerScreenRuntime) {
         if (target.profileId == ProfileRepository.activeProfileId && player.playerController === controller &&
             player.activeSourceUrl == source && player.selectedAddonSubtitle?.url == track.url &&
             player.localSubtitleTarget == target && player.subtitleDelayMs == delay && player.useCustomSubtitles)
+        {
+            if (delay != 0 && file.savedSmartDelay() == delay) player.setSubtitleDelay(0)
             player.applySmart(Uri.fromFile(file).toString())
+        }
     }
 }
 
@@ -62,17 +66,26 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
     val sourceUrl = player?.activeSourceUrl ?: download?.localFileUri
     var expanded by remember(target) { mutableStateOf(false) }
     var message by remember(target, selected?.url, sourceUrl) { mutableStateOf("") }
-    var task by remember { mutableStateOf<Job?>(null) }
+    var task by remember(target, selected?.url, sourceUrl) { mutableStateOf<Job?>(null) }
     var auto by remember(target.profileId) { mutableStateOf(autoSmart(context, target.profileId)) }
+    val downloadedRefs by produceState<List<TvLocalTrack>>(emptyList(), expanded, download) {
+        if (expanded && player == null && download != null) value = withContext(Dispatchers.IO) {
+            runCatching {
+                val entry = prepareTvServedEntries(context, listOf(download)).single()
+                entry.sources.filterIndexed { i, _ -> i != entry.tracks.selected }
+            }.getOrDefault(emptyList())
+        }
+    }
     val references = (player?.addonSubtitles.orEmpty() + player?.deviceSubtitles.orEmpty())
         .filter { it.url != selected?.url }.distinctBy { it.url }
     var choosing by remember(target) { mutableStateOf(false) }
     DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
-    fun run(mode: SmartMode, undo: Boolean = false, manual: AddonSubtitle? = null) {
+    fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {
         if (sourceUrl == null || (player != null && selected == null)) {
             message = tr("اختر ملف ترجمة أولًا", "Select an external subtitle first")
             return
         }
+        expanded = false
         val store = DeviceSubtitleStorage.requireStore()
         val epoch = store.generation(target.profileId)
         val controller = player?.playerController
@@ -86,10 +99,10 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
         val audio = player?.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: sourceUrl
         val live = if (player != null && selected != null) player.smartTrack(selected) else null
         val candidates = player?.let { p -> references.map { p.smartTrack(it) } }.orEmpty()
-        val chosen = manual?.let { player?.smartTrack(it) }
+        val chosen = manual
         val original = MetaDetailsRepository.peek(player?.parentMetaType ?: download?.parentMetaType.orEmpty(), target.parentMetaId)?.language
         val noFit = tr("لم تتوفر مطابقة موثوقة. بقي التوقيت كما هو.", "No reliable match. Timing unchanged.")
-        message = tr("جارٍ تحليل التوقيت…", "Checking timing…")
+        message = tr("جارٍ التحليل، أبقِ المكتبة مفتوحة…", "Checking timing… Keep the library open.")
         task = scope.launch {
             try {
                 val entry = if (player == null && download != null) withContext(Dispatchers.IO) {
@@ -103,7 +116,9 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                 val cache = withContext(Dispatchers.IO) { timingFiles(target, sourceUrl, track.url) }
                 if (undo) {
                     if (current()) {
-                        cache.undo()
+                        val prior = withContext(Dispatchers.IO) { cache.undo() }
+                        if (!current()) return@launch
+                        if (prior != null) player?.setSubtitleDelay(prior)
                         player?.applySmart(track.url)
                         message = tr("استُعيد الملف الأصلي", "Original restored")
                     }
@@ -119,7 +134,7 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                     return@launch
                 }
                 val file = withContext(Dispatchers.IO) {
-                    synchronized(store) { check(current()); cache.save(raw, result) }
+                    synchronized(store) { check(current()); cache.save(raw, result, previousDelay ?: entry?.tracks?.delayMs ?: 0) }
                 }
                 if (current()) {
                     player?.setSubtitleDelay(0)
@@ -144,33 +159,52 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
         }
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
     }
-    if (expanded && task == null) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { run(SmartMode.AUDIO) }) { Text(tr("مع الصوت", "With audio")) }
-            TextButton(onClick = { run(SmartMode.REFERENCE) }) { Text(tr("مع ترجمة أخرى", "With subtitles")) }
-            if (references.isNotEmpty()) TextButton(onClick = { choosing = !choosing }) {
-                Text(tr("تحديد مرجع", "Choose reference"))
+    if (expanded && task == null) AlertDialog(
+        onDismissRequest = { expanded = false },
+        title = { Text(tr("خيارات المزامنة", "Sync options")) },
+        confirmButton = { TextButton(onClick = { expanded = false }) { Text(tr("إغلاق", "Close")) } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
+                if (isRemoteAutoSyncSubtitle(sourceUrl.orEmpty())) {
+                    Text(tr("يقرأ التحليل عينات من المصدر وقد يستهلك بيانات.", "Analysis samples the stream and may use data."),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { run(SmartMode.AUDIO) }) { Text(tr("مع الصوت", "With audio")) }
+                    TextButton(onClick = { run(SmartMode.REFERENCE) }) { Text(tr("مع ترجمة أخرى", "With subtitles")) }
+                    if (references.isNotEmpty() || downloadedRefs.isNotEmpty()) TextButton(onClick = { choosing = !choosing }) {
+                        Text(tr("تحديد مرجع", "Choose reference"))
+                    }
+                    TextButton(onClick = { run(SmartMode.AUTO, undo = true) }) { Text(tr("استعادة الأصل", "Restore original")) }
+                }
+                if (choosing) references.take(20).forEach { ref ->
+                    TextButton(onClick = { choosing = false; run(SmartMode.REFERENCE, manual = player?.smartTrack(ref)) }) {
+                        Text(ref.display + " · " + ref.language, maxLines = 2)
+                    }
+                }
+                if (choosing) downloadedRefs.forEach { ref ->
+                    TextButton(onClick = {
+                        choosing = false
+                        run(SmartMode.REFERENCE, manual = SmartText(ref.url, language = ref.language))
+                    }) { Text(ref.name + " · " + ref.language, maxLines = 2) }
+                }
+                val episodes = items.filter { it.isPlayable && video.season != null && it.seasonNumber == video.season &&
+                    it.parentMetaId == target.parentMetaId && it.isEpisode }
+                if (episodes.isNotEmpty()) OutlinedButton(onClick = {
+                    episodes.forEach { scheduleSmart(context, it, false, target.profileId) }
+                    expanded = false
+                    message = tr("أُضيفت ${episodes.size} حلقة للتحليل في الخلفية", "Queued ${episodes.size} downloaded episodes")
+                }) { Text(tr("مزامنة الموسم المحمّل", "Sync downloaded season")) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("مزامنة بعد التنزيل", "Sync after download"), Modifier.weight(1f))
+                    Switch(checked = auto, onCheckedChange = {
+                        context.getSharedPreferences("smart-subtitles", Context.MODE_PRIVATE).edit()
+                            .putBoolean("auto-${target.profileId}", it).apply()
+                        auto = it
+                    })
+                }
             }
-            TextButton(onClick = { run(SmartMode.AUTO, undo = true) }) { Text(tr("استعادة الأصل", "Restore original")) }
         }
-        if (choosing) references.take(20).forEach { ref ->
-            TextButton(onClick = { choosing = false; run(SmartMode.REFERENCE, manual = ref) }) {
-                Text(ref.display + " · " + ref.language, maxLines = 2)
-            }
-        }
-        val episodes = items.filter { it.isPlayable && video.season != null && it.seasonNumber == video.season &&
-            it.parentMetaId == target.parentMetaId && it.isEpisode }
-        if (episodes.isNotEmpty()) OutlinedButton(onClick = {
-            episodes.forEach { scheduleSmart(context, it, false, target.profileId) }
-            message = tr("أُضيفت ${episodes.size} حلقة للتحليل في الخلفية", "Queued ${episodes.size} downloaded episodes")
-        }) { Text(tr("مزامنة الموسم المحمّل", "Sync downloaded season")) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("مزامنة بعد التنزيل", "Sync after download"), Modifier.weight(1f))
-            Switch(checked = auto, onCheckedChange = {
-                context.getSharedPreferences("smart-subtitles", Context.MODE_PRIVATE).edit()
-                    .putBoolean("auto-${target.profileId}", it).apply()
-                auto = it
-            })
-        }
-    }
+    )
 }

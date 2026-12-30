@@ -16,9 +16,9 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import com.nuvio.app.features.audiosync.*
 import com.nuvio.app.features.autosync.*
 import java.nio.ByteBuffer
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-import kotlin.math.roundToLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,21 +29,25 @@ internal data class SmartSource(val video: String, val headers: Map<String, Stri
     val original: String? = null, val audio: String = video)
 internal data class SmartText(val url: String, val headers: Map<String, String> = emptyMap(), val language: String? = null)
 internal data class SyncOutput(val body: String, val extension: String, val changed: Boolean)
-internal class SmartShift(val scale: Double, val shift: Double) : SubtitleTimeMapping {
-    override fun mapStartMs(originalMs: Long) = (originalMs * scale + shift).roundToLong().coerceAtLeast(0)
-    override fun mapEndMs(originalMs: Long) = mapStartMs(originalMs)
-}
-
 internal object SmartSync {
     private val lock = Mutex()
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .callTimeout(40, TimeUnit.SECONDS).build()
+        .callTimeout(40, TimeUnit.SECONDS)
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val response = chain.proceed(request)
+            if (request.header("Range") != null && response.code == 200) {
+                response.close()
+                throw IOException("Stream does not support range reads")
+            }
+            response
+        }.build()
     private const val LIMIT = 3 * 1024 * 1024
 
     suspend fun body(context: Context, track: SmartText): String? {
         if (!isRemoteAutoSyncSubtitle(track.url)) return readLocalSubtitleText(track.url, context)?.takeIf { it.length <= LIMIT }
         val response = AutoSyncSubtitleHttp.get(track.url, track.headers, LIMIT, track.language)
-        return response.body?.takeIf { response.status in 200..299 && !it.endsWith("...[truncated]") }
+        return response.body.takeIf { response.status in 200..299 && !it.endsWith("...[truncated]") }
     }
 
     private suspend fun <T> attempt(block: suspend () -> T): T? = try { block() }
@@ -64,6 +68,7 @@ internal object SmartSync {
         if (cues.size !in 18..9000 || cues.last().endTimeMs !in 45_000L..21_600_000L) return null
         val job = currentCoroutineContext().job
         val online = isRemoteAutoSyncSubtitle(source.video)
+        val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept") }
         val refs = mutableListOf<SubtitleTimeMapping>()
         fun compare(reference: List<SubtitleSyncCue>): SubtitleTimeMapping? {
             job.ensureActive()
@@ -75,7 +80,7 @@ internal object SmartSync {
         }
         if (mode != SmartMode.AUDIO && manual == null) {
             val indexed = attempt {
-                if (online) EmbeddedSubtitleTimelineLoader.load(source.video, source.headers)?.tracks.orEmpty()
+                if (online) EmbeddedSubtitleTimelineLoader.load(source.video, safeHeaders)?.tracks.orEmpty()
                     .filterNot { it.sampled }.sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
                     .take(3).map { it.cues }
                 else localReferences(context, source, job)
@@ -106,7 +111,7 @@ internal object SmartSync {
             attempt { audioMap(context, source, cues, job) } else null
         job.ensureActive()
         val map = choose(cues, refs, speech, anchored || manual != null, mode) ?: return null
-        val changed = cues.any { abs(map.mapStartMs(it.startTimeMs) - it.startTimeMs) > 140 }
+        val changed = needsCorrection(cues, map)
         val ext = PlayerSubtitleCueParser.fileExtension(raw, target.url)
         if (!changed) return SyncOutput(raw, ext, false)
         val result = AutoSyncSubtitleTextRetimer.retime(raw, map) ?: return null
@@ -114,6 +119,12 @@ internal object SmartSync {
         if (parsed.size != cues.size || parsed.zipWithNext().any { (a,b) -> b.startTimeMs < a.startTimeMs } ||
             parsed.indices.any { parsed[it].text != cues[it].text || parsed[it].endTimeMs <= parsed[it].startTimeMs }) return null
         return SyncOutput(result, ext, true)
+    }
+
+    internal fun needsCorrection(cues: List<SubtitleSyncCue>, map: SubtitleTimeMapping): Boolean {
+        // Speech boundaries are approximate. Do not nudge a well-timed file by detector latency.
+        val tolerance = if (map is SmartShift) 300 else 140
+        return cues.count { abs(map.mapStartMs(it.startTimeMs) - it.startTimeMs) > tolerance } >= maxOf(3, cues.size / 20)
     }
 
     internal fun choose(cues: List<SubtitleSyncCue>, refs: List<SubtitleTimeMapping>, audio: SubtitleTimeMapping?,
@@ -144,11 +155,11 @@ internal object SmartSync {
             while (extractor.sampleTrackIndex >= 0) {
                 job.ensureActive()
                 val times = starts[extractor.sampleTrackIndex] ?: break
-                if (times.size >= 9000) break
+                if (times.size > 9000) return emptyList()
                 times.add(extractor.sampleTime / 1000)
                 if (!extractor.advance()) break
             }
-            return starts.values.map { times -> times.distinct().sorted().mapIndexed { i, start ->
+            return starts.values.map { it.distinct().sorted() }.map { times -> times.mapIndexed { i, start ->
                 SubtitleSyncCue(start, minOf(start + 2000, times.getOrNull(i + 1) ?: (start + 2000)), "Dialogue")
             } }
         } finally { extractor.release() }
@@ -156,7 +167,9 @@ internal object SmartSync {
 
     private fun audioMap(context: Context, source: SmartSource, cues: List<SubtitleSyncCue>, job: Job): SmartShift? {
         val remote = isRemoteAutoSyncSubtitle(source.audio)
-        val factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(client).setDefaultRequestProperties(source.headers))
+        if (!remote && Uri.parse(source.audio).scheme !in setOf("file", "content", null)) return null
+        val headers = if (source.audio == source.video) source.headers else emptyMap()
+        val factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers))
         var remaining = if (remote) 72L shl 20 else 640L shl 20
         val bounded = DataSource.Factory {
             val data = factory.createDataSource()
@@ -175,7 +188,11 @@ internal object SmartSync {
         var decoder: AudioSyncDecoder? = null
         try {
             extractor.setDataSource(Uri.parse(source.audio), 0L)
-            val formats = (0 until extractor.trackCount).map { MediaFormatUtil.createFormatFromMediaFormat(extractor.getTrackFormat(it)) }
+            val formats = (0 until extractor.trackCount).map {
+                val format = extractor.getTrackFormat(it)
+                if (format.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true)
+                    MediaFormatUtil.createFormatFromMediaFormat(format) else androidx.media3.common.Format.Builder().build()
+            }
             val index = formats.indices.filter { formats[it].sampleMimeType?.startsWith("audio/") == true }
                 .maxByOrNull { i ->
                     val f = formats[i]
@@ -190,6 +207,7 @@ internal object SmartSync {
             val buf = ByteBuffer.allocate(256 * 1024)
             val points = listOf(10, 37, 63, 87).map { (cues[it * cues.size / 100].startTimeMs - 3500).coerceAtLeast(0) }.distinct()
             for ((n, start) in points.withIndex()) {
+                if (remaining < 1024 * 1024) break
                 job.ensureActive()
                 val stop = remaining - remaining / (points.size - n)
                 extractor.seekTo(start * 1000, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
@@ -214,19 +232,6 @@ internal object SmartSync {
             decoder?.release()
             extractor.release()
         }
-        val segments = timeline.segments(joinGapFrames = 15).filter { it.knownFrames >= 150 }
-        if (segments.size < 2) return null
-        val track = SubtitleSpeechTrack.fromCues(cues.map { Triple(it.startTimeMs, it.endTimeMs, it.text) })
-        val fit = SubtitleAudioAligner.estimate(segments, track, minShiftMs = -60000.0, maxShiftMs = 60000.0) ?: return null
-        if (fit.atSearchEdge || fit.analysedSeconds < 25 || fit.speechSeconds < 7 || fit.cueCount < 10 ||
-            fit.peak < 0.43 || fit.separation < 0.065) return null
-        val agreed = segments.filter {
-            val test = SubtitleAudioAligner.estimate(listOf(it), track, doubleArrayOf(fit.scale),
-                fit.shiftMs - 4000, fit.shiftMs + 4000)
-            test != null && test.peak >= 0.32 && abs(test.shiftMs - fit.shiftMs) <= 480
-        }
-        if (agreed.size < 2 || agreed.size * 3 < segments.size * 2 ||
-            (agreed.last().fromFrame - agreed.first().fromFrame) * SpeechTimeline.FRAME_DURATION_MS < cues.last().endTimeMs * 0.35) return null
-        return SmartShift(fit.scale, fit.shiftMs)
+        return SmartSpeech.fit(timeline, cues)
     }
 }

@@ -516,10 +516,15 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             PlayerTrackPreferenceStorage.loadSubtitleDelayMs("personal/" + target.preferenceKey + "/" + best.url.substringAfterLast('/'))
         } else PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
             ?: if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null
+        val effectiveDelay = if (delay != null && delay != 0 && best != null && selected >= 0) {
+            val cache = timingFiles(target, rawUri, best.url)
+            val copy = if (cache.hasCopy()) readLocalSubtitleText(best.url, context)?.let(cache::find) else null
+            if (copy?.savedSmartDelay() == delay) 0 else delay
+        } else 0
         val tracks = TvSubtitles(ordered.mapIndexed { n, t ->
             ("${n+1} · " + listOf(t.language, t.name.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "))
                 .filterNot { it.isISOControl() }.take(96)
-        }, selected, (delay ?: 0).coerceIn(-60000, 60000),
+        }, selected, effectiveDelay.coerceIn(-60000, 60000),
             if (internal) saved?.subtitleLanguage.orEmpty().take(32) else "",
             if (internal) saved?.subtitleName.orEmpty().take(96) else "")
         check(ProfileRepository.activeProfileId == profileId)

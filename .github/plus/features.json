@@ -170,6 +170,7 @@
         "androidMain/kotlin/com/nuvio/app/features/player/TvSender.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvWire.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SmartSync.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/SmartSpeech.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SmartFiles.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SmartPanel.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvTrust.kt",
