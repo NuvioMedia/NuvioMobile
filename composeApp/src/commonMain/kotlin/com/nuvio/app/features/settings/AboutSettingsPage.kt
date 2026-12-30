@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
@@ -27,6 +28,8 @@ import nuvio.composeapp.generated.resources.compose_settings_root_about_section
 import nuvio.composeapp.generated.resources.compose_settings_root_check_updates_description
 import nuvio.composeapp.generated.resources.compose_settings_root_check_updates_title
 import nuvio.composeapp.generated.resources.compose_settings_root_privacy_policy_description
+import nuvio.composeapp.generated.resources.tv_receiver_open_desc
+import nuvio.composeapp.generated.resources.tv_receiver_open_title
 import nuvio.composeapp.generated.resources.updates_debug_test_description
 import nuvio.composeapp.generated.resources.updates_debug_test_title
 import org.jetbrains.compose.resources.stringResource
@@ -43,11 +46,22 @@ internal fun LazyListScope.aboutSettingsContent(
 ) {
     item {
         val uriHandler = LocalUriHandler.current
+        val openTvReceiver = com.nuvio.app.features.player.rememberTvReceiverLauncher()
         SettingsSection(
             title = stringResource(Res.string.compose_settings_root_about_section),
             isTablet = isTablet,
         ) {
             SettingsGroup(isTablet = isTablet) {
+                if (openTvReceiver != null) {
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.tv_receiver_open_title),
+                        description = stringResource(Res.string.tv_receiver_open_desc),
+                        icon = Icons.Rounded.Tv,
+                        isTablet = isTablet,
+                        onClick = openTvReceiver,
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                }
                 if (showSupportersContributorsPage) {
                     SettingsNavigationRow(
                         title = stringResource(Res.string.compose_settings_page_supporters_contributors),

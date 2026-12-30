@@ -153,7 +153,7 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
 internal enum class TvCommand {
     POLL, TOGGLE, BACKWARD, FORWARD, NEXT, PREVIOUS, BIGGER, SMALLER, HIGHER, LOWER, LIGHTER, DIMMER,
     FONT, CAPTIONS, LATER, EARLIER, RESET, INFO, RETRY, STOP, EPISODE, AUDIO, CUSTOM_FONT,
-    THICKER, THINNER, BOX, SHADOW, REPLACE, SYNCED, NO_FIT, ALIGNED
+    THICKER, THINNER, BOX, SHADOW, REPLACE, SYNCED, NO_FIT, ALIGNED, TONE
 }
 
 internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: Int = 65, val font: Int = 0,

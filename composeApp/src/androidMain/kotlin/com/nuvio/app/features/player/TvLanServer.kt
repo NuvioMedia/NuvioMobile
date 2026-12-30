@@ -171,14 +171,17 @@ internal class TvLanServer(
                     decodedName in trackLookup && onlyPeer == socket.inetAddress -> {
                         val (entry, track) = trackLookup.getValue(decodedName)
                         val raw = if (entry.owner == ProfileRepository.activeProfileId) readLocalSubtitleText(track.url, context) else null
+                        var effectiveDelay = 0
                         val bytes = raw?.let {
                             val copy = entry.timingTarget?.let { key -> timingFiles(key, entry.videoUri, track.url).find(raw) }
+                            effectiveDelay = if (copy != null) 0 else resolveTrackDelayMs(entry, track)
                             buildSrtBytes(entry.copy(subtitleText = copy?.readText() ?: raw,
                                 subtitleSourceName = copy?.name ?: track.url.substringAfterLast('/').substringBefore("?")))
                         }
                         if (bytes == null || bytes.size > MaxLocalSubtitleBytes) {
                             writeSimpleResponse(output, 404, "Not Found", "text/plain", ByteArray(0), headOnly)
-                        } else writeSimpleResponse(output, 200, "OK", "application/x-subrip; charset=utf-8", bytes, headOnly)
+                        } else writeSimpleResponse(output, 200, "OK", "application/x-subrip; charset=utf-8", bytes, headOnly,
+                            extraHeaders = "X-Nuvio-Delay: $effectiveDelay\r\n")
                     }
                     decodedName in assLookup -> {
                         val entry = assLookup.getValue(decodedName)
@@ -227,7 +230,11 @@ internal class TvLanServer(
     private fun buildSrtBytes(entry: TvServedEntry): ByteArray? {
         val raw = entry.subtitleText?.takeIf { it.isNotBlank() } ?: return null
         val ext = (entry.subtitleSourceName ?: "").substringAfterLast('.', missingDelimiterValue = "srt").lowercase()
-        if (ext == "srt") return raw.encodeToByteArray()
+        val trimmed = raw.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        val looksSrt = ext == "srt" &&
+            !trimmed.startsWith("WEBVTT", ignoreCase = true) &&
+            !trimmed.startsWith("[Script Info]", ignoreCase = true)
+        if (looksSrt) return raw.encodeToByteArray()
         val cues = PlayerSubtitleCueParser.parse(raw, entry.subtitleSourceName ?: "sub.$ext")
         if (cues.isEmpty()) return raw.encodeToByteArray()
         return cues.mapIndexed { index, cue ->
@@ -409,6 +416,18 @@ internal class TvLanServer(
         }
     }
 
+    private fun resolveTrackDelayMs(entry: TvServedEntry, track: TvLocalTrack): Int {
+        val target = entry.timingTarget ?: return 0
+        val personalDelayKey = "personal/" + target.preferenceKey + "/" + track.url.substringAfterLast('/')
+        val stored = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(personalDelayKey)
+            ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
+            ?: PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
+                ?.takeIf { target.ownsLegacyPreference(it) }
+                ?.let { PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) }
+            ?: 0
+        return stored.coerceIn(-60000, 60000)
+    }
+
     private fun writeSimpleResponse(
         output: OutputStream,
         status: Int,
@@ -416,12 +435,14 @@ internal class TvLanServer(
         contentType: String,
         body: ByteArray,
         headOnly: Boolean,
+        extraHeaders: String = "",
     ) {
         val header = buildString {
             append("HTTP/1.1 $status $reason\r\n")
             append("Content-Type: $contentType\r\n")
             append("Content-Length: ${body.size}\r\n")
             append("Accept-Ranges: none\r\n")
+            if (extraHeaders.isNotEmpty()) append(extraHeaders)
             append("Connection: close\r\n\r\n")
         }
         output.write(header.toByteArray(Charsets.US_ASCII))
@@ -592,6 +613,8 @@ internal fun readLocalSubtitleText(url: String, context: Context? = null): Strin
     file.readText()
 }.getOrNull()
 
+internal fun findPreferredLanHost(): String? = findLocalLanIpv4Address()
+
 private fun findLocalLanIpv4Address(): String? = runCatching {
     val candidates = mutableListOf<Pair<Int, String>>()
     val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching null
@@ -600,8 +623,8 @@ private fun findLocalLanIpv4Address(): String? = runCatching {
         if (!nif.isUp || nif.isLoopback || nif.isVirtual) continue
         val name = nif.name.lowercase()
         val priority = when {
-            name.startsWith("wlan") -> 0
-            name.startsWith("eth") -> 1
+            name.startsWith("eth") -> 0
+            name.startsWith("wlan") -> 1
             else -> 2
         }
         val addrs = nif.inetAddresses

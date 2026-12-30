@@ -46,6 +46,7 @@ import java.net.Socket
 class TvPlaybackService : Service() {
     private var owner: TvSession? = null
     private var wake: PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (android.os.Build.VERSION.SDK_INT < 26) { stopSelf(); return START_NOT_STICKY }
@@ -62,19 +63,34 @@ class TvPlaybackService : Service() {
             .addAction(Notification.Action.Builder(null, if (ar) "قطع الاتصال" else "Disconnect", action).build())
             .build())
         if (intent?.action == "stop" || TvSession.current == null) {
-            TvSession.current?.end()
+            TvSession.current?.end(byUser = true)
             stopSelf()
         } else {
             owner = TvSession.current
             wake?.let { if (it.isHeld) it.release() }
             wake = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nuvio:TvPlayback").apply { acquire(6 * 60 * 60 * 1000L) }
+            runCatching {
+                wifiLock?.let { if (it.isHeld) it.release() }
+                val wm = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wifiLock = wm?.createWifiLock(mode, "Nuvio:TvWifi")?.apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
         }
         return START_NOT_STICKY
     }
     override fun onDestroy() {
         wake?.let { if (it.isHeld) it.release() }
-        owner?.end()
+        runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
+        owner?.end(byUser = true)
         super.onDestroy()
     }
 
@@ -113,12 +129,14 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             }
             return
         }
+        var discoveryError by remember { mutableStateOf(false) }
         DisposableEffect(scan) {
             devices.clear()
+            discoveryError = false
             val callback = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(type: String) = Unit
                 override fun onDiscoveryStopped(type: String) = Unit
-                override fun onStartDiscoveryFailed(type: String, error: Int) { scope.launch { problem = true } }
+                override fun onStartDiscoveryFailed(type: String, error: Int) { scope.launch { discoveryError = true } }
                 override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
                 override fun onServiceFound(info: NsdServiceInfo) {
                     scope.launch { if (devices.size < 20) devices[info.serviceName] = info }
@@ -126,12 +144,21 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 override fun onServiceLost(info: NsdServiceInfo) { scope.launch { devices.remove(info.serviceName) } }
             }
             runCatching { manager.discoverServices(ReceiverServiceType, NsdManager.PROTOCOL_DNS_SD, callback) }
-                .onFailure { problem = true }
-            onDispose { runCatching { manager.stopServiceDiscovery(callback) } }
+                .onFailure { discoveryError = true }
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val netCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { scope.launch { scan++ } }
+            }
+            val netRegistered = cm != null && runCatching { cm.registerDefaultNetworkCallback(netCallback); true }.getOrDefault(false)
+            onDispose {
+                if (netRegistered) runCatching { cm?.unregisterNetworkCallback(netCallback) }
+                runCatching { manager.stopServiceDiscovery(callback) }
+            }
         }
         Text(tr("افتح Nuvio Plus على التلفزيون", "Open Nuvio Plus on your TV"), style = MaterialTheme.typography.titleMedium)
-        if (problem) Text(tr("انقطع الاتصال. تحقق من الشبكة ثم أعد المحاولة", "Connection ended. Check the network and retry."))
-        if (devices.isEmpty() && !problem) {
+        if (discoveryError) Text(tr("تعذّر بدء البحث على الشبكة المنزلية. تأكد من الواي فاي ثم أعد المحاولة.", "Could not start local discovery. Check Wi-Fi and try again."), color = MaterialTheme.colorScheme.error)
+        else if (problem) Text(tr("انقطع الاتصال. تحقق من الشبكة ثم أعد المحاولة", "Connection ended. Check the network and retry."))
+        if (devices.isEmpty() && !problem && !discoveryError) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(tr("جارٍ البحث على الشبكة المنزلية…", "Finding TVs on this network…"))
         }
@@ -142,7 +169,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 Text(device.serviceName.take(60))
             }
         }
-        TextButton(onClick = { problem = false; scan++ }) { Text(tr("إعادة البحث", "Scan again")) }
+        TextButton(onClick = { problem = false; discoveryError = false; scan++ }) { Text(tr("إعادة البحث", "Scan again")) }
         TextButton(onClick = { identity.forget(); forgotten = true }, enabled = !forgotten) {
             Text(if (forgotten) tr("تم نسيان التلفزيون", "TV forgotten") else tr("نسيان التلفزيون المحفوظ", "Forget saved TV"))
         }
@@ -209,11 +236,12 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 check(withTimeoutOrNull(40000) { pending.await() } == true)
                 stage = tr("تعذر بدء خدمة البث. أبق التطبيق مفتوحًا وأعد المحاولة.",
                     "Could not start streaming. Keep the app open and retry.")
-                phone.soTimeout = 20000
+                phone.soTimeout = 10000
                 withContext(Dispatchers.Main) {
                     check(profile == ProfileRepository.activeProfileId)
                     val session = TvSession(context.applicationContext, server, items, phone, profile, modern, extended, extended && info.attributes.containsKey("subs1"),
-                        extended && info.attributes.containsKey("subs1") && info.attributes.containsKey("sync1"))
+                        extended && info.attributes.containsKey("subs1") && info.attributes.containsKey("sync1"),
+                        extended && info.attributes.containsKey("ux1"))
                     session.start(input, output, pairing)
                     if (verified != null) identity.remember(verified)
                 }
@@ -260,6 +288,7 @@ internal class TvSession(
     val extended: Boolean,
     private val multiSubtitles: Boolean = false,
     private val smart: Boolean = false,
+    val ux1: Boolean = false,
 ) {
     var server by mutableStateOf(initialServer)
         private set
@@ -315,7 +344,9 @@ internal class TvSession(
                 check(profile == ProfileRepository.activeProfileId)
                 val entries = withContext(Dispatchers.IO) { prepareTvServedEntries(app, downloads) }
                 check(profile == ProfileRepository.activeProfileId && current === this@TvSession)
+                val fontNames = withContext(Dispatchers.IO) { SubtitleFonts.installed().associate { it.id to it.name } }
                 val replacement = TvLanServer(app, entries, { PlayerSettingsRepository.uiState.value.subtitleStyle },
+                    fontNameProvider = { fontId -> fontNames[fontId] },
                     hostAddress = phone.localAddress.hostAddress)
                 prepared = replacement
                 replacement.onlyPeer = phone.inetAddress
@@ -335,11 +366,13 @@ internal class TvSession(
     companion object {
         var current by mutableStateOf<TvSession?>(null)
             private set
+        var disconnectedOffer by mutableStateOf<List<DownloadItem>?>(null)
     }
 
     private val scope = MainScope()
     private val commands = Channel<Pair<TvAction, SubtitleFont?>>(24)
     private val service = Intent(app, TvPlaybackService::class.java)
+    @Volatile private var endedByUser = false
     var expanded by mutableStateOf(true)
     var status by mutableStateOf("")
     var positionMs by mutableLongStateOf(0L)
@@ -371,7 +404,17 @@ internal class TvSession(
                 withContext(Dispatchers.IO) {
                     val cache = timingFiles(target, entry.videoUri, selected.url)
                     if (mode == 3) {
-                        if (valid()) cache.undo()
+                        val prior = if (valid()) cache.undo() else null
+                        if (prior != null && valid()) {
+                            withContext(Dispatchers.Main) {
+                                if (valid()) {
+                                    val key = if (selected.url.contains("/personal-subtitles/")) {
+                                        "personal/" + target.preferenceKey + "/" + selected.url.substringAfterLast('/')
+                                    } else target.preferenceKey
+                                    PlayerTrackPreferenceStorage.saveSubtitleDelayMs(key, prior)
+                                }
+                            }
+                        }
                         TvCommand.SYNCED
                     } else {
                         val raw = requireNotNull(readLocalSubtitleText(selected.url, app))
@@ -383,7 +426,8 @@ internal class TvSession(
                             output == null -> TvCommand.NO_FIT
                             !output.changed -> TvCommand.ALIGNED
                             else -> {
-                                synchronized(device) { if (valid()) cache.save(raw, output, if (entry.tracks.selected == entry.sources.indexOf(selected)) entry.tracks.delayMs else 0) }
+                                val initialDelay = if (entry.tracks.selected == entry.sources.indexOf(selected)) entry.tracks.delayMs else 0
+                                synchronized(device) { if (valid()) cache.save(raw, output, initialDelay) }
                                 TvCommand.SYNCED
                             }
                         }
@@ -399,8 +443,9 @@ internal class TvSession(
         if (!changing) commands.trySend(TvAction(cmd, index, episode) to font)
     }
 
-    fun end() {
+    fun end(byUser: Boolean = true) {
         if (current !== this) return
+        if (byUser) endedByUser = true
         current = null
         commands.close()
         runCatching { phone.close() }
@@ -412,12 +457,14 @@ internal class TvSession(
 
     fun start(input: DataInputStream, output: DataOutputStream, pairing: TvPairing) {
         check(current == null && profile == ProfileRepository.activeProfileId)
+        disconnectedOffer = null
+        endedByUser = false
         server.onlyPeer = phone.inetAddress
         current = this
         try {
             androidx.core.content.ContextCompat.startForegroundService(app, service)
         } catch (e: Exception) {
-            end()
+            end(byUser = true)
             throw e
         }
         scope.launch {
@@ -498,21 +545,64 @@ internal class TvSession(
                 }
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) {
-                android.widget.Toast.makeText(app, "Nuvio TV · " +
-                    if (app.resources.configuration.locales[0].language == "ar") "انقطع الاتصال" else "Disconnected",
-                    android.widget.Toast.LENGTH_SHORT).show()
-            } finally { end() }
+                if (!endedByUser && ProfileRepository.activeProfileId == profile) {
+                    val idx = episode
+                    val pos = positionMs
+                    val dur = durationMs
+                    if (idx in items.indices && dur in 1L..604800000L && pos in 1L..dur) {
+                        val item = items[idx]
+                        val playback = WatchProgressPlaybackSession(profile, item.contentType, item.parentMetaId,
+                            item.parentMetaType, item.videoId, item.title, item.logo, item.poster, item.background,
+                            item.seasonNumber, item.episodeNumber, item.episodeTitle, item.episodeThumbnail)
+                        WatchProgressRepository.upsertPlaybackProgress(playback, PlayerPlaybackSnapshot(
+                            isLoading = false, durationMs = dur, positionMs = pos), syncRemote = false)
+                    }
+                    disconnectedOffer = items
+                }
+            } finally { end(byUser = false) }
         }
     }
 }
 
 @Composable
 internal fun TvSessionHost() {
-    val session = TvSession.current ?: return
+    val session = TvSession.current
+    val retryItems = TvSession.disconnectedOffer
+    var reconnectDialog by remember { mutableStateOf<List<DownloadItem>?>(null) }
     val theme by ThemeSettingsRepository.selectedTheme.collectAsStateWithLifecycle()
     val amoled by ThemeSettingsRepository.amoledEnabled.collectAsStateWithLifecycle()
     val custom by ThemeSettingsRepository.customThemeColors.collectAsStateWithLifecycle()
-    NuvioTheme(appTheme = theme, amoled = amoled, customThemeColors = custom) { TvRemote(session) }
+    NuvioTheme(appTheme = theme, amoled = amoled, customThemeColors = custom) {
+        if (session != null) {
+            TvRemote(session)
+        } else if (reconnectDialog != null) {
+            TvCastDialog(items = reconnectDialog.orEmpty(), onDismiss = { reconnectDialog = null })
+        } else if (!retryItems.isNullOrEmpty()) {
+            val ar = LocalContext.current.resources.configuration.locales[0].language == "ar"
+            AlertDialog(
+                onDismissRequest = { TvSession.disconnectedOffer = null },
+                title = { Text(if (ar) "انقطع الاتصال بالتلفزيون" else "Disconnected from TV") },
+                text = {
+                    Text(if (ar) "توقف الاتصال بالشبكة المحلية. تم حفظ موضع المشاهدة ويمكنك إعادة الربط الآن."
+                    else "The local network link dropped. Playback progress was saved and you can reconnect now.")
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val target = retryItems
+                        TvSession.disconnectedOffer = null
+                        reconnectDialog = target
+                    }) {
+                        Text(if (ar) "إعادة الاتصال" else "Reconnect")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { TvSession.disconnectedOffer = null }) {
+                        Text(if (ar) "إغلاق" else "Close")
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -616,11 +706,20 @@ private fun TvRemote(session: TvSession) {
                             @Composable fun control(label: String, cmd: TvCommand) {
                                 OutlinedButton(onClick = { session.send(cmd) }) { Text(label) }
                             }
-                            @Composable fun adjust(label: String, less: TvCommand, more: TvCommand) {
+                            @Composable fun adjust(label: String, value: String, less: TvCommand, more: TvCommand) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text(label, Modifier.weight(1f))
                                     control("−", less)
-                                    Spacer(Modifier.width(6.dp))
+                                    if (value.isNotBlank()) {
+                                        Text(
+                                            text = value,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp),
+                                        )
+                                    } else {
+                                        Spacer(Modifier.width(6.dp))
+                                    }
                                     control("+", more)
                                 }
                             }
@@ -656,14 +755,27 @@ private fun TvRemote(session: TvSession) {
                                 Text(session.status.lineSequence().take(2).joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { session.send(TvCommand.INFO) }) { Text(tr("إظهار التفاصيل على التلفزيون", "Show details on TV")) }
                             } else {
-                                adjust(tr("الحجم", "Size"), TvCommand.SMALLER, TvCommand.BIGGER)
-                                adjust(tr("الارتفاع", "Position"), TvCommand.LOWER, TvCommand.HIGHER)
-                                adjust(tr("السطوع", "Brightness"), TvCommand.DIMMER, TvCommand.LIGHTER)
-                                adjust(tr("التوقيت  0.1 ث", "Delay  0.1 s"), TvCommand.EARLIER, TvCommand.LATER)
-                                if (session.modern) adjust(tr("الحدود", "Outline"), TvCommand.THINNER, TvCommand.THICKER)
+                                val summaryLines = session.status.lines()
+                                val subTokens = summaryLines.getOrNull(2).orEmpty()
+                                    .replace("\u2068", "").replace("\u2069", "")
+                                    .split(Regex("\\s{2,}"))
+                                val sizeVal = subTokens.getOrNull(1).orEmpty()
+                                val posVal = subTokens.getOrNull(2).orEmpty().removePrefix("↑")
+                                val lightVal = subTokens.getOrNull(3).orEmpty().removePrefix("☀").trim()
+                                val delayVal = subTokens.getOrNull(4).orEmpty()
+                                val outlineVal = summaryLines.getOrNull(3).orEmpty()
+                                    .replace("\u2068", "").replace("\u2069", "")
+                                    .substringBefore("•").trim()
+                                    .removePrefix(tr("الحدود", "Outline")).trim()
+                                adjust(tr("الحجم", "Size"), sizeVal, TvCommand.SMALLER, TvCommand.BIGGER)
+                                adjust(tr("الارتفاع", "Position"), posVal, TvCommand.LOWER, TvCommand.HIGHER)
+                                adjust(tr("السطوع", "Brightness"), lightVal, TvCommand.DIMMER, TvCommand.LIGHTER)
+                                adjust(tr("التوقيت  0.1 ث", "Delay  0.1 s"), delayVal, TvCommand.EARLIER, TvCommand.LATER)
+                                if (session.modern) adjust(tr("الحدود", "Outline"), outlineVal, TvCommand.THINNER, TvCommand.THICKER)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     control(tr("إظهار أو إخفاء", "Toggle captions"), TvCommand.CAPTIONS)
                                     control(tr("الخط", "Font"), TvCommand.FONT)
+                                    if (session.ux1) control(tr("لون النص", "Color"), TvCommand.TONE)
                                     if (session.modern) {
                                         OutlinedButton(onClick = { page = 3 }) { Text(tr("خط مخصص", "Send font")) }
                                         control(tr("الخلفية", "Box"), TvCommand.BOX)

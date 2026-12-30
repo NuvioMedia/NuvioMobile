@@ -118,7 +118,15 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                     if (current()) {
                         val prior = withContext(Dispatchers.IO) { cache.undo() }
                         if (!current()) return@launch
-                        if (prior != null) player?.setSubtitleDelay(prior)
+                        if (prior != null) {
+                            if (player != null) player.setSubtitleDelay(prior)
+                            else {
+                                val delayKey = if (track.url.contains("/personal-subtitles/")) {
+                                    "personal/" + target.preferenceKey + "/" + track.url.substringAfterLast('/')
+                                } else target.preferenceKey
+                                PlayerTrackPreferenceStorage.saveSubtitleDelayMs(delayKey, prior)
+                            }
+                        }
                         player?.applySmart(track.url)
                         message = tr("استُعيد الملف الأصلي", "Original restored")
                     }
@@ -137,8 +145,15 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                     synchronized(store) { check(current()); cache.save(raw, result, previousDelay ?: entry?.tracks?.delayMs ?: 0) }
                 }
                 if (current()) {
-                    player?.setSubtitleDelay(0)
-                    player?.applySmart(Uri.fromFile(file).toString())
+                    if (player != null) {
+                        player.setSubtitleDelay(0)
+                        player.applySmart(Uri.fromFile(file).toString())
+                    } else {
+                        val delayKey = if (track.url.contains("/personal-subtitles/")) {
+                            "personal/" + target.preferenceKey + "/" + track.url.substringAfterLast('/')
+                        } else target.preferenceKey
+                        PlayerTrackPreferenceStorage.saveSubtitleDelayMs(delayKey, 0)
+                    }
                     message = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained.")
                 }
             } catch (cancel: CancellationException) { throw cancel }

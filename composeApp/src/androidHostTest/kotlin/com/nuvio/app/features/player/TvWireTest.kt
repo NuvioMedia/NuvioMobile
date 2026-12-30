@@ -193,7 +193,7 @@ class TvSessionTest {
     }
 
     @Test fun controlMessagesPreserveEpisodeAndDoNotDesynchronizePolls() {
-        val actions = listOf(TvAction(TvCommand.AUDIO, 2, 4), TvAction(TvCommand.POLL), TvAction(TvCommand.EPISODE, 6))
+        val actions = listOf(TvAction(TvCommand.AUDIO, 2, 4), TvAction(TvCommand.TONE), TvAction(TvCommand.POLL), TvAction(TvCommand.EPISODE, 6))
         val bytes = ByteArrayOutputStream()
         val out = DataOutputStream(bytes)
         actions.forEach { it.write(out) }

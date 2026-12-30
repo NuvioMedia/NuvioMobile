@@ -10,11 +10,48 @@ import java.security.spec.ECGenParameterSpec
 
 internal class TvIdentity(context: Context, private val role: String) {
     private val prefs = context.getSharedPreferences("tv-trust", Context.MODE_PRIVATE)
-    fun known(id: String) = isRecentTv(prefs.getString(role, null), prefs.getLong("$role.time", 0), id, System.currentTimeMillis())
-    fun remember(peer: TvPeer) {
-        prefs.edit().putString(role, peer.fingerprint).putLong("$role.time", System.currentTimeMillis()).apply()
+
+    private fun entries(now: Long = System.currentTimeMillis()): LinkedHashMap<String, Long> {
+        val map = linkedMapOf<String, Long>()
+        val legacyId = prefs.getString(role, null)
+        val legacyTime = prefs.getLong("$role.time", 0)
+        if (!legacyId.isNullOrBlank() && isRecentTv(legacyId, legacyTime, legacyId, now)) {
+            map[legacyId] = legacyTime
+        }
+        prefs.getString("$role.peers", null)?.lineSequence()?.forEach { row ->
+            val id = row.substringBefore(':', "").trim()
+            val time = row.substringAfter(':', "").toLongOrNull() ?: 0L
+            if (id.isNotEmpty() && isRecentTv(id, time, id, now)) map[id] = maxOf(map[id] ?: 0L, time)
+        }
+        return map
     }
-    fun forget() { prefs.edit().remove(role).remove("$role.time").apply() }
+
+    fun hasTrusted(): Boolean = entries().isNotEmpty()
+
+    fun known(id: String): Boolean {
+        val now = System.currentTimeMillis()
+        val map = entries(now)
+        val savedTime = map[id] ?: return false
+        return isRecentTv(id, savedTime, id, now)
+    }
+
+    fun remember(peer: TvPeer) {
+        val now = System.currentTimeMillis()
+        val map = entries(now)
+        map.remove(peer.fingerprint)
+        map[peer.fingerprint] = now
+        val kept = map.entries.toList().takeLast(5)
+        val encoded = kept.joinToString("\n") { "${it.key}:${it.value}" }
+        prefs.edit()
+            .putString(role, peer.fingerprint)
+            .putLong("$role.time", now)
+            .putString("$role.peers", encoded)
+            .apply()
+    }
+
+    fun forget() {
+        prefs.edit().remove(role).remove("$role.time").remove("$role.peers").apply()
+    }
 
     // Devices without usable Android Keystore continue to use per-session PINs.
     fun keys(): KeyPair? = runCatching {

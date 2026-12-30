@@ -26,4 +26,6 @@
     <string name="subtitle_export_save_beside">حفظ .srt و .ass بجانب الفيلم</string>
     <string name="subtitle_export_saved_beside">تم حفظ .srt و .ass في مجلد التنزيلات</string>
     <string name="subtitle_export_no_folder">الفيديو في تخزين التطبيق الخاص. استخدم المشاركة أو العرض على Google TV.</string>
+    <string name="tv_receiver_open_title">وضع مستقبل Google TV</string>
+    <string name="tv_receiver_open_desc">افتح شاشة استقبال التلفزيون للاقتران والعرض المباشر من التابلت أو الجوال</string>
 </resources>

@@ -107,7 +107,15 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         place(field, x, y, w, h, size = size)
     }
 
-    fun lobby(device: String, code: String? = null, confirmed: Boolean = false, notice: String = "") {
+    fun lobby(
+        device: String,
+        code: String? = null,
+        confirmed: Boolean = false,
+        notice: String = "",
+        canOpenFullApp: Boolean = false,
+        hasTrusted: Boolean = false,
+        lobbyFocus: Int = -1,
+    ) {
         begin(true)
         label("Nuvio Plus", 82, 48, 270, 50, 32, accent, true, latin = true)
         label("Google TV", 878, 48, 320, 50, 23, muted, align = Gravity.END, latin = true)
@@ -144,12 +152,32 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
                 label(name, 779, top - 10, 395, 75, 26, white, true, lines = 2)
             }
         }
-        val footer = when {
-            notice.isNotBlank() -> notice
-            pairing -> tr("رجوع لإلغاء الاقتران", "Back to cancel pairing")
-            else -> tr("نفس الشبكة المنزلية   •   زر القائمة لنسيان الجهاز", "Same home network   •   Menu to forget device")
+        val showButtons = !pairing && (canOpenFullApp || hasTrusted)
+        if (showButtons) {
+            val actions = buildList {
+                if (canOpenFullApp) add(0 to tr("فتح التطبيق الكامل", "Open full app"))
+                if (hasTrusted) add(1 to tr("نسيان الأجهزة المحفوظة", "Forget saved devices"))
+            }
+            actions.forEachIndexed { idx, (_, text) ->
+                val bx = 82 + idx * 326
+                val active = lobbyFocus == idx
+                box(bx, 592, 306, 54, if (active) white else 0xff282c38.toInt(), 27, if (active) Color.BLACK else 0x33ffffff)
+                label(text, bx + 12, 592, 282, 54, 21, if (active) Color.BLACK else white, active, Gravity.CENTER)
+            }
+            if (notice.isNotBlank()) {
+                label(notice, 82, 654, 1116, 46, 21, 0xffffcc88.toInt(), lines = 1)
+            } else {
+                label(tr("استخدم الأسهم بالريموت للأزرار أو اترك الشاشة جاهزة للاستقبال", "Use D-pad for buttons or leave screen ready to receive"),
+                    82, 654, 1116, 46, 20, muted, lines = 1)
+            }
+        } else {
+            val footer = when {
+                notice.isNotBlank() -> notice
+                pairing -> tr("رجوع لإلغاء الاقتران", "Back to cancel pairing")
+                else -> tr("نفس الشبكة المنزلية   •   زر القائمة لنسيان الجهاز", "Same home network   •   Menu to forget device")
+            }
+            label(footer, 82, 600, 1116, 72, 23, if (notice.isBlank()) muted else 0xffffcc88.toInt(), lines = 2)
         }
-        label(footer, 82, 600, 1116, 72, 23, if (notice.isBlank()) muted else 0xffffcc88.toInt(), lines = 2)
     }
 
     fun ready(title: String, resume: Long) {
@@ -166,24 +194,25 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
 
     fun choices(title: String, rows: List<String>, selected: Int, values: List<String>? = null) {
         begin(false)
-        val first = (selected - 2).coerceIn(0, maxOf(rows.size - 5, 0))
-        box(64, 48, 552, 496, 0xf5141414.toInt(), 24, 0x30ffffff)
-        label(title, 96, 67, 355, 56, 29, white, true)
-        if (rows.size > 5) {
-            box(603, 137, 4, 330, 0x40ffffff, 2)
-            box(603, 137 + first * 330 / rows.size, 4, maxOf(10, 1650 / rows.size), accent, 2)
+        val visibleRows = 7
+        val first = (selected - 3).coerceIn(0, maxOf(rows.size - visibleRows, 0))
+        box(56, 36, 616, 566, 0xf2141414.toInt(), 24, 0x30ffffff)
+        label(title, 88, 52, 460, 48, 30, white, true)
+        if (rows.size > visibleRows) {
+            box(656, 114, 4, 412, 0x40ffffff, 2)
+            box(656, 114 + first * 412 / rows.size, 4, maxOf(14, 2884 / rows.size), accent, 2)
         }
-        for (index in first until minOf(first + 5, rows.size)) {
-            val top = 136 + (index - first) * 68
+        for (index in first until minOf(first + visibleRows, rows.size)) {
+            val top = 112 + (index - first) * 60
             val active = selected == index
-            if (active) box(82, top, 516, 62, white, 14, Color.BLACK)
-            label(rows[index], 101, top, if (values == null) 478 else 248, 62, if (values == null) 22 else 24,
+            if (active) box(74, top, 566, 54, white, 14, Color.BLACK)
+            label(rows[index], 92, top, if (values == null) 530 else 270, 54, if (values == null) 24 else 25,
                 if (active) Color.BLACK else white, active, lines = if (values == null) 2 else 1)
-            if (values != null) label(values[index], 350, top, 228, 62, 22, if (active) Color.BLACK else muted, active, Gravity.END)
+            if (values != null) label(values[index], 368, top, 254, 54, 24, if (active) Color.BLACK else muted, active, Gravity.END)
         }
-        val hint = if (values == null) tr("موافق للاختيار    •    رجوع للقائمة", "OK Select     •     Back")
+        val hint = if (values == null) tr("موافق للاختيار    •    رجوع للإغلاق", "OK Select     •     Back to close")
             else tr("يمين ويسار للتعديل    •    رجوع للإغلاق", "◀ ▶ Adjust    •    Back to close")
-        label(hint, 96, 479, 490, 50, 20, muted)
+        label(hint, 88, 544, 550, 44, 21, muted)
     }
 
     fun banner(message: String) {
@@ -195,16 +224,16 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
 
     fun details(rows: List<Pair<String, String>>) {
         begin(false)
-        box(106, 62, 1068, 576, 0xf5151515.toInt(), 28, 0x30ffffff)
-        label(tr("معلومات التشغيل", "Playback details"), 146, 84, 700, 58, 32, white, true)
+        box(56, 42, 650, 496, 0xec141414.toInt(), 24, 0x33ffffff)
+        label(tr("معلومات التشغيل", "Playback details"), 88, 58, 586, 48, 30, white, true)
         rows.take(7).forEachIndexed { index, pair ->
-            val y = 158 + index * 57
-            box(146, y, 986, 1, 0x22ffffff, 0)
-            label(pair.first, 146, y, 280, 56, 22, muted)
-            label(pair.second, 430, y, 702, 56, 22, white, true, Gravity.END)
+            val y = 118 + index * 50
+            box(88, y, 586, 1, 0x22ffffff, 0)
+            label(pair.first, 88, y + 2, 200, 46, 22, muted)
+            label(pair.second, 294, y + 2, 380, 46, 22, white, true, Gravity.END)
         }
-        label(tr("دعم الشاشة لا يؤكد وضع الصورة الحالي. اضغط رجوع للإغلاق.", "Display support does not confirm active HDR. Back to close."),
-            146, 570, 980, 46, 20, muted)
+        label(tr("اضغط رجوع للإغلاق", "Press Back to close"),
+            88, 482, 586, 42, 20, muted)
     }
 
     fun confirmEnd(end: Boolean) {
@@ -300,9 +329,9 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         label(remaining, if (ar) 72 else 1010, 472, 198, 46, 24, white, true,
             if (ar) Gravity.START else Gravity.END, latin = true)
         val hint = when {
-            preview != null -> tr("موافق للانتقال   •   رجوع للإلغاء", "OK to seek   •   Back to cancel")
-            focused >= 0 -> tr("موافق للاختيار   •   أعلى للوقت", "OK to select   •   Up for timeline")
-            else -> tr("يمين ويسار للتنقل   •   أسفل للخيارات", "Left / right to seek   •   Down for controls")
+            preview != null -> tr("ينتقل تلقائيًا   •   موافق الآن   •   رجوع للإلغاء", "Auto-seeks   •   OK now   •   Back to cancel")
+            focused >= 0 -> tr("موافق للاختيار   •   رجوع للإغلاق", "OK to select   •   Back to close")
+            else -> tr("يمين ويسار للتنقل   •   أسفل للخيارات   •   رجوع للإغلاق", "Left / right seek   •   Down controls   •   Back close")
         }
         label(hint, 290, 472, 700, 46, 22, white, align = Gravity.CENTER)
         val thick = if (focused < 0) 10 else 6
