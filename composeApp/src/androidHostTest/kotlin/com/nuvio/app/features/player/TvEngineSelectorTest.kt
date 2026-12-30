@@ -10,6 +10,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TvEngineSelectorTest {
+    @Test fun handoffRequiresMatchingPlaybackAndOnlyConfirmsOnce() {
+        TvHandoff.begin("movie") { 45000L }
+        assertNull(TvHandoff.confirm("other"))
+        assertEquals(45000L, TvHandoff.confirm("movie"))
+        assertNull(TvHandoff.confirm("movie"))
+        TvHandoff.begin("movie") { 9000L }
+        TvHandoff.cancel()
+        assertNull(TvHandoff.confirm("movie"))
+    }
+
+    @Test fun preserveHdrAndOnlyPromoteKnownSdrAss() {
+        val ass = TvEmbeddedTextOption(0, "Arabic", "ar", "text/x-ssa")
+        val hdr = TvVideoTelemetry(dolbyVision = true, hdr = true)
+        assertTrue(hdr.mediaProfile(ass, false, false).hasDolbyVision)
+        assertTrue(!hdr.mediaProfile(ass, false, false).hasComplexAss)
+        assertTrue(!TvVideoTelemetry().mediaProfile(ass, false, false).hasComplexAss)
+        assertTrue(TvVideoTelemetry(verifiedSdr = true).mediaProfile(ass, false, false).hasComplexAss)
+    }
+
     private val dvTv = TvDeviceCapabilities(
         supportsDolbyVision = true,
         supportsHdr10 = true,
@@ -82,7 +101,7 @@ class TvEngineSelectorTest {
     fun extendedActionsAndExpandedSubtitleStateRoundTrip() {
         val bytes = ByteArrayOutputStream()
         val out = DataOutputStream(bytes)
-        val seekAction = TvAction(TvCommand.SEEK_TO, value = 123_456L)
+        val seekAction = TvAction(TvCommand.SEEK_TO, episode = 7, value = 123_456L)
         val switchAction = TvAction(TvCommand.SWITCH_ENGINE, index = TvEnginePreference.MPV.mode, episode = TvMpvPreset.REMUX.code)
         val fontAction = TvAction(TvCommand.BUILTIN_FONT, index = 6, episode = 2)
         seekAction.write(out)
@@ -107,6 +126,7 @@ class TvEngineSelectorTest {
             needsCustomFont = true,
             bufferedMs = 18_500L,
             subtitleNames = listOf("العربية · Synced", "English"),
+            playbackReady = true,
             mediaBadges = "4K · HDR10 · 10-bit · MPV",
         )
         state.write(out)

@@ -248,7 +248,7 @@ internal fun ReceiverControls(
             } else requireNotNull(info.host)
             require(address.isTvLanAddress() && info.port in 1024..65535)
             withContext(Dispatchers.IO) {
-                val ux1 = extended && info.attributes.containsKey("ux1")
+                val ux1 = extended && info.attributes.containsKey("ux2")
                 val keys = if (modern && info.attributes.containsKey("remember")) identity.keys() else null
                 phone.connect(InetSocketAddress(address, info.port), 5000)
                 phone.soTimeout = 6000
@@ -578,10 +578,10 @@ internal class TvSession(
                     } else {
                         val raw = requireNotNull(
                             readLocalSubtitleText(selected.url, app)
-                                ?: readRemoteSubtitleText(selected.url, entry.sourceHeaders),
+                                ?: readRemoteSubtitleText(selected.url, selected.headers),
                         )
-                        val output = SmartSync.run(app, SmartSource(entry.videoUri, original = language),
-                            SmartText(selected.url), raw, entry.sources.map { SmartText(it.url, language = it.language) },
+                        val output = SmartSync.run(app, SmartSource(entry.videoUri, entry.sourceHeaders, original = language),
+                            SmartText(selected.url, selected.headers), raw, entry.sources.map { SmartText(it.url, it.headers, it.language) },
                             SmartMode.entries[mode])
                         ensureActive()
                         when {
@@ -623,7 +623,7 @@ internal class TvSession(
         val clamped = targetMs.coerceIn(0L, durationMs.takeIf { it > 0L } ?: 604800000L)
         pendingSeekMs = clamped
         pendingSeekSentAtMs = android.os.SystemClock.elapsedRealtime()
-        commands.trySend(QueuedCommand(TvAction(TvCommand.SEEK_TO, value = clamped)))
+        commands.trySend(QueuedCommand(TvAction(TvCommand.SEEK_TO, episode = episode, value = clamped)))
     }
 
     fun switchEngine(mode: TvEnginePreference, preset: TvMpvPreset? = null) {
@@ -788,6 +788,13 @@ internal class TvSession(
                             if (smart) syncRequest(syncId, syncTrack, syncMode)
                             audio = choices
                             status = report
+                            if (subState?.playbackReady == true && !changing) {
+                                val resume = TvHandoff.confirm(server.entries[index].videoUri)
+                                if (resume != null && duration > 0 && kotlin.math.abs(resume - position) > 1200L) {
+                                    durationMs = duration
+                                    seekTo(resume)
+                                }
+                            }
                             positionMs = position
                             durationMs = duration
                             if (pendingSeekMs >= 0L) {
@@ -951,7 +958,7 @@ private suspend fun trySilentTvReconnect(
                 val info = withTimeoutOrNull(4_000L) { resolved.await() }
                 if (info != null && info.attributes.containsKey("controls") && info.attributes.containsKey("remember")) {
                     val extended = info.attributes.containsKey("queue4")
-                    val ux1 = extended && info.attributes.containsKey("ux1")
+                    val ux1 = extended && info.attributes.containsKey("ux2")
                     val address = if (android.os.Build.VERSION.SDK_INT >= 34) {
                         info.hostAddresses.firstOrNull { it.isTvLanAddress() }
                     } else info.host?.takeIf { it.isTvLanAddress() }

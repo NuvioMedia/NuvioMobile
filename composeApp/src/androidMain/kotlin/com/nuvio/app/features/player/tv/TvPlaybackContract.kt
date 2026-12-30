@@ -159,7 +159,22 @@ internal data class TvEmbeddedTextOption(
     val codec: String,
 )
 
+internal fun tvTrackNeedsAss(codec: String) =
+    codec.lowercase() in setOf("ass", "ssa", "text/x-ssa", "application/x-ass", "text/x-ass")
+
+internal fun TvVideoTelemetry.mediaProfile(track: TvEmbeddedTextOption?, exoFailed: Boolean, mpvFailed: Boolean) =
+    TvMediaProfile(
+        hasDolbyVision = dolbyVision,
+        isHdr = hdr || dolbyVision,
+        hasComplexAss = verifiedSdr && track != null && tvTrackNeedsAss(track.codec),
+        failedOnExo = exoFailed,
+        failedOnMpv = mpvFailed,
+    )
+
 internal data class TvVideoTelemetry(
+    val dolbyVision: Boolean = false,
+    val hdr: Boolean = false,
+    val verifiedSdr: Boolean = false,
     val width: Int = 0,
     val height: Int = 0,
     val fps: Float = 0f,

@@ -61,7 +61,18 @@ internal class TvExoEngine(
             }
         }.setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client.newBuilder()
+                .followRedirects(true).followSslRedirects(true)
+                .addNetworkInterceptor { chain ->
+                    val request = chain.request()
+                    val response = chain.proceed(request)
+                    val target = response.header("Location")?.let(request.url::resolve)
+                    if (response.isRedirect && target != null && request.url.isHttps && !target.isHttps) {
+                        response.close()
+                        throw java.io.IOException("Insecure video redirect")
+                    }
+                    response
+                }.build())))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .build().apply {
                 setVideoSurfaceView(surface)
@@ -277,7 +288,7 @@ internal class TvExoEngine(
         val path = when (decoderMime) {
             MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
             MimeTypes.VIDEO_H265 -> when {
-                dv -> if (arabic) "HDR10 / HEVC (طبقة الأساس)" else "HDR10 / HEVC (Base layer)"
+                dv -> if (arabic) "HEVC (طبقة الأساس، الإخراج غير مؤكد)" else "HEVC (base layer, output unconfirmed)"
                 format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10 (HEVC)"
                 else -> "HEVC"
             }
@@ -294,6 +305,9 @@ internal class TvExoEngine(
             else -> audio?.sampleMimeType?.removePrefix("audio/")?.uppercase().orEmpty()
         }
         return TvVideoTelemetry(
+            dolbyVision = dv,
+            hdr = format?.colorInfo?.colorTransfer in listOf(C.COLOR_TRANSFER_ST2084, C.COLOR_TRANSFER_HLG),
+            verifiedSdr = !dv && format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_SDR,
             width = format?.width ?: 0,
             height = format?.height ?: 0,
             fps = format?.frameRate ?: 0f,

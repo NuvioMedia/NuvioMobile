@@ -11,8 +11,8 @@ internal const val ReceiverHello = "NuvioTV/1"
 internal const val ReceiverControlsHello = "NuvioTV/2"
 internal const val QueueHello = "NuvioTV/4"
 internal const val QueuePinHello = "NuvioTV/4-pin"
-internal const val QueueUxHello = "NuvioTV/5"
-internal const val QueueUxPinHello = "NuvioTV/5-pin"
+internal const val QueueUxHello = "NuvioTV/6"
+internal const val QueueUxPinHello = "NuvioTV/6-pin"
 internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress
@@ -205,7 +205,7 @@ internal data class TvAction(val type: TvCommand, val index: Int = -1, val episo
                 out.writeInt(index)
                 out.writeInt(episode)
             }
-            type == TvCommand.SEEK_TO -> out.writeLong(value)
+            type == TvCommand.SEEK_TO -> { out.writeInt(episode); out.writeLong(value) }
         }
     }
 
@@ -217,7 +217,7 @@ internal data class TvAction(val type: TvCommand, val index: Int = -1, val episo
                     type == TvCommand.SMART_SYNC || type == TvCommand.SWITCH_ENGINE ||
                     type == TvCommand.BUILTIN_FONT || type.isSyncReply ->
                     TvAction(type, input.readInt(), input.readInt())
-                type == TvCommand.SEEK_TO -> TvAction(type, value = input.readLong())
+                type == TvCommand.SEEK_TO -> TvAction(type, episode = input.readInt(), value = input.readLong())
                 else -> TvAction(type)
             }
         }
@@ -303,6 +303,7 @@ internal data class TvSubtitleState(
     val bufferedMs: Long = 0L,
     val subtitleNames: List<String> = emptyList(),
     val mediaBadges: String = "",
+    val playbackReady: Boolean = false,
 ) {
     fun write(out: DataOutputStream) {
         out.writeInt(sizePercent)
@@ -325,6 +326,7 @@ internal data class TvSubtitleState(
         out.writeInt(safeNames.size)
         safeNames.forEach { out.writeUTF(it.take(120)) }
         out.writeUTF(mediaBadges.take(120))
+        out.writeBoolean(playbackReady)
     }
 
     companion object {
@@ -345,7 +347,7 @@ internal data class TvSubtitleState(
             val mpvPreset = input.readInt().coerceIn(0, 3)
             val needsCustomFont = input.readBoolean()
             val bufferedMs = input.readLong().coerceAtLeast(0L)
-            val subCount = input.readInt().coerceIn(0, 64)
+            val subCount = input.readInt().also { require(it in 0..64) }
             val subtitleNames = List(subCount) { input.readUTF().also { require(it.length <= 120) } }
             val mediaBadges = input.readUTF().also { require(it.length <= 120) }
             return TvSubtitleState(
@@ -367,6 +369,7 @@ internal data class TvSubtitleState(
                 bufferedMs = bufferedMs,
                 subtitleNames = subtitleNames,
                 mediaBadges = mediaBadges,
+                playbackReady = input.readBoolean(),
             )
         }
     }

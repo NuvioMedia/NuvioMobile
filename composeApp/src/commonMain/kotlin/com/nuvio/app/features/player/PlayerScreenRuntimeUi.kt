@@ -406,6 +406,12 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
+    val seasonCast = rememberTvSeasonCastOpener()
+    val streamCast = rememberTvCastStreamOpener()
+    val castSource = activeSourceUrl
+    androidx.compose.runtime.DisposableEffect(castSource, playerController) {
+        onDispose { TvHandoff.cancel(castSource) }
+    }
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -531,13 +537,19 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 null
             },
             onCastToTvClick = run {
-                val seasonCast = rememberTvSeasonCastOpener()
-                val streamCast = rememberTvCastStreamOpener()
-                if ((seasonCast != null || streamCast != null) && activeSourceUrl.isNotBlank()) {
+                if ((seasonCast != null || streamCast != null) && activeSourceUrl.isNotBlank() &&
+                    activeSourceAudioUrl.isNullOrBlank() && !partyActive && activeTorrentInfoHash == null) {
                     {
                         flushWatchProgress()
-                        playerController?.pause()
-                        shouldPlay = false
+                        val controller = playerController
+                        TvHandoff.begin(castSource) {
+                            if (activeSourceUrl == castSource && playerController === controller) {
+                                val resumeAt = playbackSnapshot.positionMs
+                                controller?.pause()
+                                shouldPlay = false
+                                resumeAt
+                            } else null
+                        }
                         val downloadedItems = com.nuvio.app.features.downloads.DownloadsRepository.uiState.value.items
                         val matched = downloadedItems.firstOrNull { item ->
                             item.isPlayable &&
@@ -574,6 +586,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                                         com.nuvio.app.features.streams.StreamSubtitle(
                                             url = sub.url,
                                             language = sub.language,
+                                            headers = externalSubtitles.firstOrNull { it.url == sub.url }?.headers,
                                             name = listOfNotNull(
                                                 sub.addonName?.takeIf { it.isNotBlank() },
                                                 sub.display.takeIf { it.isNotBlank() },

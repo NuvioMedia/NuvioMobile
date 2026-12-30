@@ -6,6 +6,34 @@ import java.net.URL
 import kotlin.test.*
 
 class TvLanServerTest {
+    @Test fun directVideoIsLimitedToHeaderFreeHttps() {
+        val movie = "https://example.org/movie.mkv"
+        assertEquals(movie, tvDirectUrl(movie, emptyMap()))
+        assertNull(tvDirectUrl(movie, mapOf("Authorization" to "private")))
+        assertNull(tvDirectUrl("$movie?token=private", emptyMap()))
+        assertNull(tvDirectUrl("http://example.org/movie.mkv", emptyMap()))
+        assertNull(tvDirectUrl("https://user:pass@example.org/movie.mkv", emptyMap()))
+    }
+
+    @Test fun subtitleRedirectDropsCredentialsAndRejectsOversizedChunkedBody() {
+        val a = okhttp3.mockwebserver.MockWebServer()
+        val b = okhttp3.mockwebserver.MockWebServer()
+        a.start()
+        b.start()
+        try {
+            a.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(302)
+                .setHeader("Location", b.url("/file.srt").toString()))
+            b.enqueue(okhttp3.mockwebserver.MockResponse().setBody("مرحبا"))
+            val auth = mapOf("Authorization" to "test", "Cookie" to "session=test", "X-Api-Key" to "private")
+            assertEquals("مرحبا", readRemoteSubtitleText(a.url("/sub").toString(), auth))
+            assertEquals("test", a.takeRequest().getHeader("Authorization"))
+            val received = b.takeRequest()
+            auth.keys.forEach { assertNull(received.getHeader(it)) }
+            b.enqueue(okhttp3.mockwebserver.MockResponse().setChunkedBody("x".repeat(MaxLocalSubtitleBytes.toInt() + 1), 32768))
+            assertNull(readRemoteSubtitleText(b.url("/large").toString()))
+        } finally { a.shutdown(); b.shutdown() }
+    }
+
     @Test fun onlyBoundReceiverCanReadEpisodeTracksByIndex() {
         val files = listOf("العربية", "English").map { text ->
             File.createTempFile("tv-sub", ".srt").apply { writeText("1\n00:00:01,000 --> 00:00:04,000\n$text") }

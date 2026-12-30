@@ -8,14 +8,14 @@ Newest first.
 
 - فتح شاشة استقبال Google TV تلقائيًا على أجهزة التلفزيون مع زر التبديل للتطبيق الكامل ومن داخل الإعدادات، وإعادة تسجيل الاكتشاف تلقائيًا عند تغير الشبكة.
 - بدء العرض مباشرة بعد الاقتران، ودعم حفظ حتى 5 أجهزة موثوقة مع زر مرئي لنسيانها، وإضافة `WifiLock` للبث أثناء إطفاء الشاشة، ورسالة إعادة الاتصال التلقائي عند الانقطاع المفاجئ.
-- توحيد محرك التشغيل على التلفزيون بين `ExoPlayer` و`MPV` مع اختيار تلقائي حسب Dolby Vision وHDR10 وASS، والتبديل بين المحركات مع حفظ موضع المشاهدة وأوضاع MPV (`تلقائي`، `سينمائي`، `Remux`، `توافق`) وبطاقة معلومات تقنية دقيقة.
+- توحيد محرك التشغيل على التلفزيون بين `ExoPlayer` و`MPV` مع أولوية ExoPlayer وإمكانية اختيار MPV لترجمات ASS المدمجة عند تأكيد SDR، والتبديل بين المحركات مع حفظ موضع المشاهدة وأوضاع MPV (`تلقائي`، `سينمائي`، `Remux`، `توافق`) وبطاقة معلومات تقنية دقيقة.
 - تقديم/ترجيع تلقائي بدون اشتراط `OK`، وإغلاق الأشرطة والمعلومات بضغطة `Back` واحدة، وتكبير القوائم (7 أسطر) وتصغير بطاقة المعلومات، وتوحيد أرقام الحجم (`100%`) والخلفية (`25%–100%`) وإضافة لون النص ومعاينة بسطرين.
-- شريط تقديم/ترجيع تفاعلي في ريموت التابلت والتحكم بمسارات الترجمة والمزامنة الذكية والمحرك من الريموت وإشعار النظام، مع زر «عرض على التلفزيون» داخل المشغل و«متابعة على هذا الجهاز» في الريموت، ودعم بث الروابط المباشرة وتمرير الترويسات بأمان.
+- شريط تقديم/ترجيع تفاعلي في ريموت التابلت والتحكم بمسارات الترجمة والمزامنة الذكية والمحرك من الريموت وإشعار النظام، مع زر «عرض على التلفزيون» داخل المشغل و«متابعة على هذا الجهاز» في الريموت. حدّث الجهازين للتحكم الكامل. يمكن للتلفزيون جلب ملفات HTTPS العامة المتوافقة مباشرة، ويمر الباقي عبر التابلت عند دعم المصدر.
 - إضافة خطَي `Noto Sans Arabic` و`Cairo` مجانًا (OFL) ضمن الخطوط المدمجة مع حفظ الخطوط المستوردة على التلفزيون بالبصمة (`SHA-256`) دون إعادة إرسالها كل جلسة، وإصلاح استعادة التأخير بعد المزامنة الذكية.
 
 - Automatically open TV receiver mode on Android TV devices with switches to/from the full app, and re-register mDNS discovery on network changes.
 - Start TV playback immediately after pairing, trust up to 5 devices with on-screen forget action, hold a `WifiLock` during casting, and automatically attempt seamless reconnect on unexpected drops.
-- Unify TV playback under `TvPlaybackEngine` (`ExoPlayer` + `MPV`) with automatic DV/HDR10/ASS selection, snapshot-preserving engine switching, adaptive buffering (`Auto`, `Cinema`, `Remux`, `Compat`), and verified video/HDR telemetry.
+- Unify TV playback under `TvPlaybackEngine` (`ExoPlayer` + `MPV`) with ExoPlayer-first selection and embedded ASS support on confirmed SDR, snapshot-preserving engine switching, adaptive buffering (`Auto`, `Cinema`, `Remux`, `Compat`), and separate source, decoder and display capability information.
 - Add auto-commit seeking (with instant `OK`), single-press `Back` dismissal, 7-row 10-foot menus, compact playback details card, normalized percentage/level labels, text color tone presets, and 2-line preview.
 - Add scrubbable seek slider, subtitle track selector, SmartSync controls, engine/preset chips, media notification transport actions (`−10s`/`Play-Pause`/`+10s`/`Stop`), in-player cast button, one-tap tablet resume handoff, and direct/relayed stream casting.
 - Bundle built-in `Noto Sans Arabic` and `Cairo` fonts (SIL OFL) with SHA-256 fingerprint caching for imported custom fonts on TV, fix SmartSync undo delay restoration, and clean up unused string keys.

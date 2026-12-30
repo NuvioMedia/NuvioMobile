@@ -34,6 +34,33 @@ internal data class TvResumeOnTabletRequest(
     val positionMs: Long = 0L,
 )
 
+// Main-thread only. The caller owns the callback until dismissal, confirmation or disposal.
+internal object TvHandoff {
+    private var source: String? = null
+    private var callback: (() -> Long?)? = null
+    private var started = kotlin.time.TimeSource.Monotonic.markNow()
+
+    fun begin(url: String, ready: () -> Long?) {
+        source = url
+        callback = ready
+        started = kotlin.time.TimeSource.Monotonic.markNow()
+    }
+
+    fun cancel(url: String? = source) {
+        if (source == url) {
+            source = null
+            callback = null
+        }
+    }
+
+    fun confirm(url: String): Long? {
+        if (source != url) return null
+        val ready = callback
+        cancel()
+        return if (started.elapsedNow().inWholeSeconds < 120) ready?.invoke() else null
+    }
+}
+
 internal object TvResumeBridge {
     private val _requests = MutableSharedFlow<TvResumeOnTabletRequest>(extraBufferCapacity = 4)
     val requests = _requests.asSharedFlow()

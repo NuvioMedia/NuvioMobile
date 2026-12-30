@@ -21,6 +21,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -29,7 +30,7 @@ import java.security.SecureRandom
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-internal data class TvLocalTrack(val url: String, val name: String, val language: String = "")
+internal data class TvLocalTrack(val url: String, val name: String, val language: String = "", val headers: Map<String, String> = emptyMap())
 
 internal data class TvServedEntry(
     val id: String,
@@ -60,8 +61,8 @@ internal class TvLanServer(
     @Volatile var preferAss: Boolean = true
     private val relayClient by lazy {
         okhttp3.OkHttpClient.Builder()
-            .followRedirects(true)
-            .followSslRedirects(true)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .build()
@@ -168,6 +169,10 @@ internal class TvLanServer(
                     writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
                     return
                 }
+                if (entries.any { it.streamRequest != null } && onlyPeer != socket.inetAddress) {
+                    writeSimpleResponse(output, 403, "Forbidden", "text/plain", ByteArray(0), headOnly)
+                    return
+                }
                 val subPath = rawPath.removePrefix(prefix).trimStart('/')
                 val decodedName = runCatching { URLDecoder.decode(subPath, "UTF-8") }.getOrDefault(subPath)
                 when {
@@ -183,7 +188,7 @@ internal class TvLanServer(
                         val (entry, track) = trackLookup.getValue(decodedName)
                         val raw = if (entry.owner == ProfileRepository.activeProfileId) {
                             readLocalSubtitleText(track.url, context)
-                                ?: readRemoteSubtitleText(track.url, entry.sourceHeaders, relayClient)
+                                ?: readRemoteSubtitleText(track.url, track.headers, relayClient)
                         } else null
                         var effectiveDelay = 0
                         val bytes = raw?.let {
@@ -296,14 +301,15 @@ internal class TvLanServer(
         headOnly: Boolean,
     ) {
         if (entry.videoUri.startsWith("http://", ignoreCase = true) || entry.videoUri.startsWith("https://", ignoreCase = true)) {
-            if (entry.sourceHeaders.isNotEmpty() && onlyPeer == null) {
+            if (onlyPeer == null || entry.owner != ProfileRepository.activeProfileId) {
                 writeSimpleResponse(output, 403, "Forbidden", "text/plain; charset=utf-8", ByteArray(0), headOnly)
                 return
             }
-            if (entry.sourceHeaders.isEmpty() && entry.videoUri.contains(".m3u8", ignoreCase = true)) {
+            val direct = tvDirectUrl(entry.videoUri, entry.sourceHeaders)
+            if (direct != null) {
                 val redirect = buildString {
                     append("HTTP/1.1 307 Temporary Redirect\r\n")
-                    append("Location: ${entry.videoUri}\r\n")
+                    append("Location: $direct\r\n")
                     append("Connection: close\r\n\r\n")
                 }
                 output.write(redirect.toByteArray(Charsets.US_ASCII))
@@ -372,7 +378,7 @@ internal class TvLanServer(
         if (!hasUa) reqBuilder.header("User-Agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
         if (!rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
         runCatching {
-            relayClient.newCall(reqBuilder.build()).execute().use { resp ->
+            relayClient.tvRequest(reqBuilder.build()).use { resp ->
                 val code = resp.code
                 val msg = resp.message.ifBlank { if (code == 206) "Partial Content" else "OK" }
                 val cType = resp.header("Content-Type") ?: guessVideoMime(entry.videoFileName)
@@ -789,6 +795,37 @@ internal fun resolvePostSmartDelayMs(copy: File?, storedDelay: Int): Int {
     return if (prior != null && prior != 0 && prior == storedDelay) 0 else storedDelay
 }
 
+// Only public, header-free media may leave the tablet as a redirect.
+internal fun tvDirectUrl(raw: String, headers: Map<String, String>): String? {
+    if (headers.isNotEmpty() || raw.any { it.isISOControl() }) return null
+    val url = raw.toHttpUrlOrNull() ?: return null
+    if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+        url.query != null || url.fragment != null) return null
+    val ext = url.encodedPath.substringAfterLast('.', "").lowercase()
+    return url.toString().takeIf { ext in setOf("m3u8", "mp4", "mkv", "webm", "m4v") }
+}
+
+// Never forward source credentials to a different origin, even through a redirect chain.
+internal fun okhttp3.OkHttpClient.tvRequest(initial: okhttp3.Request): okhttp3.Response {
+    val http = if (followRedirects) newBuilder().followRedirects(false).build() else this
+    var request = initial
+    repeat(6) {
+        val response = http.newCall(request).execute()
+        if (!response.isRedirect) return response
+        val old = request.url
+        val next = response.use { it.header("Location")?.let(old::resolve) }
+            ?: throw IOException("Invalid redirect")
+        if ((old.isHttps && !next.isHttps) || next.username.isNotEmpty() || next.password.isNotEmpty())
+            throw IOException("Unsafe redirect")
+        val builder = request.newBuilder().url(next)
+        if (old.scheme != next.scheme || old.host != next.host || old.port != next.port) {
+            request.headers.names().filterNot { it.equals("Range", true) }.forEach { builder.removeHeader(it) }
+        }
+        request = builder.build()
+    }
+    throw IOException("Redirect limit")
+}
+
 internal fun readRemoteSubtitleText(
     url: String,
     headers: Map<String, String> = emptyMap(),
@@ -796,17 +833,21 @@ internal fun readRemoteSubtitleText(
 ): String? = runCatching {
     if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return null
     val http = client ?: okhttp3.OkHttpClient.Builder()
-        .followRedirects(true)
-        .followSslRedirects(true)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
         .build()
     val builder = okhttp3.Request.Builder().url(url).get()
     sanitizePlaybackHeaders(headers).forEach { (k, v) -> builder.header(k, v) }
-    http.newCall(builder.build()).execute().use { resp ->
+    http.tvRequest(builder.build()).use { resp ->
         if (!resp.isSuccessful) return null
-        val bytes = resp.body?.bytes() ?: return null
-        if (bytes.isEmpty() || bytes.size > MaxLocalSubtitleBytes) return null
+        val body = resp.body ?: return null
+        if (body.contentLength() > MaxLocalSubtitleBytes) return null
+        val source = body.source()
+        if (source.request(MaxLocalSubtitleBytes.toLong() + 1)) return null
+        val bytes = source.readByteArray()
+        if (bytes.isEmpty()) return null
         bytes.decodeToString()
     }
 }.getOrNull()
@@ -818,10 +859,12 @@ internal suspend fun prepareTvServedEntryForStream(
     DeviceSubtitleStorage.initialize(context.applicationContext)
     val personalStore = PersonalSubtitleStorage.requireStore()
     val profileId = ProfileRepository.activeProfileId
+    require(request.sourceUrl.toHttpUrlOrNull() != null)
     val rawName = request.sourceFilename?.takeIf { it.isNotBlank() }
         ?: request.sourceUrl.substringBefore('?').substringAfterLast('/').takeIf { it.contains('.') }
         ?: "stream.mkv"
-    val ext = rawName.substringAfterLast('.', "mkv").lowercase()
+    val manifest = request.sourceUrl.toHttpUrlOrNull()?.encodedPath?.endsWith(".m3u8", true) == true
+    val ext = if (manifest) "m3u8" else rawName.substringAfterLast('.', "mkv").lowercase()
         .filter { it in 'a'..'z' || it in '0'..'9' }.takeIf { it.length in 2..5 } ?: "mkv"
     val stem = sanitizeServerFileStem(rawName.substringBeforeLast('.', request.title.ifBlank { "stream" }))
     val metaId = request.parentMetaId
@@ -844,9 +887,9 @@ internal suspend fun prepareTvServedEntryForStream(
     val sources = buildList {
         devices.forEach { add(TvLocalTrack(it.url, it.fileName)) }
         if (personal != null) add(TvLocalTrack(personal.url, personal.fileName))
-        request.externalSubtitles.forEach {
+        request.externalSubtitles.filter { it.url.toHttpUrlOrNull() != null }.forEach {
             val label = it.name?.takeIf { n -> n.isNotBlank() } ?: it.language.ifBlank { "Subtitle" }
-            add(TvLocalTrack(it.url, label, it.language))
+            add(TvLocalTrack(it.url, label, it.language, it.headers.orEmpty()))
         }
     }.distinctBy { it.url }
     val explicit = sources.firstOrNull { it.url == preferred } ?: sources.firstOrNull { it.url == personalUrl }
@@ -866,7 +909,7 @@ internal suspend fun prepareTvServedEntryForStream(
             PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
         }
     } else null
-    val rawBestText = best?.let { readLocalSubtitleText(it.url, context) ?: readRemoteSubtitleText(it.url, request.sourceHeaders) }
+    val rawBestText = best?.let { readLocalSubtitleText(it.url, context) ?: readRemoteSubtitleText(it.url, it.headers) }
     val effectiveDelay = if (target != null && delay != null && delay != 0 && best != null && selected >= 0) {
         val cache = timingFiles(target, request.sourceUrl, best.url)
         val copy = if (cache.hasCopy()) rawBestText?.let(cache::find) else null

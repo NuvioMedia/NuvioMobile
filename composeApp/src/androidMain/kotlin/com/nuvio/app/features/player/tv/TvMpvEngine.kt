@@ -19,7 +19,7 @@ internal class TvMpvEngine(
     private val context: Context,
     private val videoHost: FrameLayout,
     private val windowManager: WindowManager,
-    private val preset: TvMpvPreset,
+    val preset: TvMpvPreset,
     private val callbacks: TvPlaybackCallbacks,
     private val scope: CoroutineScope,
     private val arabic: Boolean,
@@ -54,6 +54,8 @@ internal class TvMpvEngine(
     private val mpvTextIds = mutableListOf<Int>()
 
     private inner class TvMpvView : MpvSurfaceView(context, "gpu") {
+        private var adjustedBuffer = false
+
         override fun initOptions() {
             val am = context.getSystemService(ActivityManager::class.java)
             val memInfo = ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
@@ -98,6 +100,10 @@ internal class TvMpvEngine(
                 surfaceReady.await()
                 executeMpv {
                     fileLoaded = false
+                    adjustedBuffer = false
+                    bitrateEstimateBps = 0L
+                    videoW = 0
+                    videoH = 0
                     firstFrameSent = false
                     lastErr = null
                     playWhenReadyState = playWhenReady
@@ -136,6 +142,14 @@ internal class TvMpvEngine(
             gammaName = mpv.getPropertyString("video-params/gamma").orEmpty()
             hwdecActive = mpv.getPropertyString("hwdec-current").orEmpty()
             bitrateEstimateBps = (mpv.getPropertyDouble("video-bitrate") ?: 0.0).toLong().coerceAtLeast(0L)
+            if (fileLoaded && !adjustedBuffer && bitrateEstimateBps > 0) {
+                val info = ActivityManager.MemoryInfo()
+                context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+                val bytes = calculateTvBufferBytes(bitrateEstimateBps, preset, info.availMem)
+                mpv.setPropertyString("demuxer-max-bytes", bytes.toString())
+                mpv.setPropertyString("demuxer-max-back-bytes", (bytes / 2).toString())
+                adjustedBuffer = true
+            }
             audioLang = mpv.getPropertyString("current-tracks/audio/lang").orEmpty()
             audioCodecName = mpv.getPropertyString("current-tracks/audio/codec").orEmpty()
             audioChannelCount = mpv.getPropertyInt("audio-params/channel-count") ?: -1
@@ -271,7 +285,7 @@ internal class TvMpvEngine(
                 MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
                     view.runCommand {
                         view.refreshMetadataNow()
-                        val notifyFrame = !firstFrameSent && videoW > 0 && videoH > 0
+                        val notifyFrame = eventId == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART && !firstFrameSent && videoW > 0 && videoH > 0
                         if (notifyFrame) firstFrameSent = true
                         scope.launch(Dispatchers.Main) {
                             if (notifyFrame) callbacks.onFirstFrameRendered()
@@ -384,6 +398,8 @@ internal class TvMpvEngine(
         }
         val hwLabel = if (hwdecActive.isNotBlank() && hwdecActive != "no") "MPV · $hwdecActive" else "MPV · Software"
         return TvVideoTelemetry(
+            hdr = gammaName.lowercase() in setOf("pq", "st2084", "hlg"),
+            verifiedSdr = gammaName.lowercase() in setOf("srgb", "bt.1886", "bt.709"),
             width = videoW,
             height = videoH,
             fps = videoFps,
@@ -391,7 +407,7 @@ internal class TvMpvEngine(
             codecs = videoCodec,
             colorSource = colorSource,
             bitDepth = 0,
-            outputPath = if (gammaName.equals("pq", true)) "HDR10 (MPV)" else hwLabel,
+            outputPath = hwLabel,
             decoderName = hwLabel,
             displayDolbyVision = displayDv,
             audioLanguage = audioLang.takeIf { it != "und" }.orEmpty(),

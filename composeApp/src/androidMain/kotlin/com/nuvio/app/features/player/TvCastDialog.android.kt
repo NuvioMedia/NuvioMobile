@@ -81,7 +81,7 @@ internal actual fun rememberTvSeasonCastOpener(): ((List<DownloadItem>, Int) -> 
     val session = TvSession.current
     LaunchedEffect(session) { if (session != null) active = null }
     if (session == null) active?.let { (items, startEpisode) ->
-        TvCastDialog(items = items, onDismiss = { active = null }, initialEpisode = startEpisode)
+        TvCastDialog(items = items, onDismiss = { TvHandoff.cancel(); active = null }, initialEpisode = startEpisode)
     }
     return { items, initialEpisode ->
         val playable = items.filter { it.isPlayable }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
@@ -100,7 +100,7 @@ internal actual fun rememberTvCastStreamOpener(): ((TvCastStreamRequest) -> Unit
     if (session == null) activeStream?.let { req ->
         TvCastDialog(
             items = emptyList(),
-            onDismiss = { activeStream = null },
+            onDismiss = { TvHandoff.cancel(); activeStream = null },
             initialEpisode = 0,
             initialPositionMs = req.initialPositionMs,
             streamRequest = req,
@@ -258,8 +258,8 @@ internal fun TvCastDialog(
                         )
                     }
                     ReceiverControls(activeServer, items, initialEpisode, initialPositionMs, streamRequest)
-                    TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "−  Kodi / VLC" else "+  Kodi / VLC") }
-                    if (advanced) {
+                    if (streamRequest == null) TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "−  Kodi / VLC" else "+  Kodi / VLC") }
+                    if (advanced && streamRequest == null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = preferAss,
