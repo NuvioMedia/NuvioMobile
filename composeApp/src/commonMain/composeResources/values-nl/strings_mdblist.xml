@@ -2,6 +2,8 @@
     <string name="settings_mdb_ratings_credentials_required">Koppel MDBList onder Tracking of voer een API-sleutel in om beoordelingen op te halen.</string>
     <string name="settings_mdb_ratings_key_override_description">Voor beoordelingen krijgt de API-sleutel voorrang op je gekoppelde account. Wis de sleutel en sla op om je gekoppelde account weer te gebruiken.</string>
     <string name="settings_mdb_ratings_connected_account">Gekoppeld account in gebruik</string>
+    <string name="settings_mdb_rating_order_description">De eerste 3 ingeschakelde en beschikbare beoordelingen worden getoond in de hero op Home. Sleep aan de greep om de volgorde te wijzigen.</string>
+    <string name="settings_mdb_rating_reorder">Beoordelingsbron herschikken</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">Je kijklijst en statische lijsten met films en series.</string>
     <string name="settings_mdblist_progress_description">Kijkgeschiedenis, afspeelpositie en de volgende aflevering uit MDBList.</string>

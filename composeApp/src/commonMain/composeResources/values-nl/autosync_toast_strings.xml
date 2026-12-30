@@ -1,4 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="autosync_label_synced">Automatisch gesynchroniseerd</string>
+    <string name="autosync_status_title">Status automatische synchronisatie</string>
+    <string name="autosync_status_synced">Gesynchroniseerd</string>
+    <string name="autosync_status_partial">Gedeeltelijk gesynchroniseerd</string>
+    <string name="autosync_status_not_needed">Niet nodig</string>
+    <string name="autosync_status_in_progress">Bezig</string>
+    <string name="autosync_status_no_fit">Komt mogelijk niet overeen</string>
+    <string name="autosync_status_no_reference">Geen ingesloten ondertitels</string>
+    <string name="autosync_status_failed">Mislukt</string>
+    <string name="autosync_status_disabled">Uitgeschakeld</string>
+    <string name="subtitle_sync_panel_title">Ondertitelsynchronisatie</string>
+    <string name="subtitle_sync_force_audio">Synchroniseren met audio</string>
+    <string name="subtitle_sync_force_audio_desc">Negeer de ingesloten ondertitels en stem deze ondertitel af op de dialoog</string>
+    <string name="subtitle_sync_use_embedded">Synchroniseren met ingesloten ondertitels</string>
+    <string name="subtitle_sync_use_embedded_desc">Ga terug naar de timing die is afgestemd op de ondertitels in de video</string>
+    <string name="subtitle_sync_disable">Automatische synchronisatie uitschakelen</string>
+    <string name="subtitle_sync_disable_desc">Toon deze ondertitel met de originele timing</string>
+    <string name="subtitle_sync_enable">Automatische synchronisatie inschakelen</string>
+    <string name="subtitle_sync_enable_desc">Synchroniseer deze ondertitel opnieuw</string>
+    <string name="subtitle_sync_stat_source">Gesynchroniseerd met</string>
+    <string name="subtitle_sync_source_embedded">Ingesloten ondertitels</string>
+    <string name="subtitle_sync_source_audio">Audio</string>
+    <string name="subtitle_sync_stat_offset">Huidige verschuiving</string>
+    <string name="subtitle_sync_stat_offset_kept">Gemeten verschuiving (niet toegepast)</string>
+    <string name="subtitle_sync_stat_speed">Snelheidscorrectie</string>
+    <string name="subtitle_sync_stat_segments">Delen met verschillende verschuivingen</string>
+    <string name="subtitle_sync_stat_coverage">Overeenkomende regels</string>
+    <string name="subtitle_sync_stat_user_delay">Eigen vertraging</string>
+    <string name="player_subtitles_turned_on">Ondertiteling aan</string>
+    <string name="player_subtitles_turned_off">Ondertiteling uit</string>
 </resources>
