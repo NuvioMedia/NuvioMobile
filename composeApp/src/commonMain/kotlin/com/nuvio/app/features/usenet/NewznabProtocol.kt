@@ -183,6 +183,8 @@ internal object NewznabProtocol {
     /** Whether [url] names the content by id rather than by title. */
     fun isIdSearch(url: Url) = ID_PARAMS.any { url.queryParameter(it) != null }
 
+    /** The most a 24-bit column holds: some indexers store every larger IMDb ID as this one, so it names no title. */
+    private const val CAPPED_IMDB_ID = 0xFFFFFFL
     private val ID_PARAMS = listOf("imdbid", "tvdbid", "tmdbid")
     private val SEARCH_PARAMS = ID_PARAMS + listOf("q", "year", "season", "ep")
 
@@ -234,7 +236,8 @@ internal object NewznabProtocol {
             fun catalogId(key: String): Long? =
                 (attributes[key].orEmpty() + attributes["${key}id"].orEmpty()).mapNotNull {
                     val value = it.trim()
-                    (if (key == "imdb") value.removePrefix("tt") else value).toLongOrNull()?.takeIf { id -> id > 0 }
+                    (if (key == "imdb") value.removePrefix("tt") else value).toLongOrNull()
+                        ?.takeIf { id -> id > 0 && !(key == "imdb" && id == CAPPED_IMDB_ID) }
                 }.distinct().singleOrNull()
             val enclosures = item.elementsNamed("enclosure")
             val enclosure = enclosures.firstOrNull { it.attribute("type").contains("nzb", ignoreCase = true) }

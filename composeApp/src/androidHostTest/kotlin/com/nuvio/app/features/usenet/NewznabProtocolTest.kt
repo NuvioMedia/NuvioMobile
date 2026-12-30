@@ -585,6 +585,29 @@ class NewznabProtocolTest {
         check(daredevil, prefixed.copy(tvdbId = 123), false)
     }
 
+    @Test fun `a capped imdb id is unknown while other ids still tell a conflict`() {
+        val show = UsenetSearchRequest(title = "The Show", imdbId = "tt33043892", tmdbId = "456", tvdbId = "789",
+            series = true, season = 1, episode = 1)
+        fun kept(vararg ids: Pair<String, String>): Boolean {
+            val attributes = ids.joinToString("") { (name, value) -> """<newznab:attr name="$name" value="$value"/>""" }
+            val feed = """<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><item>
+                <title>The.Show.S01E01.1080p</title><enclosure url="https://indexer.test/1.nzb" type="application/x-nzb"/>
+                $attributes</item></channel></rss>"""
+            val found = NewznabProtocol.releases(feed, indexer).releases
+            assertEquals(1, found.size)
+            return NewznabProtocol.filterQueryResults(show, found, rejectConflictingIds = true, strictTitleMatching = false).isNotEmpty()
+        }
+        assertTrue(kept("imdbid" to "16777215", "tmdbid" to "456", "tvdbid" to "789"))
+        assertTrue(kept("imdb" to "tt16777215"))
+        // The real ID next to the capped one still counts.
+        assertTrue(kept("imdb" to "33043892", "imdbid" to "16777215"))
+        assertFalse(kept("imdb" to "999", "imdbid" to "16777215"))
+        assertFalse(kept("imdbid" to "16777215", "tvdbid" to "999"))
+        assertFalse(kept("imdbid" to "999", "tvdbid" to "789"))
+        // Only IMDb IDs are capped so.
+        assertFalse(kept("tvdbid" to "16777215"))
+    }
+
     @Test fun `a conflicting known id rejects an exact title even if another id agrees`() {
         val movie = UsenetSearchRequest(title = "The Perfect Lie", imdbId = "tt00123", tmdbId = "456")
         val exact = UsenetRelease("The.Perfect.Lie.1080p", "url")
