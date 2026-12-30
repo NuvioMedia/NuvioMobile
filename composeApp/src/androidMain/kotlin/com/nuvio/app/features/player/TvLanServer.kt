@@ -174,7 +174,7 @@ internal class TvLanServer(
                         var effectiveDelay = 0
                         val bytes = raw?.let {
                             val copy = entry.timingTarget?.let { key -> timingFiles(key, entry.videoUri, track.url).find(raw) }
-                            effectiveDelay = if (copy != null) 0 else resolveTrackDelayMs(entry, track)
+                            effectiveDelay = resolvePostSmartDelayMs(copy, resolveTrackDelayMs(entry, track))
                             buildSrtBytes(entry.copy(subtitleText = copy?.readText() ?: raw,
                                 subtitleSourceName = copy?.name ?: track.url.substringAfterLast('/').substringBefore("?")))
                         }
@@ -540,7 +540,7 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
         val effectiveDelay = if (delay != null && delay != 0 && best != null && selected >= 0) {
             val cache = timingFiles(target, rawUri, best.url)
             val copy = if (cache.hasCopy()) readLocalSubtitleText(best.url, context)?.let(cache::find) else null
-            if (copy?.savedSmartDelay() == delay) 0 else delay
+            resolvePostSmartDelayMs(copy, delay)
         } else 0
         val tracks = TvSubtitles(ordered.mapIndexed { n, t ->
             ("${n+1} · " + listOf(t.language, t.name.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "))
@@ -699,4 +699,10 @@ private fun readAsciiLine(input: InputStream): String? {
         if (out.length > 8192) break
     }
     return out.toString()
+}
+
+internal fun resolvePostSmartDelayMs(copy: File?, storedDelay: Int): Int {
+    if (copy == null) return storedDelay
+    val prior = copy.savedSmartDelay()
+    return if (prior != null && prior != 0 && prior == storedDelay) 0 else storedDelay
 }

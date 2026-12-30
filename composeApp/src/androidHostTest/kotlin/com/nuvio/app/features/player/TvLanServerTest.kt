@@ -162,4 +162,19 @@ class TvLanServerTest {
             }
         } finally { file.delete() }
     }
+
+    @Test fun preservesPostSmartSyncManualDelay() {
+        val syncedAfterZero = File.createTempFile("sync_0", ".srt")
+        val syncedAfterPreDelay = File.createTempFile("sync_-3000", ".srt")
+        try {
+            assertEquals(0, resolvePostSmartDelayMs(null, 0))
+            assertEquals(200, resolvePostSmartDelayMs(null, 200))
+            assertEquals(200, resolvePostSmartDelayMs(syncedAfterZero, 200))
+            assertEquals(200, resolvePostSmartDelayMs(syncedAfterPreDelay, 200))
+            assertEquals(0, resolvePostSmartDelayMs(syncedAfterPreDelay, -3000))
+        } finally {
+            syncedAfterZero.delete()
+            syncedAfterPreDelay.delete()
+        }
+    }
 }

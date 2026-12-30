@@ -95,6 +95,10 @@ class TvReceiverActivity : Activity() {
         else Typeface.create(noto, Typeface.BOLD)
     }
     private var waitingForPlay = false
+    private var reconnectHoldJob: Job? = null
+    private var holdingReconnect = false
+    private var heldPosMs = 0L
+    private var stoppedBySender = false
     private var device = "Nuvio • ${android.os.Build.MODEL.take(30)}"
 
     private fun showLobby(notice: String = "") {
@@ -259,6 +263,7 @@ class TvReceiverActivity : Activity() {
                     val socket = withContext(Dispatchers.IO) { server.accept() }
                     link = socket
                     var notice = ""
+                    stoppedBySender = false
                     try {
                         if (socket.inetAddress.isTvLanAddress()) session(socket)
                     } catch (e: CancellationException) { throw e }
@@ -274,8 +279,28 @@ class TvReceiverActivity : Activity() {
                         runCatching { socket.close() }
                         if (link === socket) {
                             link = null
-                            resetSession()
-                            showLobby(notice)
+                            val shouldHold = !stoppedBySender && player != null && queue != null && !waitingForPlay
+                            if (shouldHold) {
+                                holdingReconnect = true
+                                heldPosMs = player?.currentPosition ?: heldPosMs
+                                player?.pause()
+                                show(tr("انقطع الاتصال بجهاز الإرسال — بانتظار إعادة الاتصال… (رجوع للخروج)",
+                                    "Sender disconnected — waiting to reconnect… (Back to exit)"), true)
+                                reconnectHoldJob?.cancel()
+                                reconnectHoldJob = scope.launch {
+                                    delay(30_000L)
+                                    if (holdingReconnect && link == null) {
+                                        holdingReconnect = false
+                                        resetSession()
+                                        showLobby(notice)
+                                    }
+                                }
+                            } else {
+                                holdingReconnect = false
+                                reconnectHoldJob?.cancel()
+                                resetSession()
+                                showLobby(notice)
+                            }
                         }
                     }
                 }
@@ -332,13 +357,15 @@ class TvReceiverActivity : Activity() {
         val output = DataOutputStream(socket.getOutputStream().buffered())
         var modern = false
         var extended = false
+        var uxPeer = false
         var peerProof: TvPeer? = null
         val code = withContext(Dispatchers.IO) {
             socket.soTimeout = 5000
             val hello = input.readUTF()
-            extended = hello == QueueHello || hello == QueuePinHello
+            uxPeer = hello == QueueUxHello || hello == QueueUxPinHello
+            extended = uxPeer || hello == QueueHello || hello == QueuePinHello
             modern = extended || hello == ReceiverControlsHello || hello == RememberHello
-            if (hello == RememberHello || hello == QueueHello) {
+            if (hello == RememberHello || hello == QueueHello || hello == QueueUxHello) {
                 val peer = identifyTvPeer(requireNotNull(keys), true, input, output, identity::known)
                 peerProof = peer
                 return@withContext peer.code
@@ -361,13 +388,27 @@ class TvReceiverActivity : Activity() {
             accept = null
             panel.lobby(device, code, confirmed = true)
         }
+        var startEpisode = 0
+        var startPositionMs = 0L
         val list = withContext(Dispatchers.IO) {
             socket.soTimeout = 45000
             output.writeBoolean(true)
             output.flush()
-            TvQueue.read(input, extended)
+            TvQueue.read(input, extended).also { q ->
+                if (uxPeer) {
+                    startEpisode = input.readInt().coerceIn(0, q.episodes.lastIndex)
+                    startPositionMs = input.readLong().coerceIn(0L, 604800000L)
+                }
+            }
         }
         peerProof?.let { identity.remember(it) }
+        reconnectHoldJob?.cancel()
+        val resumedFromHold = holdingReconnect
+        holdingReconnect = false
+        val savedAudio = if (resumedFromHold) manualAudio else null
+        if (resumedFromHold) resetSession()
+        manualAudio = savedAudio
+        val resumePositionMs = startPositionMs.takeIf { it > 0L } ?: if (resumedFromHold) heldPosMs else 0L
         queue = list
         panel.accent(list.accent)
         waitingForPlay = false
@@ -426,7 +467,7 @@ class TvReceiverActivity : Activity() {
                     }
                 })
             }
-        play(0)
+        play(startEpisode, resumePositionMs.takeIf { it > 0L })
         val timer = scope.launch { while (isActive) { updateCue(); delay(if (player?.isPlaying == true && captions) 32L else 100L) } }
         try {
             socket.soTimeout = 10000
@@ -449,7 +490,10 @@ class TvReceiverActivity : Activity() {
                             if (picker == TvCommand.CAPTIONS) displayPicker() else if (!infoVisible) show(message)
                         }
                     }
-                    TvCommand.STOP -> return
+                    TvCommand.STOP -> {
+                        stoppedBySender = true
+                        return
+                    }
                     TvCommand.REPLACE -> {
                         require(extended)
                         val replacement = withContext(Dispatchers.IO) { TvQueue.read(input, true) }
@@ -486,6 +530,18 @@ class TvReceiverActivity : Activity() {
                 val textTrack = selectedText
                 val mode = syncMode
                 val smart = smartAvailable
+                val uxState = if (uxPeer) TvSubtitleState(
+                    sizePercent = (look.size * 100 + 23) / 46,
+                    positionPercent = look.bottom,
+                    brightnessPercent = look.light,
+                    delayMs = offset,
+                    outlineLevel = look.outline,
+                    boxPercent = look.box * 25,
+                    shadowLevel = look.shadow,
+                    fontIndex = look.font,
+                    toneIndex = tone,
+                    captionsEnabled = captions,
+                ) else null
                 val status = summary()
                 val index = episode
                 val position = player?.currentPosition ?: 0
@@ -504,13 +560,14 @@ class TvReceiverActivity : Activity() {
                             output.writeInt(mode)
                         }
                     }
+                    uxState?.write(output)
                     output.flush()
                 }
             }
         } finally { timer.cancel() }
     }
 
-    private fun play(index: Int) {
+    private fun play(index: Int, startPositionMs: Long? = null) {
         val list = queue ?: return
         val peer = link?.inetAddress ?: return
         val item = list.episodes.getOrNull(index) ?: return
@@ -547,7 +604,7 @@ class TvReceiverActivity : Activity() {
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                 .setPreferredAudioLanguages(*(manualAudio ?: list.audio).languages.toTypedArray())
                 .build()
-            setMediaItem(MediaItem.fromUri(list.url(peer, item.video)), item.resume)
+            setMediaItem(MediaItem.fromUri(list.url(peer, item.video)), (startPositionMs ?: item.resume).coerceAtLeast(0L))
             appliedAudio = false
             prepare()
             playWhenReady = true
@@ -832,29 +889,59 @@ class TvReceiverActivity : Activity() {
         val dv = format?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION || tvDolbyVision(format?.codecs)
         val displayDv = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes
             ?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
-        val fps = format?.frameRate?.takeIf { it > 0 }?.let { "   ${it} fps" }.orEmpty()
-        val source = if (dv) "Dolby Vision" else when (format?.colorInfo?.colorTransfer) {
-            C.COLOR_TRANSFER_ST2084 -> "HDR PQ"
+        val fps = format?.frameRate?.takeIf { it > 0 }?.let { " · ${String.format(java.util.Locale.US, "%.3f", it).trimEnd('0').trimEnd('.')} fps" }.orEmpty()
+        val mbps = format?.bitrate?.takeIf { it > 0 }?.let { " · ${String.format(java.util.Locale.US, "%.1f Mbps", it / 1_000_000.0)}" }.orEmpty()
+        val dvProfile = tvDolbyVisionProfile(format?.codecs)
+        val bitDepth = format?.colorInfo?.lumaBitdepth?.takeIf { it > 0 }?.let { " · ${it}-bit" }.orEmpty()
+        val sourceColor = dvProfile ?: when (format?.colorInfo?.colorTransfer) {
+            C.COLOR_TRANSFER_ST2084 -> "HDR10 (PQ)"
             C.COLOR_TRANSFER_HLG -> "HLG"
-            else -> format?.sampleMimeType.orEmpty()
+            else -> format?.sampleMimeType?.removePrefix("video/")?.uppercase().orEmpty().ifBlank { "SDR" }
         }
+        val codecTag = format?.codecs?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
         val capability = if (displayDv) tr("معلن", "Reported") else tr("غير معلن", "Not reported")
         val path = when (decoderMime) {
             MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
-            MimeTypes.VIDEO_H265 -> if (dv) tr("HEVC  •  طبقة الأساس", "HEVC  •  Base layer") else "HEVC"
-            else -> decoderMime ?: "—"
+            MimeTypes.VIDEO_H265 -> when {
+                dv -> "HDR10 / HEVC (${tr("طبقة الأساس", "Base layer")})"
+                format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10 (HEVC)"
+                else -> "HEVC"
+            }
+            else -> decoderMime?.removePrefix("video/")?.uppercase() ?: "—"
         }
+        val audioFmt = exo.audioFormat
+        val audioCodec = when (audioFmt?.sampleMimeType) {
+            MimeTypes.AUDIO_TRUEHD -> "TrueHD"
+            MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3 Atmos"
+            MimeTypes.AUDIO_E_AC3 -> "E-AC3"
+            MimeTypes.AUDIO_AC3 -> "AC3"
+            MimeTypes.AUDIO_DTS_HD -> "DTS-HD"
+            MimeTypes.AUDIO_DTS -> "DTS"
+            MimeTypes.AUDIO_AAC -> "AAC"
+            else -> audioFmt?.sampleMimeType?.removePrefix("audio/")?.uppercase()
+        }
+        val audioCh = when (val ch = audioFmt?.channelCount ?: -1) {
+            8 -> "7.1"
+            6 -> "5.1"
+            2 -> "2.0"
+            else -> if (ch > 0) "${ch} ch" else null
+        }
+        val audioText = listOfNotNull(
+            audioFmt?.language?.takeIf { it.isNotBlank() && it != "und" },
+            audioCodec,
+            audioCh,
+        ).joinToString(" · ").ifBlank { "—" }
         hide?.cancel()
         infoVisible = true
         railIndex = 3
         hud = false
         panel.details(listOf(
-            tr("المصدر", "Source") to "${format?.width ?: 0} × ${format?.height ?: 0}   $source$fps",
-            tr("الترميز", "Codec") to (format?.codecs ?: "—"),
-            tr("مسار الفيديو", "Video decoder") to path,
-            tr("المفكّك", "Decoder name") to (decoderName ?: "—"),
-            "Dolby Vision" to (tr("دعم الشاشة", "Display support") + "   " + capability),
-            tr("الصوت", "Audio") to listOfNotNull(exo.audioFormat?.language, exo.audioFormat?.sampleMimeType).joinToString("   "),
+            tr("المصدر", "Source") to "${format?.width ?: 0} × ${format?.height ?: 0}$fps$mbps",
+            tr("اللون والترميز", "Color & Codec") to "$sourceColor$bitDepth$codecTag",
+            tr("التشغيل الفعلي", "Output") to (decoderName?.let { "$path · $it" } ?: path),
+            "Dolby Vision" to (tr("دعم الشاشة", "Display support") + " · " + capability),
+            tr("الصوت", "Audio") to audioText,
+            tr("البث", "Streaming") to tr("بث مباشر أصلي · لا إعادة ترميز", "Direct Play · No transcoding"),
             tr("التخزين المؤقت", "Buffered") to tvTime(exo.totalBufferedDuration)
         ))
     }
@@ -1021,6 +1108,15 @@ class TvReceiverActivity : Activity() {
         }
         if (queue == null) return super.onKeyDown(keyCode, event)
         if (event.repeatCount > 0 && keyCode == KeyEvent.KEYCODE_BACK) return true
+        if (holdingReconnect) {
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                reconnectHoldJob?.cancel()
+                holdingReconnect = false
+                resetSession()
+                showLobby("")
+            }
+            return true
+        }
         if (waitingForPlay) {
             when {
                 ok || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> play(episode)
@@ -1180,6 +1276,8 @@ class TvReceiverActivity : Activity() {
     }
 
     override fun onStop() {
+        reconnectHoldJob?.cancel()
+        holdingReconnect = false
         reAdvertiseJob?.cancel()
         seekJob?.cancel()
         netCallback?.let { cb ->

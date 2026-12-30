@@ -99,6 +99,8 @@ internal actual fun rememberTvReceiverLauncher(): (() -> Unit)? {
 internal fun TvCastDialog(
     items: List<DownloadItem>,
     onDismiss: () -> Unit,
+    initialEpisode: Int = 0,
+    initialPositionMs: Long = 0L,
 ) {
     val context = LocalContext.current
     val playerSettings by PlayerSettingsRepository.uiState.collectAsStateWithLifecycle()
@@ -222,7 +224,7 @@ internal fun TvCastDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    ReceiverControls(activeServer, items)
+                    ReceiverControls(activeServer, items, initialEpisode, initialPositionMs)
                     TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "−  Kodi / VLC" else "+  Kodi / VLC") }
                     if (advanced) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

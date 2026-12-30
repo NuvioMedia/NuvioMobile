@@ -210,4 +210,37 @@ class TvSessionTest {
         assertEquals(0, look.shadow)
         assertEquals(TvLook(), look.change(TvCommand.RESET))
     }
+
+    @Test fun structuredSubtitleStateAndUxStartRoundTripCleanly() {
+        val state = TvSubtitleState(sizePercent = 108, positionPercent = 14, brightnessPercent = 70, delayMs = -300, outlineLevel = 3, boxPercent = 50, shadowLevel = 2, fontIndex = 4, toneIndex = 1, captionsEnabled = false)
+        val queue = TvQueue(8080, "AbCdEf123456", listOf(
+            TvEpisode("e0", "Episode 1", "ep1.mkv", "ep1.srt"),
+            TvEpisode("e1", "Episode 2", "ep2.mkv", "ep2.srt"),
+        ))
+        val pairing = TvPairing().apply {
+            confirmLocal()
+            readRemote(DataInputStream(ByteArrayOutputStream().also { DataOutputStream(it).apply { writeBoolean(true); flush() } }.toByteArray().inputStream()))
+        }
+        val bytes = ByteArrayOutputStream()
+        val out = DataOutputStream(bytes)
+        pairing.start(queue, out, extended = true, ux = true, startEpisode = 1, startPositionMs = 45_000L)
+        state.write(out)
+        out.flush()
+        val input = DataInputStream(bytes.toByteArray().inputStream())
+        val readQueue = TvQueue.read(input, extended = true)
+        assertEquals(2, readQueue.episodes.size)
+        assertEquals(1, input.readInt())
+        assertEquals(45_000L, input.readLong())
+        assertEquals(TvAction(TvCommand.POLL), TvAction.read(input))
+        assertEquals(state, TvSubtitleState.read(input))
+        assertEquals(0, input.available())
+    }
+
+    @Test fun parsesDolbyVisionProfilesWithoutGuessing() {
+        assertEquals("Dolby Vision Profile 7 (HEVC)", tvDolbyVisionProfile("dvhe.07.06, hev1.2.4.L153.B0"))
+        assertEquals("Dolby Vision Profile 8 (HEVC)", tvDolbyVisionProfile("dvh1.08.06"))
+        assertEquals("Dolby Vision Profile 5 (HEVC)", tvDolbyVisionProfile("dvhe.05.06"))
+        assertEquals("Dolby Vision Profile 10 (AV1)", tvDolbyVisionProfile("dav1.10.01"))
+        assertNull(tvDolbyVisionProfile("hev1.2.4.L150.B0"))
+    }
 }

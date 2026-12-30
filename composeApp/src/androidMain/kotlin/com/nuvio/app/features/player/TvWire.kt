@@ -11,6 +11,8 @@ internal const val ReceiverHello = "NuvioTV/1"
 internal const val ReceiverControlsHello = "NuvioTV/2"
 internal const val QueueHello = "NuvioTV/4"
 internal const val QueuePinHello = "NuvioTV/4-pin"
+internal const val QueueUxHello = "NuvioTV/5"
+internal const val QueueUxPinHello = "NuvioTV/5-pin"
 internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress
@@ -28,12 +30,23 @@ internal class TvPairing {
         synchronized(this) { remote = true }
     }
 
-    fun start(queue: TvQueue, output: DataOutputStream, extended: Boolean = false) {
+    fun start(
+        queue: TvQueue,
+        output: DataOutputStream,
+        extended: Boolean = false,
+        ux: Boolean = false,
+        startEpisode: Int = 0,
+        startPositionMs: Long = 0L,
+    ) {
         synchronized(this) {
             check(local && remote && !sent)
             sent = true
         }
         queue.write(output, extended)
+        if (ux) {
+            output.writeInt(startEpisode.coerceIn(0, queue.episodes.lastIndex))
+            output.writeLong(startPositionMs.coerceIn(0L, 604800000L))
+        }
         TvAction(TvCommand.POLL).write(output)
         output.flush()
     }
@@ -243,6 +256,61 @@ internal fun tvTime(ms: Long): String {
 
 internal fun tvDolbyVision(codecs: String?): Boolean = codecs.orEmpty().split(',').any {
     it.trim().substringBefore('.').lowercase() in setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
+}
+
+internal fun tvDolbyVisionProfile(codecs: String?): String? {
+    val dv = codecs.orEmpty().split(',').map { it.trim().lowercase() }.firstOrNull {
+        it.substringBefore('.') in setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
+    } ?: return null
+    val parts = dv.split('.')
+    val profile = parts.getOrNull(1)?.toIntOrNull()
+    val family = when (parts.firstOrNull()) {
+        "dav1" -> "AV1"
+        "dvav", "dva1" -> "AVC"
+        else -> "HEVC"
+    }
+    return if (profile != null) "Dolby Vision Profile $profile ($family)" else "Dolby Vision ($family)"
+}
+
+internal data class TvSubtitleState(
+    val sizePercent: Int = 100,
+    val positionPercent: Int = 9,
+    val brightnessPercent: Int = 65,
+    val delayMs: Int = 0,
+    val outlineLevel: Int = 2,
+    val boxPercent: Int = 0,
+    val shadowLevel: Int = 1,
+    val fontIndex: Int = 0,
+    val toneIndex: Int = 0,
+    val captionsEnabled: Boolean = true,
+) {
+    fun write(out: DataOutputStream) {
+        out.writeInt(sizePercent)
+        out.writeInt(positionPercent)
+        out.writeInt(brightnessPercent)
+        out.writeInt(delayMs)
+        out.writeInt(outlineLevel)
+        out.writeInt(boxPercent)
+        out.writeInt(shadowLevel)
+        out.writeInt(fontIndex)
+        out.writeInt(toneIndex)
+        out.writeBoolean(captionsEnabled)
+    }
+
+    companion object {
+        fun read(input: DataInputStream) = TvSubtitleState(
+            sizePercent = input.readInt().coerceIn(25, 250),
+            positionPercent = input.readInt().coerceIn(0, 100),
+            brightnessPercent = input.readInt().coerceIn(10, 100),
+            delayMs = input.readInt().coerceIn(-60000, 60000),
+            outlineLevel = input.readInt().coerceIn(0, 6),
+            boxPercent = input.readInt().coerceIn(0, 100),
+            shadowLevel = input.readInt().coerceIn(0, 3),
+            fontIndex = input.readInt().coerceIn(0, 5),
+            toneIndex = input.readInt().coerceIn(0, 2),
+            captionsEnabled = input.readBoolean(),
+        )
+    }
 }
 
 internal data class TvSound(val language: String, val label: String, val primary: Boolean, val alternate: Boolean, val dubbed: Boolean = false)

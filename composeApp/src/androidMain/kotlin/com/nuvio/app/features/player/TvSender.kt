@@ -98,7 +98,12 @@ class TvPlaybackService : Service() {
 
 @Suppress("DEPRECATION")
 @Composable
-internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
+internal fun ReceiverControls(
+    server: TvLanServer,
+    items: List<DownloadItem>,
+    initialEpisode: Int = 0,
+    initialPositionMs: Long = 0L,
+) {
     val context = LocalContext.current
     val ar = context.resources.configuration.locales[0].language == "ar"
     fun tr(a: String, en: String) = if (ar) a else en
@@ -130,6 +135,28 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             return
         }
         var discoveryError by remember { mutableStateOf(false) }
+        DisposableEffect(Unit) {
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+            var activeNet = cm?.activeNetwork
+            var awaitingReconnect = activeNet == null
+            val netCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    val changed = awaitingReconnect || (activeNet != null && activeNet != network)
+                    activeNet = network
+                    awaitingReconnect = false
+                    if (changed) scope.launch { scan++ }
+                }
+
+                override fun onLost(network: android.net.Network) {
+                    if (activeNet == network) {
+                        activeNet = null
+                        awaitingReconnect = true
+                    }
+                }
+            }
+            val netRegistered = cm != null && runCatching { cm.registerDefaultNetworkCallback(netCallback); true }.getOrDefault(false)
+            onDispose { if (netRegistered) runCatching { cm?.unregisterNetworkCallback(netCallback) } }
+        }
         DisposableEffect(scan) {
             devices.clear()
             discoveryError = false
@@ -145,13 +172,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             }
             runCatching { manager.discoverServices(ReceiverServiceType, NsdManager.PROTOCOL_DNS_SD, callback) }
                 .onFailure { discoveryError = true }
-            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
-            val netCallback = object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: android.net.Network) { scope.launch { scan++ } }
-            }
-            val netRegistered = cm != null && runCatching { cm.registerDefaultNetworkCallback(netCallback); true }.getOrDefault(false)
             onDispose {
-                if (netRegistered) runCatching { cm?.unregisterNetworkCallback(netCallback) }
                 runCatching { manager.stopServiceDiscovery(callback) }
             }
         }
@@ -200,12 +221,14 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
             } else requireNotNull(info.host)
             require(address.isTvLanAddress() && info.port in 1024..65535)
             withContext(Dispatchers.IO) {
+                val ux1 = extended && info.attributes.containsKey("ux1")
                 val keys = if (modern && info.attributes.containsKey("remember")) identity.keys() else null
                 phone.connect(InetSocketAddress(address, info.port), 5000)
                 phone.soTimeout = 6000
                 val input = DataInputStream(phone.getInputStream().buffered())
                 val output = DataOutputStream(phone.getOutputStream().buffered())
                 output.writeUTF(when {
+                    ux1 -> if (keys != null) QueueUxHello else QueueUxPinHello
                     extended -> if (keys != null) QueueHello else QueuePinHello
                     keys != null -> RememberHello
                     modern -> ReceiverControlsHello
@@ -241,7 +264,7 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                     check(profile == ProfileRepository.activeProfileId)
                     val session = TvSession(context.applicationContext, server, items, phone, profile, modern, extended, extended && info.attributes.containsKey("subs1"),
                         extended && info.attributes.containsKey("subs1") && info.attributes.containsKey("sync1"),
-                        extended && info.attributes.containsKey("ux1"))
+                        ux1, initialEpisode, initialPositionMs, destination.serviceName)
                     session.start(input, output, pairing)
                     if (verified != null) identity.remember(verified)
                 }
@@ -289,6 +312,9 @@ internal class TvSession(
     private val multiSubtitles: Boolean = false,
     private val smart: Boolean = false,
     val ux1: Boolean = false,
+    private val initialEpisode: Int = 0,
+    private val initialPositionMs: Long = 0L,
+    val serviceName: String = "",
 ) {
     var server by mutableStateOf(initialServer)
         private set
@@ -367,6 +393,9 @@ internal class TvSession(
         var current by mutableStateOf<TvSession?>(null)
             private set
         var disconnectedOffer by mutableStateOf<List<DownloadItem>?>(null)
+        var disconnectedEpisode by mutableIntStateOf(0)
+        var disconnectedPositionMs by mutableLongStateOf(0L)
+        var disconnectedServiceName by mutableStateOf<String?>(null)
     }
 
     private val scope = MainScope()
@@ -375,17 +404,20 @@ internal class TvSession(
     @Volatile private var endedByUser = false
     var expanded by mutableStateOf(true)
     var status by mutableStateOf("")
-    var positionMs by mutableLongStateOf(0L)
+    var positionMs by mutableLongStateOf(initialPositionMs)
     var durationMs by mutableLongStateOf(-1L)
-    var episode by mutableIntStateOf(0)
+    var episode by mutableIntStateOf(initialEpisode)
     var audio by mutableStateOf(emptyList<String>())
+    var subtitleState by mutableStateOf(TvSubtitleState())
 
     private var syncJob: Job? = null
     private var requestId = 0
+    private var lastSyncMode = -1
 
     private fun syncRequest(id: Int, track: Int, mode: Int) {
         if (requestId == id) return
         requestId = id
+        lastSyncMode = mode
         syncJob?.cancel()
         if (id <= 0 || changing) return
         val currentServer = server
@@ -428,6 +460,9 @@ internal class TvSession(
                             else -> {
                                 val initialDelay = if (entry.tracks.selected == entry.sources.indexOf(selected)) entry.tracks.delayMs else 0
                                 synchronized(device) { if (valid()) cache.save(raw, output, initialDelay) }
+                                withContext(Dispatchers.Main) {
+                                    if (valid()) persistTvSubtitleDelay(index, track, 0)
+                                }
                                 TvCommand.SYNCED
                             }
                         }
@@ -439,13 +474,29 @@ internal class TvSession(
         }
     }
 
+    private fun persistTvSubtitleDelay(episodeIndex: Int, trackIndex: Int, delayMs: Int) {
+        val entry = server.entries.getOrNull(episodeIndex) ?: return
+        val selected = entry.sources.getOrNull(trackIndex) ?: return
+        val target = entry.timingTarget ?: return
+        val key = if (selected.url.contains("/personal-subtitles/")) {
+            "personal/" + target.preferenceKey + "/" + selected.url.substringAfterLast('/')
+        } else target.preferenceKey
+        PlayerTrackPreferenceStorage.saveSubtitleDelayMs(key, delayMs)
+    }
+
     fun send(cmd: TvCommand, index: Int = -1, font: SubtitleFont? = null) {
         if (!changing) commands.trySend(TvAction(cmd, index, episode) to font)
     }
 
     fun end(byUser: Boolean = true) {
         if (current !== this) return
-        if (byUser) endedByUser = true
+        if (byUser) {
+            endedByUser = true
+            disconnectedOffer = null
+            disconnectedEpisode = 0
+            disconnectedPositionMs = 0L
+            disconnectedServiceName = null
+        }
         current = null
         commands.close()
         runCatching { phone.close() }
@@ -458,6 +509,9 @@ internal class TvSession(
     fun start(input: DataInputStream, output: DataOutputStream, pairing: TvPairing) {
         check(current == null && profile == ProfileRepository.activeProfileId)
         disconnectedOffer = null
+        disconnectedEpisode = 0
+        disconnectedPositionMs = 0L
+        disconnectedServiceName = null
         endedByUser = false
         server.onlyPeer = phone.inetAddress
         current = this
@@ -471,9 +525,13 @@ internal class TvSession(
             try {
                 withContext(Dispatchers.IO) {
                     val queue = withContext(Dispatchers.Main) { playlist(server, items) }
-                    pairing.start(queue, output, extended)
+                    pairing.start(queue, output, extended, ux = ux1, startEpisode = initialEpisode, startPositionMs = initialPositionMs)
+                    if (!ux1 && initialEpisode > 0) commands.trySend(TvAction(TvCommand.EPISODE, initialEpisode, 0) to null)
                     var lastIndex = -1
                     var lastPosition = 0L
+                    var lastObservedEp = -1
+                    var lastObservedTrack = -1
+                    var lastObservedDelay = Int.MIN_VALUE
                     var action = TvAction(TvCommand.POLL)
                     while (isActive) {
                         val report = input.readUTF()
@@ -489,6 +547,7 @@ internal class TvSession(
                         val syncId = if (smart) input.readInt() else 0
                         val syncTrack = if (smart) input.readInt() else -1
                         val syncMode = if (smart) input.readInt() else -1
+                        val subState = if (ux1) TvSubtitleState.read(input) else null
                         withContext(Dispatchers.Main) {
                             check(profile == ProfileRepository.activeProfileId)
                             if (action.type == TvCommand.REPLACE) {
@@ -500,6 +559,9 @@ internal class TvSession(
                                 changing = false
                                 lastIndex = -1
                                 lastPosition = 0L
+                                lastObservedEp = -1
+                                lastObservedTrack = -1
+                                lastObservedDelay = Int.MIN_VALUE
                                 previous.close()
                             }
                             require(index in items.indices)
@@ -509,6 +571,22 @@ internal class TvSession(
                             status = report
                             positionMs = position
                             durationMs = duration
+                            if (subState != null) {
+                                subtitleState = subState
+                                if (smart && syncTrack >= 0 && lastObservedEp == index && lastObservedTrack == syncTrack &&
+                                    lastObservedDelay != Int.MIN_VALUE && subState.delayMs != lastObservedDelay && !changing &&
+                                    !(action.type == TvCommand.SYNCED && lastSyncMode == 3)) {
+                                    persistTvSubtitleDelay(index, syncTrack, subState.delayMs)
+                                }
+                                if (syncTrack >= 0) {
+                                    lastObservedEp = index
+                                    lastObservedTrack = syncTrack
+                                    lastObservedDelay = subState.delayMs
+                                } else {
+                                    lastObservedTrack = -1
+                                    lastObservedDelay = Int.MIN_VALUE
+                                }
+                            }
                             if (index in items.indices && duration in 1L..604800000L && position in 1L..duration &&
                                 (index != lastIndex || kotlin.math.abs(lastPosition - position) >= 10_000L ||
                                     ((changing || action.type != TvCommand.POLL) && position != lastPosition))) {
@@ -557,6 +635,9 @@ internal class TvSession(
                         WatchProgressRepository.upsertPlaybackProgress(playback, PlayerPlaybackSnapshot(
                             isLoading = false, durationMs = dur, positionMs = pos), syncRemote = false)
                     }
+                    disconnectedEpisode = idx.coerceIn(0, items.lastIndex)
+                    disconnectedPositionMs = pos.coerceAtLeast(0L)
+                    disconnectedServiceName = serviceName.takeIf { it.isNotBlank() }
                     disconnectedOffer = items
                 }
             } finally { end(byUser = false) }
@@ -564,43 +645,231 @@ internal class TvSession(
     }
 }
 
+@Suppress("DEPRECATION")
+private suspend fun trySilentTvReconnect(
+    context: Context,
+    items: List<DownloadItem>,
+    targetServiceName: String,
+    initialEpisode: Int,
+    initialPositionMs: Long,
+): Boolean {
+    val manager = context.getSystemService(NsdManager::class.java) ?: return false
+    val profile = ProfileRepository.activeProfileId
+    val identity = TvIdentity(context.applicationContext, "sender.$profile")
+    if (!identity.hasTrusted()) return false
+    val keys = withContext(Dispatchers.IO) { identity.keys() } ?: return false
+    return withTimeoutOrNull(18_000L) {
+        while (isActive) {
+            val found = CompletableDeferred<NsdServiceInfo?>()
+            val discovery = object : NsdManager.DiscoveryListener {
+                override fun onDiscoveryStarted(type: String) = Unit
+                override fun onDiscoveryStopped(type: String) { found.complete(null) }
+                override fun onStartDiscoveryFailed(type: String, error: Int) { found.complete(null) }
+                override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
+                override fun onServiceLost(info: NsdServiceInfo) = Unit
+                override fun onServiceFound(info: NsdServiceInfo) {
+                    if (info.serviceType == ReceiverServiceType && info.serviceName == targetServiceName) {
+                        found.complete(info)
+                    }
+                }
+            }
+            val started = runCatching {
+                manager.discoverServices(ReceiverServiceType, NsdManager.PROTOCOL_DNS_SD, discovery)
+                true
+            }.getOrDefault(false)
+            val service = try {
+                if (started) withTimeoutOrNull(4_000L) { found.await() } else null
+            } finally {
+                if (started) runCatching { manager.stopServiceDiscovery(discovery) }
+            }
+            if (service != null) {
+                val resolved = CompletableDeferred<NsdServiceInfo?>()
+                manager.resolveService(service, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(info: NsdServiceInfo, error: Int) { resolved.complete(null) }
+                    override fun onServiceResolved(info: NsdServiceInfo) { resolved.complete(info) }
+                })
+                val info = withTimeoutOrNull(4_000L) { resolved.await() }
+                if (info != null && info.attributes.containsKey("controls") && info.attributes.containsKey("remember")) {
+                    val extended = info.attributes.containsKey("queue4")
+                    val ux1 = extended && info.attributes.containsKey("ux1")
+                    val address = if (android.os.Build.VERSION.SDK_INT >= 34) {
+                        info.hostAddresses.firstOrNull { it.isTvLanAddress() }
+                    } else info.host?.takeIf { it.isTvLanAddress() }
+                    if (address != null && info.port in 1024..65535) {
+                        val socket = Socket()
+                        var server: TvLanServer? = null
+                        var handedOff = false
+                        try {
+                            val (input, output, verified, pairing) = withContext(Dispatchers.IO) {
+                                socket.connect(InetSocketAddress(address, info.port), 3500)
+                                socket.soTimeout = 5000
+                                val input = DataInputStream(socket.getInputStream().buffered())
+                                val output = DataOutputStream(socket.getOutputStream().buffered())
+                                output.writeUTF(when {
+                                    ux1 -> QueueUxHello
+                                    extended -> QueueHello
+                                    else -> RememberHello
+                                })
+                                output.flush()
+                                val verified = identifyTvPeer(keys, false, input, output, identity::known)
+                                check(verified.remembered)
+                                val pairing = TvPairing()
+                                pairing.confirmLocal()
+                                pairing.readRemote(input)
+                                socket.soTimeout = 10000
+                                val entries = prepareTvServedEntries(context, items)
+                                check(entries.isNotEmpty())
+                                val fontNames = SubtitleFonts.installed().associate { it.id to it.name }
+                                server = TvLanServer(
+                                    context = context.applicationContext,
+                                    entries = entries,
+                                    styleProvider = { PlayerSettingsRepository.uiState.value.subtitleStyle },
+                                    fontNameProvider = { fontId -> fontNames[fontId] },
+                                )
+                                listOf(input, output, verified, pairing)
+                            }
+                            @Suppress("UNCHECKED_CAST")
+                            withContext(Dispatchers.Main) {
+                                check(TvSession.current == null && ProfileRepository.activeProfileId == profile)
+                                val session = TvSession(
+                                    context.applicationContext,
+                                    requireNotNull(server),
+                                    items,
+                                    socket,
+                                    profile,
+                                    true,
+                                    extended,
+                                    extended && info.attributes.containsKey("subs1"),
+                                    extended && info.attributes.containsKey("subs1") && info.attributes.containsKey("sync1"),
+                                    ux1,
+                                    initialEpisode,
+                                    initialPositionMs,
+                                    targetServiceName,
+                                )
+                                session.start(input as DataInputStream, output as DataOutputStream, pairing as TvPairing)
+                                identity.remember(verified as TvPeer)
+                                handedOff = true
+                            }
+                            return@withTimeoutOrNull true
+                        } catch (cancel: CancellationException) {
+                            if (!handedOff) {
+                                runCatching { socket.close() }
+                                runCatching { server?.close() }
+                            }
+                            throw cancel
+                        } catch (_: Exception) {
+                            if (!handedOff) {
+                                runCatching { socket.close() }
+                                runCatching { server?.close() }
+                            }
+                        }
+                    }
+                }
+            }
+            delay(1_200L)
+        }
+        false
+    } == true
+}
+
 @Composable
 internal fun TvSessionHost() {
     val session = TvSession.current
     val retryItems = TvSession.disconnectedOffer
-    var reconnectDialog by remember { mutableStateOf<List<DownloadItem>?>(null) }
+    var reconnectDialog by remember { mutableStateOf<Triple<List<DownloadItem>, Int, Long>?>(null) }
+    val context = LocalContext.current
     val theme by ThemeSettingsRepository.selectedTheme.collectAsStateWithLifecycle()
     val amoled by ThemeSettingsRepository.amoledEnabled.collectAsStateWithLifecycle()
     val custom by ThemeSettingsRepository.customThemeColors.collectAsStateWithLifecycle()
+    var autoReconnecting by remember(retryItems) {
+        mutableStateOf(!retryItems.isNullOrEmpty() && TvSession.disconnectedServiceName != null)
+    }
+    LaunchedEffect(retryItems, autoReconnecting) {
+        val targetItems = retryItems
+        val targetService = TvSession.disconnectedServiceName
+        if (session == null && autoReconnecting && !targetItems.isNullOrEmpty() && targetService != null) {
+            val reconnected = trySilentTvReconnect(
+                context = context,
+                items = targetItems,
+                targetServiceName = targetService,
+                initialEpisode = TvSession.disconnectedEpisode,
+                initialPositionMs = TvSession.disconnectedPositionMs,
+            )
+            if (!reconnected) autoReconnecting = false
+        } else if (targetItems.isNullOrEmpty() || targetService == null) {
+            autoReconnecting = false
+        }
+    }
     NuvioTheme(appTheme = theme, amoled = amoled, customThemeColors = custom) {
         if (session != null) {
             TvRemote(session)
         } else if (reconnectDialog != null) {
-            TvCastDialog(items = reconnectDialog.orEmpty(), onDismiss = { reconnectDialog = null })
-        } else if (!retryItems.isNullOrEmpty()) {
-            val ar = LocalContext.current.resources.configuration.locales[0].language == "ar"
-            AlertDialog(
-                onDismissRequest = { TvSession.disconnectedOffer = null },
-                title = { Text(if (ar) "انقطع الاتصال بالتلفزيون" else "Disconnected from TV") },
-                text = {
-                    Text(if (ar) "توقف الاتصال بالشبكة المحلية. تم حفظ موضع المشاهدة ويمكنك إعادة الربط الآن."
-                    else "The local network link dropped. Playback progress was saved and you can reconnect now.")
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        val target = retryItems
-                        TvSession.disconnectedOffer = null
-                        reconnectDialog = target
-                    }) {
-                        Text(if (ar) "إعادة الاتصال" else "Reconnect")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { TvSession.disconnectedOffer = null }) {
-                        Text(if (ar) "إغلاق" else "Close")
-                    }
-                },
+            val (items, ep, pos) = requireNotNull(reconnectDialog)
+            TvCastDialog(
+                items = items,
+                onDismiss = { reconnectDialog = null },
+                initialEpisode = ep,
+                initialPositionMs = pos,
             )
+        } else if (!retryItems.isNullOrEmpty()) {
+            val ar = context.resources.configuration.locales[0].language == "ar"
+            val ep = TvSession.disconnectedEpisode
+            val pos = TvSession.disconnectedPositionMs
+            val svc = TvSession.disconnectedServiceName
+            if (autoReconnecting && svc != null) {
+                AlertDialog(
+                    onDismissRequest = { autoReconnecting = false },
+                    title = { Text(if (ar) "جارٍ إعادة الاتصال بالتلفزيون…" else "Reconnecting to TV…") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(if (ar) "انقطع الاتصال بـ $svc. نحاول استعادة الجلسة تلقائيًا عند نفس الموضع…"
+                            else "Link to $svc dropped. Reconnecting automatically at your saved position…")
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            val target = retryItems
+                            autoReconnecting = false
+                            TvSession.disconnectedOffer = null
+                            reconnectDialog = Triple(target, ep, pos)
+                        }) {
+                            Text(if (ar) "اختيار جهاز" else "Choose device")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            autoReconnecting = false
+                            TvSession.disconnectedOffer = null
+                        }) {
+                            Text(if (ar) "إغلاق" else "Close")
+                        }
+                    },
+                )
+            } else {
+                AlertDialog(
+                    onDismissRequest = { TvSession.disconnectedOffer = null },
+                    title = { Text(if (ar) "انقطع الاتصال بالتلفزيون" else "Disconnected from TV") },
+                    text = {
+                        Text(if (ar) "توقف الاتصال بالشبكة المحلية. تم حفظ موضع المشاهدة ويمكنك إعادة الربط الآن."
+                        else "The local network link dropped. Playback progress was saved and you can reconnect now.")
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            val target = retryItems
+                            TvSession.disconnectedOffer = null
+                            reconnectDialog = Triple(target, ep, pos)
+                        }) {
+                            Text(if (ar) "إعادة الاتصال" else "Reconnect")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { TvSession.disconnectedOffer = null }) {
+                            Text(if (ar) "إغلاق" else "Close")
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -755,15 +1024,18 @@ private fun TvRemote(session: TvSession) {
                                 Text(session.status.lineSequence().take(2).joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { session.send(TvCommand.INFO) }) { Text(tr("إظهار التفاصيل على التلفزيون", "Show details on TV")) }
                             } else {
-                                val summaryLines = session.status.lines()
-                                val subTokens = summaryLines.getOrNull(2).orEmpty()
+                                val summaryLines = if (session.ux1) emptyList() else session.status.lines()
+                                val subTokens = if (session.ux1) emptyList() else summaryLines.getOrNull(2).orEmpty()
                                     .replace("\u2068", "").replace("\u2069", "")
                                     .split(Regex("\\s{2,}"))
-                                val sizeVal = subTokens.getOrNull(1).orEmpty()
-                                val posVal = subTokens.getOrNull(2).orEmpty().removePrefix("↑")
-                                val lightVal = subTokens.getOrNull(3).orEmpty().removePrefix("☀").trim()
-                                val delayVal = subTokens.getOrNull(4).orEmpty()
-                                val outlineVal = summaryLines.getOrNull(3).orEmpty()
+                                val sub = session.subtitleState
+                                val sizeVal = if (session.ux1) "${sub.sizePercent}%" else subTokens.getOrNull(1).orEmpty()
+                                val posVal = if (session.ux1) "${sub.positionPercent}%" else subTokens.getOrNull(2).orEmpty().removePrefix("↑")
+                                val lightVal = if (session.ux1) "${sub.brightnessPercent}%" else subTokens.getOrNull(3).orEmpty().removePrefix("☀").trim()
+                                val delayVal = if (session.ux1) {
+                                    if (sub.delayMs == 0) "0.0 s" else String.format(java.util.Locale.US, "%+.1f s", sub.delayMs / 1000.0)
+                                } else subTokens.getOrNull(4).orEmpty()
+                                val outlineVal = if (session.ux1) sub.outlineLevel.toString() else summaryLines.getOrNull(3).orEmpty()
                                     .replace("\u2068", "").replace("\u2069", "")
                                     .substringBefore("•").trim()
                                     .removePrefix(tr("الحدود", "Outline")).trim()
