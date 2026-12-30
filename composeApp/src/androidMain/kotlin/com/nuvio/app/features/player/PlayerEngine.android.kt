@@ -672,7 +672,7 @@ private fun ExoPlayerSurface(
     LaunchedEffect(exoPlayer, resolvedMediaItem, initialPositionRequestKey, playbackResumeGeneration) {
         hasRenderedFirstFrame = false
         val mediaItem = attachedAddonSubtitleConfig?.let { config ->
-            resolvedMediaItem.buildUpon().setSubtitleConfigurations(listOf(config)).build()
+            resolvedMediaItem.withPickerSubtitle(config)
         } ?: resolvedMediaItem
         val requestedStartPositionMs = stallSession.prepareStartPositionMs(fallbackStartPositionMs)
         playbackDiagnostics.attempt += 1
@@ -698,7 +698,7 @@ private fun ExoPlayerSurface(
         exoPlayer.prepare()
     }
 
-    val pendingSubtitleTrackIndex = remember { mutableListOf<Int>() }
+    val pendingSubtitleTrackIndex = remember(playerSourceKey) { mutableListOf<Int>() }
     val pendingAudioTrackSelection = remember { mutableListOf<TrackSelectionSnapshot>() }
     var subtitleSelectionJob by remember { mutableStateOf<Job?>(null) }
     val isInPip = rememberIsInPictureInPicture()
@@ -952,9 +952,25 @@ private fun ExoPlayerSurface(
                 // Like the audio selection above, a subtitle choice waits for the subtitle tracks: the
                 // first track change after a reload can carry only video and audio (independent review
                 // GEM-PLY-01), and taking the choice then lost it.
+                // A language preference can otherwise beat the user's explicit choice on reload.
+                val pickerId = attachedAddonSubtitleConfig?.id
+                if (pickerId != null && C.TRACK_TYPE_TEXT !in exoPlayer.trackSelectionParameters.disabledTrackTypes) {
+                    val picked = tracks.groups.firstOrNull { group ->
+                        if (group.type != C.TRACK_TYPE_TEXT) return@firstOrNull false
+                        val id = group.getTrackFormat(0).id
+                        id == pickerId || id?.substringAfter(':') == pickerId
+                    }
+                    if (picked != null && picked.isSupported && !picked.isSelected &&
+                        picked.mediaTrackGroup !in exoPlayer.trackSelectionParameters.overrides) {
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                            .setOverrideForType(TrackSelectionOverride(picked.mediaTrackGroup, listOf(0)))
+                            .build()
+                    }
+                }
                 val pendingSubtitle = pendingSubtitleTrackIndex.firstOrNull()
                 if (pendingSubtitle != null &&
-                    ((pendingSubtitle < 0 && tracks.groups.isNotEmpty()) || tracks.groups.any { it.type == C.TRACK_TYPE_TEXT })
+                    ((pendingSubtitle < 0 && tracks.groups.isNotEmpty()) ||
+                        (pendingSubtitle >= 0 && tracks.groups.count { it.type == C.TRACK_TYPE_TEXT } > pendingSubtitle))
                 ) {
                     val idx = pendingSubtitleTrackIndex.removeAt(0)
                     Log.d(TAG, "onTracksChanged: applying pending subtitle selection index=$idx")
@@ -1260,9 +1276,7 @@ private fun ExoPlayerSurface(
                             "setSubtitleUri: subtitleConfig built, uri=${url.redactedForLogs()}, mime=${subtitleConfig.mimeType}, selectionFlags=${subtitleConfig.selectionFlags}"
                         )
                         attachedAddonSubtitleConfig = subtitleConfig
-                        val newMediaItem = currentMediaItem.buildUpon()
-                            .setSubtitleConfigurations(listOf(subtitleConfig))
-                            .build()
+                        val newMediaItem = currentMediaItem.withPickerSubtitle(subtitleConfig)
                         Log.d(TAG, "setSubtitleUri: newMediaItem subtitleConfigs count=${newMediaItem.localConfiguration?.subtitleConfigurations?.size}")
                         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                             .buildUpon()
@@ -1278,34 +1292,11 @@ private fun ExoPlayerSurface(
                     }
                 }
 
-                override fun clearExternalSubtitle() {
-                    Log.d(TAG, "clearExternalSubtitle called")
-                    subtitleSelectionJob?.cancel()
-                    sidecarController.stopSidecarAddonSubtitle(clearView = true)
-                    selectedExternalSubtitleMimeType = null
-                    attachedAddonSubtitleConfig = null
-                    val currentPosition = exoPlayer.currentPosition
-                    // isPlaying is false while buffering or right after a seek; playWhenReady is the user's intent
-                    // (independent review GEM-PLY-02: attaching a subtitle while buffering paused the video).
-                    val wasPlaying = exoPlayer.playWhenReady
-                    val currentMediaItem = exoPlayer.currentMediaItem ?: return
-                    if (currentMediaItem.localConfiguration?.subtitleConfigurations?.isNotEmpty() == true) {
-                        preserveAudioSelectionForReload("clearExternalSubtitle")
-                        val newMediaItem = currentMediaItem.buildUpon()
-                            .setSubtitleConfigurations(emptyList())
-                            .build()
-                        exoPlayer.setPlaybackMediaItem(newMediaItem, currentPosition)
-                        exoPlayer.prepare()
-                        exoPlayer.playWhenReady = wasPlaying
-                    } else {
-                        selectSubtitleTrack(-1)
-                    }
-                    Log.d(TAG, "clearExternalSubtitle: done, position=$currentPosition")
-                }
+                override fun clearExternalSubtitle() = clearExternalSubtitleAndSelect(-1)
 
                 override fun clearExternalSubtitleAndSelect(trackIndex: Int) {
-                    Log.d(TAG, "clearExternalSubtitleAndSelect: trackIndex=$trackIndex")
                     subtitleSelectionJob?.cancel()
+                    pendingSubtitleTrackIndex.clear()
                     sidecarController.stopSidecarAddonSubtitle(clearView = true)
                     selectedExternalSubtitleMimeType = null
                     attachedAddonSubtitleConfig = null
@@ -1314,21 +1305,17 @@ private fun ExoPlayerSurface(
                     // (independent review GEM-PLY-02: attaching a subtitle while buffering paused the video).
                     val wasPlaying = exoPlayer.playWhenReady
                     val currentMediaItem = exoPlayer.currentMediaItem ?: return
-                    if (currentMediaItem.localConfiguration?.subtitleConfigurations?.isNotEmpty() == true) {
-                        pendingSubtitleTrackIndex.clear()
+                    val newMediaItem = currentMediaItem.withPickerSubtitle(null)
+                    if (newMediaItem !== currentMediaItem) {
                         val builtInIndex = exoPlayer.extractSubtitleTracks(context)
                             .filterNot { isSideloadedAddonSubtitleTrack(it.id) }
                             .indexOfFirst { it.index == trackIndex }
                         pendingSubtitleTrackIndex.add(builtInIndex)
                         preserveAudioSelectionForReload("clearExternalSubtitleAndSelect")
-                        val newMediaItem = currentMediaItem.buildUpon()
-                            .setSubtitleConfigurations(emptyList())
-                            .build()
                         exoPlayer.setPlaybackMediaItem(newMediaItem, currentPosition)
                         exoPlayer.prepare()
                         exoPlayer.playWhenReady = wasPlaying
                     } else {
-                        pendingSubtitleTrackIndex.clear()
                         selectSubtitleTrack(trackIndex)
                     }
                     Log.d(TAG, "clearExternalSubtitleAndSelect: done, pending=$trackIndex position=$currentPosition")

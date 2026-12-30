@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import com.nuvio.app.features.streams.StreamSubtitle
 import org.junit.runner.RunWith
@@ -39,6 +40,29 @@ class PlaybackSubtitleMimeTest {
         assertEquals(MimeTypes.APPLICATION_SUBRIP, configs[0].mimeType)
         assertEquals("content://downloads/captions.vtt", configs[1].uri.toString())
         assertEquals(MimeTypes.TEXT_VTT, configs[1].mimeType)
+    }
+
+    @Test
+    fun switchingFromDeviceToAnyDownloadedArabicTrackKeepsAllFiveAndDoesNotReloadForSidecars() {
+        val files = (1..5).map {
+            StreamSubtitle(url = "file:///downloads/E03.ar.$it.srt", language = "ar", name = "Arabic")
+        }
+        val original = startupSubtitleConfigurations(files)
+        val media = MediaItem.Builder().setUri("content://downloads/episode3")
+            .setSubtitleConfigurations(original).build()
+        // A device SRT was displayed in the sidecar. Returning must reuse the existing media.
+        assertTrue(media.withPickerSubtitle(null) === media)
+        fun picker(name: String): MediaItem.SubtitleConfiguration {
+            val url = "file:///device/$name.ass"
+            return MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(url))
+                .setId(addonSubtitleTrackId(url)).setMimeType(MimeTypes.TEXT_SSA).build()
+        }
+        val picked = picker("second")
+        val switched = media.withPickerSubtitle(picker("first")).withPickerSubtitle(picked)
+        assertEquals(listOf(picked) + original, switched.localConfiguration!!.subtitleConfigurations.toList())
+        val restored = switched.withPickerSubtitle(null)
+        assertEquals(original, restored.localConfiguration!!.subtitleConfigurations.toList())
+        assertTrue(restored.withPickerSubtitle(null) === restored)
     }
 
     @Test
