@@ -77,7 +77,9 @@ class TvEngineSelectorTest {
             preset = TvMpvPreset.REMUX,
             availableMemBytes = 3L * 1024L * 1024L * 1024L,
         )
-        assertEquals(240L * 1024L * 1024L, remuxBuf)
+        // 80 decimal Mbit/s for 24 seconds = 240 MB (about 229 MiB).
+        assertEquals(240_000_000L, remuxBuf)
+        assertEquals(256L * 1024L * 1024L, calculateTvBufferBytes(160_000_000L, TvMpvPreset.REMUX, 3L shl 30))
 
         val lowMemBuf = calculateTvBufferBytes(
             bitrateBps = 80_000_000L,

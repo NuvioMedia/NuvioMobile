@@ -350,7 +350,7 @@ internal class TvSession(
     val modern: Boolean,
     val extended: Boolean,
     private val multiSubtitles: Boolean = false,
-    private val smart: Boolean = false,
+    val smart: Boolean = false,
     val ux1: Boolean = false,
     private val initialEpisode: Int = 0,
     private val initialPositionMs: Long = 0L,
@@ -1450,11 +1450,13 @@ private fun TvRemote(session: TvSession) {
                                         }
                                     }
                                 }
-                                if (session.ux1) {
+                                if (session.ux1 && session.smart && sub.captionsEnabled &&
+                                    sub.selectedSubtitleTrack in server.entries.getOrNull(session.episode)?.sources.orEmpty().indices) {
                                     Text(tr("المزامنة الذكية", "Smart sync"), style = MaterialTheme.typography.labelLarge)
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 0) }) { Text(tr("مزامنة ذكية", "Auto sync")) }
                                         OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 1) }) { Text(tr("مع الصوت", "Audio sync")) }
+                                        OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 2) }) { Text(tr("مع ترجمة أخرى", "Reference sync")) }
                                         OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 3) }) { Text(tr("استعادة الأصل", "Restore")) }
                                     }
                                 }

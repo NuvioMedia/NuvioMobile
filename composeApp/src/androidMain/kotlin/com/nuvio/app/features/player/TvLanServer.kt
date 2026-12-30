@@ -59,7 +59,7 @@ internal class TvLanServer(
     hostAddress: String? = null,
 ) : Closeable {
     @Volatile var preferAss: Boolean = true
-    private val relayClient by lazy {
+    private val relayHolder = lazy {
         okhttp3.OkHttpClient.Builder()
             .followRedirects(false)
             .followSslRedirects(false)
@@ -68,6 +68,7 @@ internal class TvLanServer(
             .build()
     }
 
+    private val relayClient by relayHolder
     val token: String = randomSessionToken()
     @Volatile var onlyPeer: java.net.InetAddress? = null
     private val clients = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
@@ -377,9 +378,15 @@ internal class TvLanServer(
         }
         if (!hasUa) reqBuilder.header("User-Agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
         if (!rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
+        var started = false
         runCatching {
             relayClient.tvRequest(reqBuilder.build()).use { resp ->
                 val code = resp.code
+                if (!resp.isSuccessful) {
+                    started = true
+                    writeSimpleResponse(output, code, "Upstream error", "text/plain", ByteArray(0), headOnly)
+                    return
+                }
                 val msg = resp.message.ifBlank { if (code == 206) "Partial Content" else "OK" }
                 val cType = resp.header("Content-Type") ?: guessVideoMime(entry.videoFileName)
                 val cLen = resp.header("Content-Length")
@@ -389,11 +396,12 @@ internal class TvLanServer(
                     append("Content-Type: $cType\r\n")
                     if (!cLen.isNullOrBlank()) append("Content-Length: $cLen\r\n")
                     if (!cRange.isNullOrBlank()) append("Content-Range: $cRange\r\n")
-                    append("Accept-Ranges: bytes\r\n")
+                    if (code == 206 || resp.header("Accept-Ranges").equals("bytes", true)) append("Accept-Ranges: bytes\r\n")
                     append("Connection: close\r\n\r\n")
                 }
+                started = true
                 output.write(header.toByteArray(Charsets.US_ASCII))
-                if (!headOnly && code in 200..299) {
+                if (!headOnly) {
                     val stream = resp.body?.byteStream()
                     if (stream != null) {
                         val buf = ByteArray(64 * 1024)
@@ -407,7 +415,8 @@ internal class TvLanServer(
                 output.flush()
             }
         }.onFailure {
-            runCatching { writeSimpleResponse(output, 502, "Bad Gateway", "text/plain; charset=utf-8", ByteArray(0), headOnly) }
+            // A second HTTP status in the middle of a Remux would corrupt the media bytes.
+            if (!started) runCatching { writeSimpleResponse(output, 502, "Bad Gateway", "text/plain; charset=utf-8", ByteArray(0), headOnly) }
         }
     }
 
@@ -540,6 +549,7 @@ internal class TvLanServer(
 
     override fun close() {
         closed = true
+        if (relayHolder.isInitialized()) relayClient.dispatcher.cancelAll()
         runCatching { serverSocket.close() }
         clients.forEach { runCatching { it.close() } }
         runCatching { executor.shutdownNow() }

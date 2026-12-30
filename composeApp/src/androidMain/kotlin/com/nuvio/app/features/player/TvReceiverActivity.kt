@@ -424,7 +424,7 @@ class TvReceiverActivity : Activity() {
             override fun onVideoSizeChanged(width: Int, height: Int, pixelRatio: Float) = Unit
 
             override fun onCueTextChanged(text: String) {
-                if (embedded) updateCue()
+                if (generation == engineGeneration && embedded) updateCue()
             }
 
             override fun onFirstFrameRendered() {
@@ -433,6 +433,10 @@ class TvReceiverActivity : Activity() {
                 firstFrameRendered = true
                 switchingEngine = false
                 previousEngineForFallback = null
+                if (engineMode == TvEnginePreference.AUTO && engine?.type == TvEngineType.EXO &&
+                    !failedOnMpv && embedded && detectedProfile().hasComplexAss) {
+                    switchEngine(TvEngineType.MPV)
+                }
             }
 
             override fun onEnded() {
@@ -484,11 +488,19 @@ class TvReceiverActivity : Activity() {
                 show(codeName + tr(" · اضغط موافق للمحاولة", " · Press OK to retry"), true)
             }
         }
-        return if (type == TvEngineType.MPV) {
-            TvMpvEngine(this, videoHost, windowManager, mpvPreset, callbacks, scope, arabic)
-        } else {
-            TvExoEngine(this, videoHost, client, windowManager, callbacks, arabic)
+        if (type == TvEngineType.MPV) {
+            try {
+                return TvMpvEngine(this, videoHost, windowManager, mpvPreset, callbacks, scope, arabic)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: LinkageError) {
+                failedOnMpv = true
+            } catch (_: Exception) {
+                failedOnMpv = true
+            }
+            show(tr("تعذّر بدء MPV، جارٍ استخدام ExoPlayer", "MPV unavailable, using ExoPlayer"))
         }
+        return TvExoEngine(this, videoHost, client, windowManager, callbacks, arabic)
     }
 
     private fun switchEngine(targetType: TvEngineType, showNotice: Boolean = true) {
@@ -501,6 +513,8 @@ class TvReceiverActivity : Activity() {
         subtitleJob?.cancel()
         val restoreTrack = pendingText ?: if (embedded) embeddedChoices().getOrNull(selectedText - externalNames().size) else null
         val prevEngine = engine
+        seekJob?.cancel()
+        seekPreview = null
         val snap = TvPlaybackSnapshot(
             episodeIndex = episode,
             positionMs = prevEngine?.currentPositionMs ?: 0L,
@@ -795,6 +809,8 @@ class TvReceiverActivity : Activity() {
         val item = list.episodes.getOrNull(index) ?: return
         waitingForPlay = false
         retry?.cancel()
+        seekJob?.cancel()
+        seekPreview = null
         subtitleJob?.cancel()
         engineSwitchJob?.cancel()
         retries = 0

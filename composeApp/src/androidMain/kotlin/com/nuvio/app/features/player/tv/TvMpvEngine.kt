@@ -214,6 +214,7 @@ internal class TvMpvEngine(
         }
     }
 
+    @Volatile private var nativeCaptions = false
     private val view = TvMpvView()
     private val observer = object : MPV.EventObserver {
         override fun eventProperty(property: String) {
@@ -308,8 +309,17 @@ internal class TvMpvEngine(
         videoHost.removeAllViews()
         videoHost.addView(view, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         runCatching { Utils.copyAssets(context) }
-        view.initialize(context.filesDir.path, context.cacheDir.path)
-        view.mpv.addObserver(observer)
+        var attached = false
+        try {
+            view.initialize(context.filesDir.path, context.cacheDir.path)
+            view.mpv.addObserver(observer)
+            attached = true
+        } finally {
+            if (!attached) {
+                view.releaseMpv()
+                videoHost.removeView(view)
+            }
+        }
     }
 
     override val isPlaying: Boolean get() = playingState
@@ -328,6 +338,12 @@ internal class TvMpvEngine(
         playWhenReady: Boolean,
     ) {
         this.preferredAudio = preferredAudio
+        nativeCaptions = false
+        cueText = ""
+        audioList = emptyList()
+        textList = emptyList()
+        posMs = startPositionMs
+        durMs = 0L
         appliedAudio = false
         view.load(url, startPositionMs, playWhenReady)
     }
@@ -364,6 +380,8 @@ internal class TvMpvEngine(
 
     override fun selectEmbeddedText(track: TvEmbeddedTextOption?) {
         if (track == null) {
+            nativeCaptions = false
+            cueText = ""
             view.runCommand {
                 view.mpv.setPropertyString("sid", "no")
                 view.mpv.setPropertyBoolean("sub-visibility", false)
@@ -372,6 +390,8 @@ internal class TvMpvEngine(
         }
         val id = synchronized(mpvTextIds) { mpvTextIds.getOrNull(track.index) } ?: return
         val nativeGraphicOrAss = track.codec.lowercase() in setOf("ass", "ssa", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle")
+        nativeCaptions = nativeGraphicOrAss
+        cueText = ""
         view.runCommand {
             view.mpv.setPropertyInt("sid", id)
             view.mpv.setPropertyBoolean("sub-visibility", nativeGraphicOrAss)
@@ -383,7 +403,7 @@ internal class TvMpvEngine(
         view.runCommand { view.mpv.setPropertyDouble("sub-delay", sec) }
     }
 
-    override fun currentCueText(): String = cueText
+    override fun currentCueText(): String = if (nativeCaptions) "" else cueText
 
     @Suppress("DEPRECATION")
     override fun telemetry(): TvVideoTelemetry {

@@ -29,7 +29,7 @@ class TvLanServerTest {
             assertEquals("test", a.takeRequest().getHeader("Authorization"))
             val received = b.takeRequest()
             auth.keys.forEach { assertNull(received.getHeader(it)) }
-            b.enqueue(okhttp3.mockwebserver.MockResponse().setChunkedBody("x".repeat(MaxLocalSubtitleBytes.toInt() + 1), 32768))
+            b.enqueue(okhttp3.mockwebserver.MockResponse().setChunkedBody("x".repeat(MaxLocalSubtitleBytes + 1), 32768))
             assertNull(readRemoteSubtitleText(b.url("/large").toString()))
         } finally { a.shutdown(); b.shutdown() }
     }
