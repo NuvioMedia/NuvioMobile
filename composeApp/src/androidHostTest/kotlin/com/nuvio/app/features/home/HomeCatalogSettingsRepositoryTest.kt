@@ -485,6 +485,22 @@ class HomeCatalogSettingsRepositoryTest {
         }
     }
 
+    @Test
+    fun signingOutDoesNotOverwriteCloudSettingsThatCouldNotBeRead(): Unit = runBlocking {
+        withHeroSettingsTestAccount { account ->
+            val unreadableSettings = """{"items":"unreadable"}"""
+            account.savedSettings = unreadableSettings
+            HomeCatalogSettingsRepository.syncCatalogs(twoAddons())
+            signIntoHeroSettingsTestAccount()
+            selectOnlyThirdCatalogForHero()
+            HomeCatalogSettingsSyncService.pullFromServer(1)
+
+            AuthRepository.signOut().getOrThrow()
+
+            assertEquals(unreadableSettings, account.savedSettings)
+        }
+    }
+
     private suspend fun awaitHeroPush() {
         while (HomeCatalogSettingsRepository.pendingHeroSourceChange() != null) delay(10)
     }
@@ -518,6 +534,7 @@ class HomeCatalogSettingsRepositoryTest {
                 test(account)
             } finally {
                 AuthRepository.prepareForServerSwitch().onFailure { it.printStackTrace() }
+                HomeCatalogSettingsSyncService.clearAccountState()
                 SupabaseProvider.reset()
                 ServerConfigurationRepository.useOfficial()
             }

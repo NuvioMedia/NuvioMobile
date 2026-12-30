@@ -129,6 +129,7 @@ object HomeCatalogSettingsSyncService {
 
                 if (remotePayload == null) {
                     log.w { "pullFromServer — failed to parse remote home catalog settings" }
+                    // Skip markInitialPullComplete: its automatic push would overwrite settings we can't read.
                     completedInitialPull = pullToken
                     return
                 }
@@ -170,17 +171,24 @@ object HomeCatalogSettingsSyncService {
         val token = currentPullToken() ?: return
         if (!hasCompletedInitialPull(token)) return
 
-        withTimeoutOrNull(2_000L) {
+        val finished = withTimeoutOrNull(2_000L) {
             pushJob?.join()
             if (currentPullToken() != token) return@withTimeoutOrNull
 
-            val heroSources = HomeCatalogSettingsRepository.exportToSyncPayload().heroSources
+            val localPayload = HomeCatalogSettingsRepository.exportToSyncPayload()
+            val heroSources = localPayload.heroSources ?: return@withTimeoutOrNull
+            val remoteSettings = cachedSharedSettings?.takeIf { it.token == token }?.settingsJson
                 ?: return@withTimeoutOrNull
-            val remoteHeroSources = cachedSharedSettings?.takeIf { it.token == token }
-                ?.settingsJson?.get(MOBILE_HERO_SOURCES)
-            if (remoteHeroSources != json.encodeToJsonElement(heroSources)) {
+            if (decodePayloadPreservingLocalDefaults(remoteSettings, localPayload) == null) {
+                log.w { "flushHeroSourcesBeforeSignOut — skipped, remote settings could not be read" }
+                return@withTimeoutOrNull
+            }
+            if (remoteSettings[MOBILE_HERO_SOURCES] != json.encodeToJsonElement(heroSources)) {
                 pushToRemote(token)
             }
+        }
+        if (finished == null) {
+            log.w { "flushHeroSourcesBeforeSignOut — timed out, latest Hero source choices may not be saved" }
         }
     }
 

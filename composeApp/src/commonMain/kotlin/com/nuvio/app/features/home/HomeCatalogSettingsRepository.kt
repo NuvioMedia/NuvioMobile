@@ -111,7 +111,9 @@ object HomeCatalogSettingsRepository {
     private var lastCatalogSync: CatalogSyncInput? = null
     private var lastCollectionSync: Pair<List<Collection>, String>? = null
     private val preferencesRef = atomic<Map<String, StoredHomeCatalogPreference>>(emptyMap())
-    private val pendingHeroSourceSync = atomic<Any?>(null)
+    private val heroSourceVersion = atomic(0L)
+    // Version of the Hero edit still waiting to be uploaded, or 0 when there is none.
+    private val pendingHeroSourceVersion = atomic(0L)
     private var preferences: Map<String, StoredHomeCatalogPreference>
         get() = preferencesRef.value
         set(value) {
@@ -123,7 +125,7 @@ object HomeCatalogSettingsRepository {
     private var followAddonsOrder = false
 
     fun onProfileChanged() {
-        pendingHeroSourceSync.value = null
+        pendingHeroSourceVersion.value = 0L
         hasLoaded = false
         preferences = emptyMap()
         heroEnabled = true
@@ -138,7 +140,7 @@ object HomeCatalogSettingsRepository {
     }
 
     fun clearLocalState() {
-        pendingHeroSourceSync.value = null
+        pendingHeroSourceVersion.value = 0L
         hasLoaded = false
         definitions = emptyList()
         collectionDefinitions = emptyList()
@@ -279,7 +281,7 @@ object HomeCatalogSettingsRepository {
         followAddonsOrder = false
         preferences = emptyMap()
         normalizePreferences()
-        pendingHeroSourceSync.value = if (definitions.any { !ServerCatalog.isServerKey(it.key) }) Any() else null
+        setHeroSourceChangePending(definitions.any { !ServerCatalog.isServerKey(it.key) })
         publish()
         persist()
         HomeRepository.applyCurrentSettings()
@@ -353,7 +355,7 @@ object HomeCatalogSettingsRepository {
             hideUnreleasedContent = parsedPayload.hideUnreleasedContent
             followAddonsOrder = parsedPayload.followAddonsOrder
             preferences = parsedPayload.items.associateBy { it.key }
-            pendingHeroSourceSync.value = if (parsedPayload.heroSourcesPendingSync) Any() else null
+            setHeroSourceChangePending(parsedPayload.heroSourcesPendingSync)
             publish()
             return
         }
@@ -470,7 +472,7 @@ object HomeCatalogSettingsRepository {
                     hideUnreleasedContent = hideUnreleasedContent,
                     followAddonsOrder = followAddonsOrder,
                     items = preferences.values.sortedBy { it.order },
-                    heroSourcesPendingSync = pendingHeroSourceSync.value != null,
+                    heroSourcesPendingSync = pendingHeroSourceVersion.value != 0L,
                 ),
             ),
         )
@@ -487,7 +489,7 @@ object HomeCatalogSettingsRepository {
         if (updated == current) return
         val shouldSync = !heroSourceChanged || !ServerCatalog.isServerKey(key)
         preferences = preferences + (key to updated)
-        if (heroSourceChanged && shouldSync) pendingHeroSourceSync.value = Any()
+        if (heroSourceChanged && shouldSync) setHeroSourceChangePending(true)
         publish()
         persist()
         HomeRepository.applyCurrentSettings()
@@ -534,13 +536,17 @@ object HomeCatalogSettingsRepository {
         HomeCatalogSettingsSyncService.triggerPush()
     }
 
-    internal fun pendingHeroSourceChange(): Any? {
-        ensureLoaded()
-        return pendingHeroSourceSync.value
+    private fun setHeroSourceChangePending(pending: Boolean) {
+        pendingHeroSourceVersion.value = if (pending) heroSourceVersion.incrementAndGet() else 0L
     }
 
-    internal fun markHeroSourcesSynced(change: Any?) {
-        if (change != null && pendingHeroSourceSync.compareAndSet(change, null)) persist()
+    internal fun pendingHeroSourceChange(): Long? {
+        ensureLoaded()
+        return pendingHeroSourceVersion.value.takeIf { it != 0L }
+    }
+
+    internal fun markHeroSourcesSynced(version: Long?) {
+        if (version != null && pendingHeroSourceVersion.compareAndSet(version, 0L)) persist()
     }
 
     fun exportToSyncPayload(): SyncHomeCatalogPayload {
@@ -593,7 +599,7 @@ object HomeCatalogSettingsRepository {
         showCatalogType = payload.showCatalogType
         hideUnreleasedContent = payload.hideUnreleasedContent
         if (payload.items.isNotEmpty()) {
-            val remoteHeroSources = payload.heroSources.takeIf { pendingHeroSourceSync.value == null }
+            val remoteHeroSources = payload.heroSources.takeIf { pendingHeroSourceVersion.value == 0L }
             val existingHeroState = preferences.mapValues { it.value.heroSourceEnabled }
             val remotePreferences = payload.items.associate { item ->
                 val key = item.preferenceKey()
