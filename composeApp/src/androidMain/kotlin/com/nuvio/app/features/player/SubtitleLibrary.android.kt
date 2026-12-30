@@ -79,6 +79,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
         DeviceSubtitleStorage.initialize(context)
         DeviceSubtitleStorage.requireStore()
     }
+    if (player != null) RestoreSmart(player)
     val generation = remember(profile, current) { device.generation(profile) }
     if (player != null && current != null && player.deviceSubtitleRestoreTarget == current.target &&
         player.deviceSubtitles.isNotEmpty()) {
@@ -520,6 +521,7 @@ private fun LibraryDetails(
                     )
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                SmartPanel(player, video, matchingDownload, downloadsSnapshot)
                 if (uri != null || season != null || pickFile != null || addSeason != null || matchingDownload != null) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

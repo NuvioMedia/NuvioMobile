@@ -212,7 +212,8 @@ internal fun ReceiverControls(server: TvLanServer, items: List<DownloadItem>) {
                 phone.soTimeout = 20000
                 withContext(Dispatchers.Main) {
                     check(profile == ProfileRepository.activeProfileId)
-                    val session = TvSession(context.applicationContext, server, items, phone, profile, modern, extended, extended && info.attributes.containsKey("subs1"))
+                    val session = TvSession(context.applicationContext, server, items, phone, profile, modern, extended, extended && info.attributes.containsKey("subs1"),
+                        extended && info.attributes.containsKey("subs1") && info.attributes.containsKey("sync1"))
                     session.start(input, output, pairing)
                     if (verified != null) identity.remember(verified)
                 }
@@ -258,6 +259,7 @@ internal class TvSession(
     val modern: Boolean,
     val extended: Boolean,
     private val multiSubtitles: Boolean = false,
+    private val smart: Boolean = false,
 ) {
     var server by mutableStateOf(initialServer)
         private set
@@ -289,7 +291,7 @@ internal class TvSession(
             val resume = WatchProgressRepository.progressForVideo(item.videoId, item.parentMetaId,
                 item.seasonNumber, item.episodeNumber)?.takeUnless { it.isEffectivelyCompleted }
                 ?.lastPositionMs?.coerceIn(0L, 604800000L) ?: 0L
-            TvEpisode(i.toString(), entry.title.take(512), entry.videoFileName,
+            TvEpisode(if (smart) "sync1-$i" else i.toString(), entry.title.take(512), entry.videoFileName,
                 if (entry.subtitleText.isNullOrBlank()) "" else entry.srtFileName, resume,
                 if (multiSubtitles) entry.tracks else null)
         }, audio, palette.secondary.toArgb())
@@ -345,6 +347,54 @@ internal class TvSession(
     var episode by mutableIntStateOf(0)
     var audio by mutableStateOf(emptyList<String>())
 
+    private var syncJob: Job? = null
+    private var requestId = 0
+
+    private fun syncRequest(id: Int, track: Int, mode: Int) {
+        if (requestId == id) return
+        requestId = id
+        syncJob?.cancel()
+        if (id <= 0 || changing) return
+        val currentServer = server
+        val index = episode
+        val item = items[index]
+        val entry = server.entries[index]
+        val selected = entry.sources.getOrNull(track) ?: return
+        val target = entry.timingTarget ?: return
+        val device = DeviceSubtitleStorage.requireStore()
+        val epoch = device.generation(profile)
+        fun valid() = current === this && currentServer === server && !changing && requestId == id &&
+            episode == index && ProfileRepository.activeProfileId == profile && device.generation(profile) == epoch
+        syncJob = scope.launch {
+            val reply = try {
+                val language = com.nuvio.app.features.details.MetaDetailsRepository.peek(item.parentMetaType, item.parentMetaId)?.language
+                withContext(Dispatchers.IO) {
+                    val cache = timingFiles(target, entry.videoUri, selected.url)
+                    if (mode == 3) {
+                        if (valid()) cache.undo()
+                        TvCommand.SYNCED
+                    } else {
+                        val raw = requireNotNull(readLocalSubtitleText(selected.url, app))
+                        val output = SmartSync.run(app, SmartSource(entry.videoUri, original = language),
+                            SmartText(selected.url), raw, entry.sources.map { SmartText(it.url, language = it.language) },
+                            SmartMode.entries[mode])
+                        ensureActive()
+                        when {
+                            output == null -> TvCommand.NO_FIT
+                            !output.changed -> TvCommand.ALIGNED
+                            else -> {
+                                synchronized(device) { if (valid()) cache.save(raw, output) }
+                                TvCommand.SYNCED
+                            }
+                        }
+                    }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+              catch (_: Exception) { TvCommand.NO_FIT }
+            if (valid()) commands.send(TvAction(reply, id, index) to null)
+        }
+    }
+
     fun send(cmd: TvCommand, index: Int = -1, font: SubtitleFont? = null) {
         if (!changing) commands.trySend(TvAction(cmd, index, episode) to font)
     }
@@ -389,6 +439,9 @@ internal class TvSession(
                             require(count in 0..TvAudioLimit)
                             List(count) { input.readUTF().also { require(it.length <= 160) } }
                         } else emptyList()
+                        val syncId = if (smart) input.readInt() else 0
+                        val syncTrack = if (smart) input.readInt() else -1
+                        val syncMode = if (smart) input.readInt() else -1
                         withContext(Dispatchers.Main) {
                             check(profile == ProfileRepository.activeProfileId)
                             if (action.type == TvCommand.REPLACE) {
@@ -404,6 +457,7 @@ internal class TvSession(
                             }
                             require(index in items.indices)
                             episode = index
+                            if (smart) syncRequest(syncId, syncTrack, syncMode)
                             audio = choices
                             status = report
                             positionMs = position

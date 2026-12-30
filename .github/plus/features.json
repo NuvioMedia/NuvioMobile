@@ -169,6 +169,9 @@
         "androidMain/kotlin/com/nuvio/app/features/player/TvLanServer.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvSender.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvWire.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/SmartSync.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/SmartFiles.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/SmartPanel.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvTrust.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvIdentity.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/TvReceiverActivity.kt",
@@ -198,6 +201,7 @@
         "PlayerSubtitleRestoreTest (personal episode selection, Off and deletion)",
         "SubtitleAssExporterTest",
         "TvWireTest",
+        "SmartSyncTest",
         "TvSessionTest",
         "TvOverlayTest",
         "TvLanServerTest"
@@ -228,6 +232,7 @@
         "androidHostTest/kotlin/com/nuvio/app/features/player/PlayerSubtitleRestoreTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/player/SubtitleAssExporterTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/TvWireTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/SmartSyncTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/TvOverlayTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/TvLanServerTest.kt"
       ]

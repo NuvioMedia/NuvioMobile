@@ -44,6 +44,7 @@ internal data class TvServedEntry(
     val sources: List<TvLocalTrack> = emptyList(),
     val tracks: TvSubtitles = TvSubtitles(emptyList(), -1, 0),
     val owner: Int? = null,
+    val timingTarget: LocalSubtitleTarget? = null,
 )
 
 internal class TvLanServer(
@@ -170,7 +171,11 @@ internal class TvLanServer(
                     decodedName in trackLookup && onlyPeer == socket.inetAddress -> {
                         val (entry, track) = trackLookup.getValue(decodedName)
                         val raw = if (entry.owner == ProfileRepository.activeProfileId) readLocalSubtitleText(track.url, context) else null
-                        val bytes = raw?.let { buildSrtBytes(entry.copy(subtitleText = it, subtitleSourceName = track.url.substringAfterLast('/').substringBefore("?"))) }
+                        val bytes = raw?.let {
+                            val copy = entry.timingTarget?.let { key -> timingFiles(key, entry.videoUri, track.url).find(raw) }
+                            buildSrtBytes(entry.copy(subtitleText = copy?.readText() ?: raw,
+                                subtitleSourceName = copy?.name ?: track.url.substringAfterLast('/').substringBefore("?")))
+                        }
                         if (bytes == null || bytes.size > MaxLocalSubtitleBytes) {
                             writeSimpleResponse(output, 404, "Not Found", "text/plain", ByteArray(0), headOnly)
                         } else writeSimpleResponse(output, 200, "OK", "application/x-subrip; charset=utf-8", bytes, headOnly)
@@ -536,7 +541,7 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             srtFileName = "$stem.ar.srt",
             subtitleText = subText,
             subtitleSourceName = subSourceName,
-            sources = ordered, tracks = tracks, owner = profileId,
+            sources = ordered, tracks = tracks, owner = profileId, timingTarget = target,
         )
     }
 }
@@ -562,7 +567,7 @@ internal fun exportImprovedSidecarsIfDownloaded(
     }
 }
 
-private fun readLocalSubtitleText(url: String, context: Context? = null): String? = runCatching {
+internal fun readLocalSubtitleText(url: String, context: Context? = null): String? = runCatching {
     if (url.startsWith("content:", ignoreCase = true)) {
         return context?.contentResolver?.openInputStream(Uri.parse(url))?.bufferedReader()?.use { reader ->
             val result = StringBuilder()
