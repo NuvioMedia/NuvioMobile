@@ -278,7 +278,7 @@ class TvReceiverActivity : Activity() {
         if (cm != null) {
             val cb = object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) = scheduleReAdvertise()
-                override fun onLinkPropertiesChanged(network: android.net.LinkProperties, linkProperties: android.net.LinkProperties) = scheduleReAdvertise()
+                override fun onLinkPropertiesChanged(network: android.net.Network, linkProperties: android.net.LinkProperties) = scheduleReAdvertise()
                 override fun onLost(network: android.net.Network) {
                     runOnUiThread {
                         if (link == null && queue == null) {

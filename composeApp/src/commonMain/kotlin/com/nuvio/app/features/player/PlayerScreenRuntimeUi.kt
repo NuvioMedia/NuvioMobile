@@ -570,8 +570,19 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                                     logo = logo,
                                     poster = args.poster,
                                     background = args.background,
-                                    externalSubtitles = addonSubtitles,
+                                    externalSubtitles = addonSubtitles.map { sub ->
+                                        com.nuvio.app.features.streams.StreamSubtitle(
+                                            url = sub.url,
+                                            language = sub.language,
+                                            name = listOfNotNull(
+                                                sub.addonName?.takeIf { it.isNotBlank() },
+                                                sub.display.takeIf { it.isNotBlank() },
+                                            ).joinToString(" · "),
+                                        )
+                                    },
                                     streamTitle = activeStreamTitle,
+                                    providerName = activeProviderName,
+                                    streamType = activeStreamType,
                                     sourceFilename = activeStream?.behaviorHints?.filename,
                                 ),
                             )

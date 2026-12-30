@@ -23,6 +23,8 @@ internal data class TvCastStreamRequest(
     val background: String? = null,
     val externalSubtitles: List<StreamSubtitle> = emptyList(),
     val streamTitle: String? = null,
+    val providerName: String = "",
+    val streamType: String? = null,
     val sourceFilename: String? = null,
 )
 

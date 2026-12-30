@@ -247,9 +247,11 @@ fun DownloadsScreen(
                         .filter { it.isEpisode && it.parentMetaId == item.parentMetaId && it.isPlayable }
                         .sortedForSeriesDownloads()
                     val idx = seriesEpisodes.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
-                    { opener(seriesEpisodes.ifEmpty { listOf(item) }, idx) }
+                    val action: () -> Unit = { opener(seriesEpisodes.ifEmpty { listOf(item) }, idx) }
+                    action
                 } else {
-                    { opener(listOf(item), 0) }
+                    val action: () -> Unit = { opener(listOf(item), 0) }
+                    action
                 }
             }
         },

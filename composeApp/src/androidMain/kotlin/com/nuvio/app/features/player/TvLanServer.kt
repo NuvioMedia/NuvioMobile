@@ -845,7 +845,8 @@ internal suspend fun prepareTvServedEntryForStream(
         devices.forEach { add(TvLocalTrack(it.url, it.fileName)) }
         if (personal != null) add(TvLocalTrack(personal.url, personal.fileName))
         request.externalSubtitles.forEach {
-            add(TvLocalTrack(it.url, it.display.ifBlank { it.language.ifBlank { "Subtitle" } }, it.language))
+            val label = it.name?.takeIf { n -> n.isNotBlank() } ?: it.language.ifBlank { "Subtitle" }
+            add(TvLocalTrack(it.url, label, it.language))
         }
     }.distinctBy { it.url }
     val explicit = sources.firstOrNull { it.url == preferred } ?: sources.firstOrNull { it.url == personalUrl }

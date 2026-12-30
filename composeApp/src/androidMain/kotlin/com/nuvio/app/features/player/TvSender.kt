@@ -828,7 +828,7 @@ internal class TvSession(
                                         item.parentMetaType, item.videoId, item.title, item.logo, item.poster, item.background,
                                         item.seasonNumber, item.episodeNumber, item.episodeTitle, item.episodeThumbnail)
                                 } else streamRequest?.takeIf { it.videoId.isNotBlank() && it.parentMetaId.isNotBlank() }?.let { s ->
-                                    WatchProgressPlaybackSession(profile, s.contentType, s.parentMetaId,
+                                    WatchProgressPlaybackSession(profile, s.contentType.orEmpty(), s.parentMetaId,
                                         s.parentMetaType, s.videoId, s.title, s.logo, s.poster, s.background,
                                         s.seasonNumber, s.episodeNumber, s.episodeTitle, null)
                                 }
@@ -884,7 +884,7 @@ internal class TvSession(
                                 item.parentMetaType, item.videoId, item.title, item.logo, item.poster, item.background,
                                 item.seasonNumber, item.episodeNumber, item.episodeTitle, item.episodeThumbnail)
                         } else streamRequest?.takeIf { it.videoId.isNotBlank() && it.parentMetaId.isNotBlank() }?.let { s ->
-                            WatchProgressPlaybackSession(profile, s.contentType, s.parentMetaId,
+                            WatchProgressPlaybackSession(profile, s.contentType.orEmpty(), s.parentMetaId,
                                 s.parentMetaType, s.videoId, s.title, s.logo, s.poster, s.background,
                                 s.seasonNumber, s.episodeNumber, s.episodeTitle, null)
                         }
