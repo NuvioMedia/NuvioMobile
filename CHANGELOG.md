@@ -9,10 +9,12 @@ Newest first.
 - افتح خيارات الفيلم من البوستر أو شغّله مباشرة بزر التشغيل. اختر الموسم وتابع الحلقة من آخر موضع محفوظ، مع علامات مشاهدة وبطاقات تتكيف مع عرض الشاشة.
 - تتجمع الترجمات المحفوظة حسب العمل والموسم والحلقة. اختر «إضافة ترجمة» للوصول للتنزيلات وسجل المشاهدة. يحذف زر «حذف» النسخة المختارة داخل التطبيق.
 - يظهر ريموت التلفزيون المصغّر في مساحة مستقلة. يحافظ التطبيق على اختيار الترجمة الخارجية عند إعادة الاتصال التلقائي المتوافق بنفس الفيديو والتلفزيون.
+- يظهر شريط وقت مختصر عند التقديم والترجيع وترتفع الترجمة فوقه مؤقتًا. تحكّم بالحجم والسطوع والموضع والتوقيت بالسحب من التابلت عند تحديث الطرفين.
 
 - Tap a movie poster for options or use quick play. Browse downloads by season and resume from a highlighted episode with watch progress.
 - Browse saved subtitle files by title, season and episode. Add subtitles from downloads or history and delete individual managed copies.
 - Dock the compact TV remote outside the list and restore the external subtitle choice on compatible automatic reconnects to the same TV and video.
+- Seek with a compact timeline and temporary caption lift. Adjust size, brightness, position and timing with sliders when both devices are updated.
 
 ## Build 36 — Unified Nuvio TV player, Arabic fonts & direct stream casting
 

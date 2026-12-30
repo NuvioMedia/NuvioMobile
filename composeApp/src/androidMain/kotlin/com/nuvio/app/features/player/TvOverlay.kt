@@ -194,25 +194,29 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
 
     fun choices(title: String, rows: List<String>, selected: Int, values: List<String>? = null) {
         begin(false)
-        val visibleRows = 7
-        val first = (selected - 3).coerceIn(0, maxOf(rows.size - visibleRows, 0))
-        box(56, 36, 616, 566, 0xf2141414.toInt(), 24, 0x30ffffff)
-        label(title, 88, 52, 460, 48, 30, white, true)
+        val visibleRows = minOf(rows.size, 5)
+        val first = (selected - 2).coerceIn(0, maxOf(rows.size - visibleRows, 0))
+        val height = 88 + visibleRows * 64 + if (values != null) 48 else 8
+        box(46, 36, 502, height, 0xf5111215.toInt(), 22, 0x30ffffff)
+        label(title, 74, 54, 442, 46, 29, white, true)
         if (rows.size > visibleRows) {
-            box(656, 114, 4, 412, 0x40ffffff, 2)
-            box(656, 114 + first * 412 / rows.size, 4, maxOf(14, 2884 / rows.size), accent, 2)
+            val thumb = maxOf(14, 320 * visibleRows / rows.size)
+            box(534, 118, 4, 320, 0x40ffffff, 2)
+            box(534, 118 + first * (320 - thumb) / (rows.size - visibleRows), 4, thumb, accent, 2)
         }
         for (index in first until minOf(first + visibleRows, rows.size)) {
-            val top = 112 + (index - first) * 60
+            val top = 118 + (index - first) * 64
             val active = selected == index
-            if (active) box(74, top, 566, 54, white, 14, Color.BLACK)
-            label(rows[index], 92, top, if (values == null) 530 else 270, 54, if (values == null) 24 else 25,
-                if (active) Color.BLACK else white, active, lines = if (values == null) 2 else 1)
-            if (values != null) label(values[index], 368, top, 254, 54, 24, if (active) Color.BLACK else muted, active, Gravity.END)
+            if (active) box(60, top, 466, 59, accent, 13, white)
+            val checked = rows[index].startsWith("✓")
+            if (checked) label("✓", 68, top, 32, 59, 23, if (active) ink else accent, true, Gravity.CENTER)
+            val indent = if (checked) 28 else 0
+            label(rows[index].removePrefix("✓").trim(), 76 + indent, top,
+                (if (values == null) 434 else 214) - indent, 59, if (values == null) 21 else 22,
+                if (active) ink else white, active, lines = if (values == null) 2 else 1)
+            if (values != null) label(values[index], 292, top, 218, 59, 21, if (active) ink else muted, active, Gravity.END)
         }
-        val hint = if (values == null) tr("موافق للاختيار    •    رجوع للإغلاق", "OK Select     •     Back to close")
-            else tr("يمين ويسار للتعديل    •    رجوع للإغلاق", "◀ ▶ Adjust    •    Back to close")
-        label(hint, 88, 544, 550, 44, 21, muted)
+        if (values != null) label(tr("◀  ▶  للتعديل", "◀  ▶  Adjust"), 74, 118 + visibleRows * 64, 430, 44, 19, muted)
     }
 
     fun banner(message: String) {
@@ -296,6 +300,13 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
                     c.drawCircle(24f, 18f, 1.8f, pen)
                     c.drawRect(22.5f, 22f, 25.5f, 32f, pen)
                 }
+                4 -> {
+                    for (row in 0..2) {
+                        val y = 14f + row * 10f
+                        c.drawRoundRect(9f, y - 1.5f, 39f, y + 1.5f, 1.5f, 1.5f, pen)
+                        c.drawCircle(if (row == 1) 30f else 18f, y, 4.5f, pen)
+                    }
+                }
                 else -> for (y in 15..31 step 8) {
                     c.drawCircle(12f, y.toFloat(), 2f, pen)
                     c.drawRect(18f, y - 1.5f, 37f, y + 1.5f, pen)
@@ -312,52 +323,55 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             scrim.background = GradientDrawable(direction, intArrayOf(0xf5000000.toInt(), 0xe5000000.toInt(), 0xcc000000.toInt(), 0xb8000000.toInt(), Color.TRANSPARENT))
             place(scrim, 0, y, 1280, h)
         }
-        shade(0, 212, GradientDrawable.Orientation.TOP_BOTTOM)
-        shade(390, 330, GradientDrawable.Orientation.BOTTOM_TOP)
-        label("Nuvio Plus", 72, 37, 330, 38, 21, accent, true, latin = true)
-        label(title, 72, 78, 880, 62, 34, white, true)
-        label(state, 962, 79, 246, 60, 23, muted, align = Gravity.END)
-        if (preview != null || paused) {
-            val text = if (preview != null) tvTime(preview) else "▶"
-            box(542, 313, 196, 88, 0xbe171717.toInt(), 44, 0x44ffffff)
-            label(text, 542, 313, 196, 88, 32, white, true, Gravity.CENTER, latin = true)
+        val compact = preview != null
+        val clockY = if (compact) 588 else 492
+        if (!compact) {
+            shade(0, 196, GradientDrawable.Orientation.TOP_BOTTOM)
+            val parts = title.split(" - ", limit = 3)
+            val hasEpisode = parts.size >= 2 && Regex("S[0-9]+E[0-9]+", RegexOption.IGNORE_CASE).matches(parts[1])
+            if (hasEpisode) {
+                label(parts[0], 72, 40, 1120, 50, 34, white, true)
+                label(parts.drop(1).joinToString("  ·  ") { tvIsolate(it) }, 72, 92, 1120, 44, 24, muted)
+            } else label(title, 72, 36, 1120, 98, 34, white, true, lines = 2)
+            if (state.contains("Buffer") || state.contains("جارٍ") || state.contains("error") || state.contains("تعذّر")) {
+                label(state, 72, 140, 1120, 40, 22, white)
+            }
         }
+        shade(clockY - 104, 720 - clockY + 104, GradientDrawable.Orientation.BOTTOM_TOP)
         val time = preview ?: position
-        label(tvTime(time), if (ar) 1010 else 72, 472, 198, 46, 24, white, true,
+        label(tvTime(time), if (ar) 1010 else 72, clockY, 198, 46, 24, white, true,
             if (ar) Gravity.END else Gravity.START, latin = true)
-        val remaining = if (duration > 0) "−" + tvTime((duration - time).coerceAtLeast(0)) else "–:––"
-        label(remaining, if (ar) 72 else 1010, 472, 198, 46, 24, white, true,
-            if (ar) Gravity.START else Gravity.END, latin = true)
-        val hint = when {
-            preview != null -> tr("ينتقل تلقائيًا   •   موافق الآن   •   رجوع للإلغاء", "Auto-seeks   •   OK now   •   Back to cancel")
-            focused >= 0 -> tr("موافق للاختيار   •   رجوع للإغلاق", "OK to select   •   Back to close")
-            else -> tr("يمين ويسار للتنقل   •   أسفل للخيارات   •   رجوع للإغلاق", "Left / right seek   •   Down controls   •   Back close")
+        label(tvTime(duration), if (ar) 72 else 1010, clockY, 198, 46, 24, white,
+            align = if (ar) Gravity.START else Gravity.END, latin = true)
+        if (preview != null) {
+            val delta = preview - position
+            val change = (if (delta >= 0) "+" else "−") + tvTime(kotlin.math.abs(delta))
+            label(change, 480, clockY, 320, 46, 25, white, true, Gravity.CENTER, latin = true)
         }
-        label(hint, 290, 472, 700, 46, 22, white, align = Gravity.CENTER)
         val thick = if (focused < 0) 10 else 6
-        val y = 538 - thick / 2
-        box(75, y, 1130, thick, 0x44ffffff, 5)
+        val y = clockY + 58
+        box(75, y - thick / 2, 1130, thick, 0x55ffffff, 5)
         if (duration > 0) {
             val cached = (1130.0 * buffered.coerceIn(0, duration) / duration).roundToInt()
-            if (cached > 0) box(if (ar) 1205 - cached else 75, y, cached, thick, 0x59ffffff, 5)
+            if (cached > 0) box(if (ar) 1205 - cached else 75, y - thick / 2, cached, thick, 0x59ffffff, 5)
             val filled = (1130.0 * time.coerceIn(0, duration) / duration).roundToInt()
-            if (filled > 0) box(if (ar) 1205 - filled else 75, y, filled, thick, accent, 5)
-            // place() mirrors Arabic controls. Map the physical seek position back to logical coordinates.
+            if (filled > 0) box(if (ar) 1205 - filled else 75, y - thick / 2, filled, thick, accent, 5)
             val thumbLeft = 75 + filled - 10
-            if (focused < 0) box(if (ar) 1280 - thumbLeft - 21 else thumbLeft, 527, 21, 21, white, 11)
+            if (focused < 0) box(if (ar) 1280 - thumbLeft - 21 else thumbLeft, y - 10, 21, 21, white, 11)
         }
+        if (compact) return
         val actions = listOf(if (paused) tr("تشغيل", "Play") else tr("إيقاف مؤقت", "Pause"),
             tr("الترجمة", "Subtitles"), tr("الصوت", "Audio"), tr("المعلومات", "Info"),
-            tr("الحلقات", "Episodes")).take(if (hasEpisodes) 5 else 4)
+            tr("محرك التشغيل", "Playback engine"), tr("الحلقات", "Episodes")).take(if (hasEpisodes) 6 else 5)
         actions.forEachIndexed { index, name ->
-            val x = 77 + index * 102
+            val x = 77 + index * 90
             val active = index == focused
             val icon = Control(context, index, paused, active)
             icon.contentDescription = name
             icon.isSelected = active
             place(icon, x, 577, 78, 78)
         }
-        val currentAction = actions.getOrNull(focused) ?: tr("شريط الوقت", "Timeline")
-        label(currentAction, 604, 583, 600, 66, 27, white, true, Gravity.END)
+        val currentAction = actions.getOrNull(focused) ?: return
+        label(currentAction, 632, 583, 572, 66, 27, white, true, Gravity.END)
     }
 }

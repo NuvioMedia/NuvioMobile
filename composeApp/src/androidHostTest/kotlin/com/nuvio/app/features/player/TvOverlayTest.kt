@@ -36,13 +36,18 @@ class TvOverlayTest {
                 if (screen == "seek") {
                     // At 75%, sample the thumb above the track, then the scrim behind the clocks.
                     fun brightness(x: Int, y: Int) = android.graphics.Color.red(image.getPixel(x * w / 1280, y * h / 720))
-                    assertTrue(brightness(922, 531) > 220)
-                    assertTrue(brightness(75, 531) < 100)
-                    assertTrue(brightness(280, 495) < 100)
+                    assertTrue(brightness(922, 639) > 220)
+                    assertTrue(brightness(75, 639) < 100)
+                    assertTrue(brightness(280, 612) < 100)
                 }
                 val stage = ui.getChildAt(0) as ViewGroup
                 val labels = (0 until stage.childCount).map { stage.getChildAt(it) }.filterIsInstance<TextView>()
                 assertTrue(labels.any { it.text.toString().contains(expected) && it.width > 0 })
+                if (screen == "seek") {
+                    assertTrue(labels.size == 3)
+                    assertTrue(labels.none { it.top < 588 * h / 720 })
+                    assertTrue(labels.none { it.text.contains("S02E12") })
+                }
                 assertTrue(labels.all { it.left >= 0 && it.right <= stage.width && it.top >= 0 && it.bottom <= stage.height })
                 File(folder, "tv-$screen-$lang.png").outputStream().use {
                     assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))

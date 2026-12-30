@@ -166,8 +166,8 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
 internal enum class TvCommand {
     POLL, TOGGLE, BACKWARD, FORWARD, NEXT, PREVIOUS, BIGGER, SMALLER, HIGHER, LOWER, LIGHTER, DIMMER,
     FONT, CAPTIONS, LATER, EARLIER, RESET, INFO, RETRY, STOP, EPISODE, AUDIO, CUSTOM_FONT,
-    THICKER, THINNER, BOX, SHADOW, REPLACE, SYNCED, NO_FIT, ALIGNED, TONE,
-    SEEK_TO, SUBTITLE_TRACK, SMART_SYNC, SWITCH_ENGINE, FONT_CHECK, BUILTIN_FONT
+    THICKER, THINNER, BOX, SHADOW, REPLACE, REPLACE_AT, SYNCED, NO_FIT, ALIGNED, TONE,
+    SEEK_TO, SET_SIZE, SET_POSITION, SET_LIGHT, SET_DELAY, SUBTITLE_TRACK, SMART_SYNC, SWITCH_ENGINE, FONT_CHECK, BUILTIN_FONT
 }
 
 internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: Int = 65, val font: Int = 0,
@@ -192,6 +192,9 @@ internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: I
 
 internal const val TvAudioLimit = 64
 
+internal val TvCommand.isAdjustment get() = this == TvCommand.SET_SIZE || this == TvCommand.SET_POSITION ||
+    this == TvCommand.SET_LIGHT || this == TvCommand.SET_DELAY
+
 internal val TvCommand.isSyncReply get() = this == TvCommand.SYNCED || this == TvCommand.NO_FIT || this == TvCommand.ALIGNED
 
 /** Sender indexes are valid only in the episode that produced the list. */
@@ -205,7 +208,8 @@ internal data class TvAction(val type: TvCommand, val index: Int = -1, val episo
                 out.writeInt(index)
                 out.writeInt(episode)
             }
-            type == TvCommand.SEEK_TO -> { out.writeInt(episode); out.writeLong(value) }
+            type.isAdjustment -> { out.writeInt(episode); out.writeInt(index); out.writeLong(value) }
+            type == TvCommand.SEEK_TO || type == TvCommand.REPLACE_AT -> { out.writeInt(episode); out.writeLong(value) }
         }
     }
 
@@ -217,7 +221,11 @@ internal data class TvAction(val type: TvCommand, val index: Int = -1, val episo
                     type == TvCommand.SMART_SYNC || type == TvCommand.SWITCH_ENGINE ||
                     type == TvCommand.BUILTIN_FONT || type.isSyncReply ->
                     TvAction(type, input.readInt(), input.readInt())
-                type == TvCommand.SEEK_TO -> TvAction(type, episode = input.readInt(), value = input.readLong())
+                type.isAdjustment -> {
+                    val episode = input.readInt()
+                    TvAction(type, input.readInt(), episode, input.readLong())
+                }
+                type == TvCommand.SEEK_TO || type == TvCommand.REPLACE_AT -> TvAction(type, episode = input.readInt(), value = input.readLong())
                 else -> TvAction(type)
             }
         }
@@ -395,6 +403,21 @@ internal fun TvAudioPreference.choose(tracks: List<TvSound>): Int? {
         match { !it.alternate && languageMatch(target, it) }?.let { return it }
     }
     return null
+}
+
+// Use elapsed key time rather than the manufacturer's repeat cadence.
+internal fun tvHeldStepMs(heldMs: Long): Long = when {
+    heldMs >= 4500 -> 60000L
+    heldMs >= 1800 -> 30000L
+    else -> 10000L
+}
+
+internal fun tvCaptionInset(height: Int, width: Int, bottomPercent: Int, controlsTop: Int?): Int {
+    val preferred = (height * bottomPercent.coerceIn(0, 100)) / 100
+    if (controlsTop == null) return preferred
+    val unit = minOf(height / 720f, width / 1280f)
+    val top = (height - 720 * unit) / 2 + (controlsTop - 12) * unit
+    return maxOf(preferred, height - top.toInt())
 }
 
 internal fun tvSeekTarget(position: Long, duration: Long, right: Boolean, repeats: Int): Long {

@@ -77,7 +77,20 @@ internal object DownloadDocuments {
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
         }.getOrNull()
 
-    fun exists(context: Context, document: String): Boolean = size(context, document) != null
+    /** Null means the provider could not answer. Never treat loss of permission as deletion. */
+    fun presence(context: Context, document: String): Boolean? = try {
+        context.contentResolver.query(Uri.parse(document), arrayOf(Document.COLUMN_DOCUMENT_ID), null, null, null)
+            ?.use { cursor ->
+                when {
+                    cursor.moveToFirst() -> true
+                    cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
+                        cursor.extras.containsKey(DocumentsContract.EXTRA_ERROR) -> null
+                    else -> false
+                }
+            }
+    } catch (_: Exception) { null }
+
+    fun exists(context: Context, document: String): Boolean = presence(context, document) == true
 
     fun displayName(context: Context, document: String): String? =
         runCatching {

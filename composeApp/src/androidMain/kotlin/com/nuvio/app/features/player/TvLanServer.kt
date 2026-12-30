@@ -51,6 +51,11 @@ internal data class TvServedEntry(
     val streamRequest: TvCastStreamRequest? = null,
 )
 
+internal fun tvTrackDelayKey(target: LocalSubtitleTarget, source: String): String =
+    if (source.startsWith("file:") && source.contains("/personal-subtitles/")) {
+        "personal/" + target.preferenceKey + "/" + source.substringAfterLast('/')
+    } else "tv/" + target.preferenceKey + "/" + tvFontFingerprint(source.encodeToByteArray())
+
 internal class TvLanServer(
     private val context: Context?,
     val entries: List<TvServedEntry>,
@@ -515,9 +520,10 @@ internal class TvLanServer(
 
     private fun resolveTrackDelayMs(entry: TvServedEntry, track: TvLocalTrack): Int {
         val target = entry.timingTarget ?: return 0
-        val personalDelayKey = "personal/" + target.preferenceKey + "/" + track.url.substringAfterLast('/')
-        val stored = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(personalDelayKey)
-            ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
+        val scoped = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(tvTrackDelayKey(target, track.url))
+        if (scoped != null) return scoped.coerceIn(-60000, 60000)
+        if (entry.sources.getOrNull(entry.tracks.selected)?.url != track.url) return 0
+        val stored = PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
             ?: PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
                 ?.takeIf { target.ownsLegacyPreference(it) }
                 ?.let { PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) }

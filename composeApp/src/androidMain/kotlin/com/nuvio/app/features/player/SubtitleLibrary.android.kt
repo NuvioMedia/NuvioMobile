@@ -201,7 +201,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                         )
-                        Text(nested.firstOrNull()?.name ?: stringResource(Res.string.plus_library), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(nested.firstOrNull()?.name ?: stringResource(if (adding) Res.string.plus_add_track else Res.string.plus_library), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 text = {
@@ -454,6 +454,7 @@ private fun LibraryDetails(
                             target.clearLegacyDevicePreference()
                             PlayerTrackPreferenceStorage.saveSubtitleDelayMs(target.preferenceKey, 0)
                         }
+                        PlayerTrackPreferenceStorage.saveSubtitleDelayMs(tvTrackDelayKey(target, row.url), 0)
                         player?.unbindLibraryCopy(row.url)
                     }
                     refresh++
