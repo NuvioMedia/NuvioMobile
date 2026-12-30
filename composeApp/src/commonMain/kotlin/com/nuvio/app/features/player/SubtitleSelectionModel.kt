@@ -209,3 +209,32 @@ private val LatinAmericanSpanishHints = listOf(
 private val CastilianSpanishHints = listOf(
     "es-es", "es_es", "castilian", "castellano", "spain", "españa", "espana", "iberian",
 )
+
+private val cachedSubtitleName = Regex("""[0-9a-fA-F]{64}\.[a-zA-Z0-9]{2,5}""")
+
+// Presentation only. Do not change engine labels used for persistence and matching.
+internal fun subtitlePickerLabels(
+    tracks: List<SubtitleTrack>,
+    files: List<AddonSubtitle>,
+    deviceLabel: String,
+): List<SubtitleTrack> {
+    val names = tracks.map { track ->
+        val name = track.label.substringAfterLast('/')
+        if (!cachedSubtitleName.matches(name)) track.label else {
+            val file = files.firstOrNull { it.url.substringAfterLast('/') == name }
+            file?.display?.takeIf { it.isNotBlank() && !cachedSubtitleName.matches(it.substringAfterLast('/')) }
+                ?: deviceLabel
+        }
+    }
+    val counts = names.groupingBy { it }.eachCount()
+    val seen = mutableMapOf<String, Int>()
+    return tracks.mapIndexed { index, track ->
+        val name = names[index]
+        val label = if (counts[name] == 1) name else {
+            val number = (seen[name] ?: 0) + 1
+            seen[name] = number
+            "$name · $number"
+        }
+        if (label == track.label) track else track.copy(label = label)
+    }
+}

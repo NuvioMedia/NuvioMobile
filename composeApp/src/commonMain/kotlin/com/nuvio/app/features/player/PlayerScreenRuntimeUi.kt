@@ -764,6 +764,13 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         onImported = { records -> onPersonalSeasonImported(records, personalSubtitleSourceLabel) },
         onSeasonDeleted = { onPersonalSeasonDeleted() },
     )
+    val mpvPicker = playerController?.takeIf {
+        showSubtitleModal && serverSubtitleTracks.isEmpty() && it.playbackEngine == AndroidPlaybackEngine.Libmpv
+    }
+    val pickerTracks = mpvPicker?.getSubtitleTracks() ?: serverSubtitleTracks.ifEmpty { subtitleTracks }
+    val pickerIndex = if (mpvPicker != null && !useCustomSubtitles) {
+        pickerTracks.firstOrNull { it.isSelected }?.index ?: selectedSubtitleIndex
+    } else selectedSubtitleIndex
     PlayerScreenModalHosts(
         onImportSeasonSubtitles = pickSeasonSubtitles,
         pendingP2pSwitch = pendingP2pSwitch,
@@ -808,9 +815,9 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         nightMode = playerSettingsUiState.nightMode,
         onNightModeChanged = { mode -> setNightMode(mode) },
         showSubtitleModal = showSubtitleModal,
-        subtitleTracks = serverSubtitleTracks.ifEmpty { subtitleTracks },
+        subtitleTracks = pickerTracks,
         selectedSubtitleIndex = if (serverSubtitleTracks.isEmpty()) {
-            selectedSubtitleIndex
+            pickerIndex
         } else {
             serverSubtitleTracks.firstOrNull { it.isSelected }?.index ?: -1
         },
@@ -821,7 +828,15 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         subtitleDelayMs = subtitleDelayMs,
         selectedAddonSubtitle = selectedAddonSubtitle,
         subtitleAutoSyncState = subtitleAutoSyncState,
-        onBuiltInSubtitleTrackSelected = { index ->
+        onBuiltInSubtitleTrackSelected = choose@{ requested ->
+            val index = if (requested >= 0 && mpvPicker != null) {
+                // Resolve by mpv ID. A sub-add/sub-remove can move array indices between render and tap.
+                val id = pickerTracks.firstOrNull { it.index == requested }?.id ?: return@choose
+                val currentTracks = mpvPicker.getSubtitleTracks()
+                val current = currentTracks.singleOrNull { it.id == id } ?: return@choose
+                subtitleTracks = currentTracks
+                current.index
+            } else requested
             if (serverSubtitleTracks.isNotEmpty() && index >= 0) {
                 selectServerSubtitleTrack(index)
             } else {
@@ -866,7 +881,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
                 savePlayerSubtitleStyle(style, layoutSize.height > layoutSize.width)
             }
         },
-        secondaryController = playerController?.takeIf { it.playbackEngine == AndroidPlaybackEngine.Libmpv },
+        secondaryController = mpvPicker,
         onQuickDelay = {
             showSubtitleModal = false
             showQuickSubtitleDelay = true

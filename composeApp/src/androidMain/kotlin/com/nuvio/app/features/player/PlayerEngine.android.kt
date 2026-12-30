@@ -2038,8 +2038,8 @@ private class NuvioLibmpvView(
     @Volatile
     private var latestAudioTracks: List<LibmpvTrack> = emptyList()
     private var secondaryTrackId by mutableStateOf<String?>(null)
-    @Volatile
-    private var latestSubtitleTracks: List<LibmpvTrack> = emptyList()
+    // The open picker observes asynchronous track-list updates, even when paused.
+    private var latestSubtitleTracks by mutableStateOf<List<LibmpvTrack>>(emptyList())
 
     var subtitleCues by mutableStateOf(StyledSubtitleCues())
         private set
@@ -2244,6 +2244,7 @@ private class NuvioLibmpvView(
         mpv.setPropertyString("aid", "auto")
         mpv.setPropertyString("secondary-sid", "no")
         post { secondaryTrackId = null }
+        latestSubtitleTracks = emptyList()
         fileLoaded = false
         if (resumePositionMs > 0L) {
             val startOption = String.format(Locale.US, "start=+%.3f", resumePositionMs / 1000.0)
@@ -2634,7 +2635,24 @@ private class NuvioLibmpvView(
                 } else {
                     url
                 }
-                executeMpv { mpv.command("sub-add", target, "select") }
+                executeMpv {
+                    // Re-select an already loaded device file instead of piling up copies.
+                    val existing = if (url.startsWith("file:", true)) {
+                        mpv.getPropertyNode("track-list")?.asArray()?.toList()?.firstOrNull {
+                            it.nodeString("type") == "sub" && it.nodeBoolean("external") == true &&
+                                it.nodeString("external-filename") == target
+                        }?.nodeInt("id")
+                    } else null
+                    if (existing == null) mpv.command("sub-add", target, "select")
+                    else {
+                        if (mpv.getPropertyString("secondary-sid") == existing.toString()) {
+                            mpv.setPropertyString("secondary-sid", "no")
+                            post { secondaryTrackId = null }
+                        }
+                        mpv.setPropertyInt("sid", existing)
+                    }
+                    updateStyledSubtitle()
+                }
             }
 
             override fun clearExternalSubtitle() {

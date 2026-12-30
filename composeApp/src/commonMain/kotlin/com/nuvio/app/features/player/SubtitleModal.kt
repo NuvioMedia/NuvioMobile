@@ -57,6 +57,7 @@ import nuvio.composeapp.generated.resources.subtitle_improve
 import nuvio.composeapp.generated.resources.plus_library
 import nuvio.composeapp.generated.resources.subtitle_reset_appearance
 import nuvio.composeapp.generated.resources.secondary_subtitle_mpv
+import nuvio.composeapp.generated.resources.subtitle_device_source
 import nuvio.composeapp.generated.resources.compose_player_subtitle_delay
 import nuvio.composeapp.generated.resources.addon_title
 import nuvio.composeapp.generated.resources.compose_player_built_in
@@ -145,8 +146,16 @@ fun SubtitleModal(
         )
     }
     var pendingOptionId by remember(visible) { mutableStateOf<String?>(playbackOptionId) }
-    val options = remember(activeLanguageKey, subtitleStructureKey, addonStructureKey) {
-        buildSubtitleSelectionOptions(activeLanguageKey, subtitleTracks, addonSubtitles)
+    val deviceLabel = stringResource(Res.string.subtitle_device_source)
+    val labeledTracks = remember(subtitleTracks, addonSubtitles, deviceLabel) {
+        subtitlePickerLabels(subtitleTracks, addonSubtitles, deviceLabel)
+    }
+    val options = remember(activeLanguageKey, subtitleStructureKey, addonStructureKey, deviceLabel) {
+        buildSubtitleSelectionOptions(activeLanguageKey, subtitleTracks, addonSubtitles).map { option ->
+            if (option is SubtitleSelectionOption.BuiltIn) {
+                option.copy(track = labeledTracks.first { it.index == option.track.index && it.id == option.track.id })
+            } else option
+        }
     }
     val keyedOptions = remember(options) { options.withDuplicateSafeLazyKeys { it.id } }
     val selectedOptionId = pendingOptionId ?: playbackOptionId
@@ -333,17 +342,18 @@ fun SubtitleModal(
                     }
 
                     if (secondaryController != null) {
-                        val tracks = secondaryController.getSubtitleTracks()
+                        val tracks = labeledTracks
                         val secondaryId = secondaryController.secondarySubtitleId()
                         SubtitleRail(title = stringResource(Res.string.secondary_subtitle_mpv), width = 240.dp) {
-                            LazyColumn(modifier = Modifier.heightIn(max = railMaxHeight)) {
+                            LazyColumn(modifier = Modifier.heightIn(max = railMaxHeight),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 item {
-                                    SubtitleTextAction(stringResource(Res.string.compose_player_none), onClick = {
+                                    SubtitleTextAction(stringResource(Res.string.compose_player_none), selected = secondaryId == null, onClick = {
                                         secondaryController.selectSecondarySubtitle(null)
                                     })
                                 }
                                 items(tracks.filterNot { it.isSelected }, key = { it.id }) { track ->
-                                    SubtitleTextAction(track.label, enabled = secondaryId != track.id, onClick = {
+                                    SubtitleTextAction(track.label, selected = secondaryId == track.id, onClick = {
                                         secondaryController.selectSecondarySubtitle(track.id)
                                     })
                                 }
