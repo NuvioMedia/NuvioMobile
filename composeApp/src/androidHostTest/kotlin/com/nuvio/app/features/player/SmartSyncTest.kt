@@ -71,7 +71,7 @@ class SmartSyncTest {
     }
 
     @Test fun readsOnlineSubtitleAndRejectsFailures() = runBlocking {
-        val app = RuntimeEnvironment.getApplication<Application>()
+        val app = RuntimeEnvironment.getApplication()
         val server = okhttp3.mockwebserver.MockWebServer()
         server.start()
         try {
