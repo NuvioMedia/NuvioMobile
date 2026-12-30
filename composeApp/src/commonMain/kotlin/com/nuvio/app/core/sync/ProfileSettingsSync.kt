@@ -138,7 +138,7 @@ object ProfileSettingsSync {
                     }.getOrElse { error ->
                         log.e(error) { "pull(profileId=$profileId) — failed to decode remote settings blob" }
                         return@withLock false
-                    }
+                    }.withDeviceLocalPlayerSettings()
                     val remoteSignature = buildSignature(remoteBlob)
                     if (remoteSignature == localSignature) {
                         log.d { "pull(profileId=$profileId) — remote matches local" }
@@ -274,6 +274,16 @@ object ProfileSettingsSync {
             ),
         )
     }
+
+    // Applied before comparing signatures, so a different size on another device is not seen as a change.
+    private fun MobileProfileSettingsBlob.withDeviceLocalPlayerSettings() = copy(
+        features = features.copy(
+            playerSettings = preservingDeviceLocalPlayerSettings(
+                features.playerSettings,
+                PlayerSettingsStorage.exportToSyncPayload(),
+            ),
+        ),
+    )
 
     private fun applyRemoteBlob(blob: MobileProfileSettingsBlob) {
         ThemeSettingsStorage.replaceFromSyncPayload(blob.features.themeSettings)
