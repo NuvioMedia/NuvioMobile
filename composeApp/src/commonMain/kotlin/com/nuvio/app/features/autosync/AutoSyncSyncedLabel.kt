@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SyncDisabled
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,18 +41,70 @@ import com.nuvio.app.core.ui.nuvio
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.autosync_label_synced
+import nuvio.composeapp.generated.resources.autosync_status_disabled
 import nuvio.composeapp.generated.resources.autosync_status_failed
 import nuvio.composeapp.generated.resources.autosync_status_in_progress
 import nuvio.composeapp.generated.resources.autosync_status_no_fit
 import nuvio.composeapp.generated.resources.autosync_status_no_reference
 import nuvio.composeapp.generated.resources.autosync_status_not_needed
+import nuvio.composeapp.generated.resources.autosync_status_partial
 import nuvio.composeapp.generated.resources.autosync_status_synced
 import nuvio.composeapp.generated.resources.autosync_status_title
 import org.jetbrains.compose.resources.stringResource
 
-internal enum class AutoSyncState { IN_PROGRESS, SYNCED, NOT_NEEDED, NO_FIT, NO_REFERENCE, FAILED }
+internal enum class AutoSyncState { IN_PROGRESS, SYNCED, PARTIAL, NOT_NEEDED, NO_FIT, NO_REFERENCE, FAILED, DISABLED }
+
+internal enum class AutoSyncVia { EMBEDDED, AUDIO }
+
+internal data class AutoSyncSegment(val fromMediaMs: Long, val scale: Double, val shiftMs: Double)
+
+internal data class AutoSyncDetails(
+    val url: String,
+    val via: AutoSyncVia,
+    val segments: List<AutoSyncSegment>,
+    val applied: Boolean = true,
+    val coveragePercent: Int? = null,
+) {
+    fun offsetMsAt(positionMs: Long): Long {
+        val segment = segments.lastOrNull { it.fromMediaMs <= positionMs } ?: segments.first()
+        val subtitleMs = (positionMs - segment.shiftMs) / segment.scale
+        return (positionMs - subtitleMs).roundToLong()
+    }
+
+    fun scaleAt(positionMs: Long): Double =
+        (segments.lastOrNull { it.fromMediaMs <= positionMs } ?: segments.first()).scale
+}
+
+internal fun AutoSyncTimelineRetimeResult.toAutoSyncDetails(url: String, applied: Boolean) = AutoSyncDetails(
+    url = url,
+    via = AutoSyncVia.EMBEDDED,
+    segments = buildList {
+        add(AutoSyncSegment(fromMediaMs = 0L, scale = alignmentScale, shiftMs = alignmentInterceptMs))
+        for (edit in edits) {
+            val totalShift = alignmentInterceptMs + edit.shiftMs
+            val mediaMs = (edit.startMs.toDouble() * alignmentScale + totalShift)
+                .roundToLong()
+                .coerceAtLeast(0L)
+            add(AutoSyncSegment(fromMediaMs = mediaMs, scale = alignmentScale, shiftMs = totalShift))
+        }
+    },
+    applied = applied,
+    coveragePercent = (targetCoverage * 100).roundToInt().coerceIn(0, 100),
+)
+
+internal fun AutoSyncFinalStatus.toAutoSyncState(): AutoSyncState =
+    when (this) {
+        AutoSyncFinalStatus.SYNCED -> AutoSyncState.SYNCED
+        AutoSyncFinalStatus.PARTIAL -> AutoSyncState.PARTIAL
+        AutoSyncFinalStatus.NOT_NEEDED -> AutoSyncState.NOT_NEEDED
+        AutoSyncFinalStatus.NO_FIT -> AutoSyncState.NO_FIT
+        AutoSyncFinalStatus.NO_REFERENCE -> AutoSyncState.NO_REFERENCE
+        AutoSyncFinalStatus.FAILED -> AutoSyncState.FAILED
+    }
 
 internal fun AutoSyncAnalysisOutcome?.toFailureState(): AutoSyncState =
     when (this) {
@@ -70,20 +123,44 @@ internal fun AutoSyncAnalysisOutcome?.toFailureState(): AutoSyncState =
  * Cleared whenever the sidecar starts or stops a subtitle, since that renders the original timing again.
  */
 internal object AutoSyncSyncedSubtitle {
-    class Status(val url: String, val state: AutoSyncState)
+    class Status(val url: String, val state: AutoSyncState, val via: AutoSyncVia = AutoSyncVia.EMBEDDED)
 
     private val _status = MutableStateFlow<Status?>(null)
     val status: StateFlow<Status?> = _status.asStateFlow()
 
-    fun start(subtitleUrl: String): Status =
-        Status(subtitleUrl, AutoSyncState.IN_PROGRESS).also { _status.value = it }
+    private val _embeddedSyncedUrls = MutableStateFlow<Set<String>>(emptySet())
+    val embeddedSyncedUrls: StateFlow<Set<String>> = _embeddedSyncedUrls.asStateFlow()
 
-    fun mark(subtitleUrl: String, state: AutoSyncState = AutoSyncState.SYNCED) {
-        _status.value = Status(subtitleUrl, state)
+    private val _details = MutableStateFlow<AutoSyncDetails?>(null)
+    val details: StateFlow<AutoSyncDetails?> = _details.asStateFlow()
+
+    fun publish(details: AutoSyncDetails?) {
+        _details.value = details
+    }
+
+    fun start(subtitleUrl: String, via: AutoSyncVia = AutoSyncVia.EMBEDDED): Status {
+        _details.value = null
+        return Status(subtitleUrl, AutoSyncState.IN_PROGRESS, via).also { _status.value = it }
+    }
+
+    fun mark(
+        subtitleUrl: String,
+        state: AutoSyncState = AutoSyncState.SYNCED,
+        via: AutoSyncVia = AutoSyncVia.EMBEDDED,
+    ): Status {
+        val next = Status(subtitleUrl, state, via)
+        _status.value = next
+        if (
+            via == AutoSyncVia.EMBEDDED &&
+            (state == AutoSyncState.SYNCED || state == AutoSyncState.PARTIAL || state == AutoSyncState.NOT_NEEDED)
+        ) {
+            _embeddedSyncedUrls.value = _embeddedSyncedUrls.value + subtitleUrl
+        }
+        return next
     }
 
     fun fail(run: Status?) {
-        if (run != null) _status.compareAndSet(run, Status(run.url, AutoSyncState.FAILED))
+        if (run != null) _status.compareAndSet(run, Status(run.url, AutoSyncState.FAILED, run.via))
     }
 
     fun end(run: Status?) {
@@ -92,6 +169,7 @@ internal object AutoSyncSyncedSubtitle {
 
     fun clear() {
         _status.value = null
+        _details.value = null
     }
 }
 
@@ -139,6 +217,11 @@ internal fun AutoSyncStatusIndicator(subtitleUrl: String?, modifier: Modifier = 
     val colors = MaterialTheme.nuvio.colors
     val (icon, color, label) = when (state) {
         AutoSyncState.SYNCED -> Triple(Icons.Rounded.Check, colors.success, Res.string.autosync_status_synced)
+        AutoSyncState.PARTIAL -> Triple(
+            Icons.Rounded.PriorityHigh,
+            colors.warning,
+            Res.string.autosync_status_partial,
+        )
         AutoSyncState.NOT_NEEDED -> Triple(
             Icons.AutoMirrored.Rounded.ArrowForward,
             colors.textSecondary,
@@ -156,6 +239,11 @@ internal fun AutoSyncStatusIndicator(subtitleUrl: String?, modifier: Modifier = 
             Res.string.autosync_status_no_reference,
         )
         AutoSyncState.FAILED -> Triple(Icons.Rounded.Close, colors.danger, Res.string.autosync_status_failed)
+        AutoSyncState.DISABLED -> Triple(
+            Icons.Rounded.SyncDisabled,
+            colors.textSecondary,
+            Res.string.autosync_status_disabled,
+        )
     }
 
     Row(

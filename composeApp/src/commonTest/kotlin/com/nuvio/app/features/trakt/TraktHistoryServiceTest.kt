@@ -192,4 +192,84 @@ class TraktHistoryServiceTest {
 
         assertTrue(TraktSyncRepository.state.value.snapshot.playback.isEmpty())
     }
+
+    private fun sugarItem(season: Int, episode: Int) = WatchedItem(
+        id = "tt16418808",
+        type = "series",
+        name = "Sugar",
+        season = season,
+        episode = episode,
+        markedAtEpochMs = ms("2026-12-08T20:00:00Z"),
+    )
+
+    private fun sentEpisodes(): List<Pair<Int, Int>> = requests.flatMap { request ->
+        traktTestJson.parseToJsonElement(request.body).jsonObject.getValue("shows").jsonArray.flatMap { show ->
+            show.jsonObject.getValue("seasons").jsonArray.flatMap { season ->
+                season.jsonObject.getValue("episodes").jsonArray.map { episode ->
+                    season.jsonObject.getValue("number").jsonPrimitive.int to
+                        episode.jsonObject.getValue("number").jsonPrimitive.int
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `marking several episodes sends only the ones Trakt does not have`() = runBlocking {
+        seed(syncedSnapshot(shows = listOf(sugar)))
+        respond = { response("""{"added":{"movies":0,"episodes":1},"not_found":{}}""") }
+
+        TraktHistoryService.addToHistory(listOf(sugarItem(1, 7), sugarItem(1, 8), sugarItem(1, 9)))
+
+        assertEquals(listOf(1 to 9), sentEpisodes())
+    }
+
+    @Test
+    fun `watched episodes are recognised in Trakt numbering`() = runBlocking {
+        seed(syncedSnapshot(shows = listOf(sugar)))
+        TraktHistoryService.traktEpisode = { item ->
+            TraktEpisodeResolution.Mapped(EpisodeMappingEntry(1, item.episode!! + 6))
+        }
+        respond = { response("""{"added":{"movies":0,"episodes":1},"not_found":{}}""") }
+
+        TraktHistoryService.addToHistory(listOf(sugarItem(2, 1), sugarItem(2, 2), sugarItem(2, 3)))
+
+        assertEquals(listOf(1 to 9), sentEpisodes())
+    }
+
+    @Test
+    fun `marking several episodes Trakt already has sends nothing`() = runBlocking {
+        seed(syncedSnapshot(shows = listOf(sugar)))
+
+        TraktHistoryService.addToHistory(listOf(sugarItem(1, 7), sugarItem(1, 8)))
+
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `a single watched episode is always sent`() = runBlocking {
+        seed(syncedSnapshot(shows = listOf(sugar)))
+        respond = { response("""{"added":{"movies":0,"episodes":1},"not_found":{}}""") }
+
+        TraktHistoryService.addToHistory(listOf(sugarItem(1, 7)))
+
+        assertEquals(listOf(1 to 7), sentEpisodes())
+    }
+
+    @Test
+    fun `episodes watched before the show was reset are sent again`() = runBlocking {
+        val reset = traktShow(
+            "tt16418808",
+            203744,
+            196180,
+            "Sugar",
+            resetAt = "2026-07-01T00:00:00Z",
+            episodes = sugar.episodes,
+        )
+        seed(syncedSnapshot(shows = listOf(reset)))
+        respond = { response("""{"added":{"movies":0,"episodes":2},"not_found":{}}""") }
+
+        TraktHistoryService.addToHistory(listOf(sugarItem(1, 7), sugarItem(1, 8)))
+
+        assertEquals(listOf(1 to 7, 1 to 8), sentEpisodes())
+    }
 }

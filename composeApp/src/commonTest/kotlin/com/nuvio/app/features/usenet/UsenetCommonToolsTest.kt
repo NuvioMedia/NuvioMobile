@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 /** The platform-independent readers that replaced the JVM's for indexer answers. */
 class UsenetCommonToolsTest {
-    @Test fun `xml elements, attributes and text are read as DOM reads them`() {
+    @Test fun `xml parsing matches the DOM for elements and their attributes and text`() {
         val root = UsenetXml.parse(
             "\uFEFF" + """<?xml version="1.0" encoding="UTF-8"?>
             <!-- an indexer answer -->
@@ -44,7 +44,7 @@ class UsenetCommonToolsTest {
         }
     }
 
-    @Test fun `dates are read as RFC 1123, ISO 8601 or epoch counts`() {
+    @Test fun `dates accept RFC 1123 or ISO 8601 or epoch values`() {
         assertEquals(1_763_738_648_000, NewznabDates.parse("Fri, 21 Nov 2025 15:24:08 +0000"))
         assertEquals(1_763_738_648_000, NewznabDates.parse("21 Nov 2025 16:24:08 +0100"))
         assertEquals(1_763_738_640_000, NewznabDates.parse("Fri, 21 Nov 2025 15:24 GMT"))
@@ -86,7 +86,7 @@ class UsenetCommonToolsTest {
         }
     }
 
-    @Test fun `provider accounts are named by host, port and username`() {
+    @Test fun `host and port identify each provider account together with its username`() {
         val provider = UsenetProvider(host = "News.Example.com", port = 563, username = "me+you@x", password = "secret:1")
         assertEquals("news.example.com:563\nme+you@x", providerAccount(provider.serverUrl()))
         assertEquals("[::1]:119\n", providerAccount(UsenetProvider(host = "::1", port = 119, tls = false).serverUrl()))

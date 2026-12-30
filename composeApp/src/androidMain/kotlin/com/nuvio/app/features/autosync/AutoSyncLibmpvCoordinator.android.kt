@@ -6,7 +6,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import com.nuvio.app.features.audiosync.AudioSamplingMode
 import com.nuvio.app.features.audiosync.AudioSyncFallback
+import com.nuvio.app.features.audiosync.AudioSyncSettings
 import com.nuvio.app.features.audiosync.MpvAudioSyncHost
 import com.nuvio.app.features.streams.StreamSubtitle
 import java.io.File
@@ -47,6 +49,12 @@ internal fun rememberLibmpvAutoSyncCoordinator(
             getSubtitleHeaders = subtitleHeaders,
             getPreferredLanguage = { latestPreferredLanguage.value },
             platform = AndroidAutoSyncMpvPlatform(context.applicationContext),
+            getPlaybackPositionMs = {
+                latestGetMpvHost.value()?.currentPlaybackSnapshot()?.positionMs?.coerceAtLeast(0L) ?: -1L
+            },
+            isPlaybackPaused = {
+                latestGetMpvHost.value()?.currentPlaybackSnapshot()?.isPlaying == false
+            },
             audioFallbackFactory = {
                 latestGetMpvHost.value()?.let { host ->
                     AudioSyncFallback.forMpv(
@@ -59,6 +67,9 @@ internal fun rememberLibmpvAutoSyncCoordinator(
                         onSubtitleDelayChanged = { delayMs -> latestOnSubtitleDelayChanged.value(delayMs) },
                     )
                 }
+            },
+            canUseAudioFallback = {
+                AudioSyncSettings.samplingMode.value != AudioSamplingMode.OFF && latestGetMpvHost.value() != null
             },
         )
     }

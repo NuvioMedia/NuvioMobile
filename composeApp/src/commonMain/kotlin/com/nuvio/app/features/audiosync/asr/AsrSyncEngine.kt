@@ -415,7 +415,10 @@ internal class AsrSyncEngine(
         // subtitles, which can be ambiguous (similar line patterns at several offsets or rates).
         // It is confirmed, or moves a confirmed sync, only when the speech timing near it agrees
         // (fine-tuned) or another reference with its own bridge puts the lines in the same place.
-        val corroborated = bridge == null || trustedFine != null ||
+        val strongBridge = bridge != null &&
+            bridge.peak >= STRONG_BRIDGE_MIN_PEAK &&
+            bridge.prominence >= STRONG_BRIDGE_MIN_PROMINENCE
+        val corroborated = bridge == null || trustedFine != null || strongBridge ||
             confident.any { (other, otherFit) -> agreesThroughOwnBridge(other, otherFit, reference, scale, coarseShiftMs, words) }
         if (!corroborated && locked) {
             log("words=${words.size} reference=${reference.key} bridge=$bridge: move not corroborated, kept")
@@ -779,6 +782,10 @@ internal class AsrSyncEngine(
 
         /** Bridges this close (at the same rate) are the same bridge, e.g. two copies of one file. */
         private const val SAME_BRIDGE_SEC = 0.1
+
+        /** Unmistakable 1:1 translation bridge that can confirm a lock even without VAD fine-tuning or a second reference. */
+        private const val STRONG_BRIDGE_MIN_PEAK = 0.65
+        private const val STRONG_BRIDGE_MIN_PROMINENCE = 0.35
 
         /** 24/23.976: the step between 25/24 and 25/23.976 (and between 1 and 24/23.976). */
         private const val NEAR_RATE = 24_000.0 / 23_976.0

@@ -1,9 +1,11 @@
 package com.nuvio.app.features.mdblist
 
+import com.nuvio.app.features.simkl.simklCompletionThresholdPercent
 import com.nuvio.app.features.tracking.TrackingProgressProvider
 import com.nuvio.app.features.tracking.TrackingProgressSnapshot
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
+import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import kotlinx.coroutines.flow.StateFlow
@@ -16,8 +18,17 @@ class MdbListTrackingProgressProvider(
     auth: MdbListAuthStore,
     activeProfile: StateFlow<Int>,
     private val ensureAccountLoaded: () -> Unit,
+    private val completionThreshold: () -> Int = {
+        TrackingSettingsRepository.uiState.value.mdbListWatchedThresholdPercent
+    },
 ) : TrackingProgressProvider {
     override val providerId = TrackingProviderId.MDBLIST
+
+    override fun completionThresholdPercent(contentEndPercent: Double?): Double =
+        simklCompletionThresholdPercent(
+            userThresholdPercent = completionThreshold(),
+            contentEndPercent = contentEndPercent,
+        )
     override val changes = combine(sync.state, auth.state, activeProfile, episodeMappings.remapped) { _, _, _, _ -> Unit }
     override val ownsCompletedHistoryProjection = true
     private val snapshotEntries = MdbListRemapCache<List<WatchProgressEntry>>()

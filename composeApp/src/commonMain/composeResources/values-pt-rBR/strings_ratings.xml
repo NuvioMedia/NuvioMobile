@@ -14,4 +14,5 @@
     <string name="settings_tracking_ratings_off_description">Oculta o botão de avaliar.</string>
     <string name="settings_tracking_ratings_simkl_description">Avalie filmes e séries. Avaliar um título que não está nas suas listas do Simkl o adiciona a elas.</string>
     <string name="settings_tracking_ratings_mdblist_description">Avalie filmes, séries e episódios.</string>
+    <string name="settings_tracking_ratings_trakt_description">Avalie filmes, séries e episódios.</string>
 </resources>

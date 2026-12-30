@@ -14,4 +14,5 @@
     <string name="settings_tracking_ratings_off_description">Απόκρυψη του κουμπιού βαθμολόγησης.</string>
     <string name="settings_tracking_ratings_simkl_description">Βαθμολογήστε ταινίες και σειρές. Η βαθμολόγηση τίτλου που δεν βρίσκεται στις λίστες Simkl σας τον προσθέτει σε αυτές.</string>
     <string name="settings_tracking_ratings_mdblist_description">Βαθμολογήστε ταινίες, σειρές και επεισόδια.</string>
+    <string name="settings_tracking_ratings_trakt_description">Βαθμολογήστε ταινίες, σειρές και επεισόδια.</string>
 </resources>

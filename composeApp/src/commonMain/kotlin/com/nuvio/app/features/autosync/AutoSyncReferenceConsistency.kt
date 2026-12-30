@@ -30,13 +30,20 @@ internal object AutoSyncReferenceConsistency {
         cancellationCheck: (() -> Unit)? = null,
     ): Set<String> {
         val sources = mutableListOf<MutableList<Reference>>()
-        for (reference in references.take(MAX_CHECKED_REFERENCES)) {
+        // Limit independent comparisons, not tracks. Duplicates at the front of a
+        // multilingual file must not crowd out later sources or escape rejection.
+        for (reference in references) {
+            cancellationCheck?.invoke()
             val sameSource = sources.firstOrNull { source ->
                 isSameSource(source.first().activity, reference.activity)
             }
-            if (sameSource != null) sameSource += reference else sources += mutableListOf(reference)
+            if (sameSource != null) {
+                sameSource += reference
+            } else if (sources.size < MAX_CHECKED_SOURCES) {
+                sources += mutableListOf(reference)
+            }
         }
-        val checked = sources.take(MAX_CHECKED_SOURCES)
+        val checked = sources
         if (checked.size < 3) return emptySet()
 
         val agrees = Array(checked.size) { BooleanArray(checked.size) }

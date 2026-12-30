@@ -308,6 +308,8 @@ data class PlayerPlaybackSnapshot(
     val isOpening: Boolean = isLoading,
     val isPlaying: Boolean = false,
     val isEnded: Boolean = false,
+    /** The engine ended before the content did, because the stream died. Never set with [isEnded]. */
+    val endedEarly: Boolean = false,
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,

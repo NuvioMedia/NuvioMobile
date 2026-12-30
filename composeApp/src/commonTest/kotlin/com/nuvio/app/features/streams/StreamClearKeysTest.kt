@@ -13,7 +13,7 @@ class StreamClearKeysTest {
     private val key = "ffeeddccbbaa99887766554433221100"
 
     @Test
-    fun `addon streams accept the object, array and string shapes`() {
+    fun `addon streams accept keys as objects or arrays or strings`() {
         val streams = StreamParser.parse(
             payload = """
                 {"streams": [

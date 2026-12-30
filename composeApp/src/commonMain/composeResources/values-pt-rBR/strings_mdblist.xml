@@ -2,6 +2,8 @@
     <string name="settings_mdb_ratings_credentials_required">Conecte o MDBList em Rastreamento ou insira uma chave de API para obter notas.</string>
     <string name="settings_mdb_ratings_key_override_description">Uma chave de API substitui sua conta conectada para notas. Limpe o campo e salve para voltar a usar a conta conectada.</string>
     <string name="settings_mdb_ratings_connected_account">Usando conta conectada</string>
+    <string name="settings_mdb_rating_order_description">As 3 primeiras avaliações ativadas e disponíveis aparecem no destaque da tela inicial. Arraste a alça para mudar a ordem.</string>
+    <string name="settings_mdb_rating_reorder">Reordenar provedor de avaliação</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">Minha lista e as listas estáticas de filmes e séries.</string>
     <string name="settings_mdblist_progress_description">Histórico de visualização, progresso de retomada e a linha A seguir, tudo do MDBList.</string>

@@ -45,6 +45,13 @@ object DebridSettingsRepository {
         loadFromDisk()
     }
 
+    /** Forgets the signed-out account's settings; the next use reads the storage again. */
+    fun clearLocalState() {
+        hasLoaded = false
+        providerApiKeys = emptyMap()
+        _uiState.value = DebridSettings()
+    }
+
     fun snapshot(): DebridSettings {
         ensureLoaded()
         return _uiState.value

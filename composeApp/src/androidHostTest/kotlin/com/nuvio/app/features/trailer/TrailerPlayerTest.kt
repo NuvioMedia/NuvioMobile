@@ -83,6 +83,27 @@ class TrailerPlayerTest {
     }
 
     @Test
+    @Config(qualifiers = "fr-rFR-w640dp-h360dp-land")
+    fun popupShowsTranslatedTrailerLabelOnlyOnce() {
+        compose.setContent {
+            NuvioTheme {
+                TrailerPlayerPopup(
+                    visible = true,
+                    trailerTitle = "Bande-annonce",
+                    trailerType = "Trailer",
+                    contentTitle = "La Cage",
+                    playbackSource = null,
+                    isLoading = false,
+                    errorMessage = "Unavailable",
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Bande-annonce").assertIsDisplayed()
+        compose.onNodeWithText("La Cage").assertIsDisplayed()
+    }
+
+    @Test
     fun fullscreenCanRetryAndReturnToPopupOnFailure() {
         var retries = 0
         var dismissed = false

@@ -9,21 +9,29 @@ internal data class MdbListScrobbleReceipt(
     val action: TrackingScrobbleAction,
     val progress: Float,
     val timestamp: String,
-    val playbackId: Long?
+    val playbackId: Long?,
+    val completionPercent: Float = MdbListProgressProjection.COMPLETION_PERCENT,
+    val serverAction: String? = null
 ) {
     val isWatched: Boolean
-        get() = action != TrackingScrobbleAction.START && progress >= MdbListProgressProjection.COMPLETION_PERCENT
+        get() = when (serverAction) {
+            "scrobble" -> true
+            "pause", "start", "skip" -> false
+            else -> action != TrackingScrobbleAction.START && progress >= completionPercent
+        }
 }
 
 internal fun decodeMdbListScrobbleReceipt(
     response: MdbListHttpResponse,
     target: MdbListMutationTarget,
     action: TrackingScrobbleAction,
-    nowEpochMs: Long
+    nowEpochMs: Long,
+    completionPercent: Float = MdbListProgressProjection.COMPLETION_PERCENT
 ): MdbListScrobbleReceipt {
     val body = mdbListResponseElement(response.body).objectValue()
-    val acceptedActions = if (action == TrackingScrobbleAction.START) setOf("start") else setOf("pause", "stop", "scrobble")
-    if (body.text("action") !in acceptedActions) throw MdbListDecodingException()
+    val acceptedActions = if (action == TrackingScrobbleAction.START) setOf("start") else setOf("pause", "stop", "scrobble", "skip")
+    val serverAction = body.text("action")
+    if (serverAction !in acceptedActions) throw MdbListDecodingException()
     val progress = body.text("progress")?.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..100f }
         ?: throw MdbListDecodingException()
     val episode = body.objectValue("episode")
@@ -47,10 +55,11 @@ internal fun decodeMdbListScrobbleReceipt(
         ?: response.header("Date")?.let {
         runCatching { Instant.fromEpochMilliseconds(it.fromHttpToGmtDate().timestamp).toString() }.getOrNull()
     } ?: Instant.fromEpochMilliseconds(nowEpochMs).toString()
-    return MdbListScrobbleReceipt(resolved, action, progress, timestamp, body.number("id")?.takeIf { it > 0 })
+    return MdbListScrobbleReceipt(resolved, action, progress, timestamp, body.number("id")?.takeIf { it > 0 }, completionPercent, serverAction)
 }
 
 internal fun MdbListSyncSnapshot.applyScrobble(receipt: MdbListScrobbleReceipt): MdbListSyncSnapshot {
+    if (receipt.serverAction == "skip") return this
     val target = receipt.target
     val remainingPlayback = playback.filterNot(target::matches)
     if (receipt.action == TrackingScrobbleAction.START) return copy(playback = remainingPlayback)

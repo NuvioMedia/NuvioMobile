@@ -111,7 +111,8 @@ private data class CatalogFetchKey(
 )
 
 fun AddonCatalog.supportsPagination(): Boolean =
-    extra.any { property -> property.name.equals("skip", ignoreCase = true) }
+    extra.any { property -> property.name.trim().equals("skip", ignoreCase = true) } ||
+        extraRequired.any { it.trim().equals("skip", ignoreCase = true) }
 
 fun nextCatalogPaginationState(
     supportsPagination: Boolean,

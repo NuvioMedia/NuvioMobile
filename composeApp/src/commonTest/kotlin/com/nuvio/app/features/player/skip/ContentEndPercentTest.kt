@@ -44,7 +44,7 @@ class ContentEndPercentTest {
     }
 
     @Test
-    fun `no marker, no answer`() {
+    fun `no marker gives no answer`() {
         assertNull(emptyList<SkipInterval>().contentEndPercent(thirtyMinutesMs))
     }
 
@@ -57,7 +57,7 @@ class ContentEndPercentTest {
     }
 
     @Test
-    fun `the marker is read five seconds early, whatever the runtime`() {
+    fun `the marker is read five seconds early regardless of runtime`() {
         // A 20 minute episode: the credits at 18:20 are read from 18:15.
         val episode = listOf(SkipInterval(1_100.0, 1_140.0, "outro", "introdb"))
             .contentEndPercent(1_200_000L)!!

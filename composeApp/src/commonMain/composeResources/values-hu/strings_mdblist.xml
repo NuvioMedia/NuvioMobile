@@ -2,6 +2,8 @@
     <string name="settings_mdb_ratings_credentials_required">Az értékelések lekéréséhez csatlakoztasd az MDBListet az Aktivitáskövetés menüpontban, vagy adj meg egy API-kulcsot.</string>
     <string name="settings_mdb_ratings_key_override_description">Az API-kulcs felülbírálja a csatlakoztatott fiókot az értékeléseknél. Ha újra a csatlakoztatott fiókot szeretnéd használni, töröld a kulcsot, és mentsd el.</string>
     <string name="settings_mdb_ratings_connected_account">Csatlakoztatott fiók használata</string>
+    <string name="settings_mdb_rating_order_description">A Kezdőlap kiemelt részén az első 3 bekapcsolt és elérhető értékelés jelenik meg. A sorrend módosításához húzd a fogantyút.</string>
+    <string name="settings_mdb_rating_reorder">Értékelési forrás átrendezése</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">Megnézendők (Watchlist) és a statikus film- és sorozatlistáid.</string>
     <string name="settings_mdblist_progress_description">Megtekintési előzmények, lejátszási előrehaladás és következő epizódok az MDBListről.</string>

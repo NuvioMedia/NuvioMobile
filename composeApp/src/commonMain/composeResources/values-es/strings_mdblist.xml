@@ -3,6 +3,8 @@
     <string name="settings_mdb_ratings_credentials_required">Conecta MDBList en Seguimiento o introduce una clave API para obtener calificaciones.</string>
     <string name="settings_mdb_ratings_key_override_description">La clave API sustituye a tu cuenta conectada para obtener calificaciones. Bórrala y guarda para volver a usar la cuenta conectada.</string>
     <string name="settings_mdb_ratings_connected_account">Usando la cuenta conectada</string>
+    <string name="settings_mdb_rating_order_description">Las 3 primeras calificaciones habilitadas y disponibles se muestran en el Destacado de Inicio. Arrastra el tirador para cambiar su orden.</string>
+    <string name="settings_mdb_rating_reorder">Reordenar proveedor de calificaciones</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">Lista de seguimiento y tus listas estáticas de películas y series.</string>
     <string name="settings_mdblist_progress_description">Historial de vistos, progreso de reproducción y Siguiente en MDBList.</string>

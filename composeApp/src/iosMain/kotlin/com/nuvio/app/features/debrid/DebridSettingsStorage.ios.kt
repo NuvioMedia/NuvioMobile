@@ -48,6 +48,10 @@ actual object DebridSettingsStorage {
             formatServerResultsKey,
         ) + DebridProviders.all().map { providerApiKeyKey(it.id) }
 
+    /** Every key a profile can have here, without the profile suffix, for the sign-out wipe. */
+    internal fun baseKeys(): List<String> =
+        syncKeys() + DebridProviders.all().map { pendingDeviceAuthorizationKey(it.id) }
+
     actual fun loadEnabled(): Boolean? = loadBoolean(enabledKey)
 
     actual fun saveEnabled(enabled: Boolean) {

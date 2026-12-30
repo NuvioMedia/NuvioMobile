@@ -1,13 +1,15 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.autosync.AutoSyncOverride
 import com.nuvio.app.features.autosync.AutoSyncPlayerController
 import com.nuvio.app.features.autosync.AutoSyncSubtitleCandidate
 
 internal fun PlayerEngineController.setAutoSyncContent(
     contentType: String?,
     videoId: String?,
+    filename: String? = null,
 ) {
-    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId)
+    (this as? AutoSyncPlayerController)?.setAutoSyncContent(contentType, videoId, filename)
 }
 
 internal fun PlayerEngineController.setAutoSyncSubtitleCandidates(
@@ -38,4 +40,8 @@ internal fun PlayerEngineController.setAutoSyncAppliedListener(
     listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
 ) {
     (this as? AutoSyncPlayerController)?.setAutoSyncAppliedListener(listener)
+}
+
+internal fun PlayerEngineController.setAutoSyncOverrides(overrides: Map<String, AutoSyncOverride>) {
+    (this as? AutoSyncPlayerController)?.setAutoSyncOverrides(overrides)
 }

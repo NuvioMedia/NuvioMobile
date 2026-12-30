@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import AVFoundation
+import Metal
 import Libmpv
 import ComposeApp
 
@@ -383,7 +384,10 @@ final class MPVPlayerViewController: UIViewController {
 
         metalLayer.contentsGravity = .resize
         metalLayer.contentsScale = view.window?.screen.nativeScale ?? UIScreen.main.nativeScale
-        metalLayer.framebufferOnly = true
+        // Set on the main thread what mpv and MoltenVK would otherwise change on the vo thread.
+        metalLayer.device = MTLCreateSystemDefaultDevice()
+        metalLayer.pixelFormat = .rgba16Float
+        metalLayer.framebufferOnly = false
         metalLayer.backgroundColor = UIColor.black.cgColor
         metalLayer.wantsExtendedDynamicRangeContent = true
         metalLayer.anchorPoint = CGPoint(x: 0, y: 0)

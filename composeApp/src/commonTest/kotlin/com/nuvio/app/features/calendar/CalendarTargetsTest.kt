@@ -1,6 +1,7 @@
 package com.nuvio.app.features.calendar
 
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import kotlin.test.Test
@@ -80,6 +81,22 @@ class CalendarTargetsTest {
         )
 
         assertEquals(listOf("watching", "plain", "plan", "completed"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun nuvioLibraryPausedAndDroppedSeriesAreLeftOut() {
+        val targets = calendarTargets(
+            library = listOf(
+                library("hold", savedAt = now - 1 * day, localStatus = TrackingListStatus.ON_HOLD),
+                library("dropped", savedAt = now - 2 * day, localStatus = TrackingListStatus.DROPPED),
+                library("watching", savedAt = now - 3 * day, localStatus = TrackingListStatus.WATCHING),
+                library("plan", savedAt = now - 4 * day, localStatus = TrackingListStatus.PLAN_TO_WATCH),
+            ),
+            progress = listOf(progress("dropped", lastUpdated = now - day)),
+            nowMs = now,
+        )
+
+        assertEquals(listOf("watching", "plan"), targets.map { it.contentId })
     }
 
     @Test
@@ -213,6 +230,7 @@ class CalendarTargetsTest {
         savedAt: Long = now,
         status: String? = null,
         listKeys: Set<String> = setOfNotNull(status),
+        localStatus: TrackingListStatus? = null,
     ) = LibraryItem(
         id = id,
         type = type,
@@ -220,6 +238,7 @@ class CalendarTargetsTest {
         banner = "banner-$id",
         listKeys = listKeys,
         savedAtEpochMs = savedAt,
+        status = localStatus,
     )
 
     private fun watched(id: String, markedAt: Long, type: String = "series") = WatchedItem(

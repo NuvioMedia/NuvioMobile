@@ -23,12 +23,19 @@ internal data class AnchorFit(
     val lastSec: Double = anchorSec,
 ) {
     val isConfident: Boolean
-        get() = segments >= MIN_SEGMENTS && score >= MIN_SCORE && score >= RATIO * maxOf(runnerUp, 0.5)
+        get() = if (abs(shiftSec) > WordAnchorMatcher.MAX_SHIFT_SEC) {
+            segments >= WIDE_MIN_SEGMENTS && score >= WIDE_MIN_SCORE && score >= WIDE_RATIO * maxOf(runnerUp, 0.5)
+        } else {
+            segments >= MIN_SEGMENTS && score >= MIN_SCORE && score >= RATIO * maxOf(runnerUp, 0.5)
+        }
 
     companion object {
         private const val MIN_SEGMENTS = 3
         private const val MIN_SCORE = 3.0
         private const val RATIO = 2.5
+        private const val WIDE_MIN_SEGMENTS = 4
+        private const val WIDE_MIN_SCORE = 5.0
+        private const val WIDE_RATIO = 3.0
     }
 }
 
@@ -156,7 +163,10 @@ internal class WordAnchorMatcher(cues: List<Triple<Long, Long, String>>) {
         }
         val span = maxMedia - minMedia
         // Over a short stretch every frame rate fits equally well; judge the rate only on a long span.
-        if (span < MIN_RATE_SPAN_SEC) return unit
+        if (span < MIN_RATE_SPAN_SEC) {
+            if (unit?.isConfident == true || maxShiftSec >= WIDE_SHIFT_SEC) return unit
+            return cluster(votes, anchors, 1.0, WIDE_SHIFT_SEC)?.takeIf { it.isConfident } ?: unit
+        }
         // Other rates are tried even when no word fits at 1x: late in a film a frame-rate mismatch
         // can put every word further than [maxShiftSec] off at 1x, exactly when a rate is needed.
         val unitScore = unit?.score ?: 0.0
@@ -181,7 +191,15 @@ internal class WordAnchorMatcher(cues: List<Triple<Long, Long, String>>) {
                 byPlace = fit
             }
         }
-        return byPlace ?: unit
+        val standard = byPlace ?: unit
+        if (standard?.isConfident == true || maxShiftSec >= WIDE_SHIFT_SEC) return standard
+        val wide = cluster(votes, anchors, 1.0, WIDE_SHIFT_SEC)
+        return when {
+            wide == null -> standard
+            wide.isConfident -> wide
+            standard == null || wide.score > standard.score -> wide
+            else -> standard
+        }
     }
 
     /**
@@ -198,7 +216,15 @@ internal class WordAnchorMatcher(cues: List<Triple<Long, Long, String>>) {
         val regions = LinkedHashMap<Int, IntArrayList>()
         for (a in votes.all) regions.getOrPut((votes.mediaSec[a] / windowSec).toInt()) { IntArrayList() }.add(a)
         return regions.values
-            .mapNotNull { region -> cluster(votes, region.toArray(), scale, MAX_SHIFT_SEC)?.takeIf { it.isConfident } }
+            .mapNotNull { region ->
+                val regionVotes = region.toArray()
+                cluster(votes, regionVotes, scale, MAX_SHIFT_SEC)?.takeIf { it.isConfident }
+                    ?: if (scale == 1.0) {
+                        cluster(votes, regionVotes, scale, WIDE_SHIFT_SEC)?.takeIf { it.isConfident }
+                    } else {
+                        null
+                    }
+            }
             .sortedBy { it.anchorSec }
     }
 
@@ -351,6 +377,7 @@ internal class WordAnchorMatcher(cues: List<Triple<Long, Long, String>>) {
 
     companion object {
         const val MAX_SHIFT_SEC = 60.0
+        private const val WIDE_SHIFT_SEC = 420.0
         private const val WINDOW_SEC = 0.7
         private const val MAX_OCCURRENCES = 6
         private const val MIN_RATE_SPAN_SEC = 180.0

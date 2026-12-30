@@ -17,8 +17,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -61,13 +63,36 @@ class ProfileCreationTest {
     }
 
     @Test
-    fun emptyAccountCanCreateItsFirstProfile() = withTestAccount(emptyList()) { account ->
+    fun newAccountShowsItsPrimaryProfile() = withTestAccount(emptyList()) { account ->
+        account.rejectProfileReads = false
+
+        ProfileRepository.pullProfiles()
+
+        val state = ProfileRepository.state.value
+        assertEquals(listOf(1 to "Profile 1"), state.profiles.map { it.profileIndex to it.name })
+        assertEquals(1, state.activeProfile?.profileIndex)
+        assertEquals(0, account.pushCount)
+    }
+
+    @Test
+    fun newAccountCanLockItsPrimaryProfile() = withTestAccount(emptyList()) { account ->
+        account.rejectProfileReads = false
+        ProfileRepository.pullProfiles()
+
+        val result = ProfileRepository.setPin(profileIndex = 1, pin = "1234")
+
+        assertTrue(result.unlocked)
+        assertEquals(listOf(NewAccountProfile.copy(pinEnabled = true)), account.profiles)
+    }
+
+    @Test
+    fun creatingAProfileOnANewAccountKeepsItsPrimaryProfile() = withTestAccount(emptyList()) { account ->
         account.rejectProfileReads = false
 
         val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047", avatarId = "new-avatar")
 
         assertEquals(ProfileCreationResult.Created, created)
-        assertEquals(listOf(NewProfile.copy(profileIndex = 1)), account.profiles)
+        assertEquals(listOf(NewAccountProfile, NewProfile), account.profiles)
         assertEquals(1, account.pushCount)
     }
 
@@ -193,6 +218,16 @@ class ProfileCreationTest {
                     pushCount++
                     json("null")
                 }
+                "/rest/v1/rpc/set_profile_pin" -> {
+                    val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                    val index = checkNotNull(body["p_profile_id"]).jsonPrimitive.int
+                    if (profiles.none { it.profileIndex == index }) {
+                        json("""{"code":"P0001","message":"Profile not found for current user"}""").setResponseCode(400)
+                    } else {
+                        profiles = profiles.map { if (it.profileIndex == index) it.copy(pinEnabled = true) else it }
+                        json("null")
+                    }
+                }
                 else -> json("""{"message":"Unexpected test request"}""").setResponseCode(404)
             }
         }
@@ -211,6 +246,7 @@ class ProfileCreationTest {
             name = "Primary viewer",
             avatarId = "primary-avatar",
         )
+        val NewAccountProfile = NuvioProfile(userId = TestUserId, profileIndex = 1, name = "Profile 1")
         val NewProfile = NuvioProfile(
             userId = TestUserId,
             profileIndex = 2,

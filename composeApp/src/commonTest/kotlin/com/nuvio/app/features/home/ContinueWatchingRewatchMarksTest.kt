@@ -60,7 +60,7 @@ class ContinueWatchingRewatchMarksTest {
     }
 
     @Test
-    fun `the account catches up at the mark, past it in another season, or when the run is gone`() {
+    fun `the account catches up at or past the mark or when the run ends`() {
         val optimistic = run(season = 1, episode = 10)
 
         assertFalse(accountCaughtUpWithOptimisticRun(listOf(run(season = 1, episode = 9)), optimistic))

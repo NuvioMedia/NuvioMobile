@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autosync_label_synced">Samodejno usklajeno</string>
+    <string name="autosync_status_title">Stanje samodejne uskladitve</string>
+    <string name="autosync_status_synced">Usklajeno</string>
+    <string name="autosync_status_not_needed">Ni potrebno</string>
+    <string name="autosync_status_in_progress">V teku</string>
+    <string name="autosync_status_no_fit">Morda se ne ujema</string>
+    <string name="autosync_status_no_reference">Ni vdelanih podnapisov</string>
+    <string name="autosync_status_failed">Neuspešno</string>
+    <string name="autosync_status_disabled">Izklopljeno</string>
+    <string name="subtitle_sync_panel_title">Uskladitev podnapisov</string>
+    <string name="subtitle_sync_force_audio">Uskladi z zvokom</string>
+    <string name="subtitle_sync_force_audio_desc">Prezri vdelane podnapise in uskladi te podnapise z dialogom</string>
+    <string name="subtitle_sync_use_embedded">Uskladi z vdelanimi podnapisi</string>
+    <string name="subtitle_sync_use_embedded_desc">Vrni se na časovnico, usklajeno s podnapisi v videu</string>
+    <string name="subtitle_sync_disable">Izklopi samodejno uskladitev</string>
+    <string name="subtitle_sync_disable_desc">Prikaži te podnapise z njihovo izvirno časovnico</string>
+    <string name="subtitle_sync_enable">Vklopi samodejno uskladitev</string>
+    <string name="subtitle_sync_enable_desc">Znova uskladi te podnapise</string>
+    <string name="subtitle_sync_stat_source">Usklajeno z</string>
+    <string name="subtitle_sync_source_embedded">Vdelani podnapisi</string>
+    <string name="subtitle_sync_source_audio">Zvok</string>
+    <string name="subtitle_sync_stat_offset">Trenutni zamik</string>
+    <string name="subtitle_sync_stat_offset_kept">Izmerjeni zamik (ni uveljavljen)</string>
+    <string name="subtitle_sync_stat_speed">Popravek hitrosti</string>
+    <string name="subtitle_sync_stat_segments">Deli z različnimi zamiki</string>
+    <string name="subtitle_sync_stat_coverage">Ujemajoče se vrstice</string>
+    <string name="subtitle_sync_stat_user_delay">Vaša zakasnitev</string>
+    <string name="player_subtitles_turned_on">Podnapisi vklopljeni</string>
+    <string name="player_subtitles_turned_off">Podnapisi izklopljeni</string>
+</resources>
