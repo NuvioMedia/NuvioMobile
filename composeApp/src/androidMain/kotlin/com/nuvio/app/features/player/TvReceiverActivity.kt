@@ -5,17 +5,12 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.*
 import android.widget.FrameLayout
 import android.widget.TextView
-import androidx.media3.common.*
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,7 +24,7 @@ import java.util.concurrent.TimeUnit
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class TvReceiverActivity : Activity() {
     private val root by lazy { FrameLayout(this) }
-    private val surface by lazy { SurfaceView(this) }
+    private val videoHost by lazy { FrameLayout(this) }
     private val caption by lazy { TvCaption(this) }
     private var customFont: Typeface? = null
     private var customName = ""
@@ -37,11 +32,12 @@ class TvReceiverActivity : Activity() {
     private var choice = 0
     private val panel by lazy { TvOverlay(this, arabic) }
     private val prefs by lazy { getSharedPreferences("tv-look", MODE_PRIVATE) }
+    private val savedFontsDir by lazy { File(filesDir, "tv-fonts") }
     private val nsd by lazy { getSystemService(NsdManager::class.java) }
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(5, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private var scope = MainScope()
-    private var player: ExoPlayer? = null
+    private var engine: TvPlaybackEngine? = null
     private var registration: NsdManager.RegistrationListener? = null
     @Volatile private var listener: ServerSocket? = null
     @Volatile private var link: Socket? = null
@@ -79,9 +75,6 @@ class TvReceiverActivity : Activity() {
     private fun tr(ar: String, en: String) = if (arabic) ar else en
     private val identity by lazy { TvIdentity(applicationContext, "receiver") }
     private var keys: java.security.KeyPair? = null
-    private var decoderName: String? = null
-    @Volatile private var decoderMime: String? = null
-    private var appliedAudio = false
     private var manualAudio: TvAudioPreference? = null
     private var seekPreview: Long? = null
     private var hud = false
@@ -89,17 +82,29 @@ class TvReceiverActivity : Activity() {
     private var railIndex = 0
     private var infoVisible = false
     private var returnMenu = -1
+    private var engineMode = TvEnginePreference.AUTO
+    private var mpvPreset = TvMpvPreset.AUTO
+    private var switchingEngine = false
+    private var engineSwitchJob: Job? = null
+    private var previousEngineForFallback: TvEngineType? = null
+    private var firstFrameRendered = false
+    private var failedOnExo = false
+    private var failedOnMpv = false
+    private var needsCustomFont = false
     private val noto by lazy { runCatching { Typeface.createFromAsset(assets, "fonts/NotoSansArabic.ttf") }.getOrDefault(Typeface.SANS_SERIF) }
     private val notoBold by lazy {
-        if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(noto, 700, false)
-        else Typeface.create(noto, Typeface.BOLD)
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(noto, 700, false) else Typeface.create(noto, Typeface.BOLD)
+    }
+    private val cairo by lazy { runCatching { Typeface.createFromAsset(assets, "fonts/Cairo.ttf") }.getOrDefault(noto) }
+    private val cairoBold by lazy {
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(cairo, 700, false) else Typeface.create(cairo, Typeface.BOLD)
     }
     private var waitingForPlay = false
     private var reconnectHoldJob: Job? = null
     private var holdingReconnect = false
     private var heldPosMs = 0L
     private var stoppedBySender = false
-    private var device = "Nuvio • ${android.os.Build.MODEL.take(30)}"
+    private var device = "Nuvio • ${Build.MODEL.take(30)}"
 
     private fun showLobby(notice: String = "") {
         panel.lobby(
@@ -111,6 +116,18 @@ class TvReceiverActivity : Activity() {
         )
     }
 
+    private fun loadSavedCustomFont() {
+        val hash = prefs.getString("customFontHash", null)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return
+        val name = prefs.getString("customFontName", "").orEmpty()
+        val file = File(savedFontsDir, "$hash.ttf")
+        if (!file.isFile) return
+        val face = runCatching {
+            if (Build.VERSION.SDK_INT >= 26) Typeface.Builder(file).build() else Typeface.createFromFile(file)
+        }.getOrNull() ?: return
+        customFont = face
+        customName = name
+    }
+
     @Suppress("DEPRECATION")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -118,18 +135,30 @@ class TvReceiverActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         root.setBackgroundColor(Color.BLACK)
-        root.addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        root.addView(videoHost, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         caption.gravity = Gravity.CENTER
         caption.visibility = View.INVISIBLE
         caption.setPadding(24, 8, 24, 8)
         root.addView(caption, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        look = TvLook(prefs.getInt("size", 46), prefs.getInt("bottom", 9),
-            prefs.getInt("light", 65), prefs.getInt("font", 0),
-            prefs.getInt("outline", 2), prefs.getInt("box", 0), prefs.getInt("shadow", 1))
+        loadSavedCustomFont()
+        look = TvLook(
+            size = prefs.getInt("size", 46),
+            bottom = prefs.getInt("bottom", 9),
+            light = prefs.getInt("light", 65),
+            font = prefs.getInt("font", 0).coerceIn(0, 7).let { if (it == 3 && customFont == null) 0 else it },
+            outline = prefs.getInt("outline", 2),
+            box = prefs.getInt("box", 0),
+            shadow = prefs.getInt("shadow", 1),
+        )
         tone = prefs.getInt("tone", 0).coerceIn(0, 2)
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> style(); fit() }
+        engineMode = TvEnginePreference.fromMode(prefs.getInt("engineMode", 0))
+        mpvPreset = TvMpvPreset.fromCode(prefs.getInt("mpvPreset", 0))
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            style()
+            (engine as? TvExoEngine)?.fitSurface()
+        }
     }
 
     private fun show(message: String, permanent: Boolean = false) {
@@ -155,7 +184,7 @@ class TvReceiverActivity : Activity() {
 
     private fun transport() {
         if (confirmEnd || picker != null || menu >= 0 || infoVisible || waitingForPlay) return
-        val exo = player ?: return
+        val active = engine ?: return
         val title = queue?.episodes?.getOrNull(episode)?.title ?: return
         hide?.cancel()
         hud = true
@@ -164,15 +193,24 @@ class TvReceiverActivity : Activity() {
             while (isActive && hud) {
                 val state = when {
                     seekPreview != null -> tr("اختيار الموضع", "Seek")
-                    exo.playerError != null -> tr("تعذّر التشغيل", "Playback error")
-                    exo.playbackState == Player.STATE_BUFFERING -> tr("جارٍ التحميل", "Buffering")
-                    exo.isPlaying -> tr("قيد التشغيل", "Playing")
+                    active.errorCodeName != null -> tr("تعذّر التشغيل", "Playback error")
+                    active.isBuffering -> tr("جارٍ التحميل", "Buffering")
+                    active.isPlaying -> tr("قيد التشغيل", "Playing")
                     else -> tr("متوقف مؤقتًا", "Paused")
                 }
-                panel.playback(title, state, exo.currentPosition, exo.duration,
-                    !exo.playWhenReady, seekPreview, if (rail) railIndex else -1, (queue?.episodes?.size ?: 0) > 1, exo.bufferedPosition)
+                panel.playback(
+                    title,
+                    state,
+                    active.currentPositionMs,
+                    active.durationMs,
+                    !active.playWhenReady,
+                    seekPreview,
+                    if (rail) railIndex else -1,
+                    (queue?.episodes?.size ?: 0) > 1,
+                    active.currentPositionMs + active.bufferedDurationMs,
+                )
                 delay(1000)
-                if (++elapsed >= 4 && exo.isPlaying && !rail && seekPreview == null) break
+                if (++elapsed >= 4 && active.isPlaying && !rail && seekPreview == null) break
                 if (elapsed >= 15 && !rail && seekPreview == null) break
             }
             hud = false
@@ -193,7 +231,7 @@ class TvReceiverActivity : Activity() {
         val target = seekPreview ?: return
         seekJob?.cancel()
         seekPreview = null
-        player?.seekTo(target)
+        engine?.seekTo(target)
         transport()
     }
 
@@ -240,7 +278,7 @@ class TvReceiverActivity : Activity() {
         if (cm != null) {
             val cb = object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) = scheduleReAdvertise()
-                override fun onLinkPropertiesChanged(network: android.net.Network, linkProperties: android.net.LinkProperties) = scheduleReAdvertise()
+                override fun onLinkPropertiesChanged(network: android.net.LinkProperties, linkProperties: android.net.LinkProperties) = scheduleReAdvertise()
                 override fun onLost(network: android.net.Network) {
                     runOnUiThread {
                         if (link == null && queue == null) {
@@ -270,7 +308,7 @@ class TvReceiverActivity : Activity() {
                     catch (failure: Exception) {
                         notice = when {
                             queue == null -> tr("لم يكتمل الاقتران. أعد المحاولة من جهاز الإرسال.", "Pairing interrupted. Retry from the sender.")
-                            player == null -> tr("تعذر بدء المشغل.", "Could not start player.")
+                            engine == null -> tr("تعذر بدء المشغل.", "Could not start player.")
                             else -> tr("انتهى الاتصال بجهاز الإرسال.", "Sender connection ended.")
                         }
                         android.util.Log.w("NuvioTV", "Session ended: ${failure.javaClass.simpleName}")
@@ -279,20 +317,23 @@ class TvReceiverActivity : Activity() {
                         runCatching { socket.close() }
                         if (link === socket) {
                             link = null
-                            val shouldHold = !stoppedBySender && player != null && queue != null && !waitingForPlay
+                            val shouldHold = !stoppedBySender && engine != null && queue != null && !waitingForPlay
                             if (shouldHold) {
+                                val wasFirstHold = !holdingReconnect
                                 holdingReconnect = true
-                                heldPosMs = player?.currentPosition ?: heldPosMs
-                                player?.pause()
-                                show(tr("انقطع الاتصال بجهاز الإرسال — بانتظار إعادة الاتصال… (رجوع للخروج)",
-                                    "Sender disconnected — waiting to reconnect… (Back to exit)"), true)
-                                reconnectHoldJob?.cancel()
-                                reconnectHoldJob = scope.launch {
-                                    delay(30_000L)
-                                    if (holdingReconnect && link == null) {
-                                        holdingReconnect = false
-                                        resetSession()
-                                        showLobby(notice)
+                                if (wasFirstHold) {
+                                    heldPosMs = engine?.currentPositionMs ?: heldPosMs
+                                    engine?.pause()
+                                    show(tr("انقطع الاتصال بجهاز الإرسال — بانتظار إعادة الاتصال… (رجوع للخروج)",
+                                        "Sender disconnected — waiting to reconnect… (Back to exit)"), true)
+                                    reconnectHoldJob?.cancel()
+                                    reconnectHoldJob = scope.launch {
+                                        delay(30_000L)
+                                        if (holdingReconnect && link == null) {
+                                            holdingReconnect = false
+                                            resetSession()
+                                            showLobby(notice)
+                                        }
                                     }
                                 }
                             } else {
@@ -340,7 +381,7 @@ class TvReceiverActivity : Activity() {
         }
         registration = callback
         nsd.registerService(NsdServiceInfo().also {
-            it.serviceName = "Nuvio • ${android.os.Build.MODEL.take(30)}"
+            it.serviceName = "Nuvio • ${Build.MODEL.take(30)}"
             it.serviceType = ReceiverServiceType
             it.setAttribute("controls", "2")
             it.setAttribute("queue4", "1")
@@ -350,6 +391,136 @@ class TvReceiverActivity : Activity() {
             if (keys != null) it.setAttribute("remember", "1")
             it.port = port
         }, NsdManager.PROTOCOL_DNS_SD, callback)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun displaySupportsDv(): Boolean = if (Build.VERSION.SDK_INT >= 24) {
+        windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes
+            ?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
+    } else false
+
+    private fun createEngine(type: TvEngineType): TvPlaybackEngine {
+        val callbacks = object : TvPlaybackCallbacks {
+            override fun onStateChanged() {
+                if (engine?.errorCodeName == null) retries = 0
+                updateCue()
+            }
+
+            override fun onTracksChanged() {
+                if (autoText && engine?.embeddedTextTracks().orEmpty().isNotEmpty()) restoreEmbedded()
+                if (picker == TvCommand.CAPTIONS) displayPicker()
+            }
+
+            override fun onVideoSizeChanged(width: Int, height: Int, pixelRatio: Float) = Unit
+
+            override fun onCueTextChanged(text: String) {
+                if (embedded) updateCue()
+            }
+
+            override fun onFirstFrameRendered() {
+                firstFrameRendered = true
+                switchingEngine = false
+                previousEngineForFallback = null
+            }
+
+            override fun onEnded() {
+                if (episode < (queue?.episodes?.lastIndex ?: 0)) play(episode + 1)
+                else show(tr("انتهى العرض · رجوع لإنهاء الجلسة", "Finished · Back to disconnect"), true)
+            }
+
+            override fun onError(codeName: String, recoverable: Boolean) {
+                val activeType = engine?.type ?: return
+                if (!firstFrameRendered) {
+                    val revert = previousEngineForFallback
+                    if (revert != null && revert != activeType) {
+                        previousEngineForFallback = null
+                        switchingEngine = false
+                        switchEngine(revert, showNotice = false)
+                        return
+                    }
+                    if (engineMode == TvEnginePreference.AUTO) {
+                        if (activeType == TvEngineType.EXO && !failedOnMpv) {
+                            failedOnExo = true
+                            switchEngine(TvEngineType.MPV, showNotice = true)
+                            return
+                        } else if (activeType == TvEngineType.MPV && !failedOnExo) {
+                            failedOnMpv = true
+                            switchEngine(TvEngineType.EXO, showNotice = true)
+                            return
+                        }
+                    }
+                }
+                if (recoverable && retries < 3 && activeType == TvEngineType.EXO) {
+                    retries++
+                    val url = queue?.episodes?.getOrNull(episode)?.let { item ->
+                        link?.inetAddress?.let { queue?.url(it, item.video) }
+                    }
+                    val pos = engine?.currentPositionMs ?: 0L
+                    if (url != null) {
+                        retry = scope.launch {
+                            delay(1500L * retries)
+                            engine?.prepare(url, pos, manualAudio ?: queue?.audio ?: TvAudioPreference(), true)
+                        }
+                        return
+                    }
+                }
+                switchingEngine = false
+                show(codeName + tr(" · اضغط موافق للمحاولة", " · Press OK to retry"), true)
+            }
+        }
+        return if (type == TvEngineType.MPV) {
+            TvMpvEngine(this, videoHost, windowManager, mpvPreset, callbacks, scope, arabic)
+        } else {
+            TvExoEngine(this, videoHost, client, windowManager, callbacks, arabic)
+        }
+    }
+
+    private fun switchEngine(targetType: TvEngineType, showNotice: Boolean = true) {
+        val list = queue ?: return
+        val peer = link?.inetAddress ?: return
+        val item = list.episodes.getOrNull(episode) ?: return
+        if (switchingEngine || engine?.type == targetType) return
+        val prevEngine = engine
+        val snap = TvPlaybackSnapshot(
+            episodeIndex = episode,
+            positionMs = prevEngine?.currentPositionMs ?: 0L,
+            isPlaying = prevEngine?.playWhenReady != false,
+            audioLanguage = prevEngine?.audioTracks()?.firstOrNull { it.selected }?.sound?.language,
+            audioLabel = prevEngine?.audioTracks()?.firstOrNull { it.selected }?.sound?.label,
+            subtitleTrack = selectedText,
+            subtitleDelayMs = offset,
+        )
+        previousEngineForFallback = prevEngine?.type
+        switchingEngine = true
+        firstFrameRendered = false
+        if (showNotice) {
+            show(tr(
+                "جارٍ التبديل إلى ${if (targetType == TvEngineType.MPV) "MPV" else "ExoPlayer"}…",
+                "Switching to ${if (targetType == TvEngineType.MPV) "MPV" else "ExoPlayer"}…",
+            ))
+        }
+        engineSwitchJob?.cancel()
+        engineSwitchJob = scope.launch {
+            prevEngine?.release()
+            engine = null
+            delay(80L)
+            if (!isActive || queue !== list) { switchingEngine = false; return@launch }
+            val next = createEngine(targetType)
+            engine = next
+            val audioPref = if (!snap.audioLanguage.isNullOrBlank() || !snap.audioLabel.isNullOrBlank()) {
+                TvAudioPreference(
+                    languages = listOfNotNull(snap.audioLanguage?.takeIf { it.isNotBlank() }),
+                    track = snap.audioLabel.orEmpty(),
+                    language = snap.audioLanguage.orEmpty(),
+                )
+            } else manualAudio ?: list.audio
+            next.prepare(list.url(peer, item.video), snap.positionMs, audioPref, snap.isPlaying)
+            selectText(snap.subtitleTrack)
+            offset = snap.subtitleDelayMs
+            next.setSubtitleDelayMs(offset)
+            switchingEngine = false
+            transport()
+        }
     }
 
     private suspend fun session(socket: Socket) {
@@ -412,63 +583,9 @@ class TvReceiverActivity : Activity() {
         queue = list
         panel.accent(list.accent)
         waitingForPlay = false
-        val renderers = object : DefaultRenderersFactory(this) {
-            override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory {
-                val delegate = super.getCodecAdapterFactory()
-                return MediaCodecAdapter.Factory { config ->
-                    val adapter = delegate.createAdapter(config)
-                    if (config.codecInfo.mimeType.startsWith("video/")) decoderMime = config.codecInfo.mimeType
-                    adapter
-                }
-            }
-        }.setEnableDecoderFallback(true)
-        player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client)))
-            .setAudioAttributes(AudioAttributes.DEFAULT, true)
-            .build().apply {
-                setVideoSurfaceView(surface)
-                addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
-                    override fun onVideoDecoderInitialized(
-                        eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                        decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long,
-                    ) {
-                        this@TvReceiverActivity.decoderName = decoderName
-                    }
-                })
-                addListener(object : Player.Listener {
-                    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                        updateCue()
-                    }
-                    override fun onTracksChanged(tracks: Tracks) {
-                        if (autoText && !tracks.isEmpty) restoreEmbedded()
-                        if (picker == TvCommand.CAPTIONS) displayPicker()
-                        if (appliedAudio || waitingForPlay || player == null) return
-                        val choices = audioChoices()
-                        if (choices.isEmpty()) return
-                        appliedAudio = true
-                        val pref = manualAudio ?: queue?.audio ?: return
-                        val index = pref.choose(choices.map { it.sound }) ?: return
-                        val selected = choices[index]
-                        if (!selected.group.isTrackSelected(selected.track)) selectAudio(index, false)
-                    }
-                    override fun onVideoSizeChanged(videoSize: VideoSize) = fit()
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) retries = 0
-                        if (playbackState == Player.STATE_ENDED) {
-                            if (episode < (queue?.episodes?.lastIndex ?: 0)) play(episode + 1)
-                            else show(tr("انتهى العرض · رجوع لإنهاء الجلسة", "Finished · Back to disconnect"), true)
-                        }
-                    }
-                    override fun onPlayerError(error: PlaybackException) {
-                        if (error.errorCode in 2000..2999 && retries < 3) {
-                            retries++
-                            retry = scope.launch { delay(1500L * retries); player?.prepare() }
-                        } else show(error.errorCodeName + tr(" · اضغط موافق للمحاولة", " · Press OK to retry"), true)
-                    }
-                })
-            }
+        needsCustomFont = false
         play(startEpisode, resumePositionMs.takeIf { it > 0L })
-        val timer = scope.launch { while (isActive) { updateCue(); delay(if (player?.isPlaying == true && captions) 32L else 100L) } }
+        val timer = scope.launch { while (isActive) { updateCue(); delay(if (engine?.isPlaying == true && captions) 32L else 100L) } }
         try {
             socket.soTimeout = 10000
             while (true) {
@@ -512,16 +629,79 @@ class TvReceiverActivity : Activity() {
                             }
                         } else play(action.index)
                     }
+                    TvCommand.SEEK_TO -> if (!waitingForPlay && !switchingEngine) {
+                        engine?.seekTo(action.value.coerceAtLeast(0L))
+                        transport()
+                    }
+                    TvCommand.SUBTITLE_TRACK -> if (uxPeer && action.episode == episode) {
+                        selectText(action.index)
+                        if (picker == TvCommand.CAPTIONS) displayPicker()
+                    }
+                    TvCommand.SMART_SYNC -> if (uxPeer && smartAvailable && action.episode == episode &&
+                        selectedText in externalNames().indices && captions && !embedded) {
+                        syncMode = action.index.coerceIn(0, 3)
+                        syncRequest = ++syncCounter
+                        show(tr("جارٍ ضبط التوقيت على جهاز الإرسال…", "Checking timing on sender…"))
+                    }
+                    TvCommand.SWITCH_ENGINE -> if (uxPeer) {
+                        engineMode = TvEnginePreference.fromMode(action.index)
+                        if (action.episode in 0..3) mpvPreset = TvMpvPreset.fromCode(action.episode)
+                        prefs.edit().putInt("engineMode", engineMode.mode).putInt("mpvPreset", mpvPreset.code).apply()
+                        val item = queue?.episodes?.getOrNull(episode)
+                        val desired = TvEngineSelector.selectEngine(
+                            TvMediaProfile(hasComplexAss = item?.subtitle?.endsWith(".ass", true) == true),
+                            TvDeviceCapabilities(supportsDolbyVision = displaySupportsDv()),
+                            engineMode,
+                        ) ?: TvEngineType.EXO
+                        if (engine?.type != desired) switchEngine(desired)
+                        else show(summary())
+                    }
+                    TvCommand.FONT_CHECK -> {
+                        require(modern)
+                        val (hash, fontLabel) = withContext(Dispatchers.IO) {
+                            input.readUTF().take(64) to input.readUTF().take(80).filterNot { it.isISOControl() }
+                        }
+                        val cachedFile = if (hash.matches(Regex("[a-f0-9]{64}"))) File(savedFontsDir, "$hash.ttf") else null
+                        val loadedFace = if (cachedFile?.isFile == true) {
+                            runCatching {
+                                if (Build.VERSION.SDK_INT >= 26) Typeface.Builder(cachedFile).build()
+                                else Typeface.createFromFile(cachedFile)
+                            }.getOrNull()
+                        } else null
+                        if (loadedFace != null) {
+                            customFont = loadedFace
+                            customName = fontLabel
+                            needsCustomFont = false
+                            prefs.edit().putString("customFontHash", hash).putString("customFontName", fontLabel).putInt("font", 3).apply()
+                            look = look.copy(font = 3)
+                            style()
+                        } else {
+                            needsCustomFont = true
+                        }
+                    }
+                    TvCommand.BUILTIN_FONT -> if (uxPeer) {
+                        val idx = action.index.coerceIn(0, 7)
+                        if (idx != 3 || customFont != null) {
+                            look = look.copy(font = idx)
+                            if (idx != 3) prefs.edit().putInt("font", idx).apply()
+                            style()
+                        }
+                    }
                     TvCommand.CUSTOM_FONT -> {
                         require(modern)
-                        val received = withContext(Dispatchers.IO) { receiveFont(input) }
+                        val received = withContext(Dispatchers.IO) { receiveAndPersistFont(input) }
                         if (received != null) {
                             customFont = received.first
                             customName = received.second
+                            needsCustomFont = false
                             look = look.copy(font = 3)
+                            prefs.edit().putInt("font", 3).apply()
                             style()
-                            show(summary())
-                        } else show(tr("تعذّر استخدام الخط", "Unsupported font"))
+                            show(tr("تم حفظ الخط: ", "Font saved: ") + customName)
+                        } else {
+                            needsCustomFont = false
+                            show(tr("تعذّر استخدام الخط", "Unsupported font"))
+                        }
                     }
                     else -> command(action.type)
                 }
@@ -530,6 +710,12 @@ class TvReceiverActivity : Activity() {
                 val textTrack = selectedText
                 val mode = syncMode
                 val smart = smartAvailable
+                val activeEngine = engine
+                val subNames = if (uxPeer) {
+                    externalNames() + embeddedChoices().mapIndexed { n, t ->
+                        tr("مدمجة", "Embedded") + " ${n + 1} · " + tvIsolate("${t.language} ${t.name}".trim())
+                    }
+                } else emptyList()
                 val uxState = if (uxPeer) TvSubtitleState(
                     sizePercent = (look.size * 100 + 23) / 46,
                     positionPercent = look.bottom,
@@ -541,11 +727,19 @@ class TvReceiverActivity : Activity() {
                     fontIndex = look.font,
                     toneIndex = tone,
                     captionsEnabled = captions,
+                    selectedSubtitleTrack = if (captions) selectedText else -1,
+                    engineCode = (activeEngine?.type ?: TvEngineType.EXO).code,
+                    engineMode = engineMode.mode,
+                    mpvPreset = mpvPreset.code,
+                    needsCustomFont = needsCustomFont,
+                    bufferedMs = activeEngine?.bufferedDurationMs ?: 0L,
+                    subtitleNames = subNames,
+                    mediaBadges = activeEngine?.telemetry()?.mediaBadges().orEmpty(),
                 ) else null
                 val status = summary()
                 val index = episode
-                val position = player?.currentPosition ?: 0
-                val duration = player?.duration ?: 0
+                val position = activeEngine?.currentPositionMs ?: 0L
+                val duration = activeEngine?.durationMs ?: 0L
                 withContext(Dispatchers.IO) {
                     output.writeUTF(status)
                     output.writeInt(index)
@@ -574,7 +768,13 @@ class TvReceiverActivity : Activity() {
         waitingForPlay = false
         retry?.cancel()
         subtitleJob?.cancel()
+        engineSwitchJob?.cancel()
         retries = 0
+        failedOnExo = false
+        failedOnMpv = false
+        previousEngineForFallback = null
+        switchingEngine = false
+        firstFrameRendered = false
         episode = index
         confirmEnd = false
         embedded = false
@@ -589,26 +789,27 @@ class TvReceiverActivity : Activity() {
         infoVisible = false
         seekPreview = null
         returnMenu = -1
-        appliedAudio = true
-        picker = null
-        menu = -1
         cues = TvCueTimeline(emptyList())
         offset = 0
         subtitleStatus = if (item.subtitle.isEmpty()) tr("بلا ملف ترجمة", "No subtitle file") else "…"
         caption.text = ""
         caption.visibility = View.INVISIBLE
-        player?.apply {
-            trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                .setPreferredAudioLanguages(*(manualAudio ?: list.audio).languages.toTypedArray())
-                .build()
-            setMediaItem(MediaItem.fromUri(list.url(peer, item.video)), (startPositionMs ?: item.resume).coerceAtLeast(0L))
-            appliedAudio = false
-            prepare()
-            playWhenReady = true
+
+        val desiredType = TvEngineSelector.selectEngine(
+            TvMediaProfile(hasComplexAss = item.subtitle.endsWith(".ass", true)),
+            TvDeviceCapabilities(supportsDolbyVision = displaySupportsDv()),
+            engineMode,
+        ) ?: TvEngineType.EXO
+
+        val active = if (engine?.type == desiredType && engine != null) {
+            engine!!
+        } else {
+            engine?.release()
+            createEngine(desiredType).also { engine = it }
         }
+
+        val startPos = (startPositionMs ?: item.resume).coerceAtLeast(0L)
+        active.prepare(list.url(peer, item.video), startPos, manualAudio ?: list.audio, true)
         transport()
         val tracks = item.tracks
         autoText = tracks != null && (tracks.embeddedLanguage.isNotBlank() || tracks.embeddedName.isNotBlank())
@@ -616,20 +817,7 @@ class TvReceiverActivity : Activity() {
         else selectText(tracks?.selected ?: if (item.subtitle.isNotEmpty()) 0 else -1)
     }
 
-    private data class Embedded(val group: Tracks.Group, val index: Int, val name: String, val lang: String)
-
-    private fun embeddedChoices(): List<Embedded> = buildList {
-        for (group in player?.currentTracks?.groups ?: return@buildList) {
-            if (group.type != C.TRACK_TYPE_TEXT) continue
-            for (i in 0 until group.length) {
-                if (!group.isTrackSupported(i)) continue
-                val format = group.getTrackFormat(i)
-                if (format.sampleMimeType in listOf("application/pgs", "application/dvbsubs", "application/vobsub")) continue
-                add(Embedded(group, i, format.label.orEmpty(), format.language.orEmpty()))
-                if (size >= 64) return@buildList
-            }
-        }
-    }
+    private fun embeddedChoices(): List<TvEmbeddedTextOption> = engine?.embeddedTextTracks().orEmpty()
 
     private fun externalNames(): List<String> {
         val item = queue?.episodes?.getOrNull(episode) ?: return emptyList()
@@ -640,7 +828,7 @@ class TvReceiverActivity : Activity() {
         val tracks = queue?.episodes?.getOrNull(episode)?.tracks ?: return
         val rows = embeddedChoices()
         if (rows.isEmpty()) return
-        val sameLanguage = rows.indices.filter { languageMatchesPreference(rows[it].lang, tracks.embeddedLanguage) }
+        val sameLanguage = rows.indices.filter { languageMatchesPreference(rows[it].language, tracks.embeddedLanguage) }
         val exact = rows.indices.firstOrNull { tracks.embeddedName.isNotBlank() && rows[it].name == tracks.embeddedName &&
             (tracks.embeddedLanguage.isBlank() || it in sameLanguage) }
         val idx = exact ?: sameLanguage.firstOrNull() ?: return
@@ -651,7 +839,7 @@ class TvReceiverActivity : Activity() {
         val list = queue ?: return
         val item = list.episodes.getOrNull(episode) ?: return
         val peer = link?.inetAddress ?: return
-        val exo = player ?: return
+        val active = engine ?: return
         val files = externalNames()
         val track = if (index >= files.size) embeddedChoices().getOrNull(index - files.size) ?: return else null
         autoText = false
@@ -665,10 +853,8 @@ class TvReceiverActivity : Activity() {
         cues = TvCueTimeline(emptyList())
         caption.text = ""
         caption.visibility = View.INVISIBLE
-        val parameters = exo.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !embedded)
-        if (track != null) parameters.setOverrideForType(TrackSelectionOverride(track.group.mediaTrackGroup, listOf(track.index)))
-        exo.trackSelectionParameters = parameters.build()
+        active.selectEmbeddedText(track)
+        if (track != null) active.setSubtitleDelayMs(offset)
         if (embedded || !captions) {
             subtitleStatus = if (embedded) tr("مدمجة", "Embedded") else tr("متوقفة", "Off")
             return
@@ -713,16 +899,6 @@ class TvReceiverActivity : Activity() {
         displayPicker()
     }
 
-    private fun fit() {
-        val video = player?.videoSize ?: return
-        if (video.height <= 0 || video.width <= 0 || root.width == 0 || root.height == 0) return
-        val aspect = video.width * video.pixelWidthHeightRatio / video.height
-        val width = minOf(root.width, (root.height * aspect).toInt())
-        val height = (width / aspect).toInt()
-        if (surface.layoutParams.width != width || surface.layoutParams.height != height)
-            surface.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
-    }
-
     private fun style() {
         if (root.height <= 0) return
         val factor = look.light.coerceIn(10, 100) / 100f
@@ -739,6 +915,8 @@ class TvReceiverActivity : Activity() {
             3 -> customFont ?: Typeface.DEFAULT
             4 -> noto
             5 -> notoBold
+            6 -> cairo
+            7 -> cairoBold
             else -> Typeface.SANS_SERIF
         }
         val scale = root.height / 1080f
@@ -755,10 +933,10 @@ class TvReceiverActivity : Activity() {
         if (waitingForPlay) return
         if ((caption.layoutParams as FrameLayout.LayoutParams).bottomMargin !=
             root.height * maxOf(look.bottom, if (hud) 36 else 0) / 100) style()
-        val time = player?.currentPosition ?: return
+        val active = engine ?: return
         val value = if (!captions) "" else if (embedded) {
-            player?.currentCues?.cues.orEmpty().mapNotNull { it.text?.toString() }.joinToString("\n")
-        } else cues.atPlayback(time, offset).ifEmpty {
+            active.currentCueText()
+        } else cues.atPlayback(active.currentPositionMs, offset).ifEmpty {
             if (menu >= 0) tr("مثال للترجمة العربية\nعلى شاشة التلفزيون", "Arabic subtitle preview\nSecond line on TV") else ""
         }
         if (caption.text.toString() != value) {
@@ -768,73 +946,58 @@ class TvReceiverActivity : Activity() {
         }
     }
 
-    private fun receiveFont(input: DataInputStream): Pair<Typeface, String>? {
+    private fun receiveAndPersistFont(input: DataInputStream): Pair<Typeface, String>? {
         val name = input.readUTF().take(80).filterNot { it.isISOControl() }
         val size = input.readInt()
         require(size in 12..MaxSubtitleFontBytes)
         val bytes = ByteArray(size).also { input.readFully(it) }
         if (!isSupportedSubtitleFont("font.ttf", bytes)) return null
         return runCatching {
-            val file = File.createTempFile("tv-font-", ".ttf", cacheDir)
-            try {
-                file.writeBytes(bytes)
-                val face = if (android.os.Build.VERSION.SDK_INT >= 26) Typeface.Builder(file).build() else Typeface.createFromFile(file)
-                face?.let { it to name }
-            } finally { file.delete() }
+            if (!savedFontsDir.isDirectory) savedFontsDir.mkdirs()
+            val hash = tvFontFingerprint(bytes)
+            val target = File(savedFontsDir, "$hash.ttf")
+            val tmp = File(savedFontsDir, "$hash.ttf.tmp")
+            tmp.writeBytes(bytes)
+            check(tmp.renameTo(target))
+            // Keep at most 5 saved custom fonts on TV storage
+            savedFontsDir.listFiles { f -> f.isFile && f.extension == "ttf" }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(5)
+                ?.forEach { it.delete() }
+            val face = if (Build.VERSION.SDK_INT >= 26) Typeface.Builder(target).build() else Typeface.createFromFile(target)
+            prefs.edit().putString("customFontHash", hash).putString("customFontName", name).apply()
+            face?.let { it to name }
         }.getOrNull()
     }
 
-    private data class AudioChoice(val group: Tracks.Group, val track: Int, val name: String, val sound: TvSound)
-
-    private fun audioChoices(): List<AudioChoice> = buildList {
-        val groups = player?.currentTracks?.groups ?: return@buildList
-        for (group in groups) {
-            if (group.type != C.TRACK_TYPE_AUDIO) continue
-            for (i in 0 until group.length) {
-                if (!group.isTrackSupported(i)) continue
-                val format = group.getTrackFormat(i)
-                val language = normalizeLanguageCode(format.language).orEmpty()
-                val flags = format.roleFlags
-                val alternate = flags and (C.ROLE_FLAG_COMMENTARY or C.ROLE_FLAG_DESCRIBES_VIDEO) != 0
-                val sound = TvSound(language, format.label.orEmpty(),
-                    flags and C.ROLE_FLAG_MAIN != 0 || format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0, alternate, flags and C.ROLE_FLAG_DUB != 0)
-                val locale = java.util.Locale.forLanguageTag(language)
-                val name = locale.getDisplayLanguage(resources.configuration.locales[0])
-                    .takeUnless { language.isBlank() || language == "und" || it.isBlank() } ?: tr("مسار", "Track") + " ${size + 1}"
-                val formatName = format.sampleMimeType?.removePrefix("audio/")?.uppercase()?.removePrefix("VND.")
-                val label = listOfNotNull(name, formatName, format.channelCount.takeIf { it > 0 }?.let { "${it} ch" },
-                    format.label?.substringBefore(" / ")?.trim()?.take(38)?.takeIf { it.isNotBlank() && !name.equals(it, true) })
-                    .distinct().joinToString("  ·  ") { tvIsolate(it) }
-                val mark = if (group.isTrackSelected(i)) "✓  " else ""
-                add(AudioChoice(group, i, "$mark$label".take(150), sound))
-                if (size == TvAudioLimit) return@buildList
-            }
-        }
-    }
+    private fun audioChoices(): List<TvAudioOption> = engine?.audioTracks().orEmpty()
 
     private fun selectAudio(index: Int, manual: Boolean = true) {
-        val exo = player ?: return
         val selected = audioChoices().getOrNull(index) ?: return
-        appliedAudio = true
         if (manual) {
             val sound = selected.sound
-            manualAudio = TvAudioPreference(listOf(sound.language).filter { it.isNotBlank() }, false,
-                sound.label.take(160), sound.language.take(32))
+            manualAudio = TvAudioPreference(
+                listOf(sound.language).filter { it.isNotBlank() },
+                false,
+                sound.label.take(160),
+                sound.language.take(32),
+            )
         }
-        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-            .setOverrideForType(TrackSelectionOverride(selected.group.mediaTrackGroup, listOf(selected.track))).build()
+        engine?.selectAudio(index)
     }
 
     private fun labels() = when (picker) {
         TvCommand.AUDIO -> audioChoices().map { it.name }
         TvCommand.CAPTIONS -> run {
             val names = externalNames() + embeddedChoices().mapIndexed { n, t ->
-                tr("مدمجة", "Embedded") + " ${n + 1} · " + tvIsolate("${t.lang} ${t.name}".trim())
+                tr("مدمجة", "Embedded") + " ${n + 1} · " + tvIsolate("${t.language} ${t.name}".trim())
             }
             val sync = if (smartAvailable) listOf(
                 if (syncRequest > 0) tr("إلغاء المزامنة…", "Cancel sync…") else tr("مزامنة ذكية", "Smart sync"),
-                tr("مزامنة مع الصوت", "Sync with audio"), tr("مزامنة مع ترجمة أخرى", "Sync with subtitles"),
-                tr("استعادة توقيت الأصل", "Restore original timing")) else emptyList()
+                tr("مزامنة مع الصوت", "Sync with audio"),
+                tr("مزامنة مع ترجمة أخرى", "Sync with subtitles"),
+                tr("استعادة توقيت الأصل", "Restore original timing"),
+            ) else emptyList()
             listOf(tr("إعدادات الترجمة", "Subtitle settings"), tr("إيقاف", "Off")) + sync + names
         }.mapIndexed { i, name -> if (i == (if (captions) selectedText + firstTrack else 1)) "✓  $name" else name }
         else -> queue?.episodes.orEmpty().mapIndexed { i, item -> if (i == episode) "✓  " + item.title else item.title }
@@ -849,86 +1012,48 @@ class TvReceiverActivity : Activity() {
         }
         choice = choice.coerceIn(rows.indices)
         hide?.cancel()
-        val heading = if (picker == TvCommand.CAPTIONS) tr("الترجمة", "Subtitles") else if (picker == TvCommand.AUDIO) tr("الصوت", "Audio") else tr("الحلقات", "Episodes")
+        val heading = when (picker) {
+            TvCommand.CAPTIONS -> tr("الترجمة", "Subtitles")
+            TvCommand.AUDIO -> tr("الصوت", "Audio")
+            else -> tr("الحلقات", "Episodes")
+        }
         panel.choices(heading, rows, choice)
     }
 
     private fun summary(): String {
-        val exo = player ?: return ""
+        val active = engine ?: return ""
         if (waitingForPlay) return "OK " + tr("لبدء العرض", "to start")
-        val video = exo.videoFormat
-        val audio = exo.audioFormat
-        val range = when {
-            video?.sampleMimeType == "video/dolby-vision" || tvDolbyVision(video?.codecs) -> "Dolby Vision"
-            video?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR PQ"
-            video?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"
-            else -> video?.sampleMimeType.orEmpty()
-        }
-        val state = if (exo.playerError != null) exo.playerError?.errorCodeName else if (exo.isPlaying) "▶" else "Ⅱ"
-        val path = when (decoderMime) {
-            MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
-            MimeTypes.VIDEO_H265 -> "HEVC"
-            else -> decoderMime?.removePrefix("video/").orEmpty()
-        }
-        val source = tvIsolate("${video?.height ?: 0}p $range")
-        val audioName = tvIsolate(listOfNotNull(audio?.language, audio?.sampleMimeType?.removePrefix("audio/")).joinToString(" "))
+        val t = active.telemetry()
+        val state = if (active.errorCodeName != null) active.errorCodeName else if (active.isPlaying) "▶" else "Ⅱ"
+        val source = tvIsolate("${t.height}p ${t.colorSource}")
+        val audioName = tvIsolate(listOfNotNull(t.audioLanguage.takeIf { it.isNotBlank() }, t.audioCodec.takeIf { it.isNotBlank() }).joinToString(" "))
         val sizeText = tvIsolate("${(look.size * 100 + 23) / 46}%")
         val boxText = tvIsolate("${look.box * 25}%")
         val effect = tr("الحدود", "Outline") + "  " + tvIsolate(outlineName()) + "   •   " +
             tr("الخلفية", "Box") + "  " + boxText + "   •   " + shadowName()
-        return ("$state  " + tvIsolate(tvTime(exo.currentPosition)) + "   ·   $subtitleStatus\n" +
-            tr("المصدر", "Source") + "  $source   ·   " + tr("المفكّك", "Decoder") + "  " + tvIsolate(path) + "   ·   $audioName\n" +
+        return ("$state  " + tvIsolate(tvTime(active.currentPositionMs)) + "   ·   $subtitleStatus\n" +
+            tr("المصدر", "Source") + "  $source   ·   " + tr("المفكّك", "Decoder") + "  " + tvIsolate(t.outputPath) + "   ·   $audioName\n" +
             tvIsolate(fontName()) + "   " + sizeText + "   " + tvIsolate("↑${look.bottom}%") + "   " +
             tvIsolate("☀ ${look.light}%") + "   " + tvIsolate("${offset}ms") + "\n" + effect).take(400)
     }
 
-    @Suppress("DEPRECATION")
     private fun technicalInfo() {
-        val exo = player ?: return
-        val format = exo.videoFormat
-        val dv = format?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION || tvDolbyVision(format?.codecs)
-        val displayDv = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes
-            ?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
-        val fps = format?.frameRate?.takeIf { it > 0 }?.let { " · ${String.format(java.util.Locale.US, "%.3f", it).trimEnd('0').trimEnd('.')} fps" }.orEmpty()
-        val mbps = format?.bitrate?.takeIf { it > 0 }?.let { " · ${String.format(java.util.Locale.US, "%.1f Mbps", it / 1_000_000.0)}" }.orEmpty()
-        val dvProfile = tvDolbyVisionProfile(format?.codecs)
-        val bitDepth = format?.colorInfo?.lumaBitdepth?.takeIf { it > 0 }?.let { " · ${it}-bit" }.orEmpty()
-        val sourceColor = dvProfile ?: when (format?.colorInfo?.colorTransfer) {
-            C.COLOR_TRANSFER_ST2084 -> "HDR10 (PQ)"
-            C.COLOR_TRANSFER_HLG -> "HLG"
-            else -> format?.sampleMimeType?.removePrefix("video/")?.uppercase().orEmpty().ifBlank { "SDR" }
-        }
-        val codecTag = format?.codecs?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-        val capability = if (displayDv) tr("معلن", "Reported") else tr("غير معلن", "Not reported")
-        val path = when (decoderMime) {
-            MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
-            MimeTypes.VIDEO_H265 -> when {
-                dv -> "HDR10 / HEVC (${tr("طبقة الأساس", "Base layer")})"
-                format?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10 (HEVC)"
-                else -> "HEVC"
-            }
-            else -> decoderMime?.removePrefix("video/")?.uppercase() ?: "—"
-        }
-        val audioFmt = exo.audioFormat
-        val audioCodec = when (audioFmt?.sampleMimeType) {
-            MimeTypes.AUDIO_TRUEHD -> "TrueHD"
-            MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3 Atmos"
-            MimeTypes.AUDIO_E_AC3 -> "E-AC3"
-            MimeTypes.AUDIO_AC3 -> "AC3"
-            MimeTypes.AUDIO_DTS_HD -> "DTS-HD"
-            MimeTypes.AUDIO_DTS -> "DTS"
-            MimeTypes.AUDIO_AAC -> "AAC"
-            else -> audioFmt?.sampleMimeType?.removePrefix("audio/")?.uppercase()
-        }
-        val audioCh = when (val ch = audioFmt?.channelCount ?: -1) {
+        val active = engine ?: return
+        val t = active.telemetry()
+        val fps = t.formatFps().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+        val mbps = t.formatMbps().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+        val bitDepth = t.bitDepth.takeIf { it > 0 }?.let { " · ${it}-bit" }.orEmpty()
+        val codecTag = t.codecs.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        val capability = if (t.displayDolbyVision) tr("معلن", "Reported") else tr("غير معلن", "Not reported")
+        val audioCh = when (t.audioChannels) {
             8 -> "7.1"
             6 -> "5.1"
             2 -> "2.0"
-            else -> if (ch > 0) "${ch} ch" else null
+            else -> if (t.audioChannels > 0) "${t.audioChannels} ch" else null
         }
         val audioText = listOfNotNull(
-            audioFmt?.language?.takeIf { it.isNotBlank() && it != "und" },
-            audioCodec,
+            t.audioLanguage.takeIf { it.isNotBlank() },
+            t.audioCodec.takeIf { it.isNotBlank() },
             audioCh,
         ).joinToString(" · ").ifBlank { "—" }
         hide?.cancel()
@@ -936,34 +1061,49 @@ class TvReceiverActivity : Activity() {
         railIndex = 3
         hud = false
         panel.details(listOf(
-            tr("المصدر", "Source") to "${format?.width ?: 0} × ${format?.height ?: 0}$fps$mbps",
-            tr("اللون والترميز", "Color & Codec") to "$sourceColor$bitDepth$codecTag",
-            tr("التشغيل الفعلي", "Output") to (decoderName?.let { "$path · $it" } ?: path),
+            tr("المصدر", "Source") to "${t.width} × ${t.height}$fps$mbps",
+            tr("اللون والترميز", "Color & Codec") to "${t.colorSource}$bitDepth$codecTag",
+            tr("التشغيل الفعلي", "Output") to (t.decoderName.takeIf { it.isNotBlank() }?.let { "${t.outputPath} · $it" } ?: t.outputPath),
             "Dolby Vision" to (tr("دعم الشاشة", "Display support") + " · " + capability),
             tr("الصوت", "Audio") to audioText,
             tr("البث", "Streaming") to tr("بث مباشر أصلي · لا إعادة ترميز", "Direct Play · No transcoding"),
-            tr("التخزين المؤقت", "Buffered") to tvTime(exo.totalBufferedDuration)
+            tr("التخزين المؤقت", "Buffered") to tvTime(t.bufferedMs),
         ))
     }
 
-    private fun fontName() = listOf("Sans", "Serif", "Bold", customName, "Noto Arabic", "Noto Bold")[look.font]
+    private fun fontName() = listOf("Sans", "Serif", "Bold", customName.ifBlank { tr("مخصص", "Custom") }, "Noto Arabic", "Noto Bold", "Cairo", "Cairo Bold")[look.font.coerceIn(0, 7)]
     private fun toneName() = (if (arabic) listOf("أبيض", "أبيض دافئ", "أصفر سينمائي")
         else listOf("White", "Warm white", "Cinema yellow"))[tone.coerceIn(0, 2)]
+    private fun engineModeLabel() = when (engineMode) {
+        TvEnginePreference.AUTO -> tr("تلقائي", "Auto") + " (${if (engine?.type == TvEngineType.MPV) "MPV" else "Exo"})"
+        TvEnginePreference.EXO -> "ExoPlayer"
+        TvEnginePreference.MPV -> "MPV"
+    }
     private val options = listOf(
-        TvCommand.SMALLER to TvCommand.BIGGER, TvCommand.LOWER to TvCommand.HIGHER,
-        TvCommand.DIMMER to TvCommand.LIGHTER, TvCommand.TONE to TvCommand.TONE,
-        TvCommand.FONT to TvCommand.FONT, TvCommand.EARLIER to TvCommand.LATER,
-        TvCommand.CAPTIONS to TvCommand.CAPTIONS, TvCommand.THINNER to TvCommand.THICKER,
-        TvCommand.BOX to TvCommand.BOX, TvCommand.SHADOW to TvCommand.SHADOW,
+        TvCommand.SMALLER to TvCommand.BIGGER,
+        TvCommand.LOWER to TvCommand.HIGHER,
+        TvCommand.DIMMER to TvCommand.LIGHTER,
+        TvCommand.TONE to TvCommand.TONE,
+        TvCommand.FONT to TvCommand.FONT,
+        TvCommand.EARLIER to TvCommand.LATER,
+        TvCommand.CAPTIONS to TvCommand.CAPTIONS,
+        TvCommand.THINNER to TvCommand.THICKER,
+        TvCommand.BOX to TvCommand.BOX,
+        TvCommand.SHADOW to TvCommand.SHADOW,
+        TvCommand.SWITCH_ENGINE to TvCommand.SWITCH_ENGINE,
         TvCommand.RESET to TvCommand.RESET,
     )
     private fun outlineName() = (if (arabic) listOf("0 · بلا حدود", "1 · رفيعة جدًا", "2 · رفيعة", "3 · متوسطة", "4 · سميكة", "5 · عريضة", "6 · عريضة جدًا")
         else listOf("0 · Off", "1 · Hairline", "2 · Thin", "3 · Medium", "4 · Thick", "5 · Wide", "6 · Extra wide"))[look.outline]
     private fun shadowName() = (if (arabic) listOf("0 · بلا ظل", "1 · خفيف", "2 · متوسط", "3 · قوي")
         else listOf("0 · Off", "1 · Soft", "2 · Medium", "3 · Strong"))[look.shadow]
+
     private fun displayMenu() {
-        val names = if (arabic) listOf("الحجم", "الارتفاع", "السطوع", "لون النص", "الخط", "التوقيت", "إظهار الترجمة", "الحدود", "الخلفية", "الظل", "إعادة ضبط")
-            else listOf("Size", "Position", "Brightness", "Text color", "Font", "Delay", "Show captions", "Outline", "Background", "Shadow", "Reset")
+        val names = if (arabic) {
+            listOf("الحجم", "الارتفاع", "السطوع", "لون النص", "الخط", "التوقيت", "إظهار الترجمة", "الحدود", "الخلفية", "الظل", "محرك التشغيل", "إعادة ضبط")
+        } else {
+            listOf("Size", "Position", "Brightness", "Text color", "Font", "Delay", "Show captions", "Outline", "Background", "Shadow", "Playback engine", "Reset")
+        }
         val delayText = if (embedded) "—" else tvIsolate("${offset / 1000.0} ") + tr("ث", "s")
         val values = listOf(
             tvIsolate("${(look.size * 100 + 23) / 46}%"),
@@ -976,6 +1116,7 @@ class TvReceiverActivity : Activity() {
             tvIsolate(outlineName()),
             if (look.box == 0) tr("شفافة", "Clear") else tvIsolate("${look.box * 25}%"),
             tvIsolate(shadowName()),
+            engineModeLabel(),
             "OK",
         )
         hide?.cancel()
@@ -984,7 +1125,7 @@ class TvReceiverActivity : Activity() {
 
     private fun command(cmd: TvCommand) {
         if (confirmEnd) { confirmEnd = false; closeTransport() }
-        val exo = player ?: return
+        val active = engine ?: return
         if (waitingForPlay) {
             if (cmd == TvCommand.TOGGLE) play(episode)
             return
@@ -999,23 +1140,31 @@ class TvReceiverActivity : Activity() {
                 rail = false
                 railIndex = if (cmd == TvCommand.AUDIO) 2 else 4
                 picker = cmd
-                choice = if (cmd == TvCommand.EPISODE) episode else audioChoices().indexOfFirst { it.group.isTrackSelected(it.track) }
+                choice = if (cmd == TvCommand.EPISODE) episode else audioChoices().indexOfFirst { it.selected }
                 displayPicker()
                 return
             }
             TvCommand.TOGGLE -> when {
-                exo.playerError != null -> exo.prepare()
-                exo.playbackState == Player.STATE_ENDED -> { exo.seekTo(0); exo.play() }
-                exo.isPlaying || exo.playWhenReady -> exo.pause()
-                else -> exo.play()
+                active.errorCodeName != null -> play(episode, active.currentPositionMs)
+                active.isPlaying || active.playWhenReady -> active.pause()
+                else -> active.play()
             }
-            TvCommand.BACKWARD -> exo.seekTo(maxOf(exo.currentPosition - 10000, 0))
-            TvCommand.FORWARD -> exo.seekTo(exo.currentPosition + 10000)
+            TvCommand.BACKWARD -> active.seekTo(maxOf(active.currentPositionMs - 10000L, 0L))
+            TvCommand.FORWARD -> active.seekTo(active.currentPositionMs + 10000L)
             TvCommand.NEXT -> play(episode + 1)
             TvCommand.PREVIOUS -> play(episode - 1)
-            TvCommand.CAPTIONS -> if (selectedText >= 0) captions = !captions else if (externalNames().isNotEmpty()) selectText(0) else { openText(); return }
-            TvCommand.LATER -> if (!embedded) offset = minOf(offset + 100, 60000)
-            TvCommand.EARLIER -> if (!embedded) offset = maxOf(offset - 100, -60000)
+            TvCommand.CAPTIONS -> if (selectedText >= 0) {
+                captions = !captions
+                if (!captions) active.selectEmbeddedText(null)
+            } else if (externalNames().isNotEmpty()) selectText(0) else { openText(); return }
+            TvCommand.LATER -> {
+                offset = minOf(offset + 100, 60000)
+                if (embedded) active.setSubtitleDelayMs(offset)
+            }
+            TvCommand.EARLIER -> {
+                offset = maxOf(offset - 100, -60000)
+                if (embedded) active.setSubtitleDelayMs(offset)
+            }
             TvCommand.RETRY -> play(episode)
             TvCommand.INFO -> { technicalInfo(); return }
             TvCommand.TONE -> {
@@ -1023,13 +1172,27 @@ class TvReceiverActivity : Activity() {
                 prefs.edit().putInt("tone", tone).apply()
                 style()
             }
-            else -> {
-                if (cmd == TvCommand.RESET) { offset = 0; captions = selectedText >= 0; tone = 0 }
-                look = if (cmd == TvCommand.FONT) {
-                    val fonts = if (customFont == null) listOf(0, 2, 4, 5, 1) else listOf(0, 2, 4, 5, 1, 3)
-                    look.copy(font = fonts[(fonts.indexOf(look.font) + 1) % fonts.size])
+            TvCommand.SWITCH_ENGINE -> {
+                engineMode = TvEnginePreference.fromMode((engineMode.mode + 1) % 3)
+                prefs.edit().putInt("engineMode", engineMode.mode).apply()
+                val item = queue?.episodes?.getOrNull(episode)
+                val desired = TvEngineSelector.selectEngine(
+                    TvMediaProfile(hasComplexAss = item?.subtitle?.endsWith(".ass", true) == true),
+                    TvDeviceCapabilities(supportsDolbyVision = displaySupportsDv()),
+                    engineMode,
+                ) ?: TvEngineType.EXO
+                if (engine?.type != desired) {
+                    menu = -1
+                    switchEngine(desired)
+                    return
                 }
-                    else look.change(cmd)
+            }
+            else -> {
+                if (cmd == TvCommand.RESET) { offset = 0; captions = selectedText >= 0; tone = 0; active.setSubtitleDelayMs(0) }
+                look = if (cmd == TvCommand.FONT) {
+                    val fonts = if (customFont == null) listOf(0, 2, 4, 5, 6, 7, 1) else listOf(0, 2, 4, 5, 6, 7, 1, 3)
+                    look.copy(font = fonts[(fonts.indexOf(look.font) + 1) % fonts.size])
+                } else look.change(cmd)
                 prefs.edit().putInt("size", look.size).putInt("bottom", look.bottom)
                     .putInt("light", look.light).putInt("outline", look.outline)
                     .putInt("box", look.box).putInt("shadow", look.shadow).putInt("tone", tone)
@@ -1212,9 +1375,9 @@ class TvReceiverActivity : Activity() {
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> openControls(0)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                val exo = player ?: return true
-                if (exo.isCurrentMediaItemSeekable) {
-                    seekPreview = tvSeekTarget(seekPreview ?: exo.currentPosition, exo.duration,
+                val active = engine ?: return true
+                if (active.isSeekable) {
+                    seekPreview = tvSeekTarget(seekPreview ?: active.currentPositionMs, active.durationMs,
                         keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, event.repeatCount)
                     seekJob?.cancel()
                     seekJob = scope.launch {
@@ -1229,8 +1392,8 @@ class TvReceiverActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> command(TvCommand.AUDIO)
             KeyEvent.KEYCODE_MEDIA_NEXT -> command(TvCommand.NEXT)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> command(TvCommand.PREVIOUS)
-            KeyEvent.KEYCODE_MEDIA_PLAY -> { player?.play(); transport() }
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> { player?.pause(); transport() }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { engine?.play(); transport() }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { engine?.pause(); transport() }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_NUMPAD_ENTER -> command(TvCommand.TOGGLE)
             KeyEvent.KEYCODE_BACK -> if (hud) closeTransport() else {
@@ -1247,10 +1410,13 @@ class TvReceiverActivity : Activity() {
     private fun resetSession() {
         hide?.cancel()
         seekJob?.cancel()
+        engineSwitchJob?.cancel()
         accept = null
         queue = null
         waitingForPlay = false
-        decoderName = null
+        switchingEngine = false
+        previousEngineForFallback = null
+        needsCustomFont = false
         picker = null
         manualAudio = null
         confirmEnd = false
@@ -1260,14 +1426,13 @@ class TvReceiverActivity : Activity() {
         hud = false
         rail = false
         returnMenu = -1
-        customFont = null
-        customName = ""
-        look = look.copy(font = prefs.getInt("font", 0))
+        loadSavedCustomFont()
+        look = look.copy(font = prefs.getInt("font", 0).coerceIn(0, 7).let { if (it == 3 && customFont == null) 0 else it })
         style()
         retry?.cancel()
         subtitleJob?.cancel()
-        player?.release()
-        player = null
+        engine?.release()
+        engine = null
         caption.text = ""
         caption.visibility = View.INVISIBLE
         cues = TvCueTimeline(emptyList())
@@ -1280,6 +1445,7 @@ class TvReceiverActivity : Activity() {
         holdingReconnect = false
         reAdvertiseJob?.cancel()
         seekJob?.cancel()
+        engineSwitchJob?.cancel()
         netCallback?.let { cb ->
             runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
         }

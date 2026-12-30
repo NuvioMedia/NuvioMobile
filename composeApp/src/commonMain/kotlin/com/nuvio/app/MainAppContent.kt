@@ -854,12 +854,13 @@ internal fun MainAppContent(
             }
         }
 
-        fun openDownloadedItem(item: DownloadItem) {
+        fun openDownloadedItemAt(item: DownloadItem, overridePositionMs: Long? = null) {
             val sourceUrl = DownloadsRepository.playableLocalFileUri(item) ?: return
             val resumeEntry = item.videoId
                 .takeIf { it.isNotBlank() }
                 ?.let(WatchProgressRepository::progressForVideo)
                 ?.takeIf { it.isResumable }
+            val resolvedInitialMs = overridePositionMs ?: resumeEntry?.lastPositionMs?.takeIf { it > 0L } ?: 0L
 
             val playerLaunch = PlayerLaunch(
                 profileId = activePlaybackProfileId,
@@ -884,16 +885,18 @@ internal fun MainAppContent(
                 videoId = item.videoId,
                 parentMetaId = item.parentMetaId,
                 parentMetaType = item.parentMetaType,
-                initialPositionMs = resumeEntry?.lastPositionMs?.takeIf { it > 0L } ?: 0L,
-                initialProgressFraction = resumeEntry?.progressFraction?.takeIf { it > 0f },
+                initialPositionMs = resolvedInitialMs,
+                initialProgressFraction = if (overridePositionMs != null) null else resumeEntry?.progressFraction?.takeIf { it > 0f },
             )
-            if (playerSettingsUiState.externalPlayerEnabled) {
+            if (overridePositionMs == null && playerSettingsUiState.externalPlayerEnabled) {
                 coroutineScope.launch { openExternalPlayback(playerLaunch) }
                 return
             }
             val launchId = PlayerLaunchStore.put(playerLaunch)
             navController.navigate(PlayerRoute(launchId = launchId, title = playerLaunch.title))
         }
+
+        fun openDownloadedItem(item: DownloadItem) = openDownloadedItemAt(item, null)
 
         fun openExternalStreamUrl(url: String): Boolean {
             val opened = runCatching {
@@ -1137,6 +1140,40 @@ internal fun MainAppContent(
                     )
                 }
                 NuvioToastController.show(message)
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            if (!ownsAppRuntime) return@LaunchedEffect
+            com.nuvio.app.features.player.TvResumeBridge.requests.collect { req ->
+                val item = req.downloadItem
+                val stream = req.streamRequest
+                val resumeMs = req.positionMs.coerceAtLeast(0L)
+                if (item != null) {
+                    openDownloadedItemAt(item, overridePositionMs = resumeMs)
+                } else if (stream != null) {
+                    val launch = PlayerLaunch(
+                        profileId = activePlaybackProfileId,
+                        title = stream.title,
+                        sourceUrl = stream.sourceUrl,
+                        sourceHeaders = stream.sourceHeaders,
+                        externalSubtitles = stream.externalSubtitles,
+                        logo = stream.logo,
+                        poster = stream.poster,
+                        background = stream.background,
+                        seasonNumber = stream.seasonNumber,
+                        episodeNumber = stream.episodeNumber,
+                        episodeTitle = stream.episodeTitle,
+                        streamTitle = stream.streamTitle,
+                        contentType = stream.contentType,
+                        videoId = stream.videoId,
+                        parentMetaId = stream.parentMetaId,
+                        parentMetaType = stream.parentMetaType,
+                        initialPositionMs = resumeMs,
+                    )
+                    val launchId = PlayerLaunchStore.put(launch)
+                    navController.navigate(PlayerRoute(launchId = launchId, title = launch.title))
+                }
             }
         }
 

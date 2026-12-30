@@ -32,6 +32,8 @@ internal fun subtitleFontLabel(id: String, fonts: List<SubtitleFont>? = null): S
     "sans" -> stringResource(Res.string.subtitle_font_sans)
     "serif" -> stringResource(Res.string.subtitle_font_serif)
     "mono" -> stringResource(Res.string.subtitle_font_mono)
+    "noto_arabic" -> "Noto Sans Arabic"
+    "cairo" -> "Cairo"
     "default" -> stringResource(Res.string.subtitle_font_default)
     else -> (fonts ?: remember(id) { SubtitleFonts.installed() }).find { it.id == id }?.name
         ?: stringResource(Res.string.subtitle_font_default)

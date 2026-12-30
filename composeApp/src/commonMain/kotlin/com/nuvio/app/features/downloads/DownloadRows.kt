@@ -97,7 +97,7 @@ internal fun ActiveDownloadRow(
 
 @Composable
 internal fun DownloadedMovieRow(
-    cast: ((List<DownloadItem>) -> Unit)?,
+    cast: ((List<DownloadItem>, Int) -> Unit)?,
     item: DownloadItem,
     watchStatus: DownloadWatchStatus,
     onPlay: () -> Unit,
@@ -169,11 +169,13 @@ internal fun DownloadedShowRow(
 
 @Composable
 internal fun DownloadedEpisodeRow(
-    cast: ((List<DownloadItem>) -> Unit)?,
+    cast: ((List<DownloadItem>, Int) -> Unit)?,
     item: DownloadItem,
     watchStatus: DownloadWatchStatus,
     onPlay: () -> Unit,
     onOpenActions: () -> Unit,
+    castPlaylist: List<DownloadItem> = listOf(item),
+    castIndex: Int = 0,
 ) {
     DownloadRow(
         artwork = {
@@ -191,7 +193,7 @@ internal fun DownloadedEpisodeRow(
         onLongClick = onOpenActions,
         trailing = {
             Row {
-                CastButton(item, cast)
+                CastButton(item, cast, castPlaylist, castIndex)
                 if (cast != null && item.isPlayable) IconButton(onClick = onPlay) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.action_play))
                 }
@@ -318,9 +320,14 @@ private fun TransferButton(
 }
 
 @Composable
-private fun CastButton(item: DownloadItem, cast: ((List<DownloadItem>) -> Unit)?) {
+private fun CastButton(
+    item: DownloadItem,
+    cast: ((List<DownloadItem>, Int) -> Unit)?,
+    playlist: List<DownloadItem> = listOf(item),
+    index: Int = 0,
+) {
     if (cast != null && item.isPlayable) {
-        IconButton(onClick = { cast(listOf(item)) }) {
+        IconButton(onClick = { cast(playlist, index) }) {
             Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action), tint = MaterialTheme.colorScheme.primary)
         }
     }

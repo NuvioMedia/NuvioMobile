@@ -71,17 +71,45 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal actual fun rememberTvCastOpener(): ((List<DownloadItem>) -> Unit)? {
-    var activeItems by remember { mutableStateOf<List<DownloadItem>?>(null) }
+    val opener = rememberTvSeasonCastOpener() ?: return null
+    return { items -> opener(items, 0) }
+}
+
+@Composable
+internal actual fun rememberTvSeasonCastOpener(): ((List<DownloadItem>, Int) -> Unit)? {
+    var active by remember { mutableStateOf<Pair<List<DownloadItem>, Int>?>(null) }
     val session = TvSession.current
-    LaunchedEffect(session) { if (session != null) activeItems = null }
-    if (session == null) activeItems?.let { items ->
-        TvCastDialog(items = items, onDismiss = { activeItems = null })
+    LaunchedEffect(session) { if (session != null) active = null }
+    if (session == null) active?.let { (items, startEpisode) ->
+        TvCastDialog(items = items, onDismiss = { active = null }, initialEpisode = startEpisode)
     }
-    return { items ->
+    return { items, initialEpisode ->
         val playable = items.filter { it.isPlayable }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        val safeStart = initialEpisode.coerceIn(0, (playable.size - 1).coerceAtLeast(0))
         val live = TvSession.current
-        if (live != null) live.replace(playable)
-        else if (playable.isNotEmpty()) activeItems = playable
+        if (live != null) live.replace(playable, safeStart)
+        else if (playable.isNotEmpty()) active = playable to safeStart
+    }
+}
+
+@Composable
+internal actual fun rememberTvCastStreamOpener(): ((TvCastStreamRequest) -> Unit)? {
+    var activeStream by remember { mutableStateOf<TvCastStreamRequest?>(null) }
+    val session = TvSession.current
+    LaunchedEffect(session) { if (session != null) activeStream = null }
+    if (session == null) activeStream?.let { req ->
+        TvCastDialog(
+            items = emptyList(),
+            onDismiss = { activeStream = null },
+            initialEpisode = 0,
+            initialPositionMs = req.initialPositionMs,
+            streamRequest = req,
+        )
+    }
+    return { req ->
+        val live = TvSession.current
+        if (live != null) live.replaceStream(req)
+        else activeStream = req
     }
 }
 
@@ -101,6 +129,7 @@ internal fun TvCastDialog(
     onDismiss: () -> Unit,
     initialEpisode: Int = 0,
     initialPositionMs: Long = 0L,
+    streamRequest: TvCastStreamRequest? = null,
 ) {
     val context = LocalContext.current
     val playerSettings by PlayerSettingsRepository.uiState.collectAsStateWithLifecycle()
@@ -125,7 +154,7 @@ internal fun TvCastDialog(
         onDispose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
     }
 
-    LaunchedEffect(items, networkTick) {
+    LaunchedEffect(items, streamRequest, networkTick) {
         if (server != null && server?.host != "127.0.0.1") {
             val freshHost = withContext(Dispatchers.IO) { findPreferredLanHost() }
             if (freshHost == null || freshHost == server?.host) return@LaunchedEffect
@@ -135,7 +164,11 @@ internal fun TvCastDialog(
         failed = false
         val created = withContext(Dispatchers.IO) {
             runCatching {
-                val entries = prepareTvServedEntries(context, items)
+                val entries = if (streamRequest != null) {
+                    listOf(prepareTvServedEntryForStream(context, streamRequest))
+                } else {
+                    prepareTvServedEntries(context, items)
+                }
                 if (entries.isEmpty()) return@runCatching null
                 val fontNames = SubtitleFonts.installed().associate { it.id to it.name }
                 TvLanServer(
@@ -224,7 +257,7 @@ internal fun TvCastDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    ReceiverControls(activeServer, items, initialEpisode, initialPositionMs)
+                    ReceiverControls(activeServer, items, initialEpisode, initialPositionMs, streamRequest)
                     TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "−  Kodi / VLC" else "+  Kodi / VLC") }
                     if (advanced) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

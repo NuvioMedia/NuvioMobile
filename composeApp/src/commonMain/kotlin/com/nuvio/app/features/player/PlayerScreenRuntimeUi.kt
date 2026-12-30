@@ -530,6 +530,55 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else {
                 null
             },
+            onCastToTvClick = run {
+                val seasonCast = rememberTvSeasonCastOpener()
+                val streamCast = rememberTvCastStreamOpener()
+                if ((seasonCast != null || streamCast != null) && activeSourceUrl.isNotBlank()) {
+                    {
+                        flushWatchProgress()
+                        playerController?.pause()
+                        shouldPlay = false
+                        val downloadedItems = com.nuvio.app.features.downloads.DownloadsRepository.uiState.value.items
+                        val matched = downloadedItems.firstOrNull { item ->
+                            item.isPlayable &&
+                                com.nuvio.app.features.downloads.DownloadsRepository.playableLocalFileUri(item) == activeSourceUrl
+                        }
+                        if (matched != null && seasonCast != null) {
+                            if (matched.isEpisode) {
+                                val seriesEpisodes = downloadedItems
+                                    .filter { it.isEpisode && it.parentMetaId == matched.parentMetaId && it.isPlayable }
+                                    .sortedWith(compareBy({ it.seasonNumber ?: 0 }, { it.episodeNumber ?: 0 }))
+                                val idx = seriesEpisodes.indexOfFirst { it.id == matched.id }.coerceAtLeast(0)
+                                seasonCast(seriesEpisodes.ifEmpty { listOf(matched) }, idx)
+                            } else {
+                                seasonCast(listOf(matched), 0)
+                            }
+                        } else {
+                            streamCast?.invoke(
+                                TvCastStreamRequest(
+                                    title = title,
+                                    sourceUrl = activeSourceUrl,
+                                    sourceHeaders = activeSourceHeaders,
+                                    initialPositionMs = playbackSnapshot.positionMs,
+                                    contentType = args.contentType,
+                                    parentMetaId = parentMetaId.orEmpty(),
+                                    parentMetaType = args.parentMetaType,
+                                    videoId = activeVideoId.orEmpty(),
+                                    seasonNumber = activeSeasonNumber,
+                                    episodeNumber = activeEpisodeNumber,
+                                    episodeTitle = activeEpisodeTitle,
+                                    logo = logo,
+                                    poster = args.poster,
+                                    background = args.background,
+                                    externalSubtitles = addonSubtitles,
+                                    streamTitle = activeStreamTitle,
+                                    sourceFilename = activeStream?.behaviorHints?.filename,
+                                ),
+                            )
+                        }
+                    }
+                } else null
+            },
             onStreamInfoClick = { openStreamInfo() },
             parentalWarnings = parentalWarnings,
             showParentalGuide = showParentalGuide,
