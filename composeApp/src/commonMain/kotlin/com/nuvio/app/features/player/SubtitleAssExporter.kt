@@ -114,7 +114,8 @@ internal fun resolveAssFontName(fontId: String, fontNameOverride: String? = null
     return when (fontId) {
         "serif" -> "Noto Naskh Arabic"
         "mono" -> "monospace"
-        "sans" -> "Noto Sans Arabic"
+        "cairo" -> "Cairo"
+        "noto_arabic", "sans" -> "Noto Sans Arabic"
         else -> "Noto Sans Arabic"
     }
 }

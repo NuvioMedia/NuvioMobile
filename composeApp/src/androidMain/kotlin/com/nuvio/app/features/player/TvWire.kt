@@ -11,8 +11,8 @@ internal const val ReceiverHello = "NuvioTV/1"
 internal const val ReceiverControlsHello = "NuvioTV/2"
 internal const val QueueHello = "NuvioTV/4"
 internal const val QueuePinHello = "NuvioTV/4-pin"
-internal const val QueueUxHello = "NuvioTV/5"
-internal const val QueueUxPinHello = "NuvioTV/5-pin"
+internal const val QueueUxHello = "NuvioTV/6"
+internal const val QueueUxPinHello = "NuvioTV/6-pin"
 internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress
@@ -166,7 +166,8 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
 internal enum class TvCommand {
     POLL, TOGGLE, BACKWARD, FORWARD, NEXT, PREVIOUS, BIGGER, SMALLER, HIGHER, LOWER, LIGHTER, DIMMER,
     FONT, CAPTIONS, LATER, EARLIER, RESET, INFO, RETRY, STOP, EPISODE, AUDIO, CUSTOM_FONT,
-    THICKER, THINNER, BOX, SHADOW, REPLACE, SYNCED, NO_FIT, ALIGNED, TONE
+    THICKER, THINNER, BOX, SHADOW, REPLACE, SYNCED, NO_FIT, ALIGNED, TONE,
+    SEEK_TO, SUBTITLE_TRACK, SMART_SYNC, SWITCH_ENGINE, FONT_CHECK, BUILTIN_FONT
 }
 
 internal data class TvLook(val size: Int = 46, val bottom: Int = 9, val light: Int = 65, val font: Int = 0,
@@ -194,20 +195,31 @@ internal const val TvAudioLimit = 64
 internal val TvCommand.isSyncReply get() = this == TvCommand.SYNCED || this == TvCommand.NO_FIT || this == TvCommand.ALIGNED
 
 /** Sender indexes are valid only in the episode that produced the list. */
-internal data class TvAction(val type: TvCommand, val index: Int = -1, val episode: Int = -1) {
+internal data class TvAction(val type: TvCommand, val index: Int = -1, val episode: Int = -1, val value: Long = 0L) {
     fun write(out: DataOutputStream) {
         out.writeUTF(type.name)
-        if (type == TvCommand.AUDIO || type == TvCommand.EPISODE || type.isSyncReply) {
-            out.writeInt(index)
-            out.writeInt(episode)
+        when {
+            type == TvCommand.AUDIO || type == TvCommand.EPISODE || type == TvCommand.SUBTITLE_TRACK ||
+                type == TvCommand.SMART_SYNC || type == TvCommand.SWITCH_ENGINE ||
+                type == TvCommand.BUILTIN_FONT || type.isSyncReply -> {
+                out.writeInt(index)
+                out.writeInt(episode)
+            }
+            type == TvCommand.SEEK_TO -> { out.writeInt(episode); out.writeLong(value) }
         }
     }
 
     companion object {
         fun read(input: DataInputStream): TvAction {
             val type = TvCommand.valueOf(input.readUTF())
-            return if (type == TvCommand.AUDIO || type == TvCommand.EPISODE || type.isSyncReply)
-                TvAction(type, input.readInt(), input.readInt()) else TvAction(type)
+            return when {
+                type == TvCommand.AUDIO || type == TvCommand.EPISODE || type == TvCommand.SUBTITLE_TRACK ||
+                    type == TvCommand.SMART_SYNC || type == TvCommand.SWITCH_ENGINE ||
+                    type == TvCommand.BUILTIN_FONT || type.isSyncReply ->
+                    TvAction(type, input.readInt(), input.readInt())
+                type == TvCommand.SEEK_TO -> TvAction(type, episode = input.readInt(), value = input.readLong())
+                else -> TvAction(type)
+            }
         }
     }
 }
@@ -283,6 +295,15 @@ internal data class TvSubtitleState(
     val fontIndex: Int = 0,
     val toneIndex: Int = 0,
     val captionsEnabled: Boolean = true,
+    val selectedSubtitleTrack: Int = -1,
+    val engineCode: Int = 0,
+    val engineMode: Int = 0,
+    val mpvPreset: Int = 0,
+    val needsCustomFont: Boolean = false,
+    val bufferedMs: Long = 0L,
+    val subtitleNames: List<String> = emptyList(),
+    val mediaBadges: String = "",
+    val playbackReady: Boolean = false,
 ) {
     fun write(out: DataOutputStream) {
         out.writeInt(sizePercent)
@@ -295,23 +316,67 @@ internal data class TvSubtitleState(
         out.writeInt(fontIndex)
         out.writeInt(toneIndex)
         out.writeBoolean(captionsEnabled)
+        out.writeInt(selectedSubtitleTrack)
+        out.writeInt(engineCode)
+        out.writeInt(engineMode)
+        out.writeInt(mpvPreset)
+        out.writeBoolean(needsCustomFont)
+        out.writeLong(bufferedMs)
+        val safeNames = subtitleNames.take(64)
+        out.writeInt(safeNames.size)
+        safeNames.forEach { out.writeUTF(it.take(120)) }
+        out.writeUTF(mediaBadges.take(120))
+        out.writeBoolean(playbackReady)
     }
 
     companion object {
-        fun read(input: DataInputStream) = TvSubtitleState(
-            sizePercent = input.readInt().coerceIn(25, 250),
-            positionPercent = input.readInt().coerceIn(0, 100),
-            brightnessPercent = input.readInt().coerceIn(10, 100),
-            delayMs = input.readInt().coerceIn(-60000, 60000),
-            outlineLevel = input.readInt().coerceIn(0, 6),
-            boxPercent = input.readInt().coerceIn(0, 100),
-            shadowLevel = input.readInt().coerceIn(0, 3),
-            fontIndex = input.readInt().coerceIn(0, 5),
-            toneIndex = input.readInt().coerceIn(0, 2),
-            captionsEnabled = input.readBoolean(),
-        )
+        fun read(input: DataInputStream): TvSubtitleState {
+            val sizePercent = input.readInt().coerceIn(25, 250)
+            val positionPercent = input.readInt().coerceIn(0, 100)
+            val brightnessPercent = input.readInt().coerceIn(10, 100)
+            val delayMs = input.readInt().coerceIn(-60000, 60000)
+            val outlineLevel = input.readInt().coerceIn(0, 6)
+            val boxPercent = input.readInt().coerceIn(0, 100)
+            val shadowLevel = input.readInt().coerceIn(0, 3)
+            val fontIndex = input.readInt().coerceIn(0, 7)
+            val toneIndex = input.readInt().coerceIn(0, 2)
+            val captionsEnabled = input.readBoolean()
+            val selectedSubtitleTrack = input.readInt().coerceIn(-1, 96)
+            val engineCode = input.readInt().coerceIn(0, 1)
+            val engineMode = input.readInt().coerceIn(0, 2)
+            val mpvPreset = input.readInt().coerceIn(0, 3)
+            val needsCustomFont = input.readBoolean()
+            val bufferedMs = input.readLong().coerceAtLeast(0L)
+            val subCount = input.readInt().also { require(it in 0..64) }
+            val subtitleNames = List(subCount) { input.readUTF().also { require(it.length <= 120) } }
+            val mediaBadges = input.readUTF().also { require(it.length <= 120) }
+            return TvSubtitleState(
+                sizePercent = sizePercent,
+                positionPercent = positionPercent,
+                brightnessPercent = brightnessPercent,
+                delayMs = delayMs,
+                outlineLevel = outlineLevel,
+                boxPercent = boxPercent,
+                shadowLevel = shadowLevel,
+                fontIndex = fontIndex,
+                toneIndex = toneIndex,
+                captionsEnabled = captionsEnabled,
+                selectedSubtitleTrack = selectedSubtitleTrack,
+                engineCode = engineCode,
+                engineMode = engineMode,
+                mpvPreset = mpvPreset,
+                needsCustomFont = needsCustomFont,
+                bufferedMs = bufferedMs,
+                subtitleNames = subtitleNames,
+                mediaBadges = mediaBadges,
+                playbackReady = input.readBoolean(),
+            )
+        }
     }
 }
+
+internal fun tvFontFingerprint(bytes: ByteArray): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 internal data class TvSound(val language: String, val label: String, val primary: Boolean, val alternate: Boolean, val dubbed: Boolean = false)
 

@@ -21,6 +21,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -29,7 +30,7 @@ import java.security.SecureRandom
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-internal data class TvLocalTrack(val url: String, val name: String, val language: String = "")
+internal data class TvLocalTrack(val url: String, val name: String, val language: String = "", val headers: Map<String, String> = emptyMap())
 
 internal data class TvServedEntry(
     val id: String,
@@ -45,6 +46,9 @@ internal data class TvServedEntry(
     val tracks: TvSubtitles = TvSubtitles(emptyList(), -1, 0),
     val owner: Int? = null,
     val timingTarget: LocalSubtitleTarget? = null,
+    val sourceHeaders: Map<String, String> = emptyMap(),
+    val resumeMs: Long = 0L,
+    val streamRequest: TvCastStreamRequest? = null,
 )
 
 internal class TvLanServer(
@@ -55,7 +59,16 @@ internal class TvLanServer(
     hostAddress: String? = null,
 ) : Closeable {
     @Volatile var preferAss: Boolean = true
+    private val relayHolder = lazy {
+        okhttp3.OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
 
+    private val relayClient by relayHolder
     val token: String = randomSessionToken()
     @Volatile var onlyPeer: java.net.InetAddress? = null
     private val clients = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
@@ -157,6 +170,10 @@ internal class TvLanServer(
                     writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
                     return
                 }
+                if (entries.any { it.streamRequest != null } && onlyPeer != socket.inetAddress) {
+                    writeSimpleResponse(output, 403, "Forbidden", "text/plain", ByteArray(0), headOnly)
+                    return
+                }
                 val subPath = rawPath.removePrefix(prefix).trimStart('/')
                 val decodedName = runCatching { URLDecoder.decode(subPath, "UTF-8") }.getOrDefault(subPath)
                 when {
@@ -170,7 +187,10 @@ internal class TvLanServer(
                     }
                     decodedName in trackLookup && onlyPeer == socket.inetAddress -> {
                         val (entry, track) = trackLookup.getValue(decodedName)
-                        val raw = if (entry.owner == ProfileRepository.activeProfileId) readLocalSubtitleText(track.url, context) else null
+                        val raw = if (entry.owner == ProfileRepository.activeProfileId) {
+                            readLocalSubtitleText(track.url, context)
+                                ?: readRemoteSubtitleText(track.url, track.headers, relayClient)
+                        } else null
                         var effectiveDelay = 0
                         val bytes = raw?.let {
                             val copy = entry.timingTarget?.let { key -> timingFiles(key, entry.videoUri, track.url).find(raw) }
@@ -281,6 +301,25 @@ internal class TvLanServer(
         output: OutputStream,
         headOnly: Boolean,
     ) {
+        if (entry.videoUri.startsWith("http://", ignoreCase = true) || entry.videoUri.startsWith("https://", ignoreCase = true)) {
+            if (onlyPeer == null || entry.owner != ProfileRepository.activeProfileId) {
+                writeSimpleResponse(output, 403, "Forbidden", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+                return
+            }
+            val direct = tvDirectUrl(entry.videoUri, entry.sourceHeaders)
+            if (direct != null) {
+                val redirect = buildString {
+                    append("HTTP/1.1 307 Temporary Redirect\r\n")
+                    append("Location: $direct\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                output.write(redirect.toByteArray(Charsets.US_ASCII))
+                output.flush()
+                return
+            }
+            relayHttpVideo(entry, rangeHeader, output, headOnly)
+            return
+        }
         val totalSize = resolveVideoSize(entry.videoUri)
         if (totalSize == null || totalSize <= 0L) {
             writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
@@ -321,6 +360,64 @@ internal class TvLanServer(
         }
         streamVideoRange(entry.videoUri, start, length, output)
         output.flush()
+    }
+
+    private fun relayHttpVideo(
+        entry: TvServedEntry,
+        rangeHeader: String?,
+        output: OutputStream,
+        headOnly: Boolean,
+    ) {
+        val safeHeaders = sanitizePlaybackHeaders(entry.sourceHeaders)
+        val reqBuilder = okhttp3.Request.Builder().url(entry.videoUri)
+        if (headOnly) reqBuilder.head() else reqBuilder.get()
+        var hasUa = false
+        safeHeaders.forEach { (k, v) ->
+            if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
+            reqBuilder.header(k, v)
+        }
+        if (!hasUa) reqBuilder.header("User-Agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
+        if (!rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
+        var started = false
+        runCatching {
+            relayClient.tvRequest(reqBuilder.build()).use { resp ->
+                val code = resp.code
+                if (!resp.isSuccessful) {
+                    started = true
+                    writeSimpleResponse(output, code, "Upstream error", "text/plain", ByteArray(0), headOnly)
+                    return
+                }
+                val msg = resp.message.ifBlank { if (code == 206) "Partial Content" else "OK" }
+                val cType = resp.header("Content-Type") ?: guessVideoMime(entry.videoFileName)
+                val cLen = resp.header("Content-Length")
+                val cRange = resp.header("Content-Range")
+                val header = buildString {
+                    append("HTTP/1.1 $code $msg\r\n")
+                    append("Content-Type: $cType\r\n")
+                    if (!cLen.isNullOrBlank()) append("Content-Length: $cLen\r\n")
+                    if (!cRange.isNullOrBlank()) append("Content-Range: $cRange\r\n")
+                    if (code == 206 || resp.header("Accept-Ranges").equals("bytes", true)) append("Accept-Ranges: bytes\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                started = true
+                output.write(header.toByteArray(Charsets.US_ASCII))
+                if (!headOnly) {
+                    val stream = resp.body?.byteStream()
+                    if (stream != null) {
+                        val buf = ByteArray(64 * 1024)
+                        while (!closed) {
+                            val read = stream.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                        }
+                    }
+                }
+                output.flush()
+            }
+        }.onFailure {
+            // A second HTTP status in the middle of a Remux would corrupt the media bytes.
+            if (!started) runCatching { writeSimpleResponse(output, 502, "Bad Gateway", "text/plain; charset=utf-8", ByteArray(0), headOnly) }
+        }
     }
 
     private fun resolveVideoSize(videoUri: String): Long? {
@@ -452,6 +549,7 @@ internal class TvLanServer(
 
     override fun close() {
         closed = true
+        if (relayHolder.isInitialized()) relayClient.dispatcher.cancelAll()
         runCatching { serverSocket.close() }
         clients.forEach { runCatching { it.close() } }
         runCatching { executor.shutdownNow() }
@@ -705,4 +803,158 @@ internal fun resolvePostSmartDelayMs(copy: File?, storedDelay: Int): Int {
     if (copy == null) return storedDelay
     val prior = copy.savedSmartDelay()
     return if (prior != null && prior != 0 && prior == storedDelay) 0 else storedDelay
+}
+
+// Only public, header-free media may leave the tablet as a redirect.
+internal fun tvDirectUrl(raw: String, headers: Map<String, String>): String? {
+    if (headers.isNotEmpty() || raw.any { it.isISOControl() }) return null
+    val url = raw.toHttpUrlOrNull() ?: return null
+    if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
+        url.query != null || url.fragment != null) return null
+    val ext = url.encodedPath.substringAfterLast('.', "").lowercase()
+    return url.toString().takeIf { ext in setOf("m3u8", "mp4", "mkv", "webm", "m4v") }
+}
+
+// Never forward source credentials to a different origin, even through a redirect chain.
+internal fun okhttp3.OkHttpClient.tvRequest(initial: okhttp3.Request): okhttp3.Response {
+    val http = if (followRedirects) newBuilder().followRedirects(false).build() else this
+    var request = initial
+    repeat(6) {
+        val response = http.newCall(request).execute()
+        if (!response.isRedirect) return response
+        val old = request.url
+        val next = response.use { it.header("Location")?.let(old::resolve) }
+            ?: throw IOException("Invalid redirect")
+        if ((old.isHttps && !next.isHttps) || next.username.isNotEmpty() || next.password.isNotEmpty())
+            throw IOException("Unsafe redirect")
+        val builder = request.newBuilder().url(next)
+        if (old.scheme != next.scheme || old.host != next.host || old.port != next.port) {
+            request.headers.names().filterNot { it.equals("Range", true) }.forEach { builder.removeHeader(it) }
+        }
+        request = builder.build()
+    }
+    throw IOException("Redirect limit")
+}
+
+internal fun readRemoteSubtitleText(
+    url: String,
+    headers: Map<String, String> = emptyMap(),
+    client: okhttp3.OkHttpClient? = null,
+): String? = runCatching {
+    if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return null
+    val http = client ?: okhttp3.OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+    val builder = okhttp3.Request.Builder().url(url).get()
+    sanitizePlaybackHeaders(headers).forEach { (k, v) -> builder.header(k, v) }
+    http.tvRequest(builder.build()).use { resp ->
+        if (!resp.isSuccessful) return null
+        val body = resp.body ?: return null
+        if (body.contentLength() > MaxLocalSubtitleBytes) return null
+        val source = body.source()
+        if (source.request(MaxLocalSubtitleBytes.toLong() + 1)) return null
+        val bytes = source.readByteArray()
+        if (bytes.isEmpty()) return null
+        bytes.decodeToString()
+    }
+}.getOrNull()
+
+internal suspend fun prepareTvServedEntryForStream(
+    context: Context,
+    request: TvCastStreamRequest,
+): TvServedEntry {
+    DeviceSubtitleStorage.initialize(context.applicationContext)
+    val personalStore = PersonalSubtitleStorage.requireStore()
+    val profileId = ProfileRepository.activeProfileId
+    require(request.sourceUrl.toHttpUrlOrNull() != null)
+    val rawName = request.sourceFilename?.takeIf { it.isNotBlank() }
+        ?: request.sourceUrl.substringBefore('?').substringAfterLast('/').takeIf { it.contains('.') }
+        ?: "stream.mkv"
+    val manifest = request.sourceUrl.toHttpUrlOrNull()?.encodedPath?.endsWith(".m3u8", true) == true
+    val ext = if (manifest) "m3u8" else rawName.substringAfterLast('.', "mkv").lowercase()
+        .filter { it in 'a'..'z' || it in '0'..'9' }.takeIf { it.length in 2..5 } ?: "mkv"
+    val stem = sanitizeServerFileStem(rawName.substringBeforeLast('.', request.title.ifBlank { "stream" }))
+    val metaId = request.parentMetaId
+    val vid = request.videoId
+    val target = if (metaId.isNotBlank() && vid.isNotBlank()) LocalSubtitleTarget(profileId, metaId, vid) else null
+    val saved = if (metaId.isNotBlank()) PlayerTrackPreferenceStorage.load(metaId) else null
+    val preferred = target?.devicePreference()?.addonSubtitleUrl
+    val key = if (metaId.isNotBlank() && request.seasonNumber != null && request.episodeNumber != null) {
+        PersonalSubtitleKey(profileId, metaId, request.seasonNumber, request.episodeNumber)
+    } else null
+    val personal = key?.let { personalStore.load(it) }
+    val personalUrl = personal?.url?.takeIf { key != null && !PersonalSubtitleStorage.isSuppressed(key) }
+    val devices = target?.let { DeviceSubtitleStorage.requireStore().copies(it) }.orEmpty()
+    val settings = PlayerSettingsRepository.uiState.value
+    val languages = resolvePreferredSubtitleLanguageTargets(
+        settings.preferredSubtitleLanguage,
+        settings.secondaryPreferredSubtitleLanguage,
+        DeviceLanguagePreferences.preferredLanguageCodes(),
+    )
+    val sources = buildList {
+        devices.forEach { add(TvLocalTrack(it.url, it.fileName)) }
+        if (personal != null) add(TvLocalTrack(personal.url, personal.fileName))
+        request.externalSubtitles.filter { it.url.toHttpUrlOrNull() != null }.forEach {
+            val label = it.name?.takeIf { n -> n.isNotBlank() } ?: it.language.ifBlank { "Subtitle" }
+            add(TvLocalTrack(it.url, label, it.language, it.headers.orEmpty()))
+        }
+    }.distinctBy { it.url }
+    val explicit = sources.firstOrNull { it.url == preferred } ?: sources.firstOrNull { it.url == personalUrl }
+    val internal = explicit == null && saved?.subtitleType == PersistedSubtitleSelectionType.INTERNAL
+    val off = explicit == null && saved?.subtitleType == PersistedSubtitleSelectionType.DISABLED
+    val best = explicit
+        ?: sources.firstOrNull { it.url == saved?.addonSubtitleUrl }
+        ?: (listOfNotNull(saved?.subtitleLanguage) + languages + listOf("ar", "en")).firstNotNullOfOrNull { lang ->
+            sources.firstOrNull { languageMatchesPreference(it.language, lang) }
+        } ?: sources.firstOrNull()
+    val ordered = sources.sortedByDescending { it == best }.take(TvSubtitleLimit)
+    val selected = if (internal || off || best == null) -1 else 0
+    val delay = if (target != null && best != null && selected >= 0) {
+        if (best.url == personalUrl) {
+            PlayerTrackPreferenceStorage.loadSubtitleDelayMs("personal/" + target.preferenceKey + "/" + best.url.substringAfterLast('/'))
+        } else {
+            PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
+        }
+    } else null
+    val rawBestText = best?.let { readLocalSubtitleText(it.url, context) ?: readRemoteSubtitleText(it.url, it.headers) }
+    val effectiveDelay = if (target != null && delay != null && delay != 0 && best != null && selected >= 0) {
+        val cache = timingFiles(target, request.sourceUrl, best.url)
+        val copy = if (cache.hasCopy()) rawBestText?.let(cache::find) else null
+        resolvePostSmartDelayMs(copy, delay)
+    } else 0
+    val tracks = TvSubtitles(
+        ordered.mapIndexed { n, t ->
+            ("${n + 1} · " + listOf(t.language, t.name.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "))
+                .filterNot { it.isISOControl() }.take(96)
+        },
+        selected,
+        effectiveDelay.coerceIn(-60000, 60000),
+        if (internal) saved?.subtitleLanguage.orEmpty().take(32) else "",
+        if (internal) saved?.subtitleName.orEmpty().take(96) else "",
+    )
+    val displayTitle = if (request.seasonNumber != null && request.episodeNumber != null) {
+        val code = "S${request.seasonNumber.toString().padStart(2, '0')}E${request.episodeNumber.toString().padStart(2, '0')}"
+        listOfNotNull(request.title, code, request.episodeTitle?.takeIf { it.isNotBlank() }).joinToString(" - ")
+    } else request.title.ifBlank { stem }
+    return TvServedEntry(
+        id = vid.ifBlank { "stream-0" },
+        title = displayTitle,
+        videoUri = request.sourceUrl,
+        videoFileName = "$stem.$ext",
+        stem = stem,
+        assFileName = "$stem.ar.ass",
+        srtFileName = "$stem.ar.srt",
+        subtitleText = rawBestText,
+        subtitleSourceName = best?.name,
+        sources = ordered,
+        tracks = tracks,
+        owner = profileId,
+        timingTarget = target,
+        sourceHeaders = request.sourceHeaders,
+        resumeMs = request.initialPositionMs.coerceIn(0L, 604800000L),
+        streamRequest = request,
+    )
 }

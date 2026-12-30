@@ -406,6 +406,12 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
+    val seasonCast = rememberTvSeasonCastOpener()
+    val streamCast = rememberTvCastStreamOpener()
+    val castSource = activeSourceUrl
+    androidx.compose.runtime.DisposableEffect(castSource, playerController) {
+        onDispose { TvHandoff.cancel(castSource) }
+    }
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -529,6 +535,73 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 { showSwitchEngineConfirm = true }
             } else {
                 null
+            },
+            onCastToTvClick = run {
+                if ((seasonCast != null || streamCast != null) && activeSourceUrl.isNotBlank() &&
+                    activeSourceAudioUrl.isNullOrBlank() && !partyActive && activeTorrentInfoHash == null) {
+                    {
+                        flushWatchProgress()
+                        val controller = playerController
+                        TvHandoff.begin(castSource) {
+                            if (activeSourceUrl == castSource && playerController === controller) {
+                                val resumeAt = playbackSnapshot.positionMs
+                                controller?.pause()
+                                shouldPlay = false
+                                resumeAt
+                            } else null
+                        }
+                        val downloadedItems = com.nuvio.app.features.downloads.DownloadsRepository.uiState.value.items
+                        val matched = downloadedItems.firstOrNull { item ->
+                            item.isPlayable &&
+                                com.nuvio.app.features.downloads.DownloadsRepository.playableLocalFileUri(item) == activeSourceUrl
+                        }
+                        if (matched != null && seasonCast != null) {
+                            if (matched.isEpisode) {
+                                val seriesEpisodes = downloadedItems
+                                    .filter { it.isEpisode && it.parentMetaId == matched.parentMetaId && it.isPlayable }
+                                    .sortedWith(compareBy({ it.seasonNumber ?: 0 }, { it.episodeNumber ?: 0 }))
+                                val idx = seriesEpisodes.indexOfFirst { it.id == matched.id }.coerceAtLeast(0)
+                                seasonCast(seriesEpisodes.ifEmpty { listOf(matched) }, idx)
+                            } else {
+                                seasonCast(listOf(matched), 0)
+                            }
+                        } else {
+                            streamCast?.invoke(
+                                TvCastStreamRequest(
+                                    title = title,
+                                    sourceUrl = activeSourceUrl,
+                                    sourceHeaders = activeSourceHeaders,
+                                    initialPositionMs = playbackSnapshot.positionMs,
+                                    contentType = args.contentType,
+                                    parentMetaId = parentMetaId.orEmpty(),
+                                    parentMetaType = args.parentMetaType,
+                                    videoId = activeVideoId.orEmpty(),
+                                    seasonNumber = activeSeasonNumber,
+                                    episodeNumber = activeEpisodeNumber,
+                                    episodeTitle = activeEpisodeTitle,
+                                    logo = logo,
+                                    poster = args.poster,
+                                    background = args.background,
+                                    externalSubtitles = addonSubtitles.map { sub ->
+                                        com.nuvio.app.features.streams.StreamSubtitle(
+                                            url = sub.url,
+                                            language = sub.language,
+                                            headers = externalSubtitles.firstOrNull { it.url == sub.url }?.headers,
+                                            name = listOfNotNull(
+                                                sub.addonName?.takeIf { it.isNotBlank() },
+                                                sub.display.takeIf { it.isNotBlank() },
+                                            ).joinToString(" · "),
+                                        )
+                                    },
+                                    streamTitle = activeStreamTitle,
+                                    providerName = activeProviderName,
+                                    streamType = activeStreamType,
+                                    sourceFilename = activeStream?.behaviorHints?.filename,
+                                ),
+                            )
+                        }
+                    }
+                } else null
             },
             onStreamInfoClick = { openStreamInfo() },
             parentalWarnings = parentalWarnings,

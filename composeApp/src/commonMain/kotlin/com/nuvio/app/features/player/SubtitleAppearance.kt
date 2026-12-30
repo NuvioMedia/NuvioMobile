@@ -51,7 +51,7 @@ internal fun Color.dimmedBy(factor: Float): Color {
     return Color(red = red * f, green = green * f, blue = blue * f, alpha = alpha)
 }
 
-internal val BuiltInSubtitleFonts = listOf("default", "sans", "serif", "mono")
+internal val BuiltInSubtitleFonts = listOf("default", "sans", "serif", "mono", "noto_arabic", "cairo")
 private val subtitleAppearanceJson = Json { ignoreUnknownKeys = true }
 
 internal fun decodeSubtitleAppearance(value: String?): SubtitleAppearance =

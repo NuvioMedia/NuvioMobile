@@ -28,4 +28,10 @@ internal actual fun EditorReturnHost(profile: Int) = Unit
 internal actual fun rememberTvCastOpener(): ((List<com.nuvio.app.features.downloads.DownloadItem>) -> Unit)? = null
 
 @Composable
+internal actual fun rememberTvSeasonCastOpener(): ((List<com.nuvio.app.features.downloads.DownloadItem>, Int) -> Unit)? = null
+
+@Composable
+internal actual fun rememberTvCastStreamOpener(): ((TvCastStreamRequest) -> Unit)? = null
+
+@Composable
 internal actual fun rememberTvReceiverLauncher(): (() -> Unit)? = null

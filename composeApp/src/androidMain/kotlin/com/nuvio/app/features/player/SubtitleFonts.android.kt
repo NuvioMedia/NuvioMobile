@@ -38,8 +38,18 @@ internal actual object SubtitleFontStorage {
 
     actual fun remove(name: String) { file(name).delete() }
 
-    actual fun fontFamily(id: String): FontFamily? = file(id).takeIf { it.isFile }?.let {
-        FontFamily(Typeface.createFromFile(it))
+    actual fun fontFamily(id: String): FontFamily? = when (id) {
+        "noto_arabic" -> runCatching {
+            val context = requireNotNull(PlayerSettingsStorage.applicationContext())
+            FontFamily(Typeface.createFromAsset(context.assets, "fonts/NotoSansArabic.ttf"))
+        }.getOrNull()
+        "cairo" -> runCatching {
+            val context = requireNotNull(PlayerSettingsStorage.applicationContext())
+            FontFamily(Typeface.createFromAsset(context.assets, "fonts/Cairo.ttf"))
+        }.getOrNull()
+        else -> file(id).takeIf { it.isFile }?.let {
+            FontFamily(Typeface.createFromFile(it))
+        }
     }
 }
 

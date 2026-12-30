@@ -86,4 +86,10 @@ class SubtitleAppearanceTest {
         assertEquals(2, normalizeSubtitleOutlineWidth(null))
         assertEquals(4, normalizeSubtitleOutlineWidth(4))
     }
+
+    @Test
+    fun builtInArabicFontsRemainValidAfterNormalization() {
+        assertEquals("noto_arabic", SubtitleAppearance(fontId = "noto_arabic").normalized().fontId)
+        assertEquals("cairo", SubtitleAppearance(fontId = "cairo").normalized().fontId)
+    }
 }

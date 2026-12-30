@@ -68,14 +68,17 @@ internal actual object SubtitleFontStorage {
 
     actual fun remove(name: String) { NSFileManager.defaultManager.removeItemAtPath(path(name), null) }
 
-    actual fun fontFamily(id: String): FontFamily? = read(id)?.let { bytes ->
-        val data = Data.makeFromBytes(bytes)
-        try {
-            requireNotNull(FontMgr.default.makeFromData(data)).close()
-        } finally {
-            data.close()
+    actual fun fontFamily(id: String): FontFamily? {
+        if (id == "noto_arabic" || id == "cairo") return null
+        return read(id)?.let { bytes ->
+            val data = Data.makeFromBytes(bytes)
+            try {
+                requireNotNull(FontMgr.default.makeFromData(data)).close()
+            } finally {
+                data.close()
+            }
+            FontFamily(Font(identity = id, data = bytes))
         }
-        FontFamily(Font(identity = id, data = bytes))
     }
 }
 

@@ -122,7 +122,7 @@ fun DownloadsScreen(
     var showSheetMetaId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteShowMetaId by rememberSaveable { mutableStateOf<String?>(null) }
     val openSubtitleLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
-    val openTvCast = com.nuvio.app.features.player.rememberTvCastOpener()
+    val openTvCast = com.nuvio.app.features.player.rememberTvSeasonCastOpener()
     val speeds = rememberDownloadSpeeds(uiState.items)
     val watchStatusOf = remember(watchProgressState, watchedState) {
         { item: DownloadItem -> item.watchStatus(watchProgressState) }
@@ -241,7 +241,19 @@ fun DownloadsScreen(
         onDismiss = { actionsItemId = null },
         onPlay = { actionsItem?.let(onOpenDownload) },
         onCastToTv = openTvCast?.let { opener ->
-            actionsItem?.takeIf { it.isPlayable }?.let { item -> { opener(listOf(item)) } }
+            actionsItem?.takeIf { it.isPlayable }?.let { item ->
+                if (item.isEpisode) {
+                    val seriesEpisodes = uiState.items
+                        .filter { it.isEpisode && it.parentMetaId == item.parentMetaId && it.isPlayable }
+                        .sortedForSeriesDownloads()
+                    val idx = seriesEpisodes.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                    val action: () -> Unit = { opener(seriesEpisodes.ifEmpty { listOf(item) }, idx) }
+                    action
+                } else {
+                    val action: () -> Unit = { opener(listOf(item), 0) }
+                    action
+                }
+            }
         },
         onToggleTransfer = { actionsItem?.toggleTransfer() },
         onOpenDetails = { actionsItem?.let(onOpenDetails) },
@@ -266,6 +278,7 @@ fun DownloadsScreen(
     if (showSheetEpisodes != null) {
         val cover = showSheetEpisodes.first()
         val playableEpisodes = showSheetEpisodes.filter { it.isPlayable }.sortedForSeriesDownloads()
+        val startIndex = playableEpisodes.indexOfFirst { !watchStatusOf(it).isWatched }.coerceAtLeast(0)
         DownloadedShowSheet(
             title = cover.title,
             onDismiss = { showSheetMetaId = null },
@@ -273,7 +286,7 @@ fun DownloadsScreen(
                 onNavigateToShow?.invoke(cover.parentMetaId, cover.title) ?: run { selectedShowId = cover.parentMetaId }
             },
             onCastToTv = openTvCast?.takeIf { playableEpisodes.isNotEmpty() }?.let { opener ->
-                { opener(playableEpisodes) }
+                { opener(playableEpisodes, startIndex) }
             },
             onOpenDetails = { onOpenDetails(cover) },
             onDeleteAll = { deleteShowMetaId = cover.parentMetaId },
@@ -293,7 +306,7 @@ fun DownloadsScreen(
 }
 
 private fun LazyListScope.downloadsRootContent(
-    cast: ((List<DownloadItem>) -> Unit)?,
+    cast: ((List<DownloadItem>, Int) -> Unit)?,
     items: List<DownloadItem>,
     allPaused: Boolean,
     speeds: Map<String, Long>,
@@ -714,7 +727,7 @@ private fun LazyListScope.seasonQueueEntries(pending: List<SeasonQueueEntry>) {
 }
 
 private fun LazyListScope.downloadsShowContent(
-    cast: ((List<DownloadItem>) -> Unit)?,
+    cast: ((List<DownloadItem>, Int) -> Unit)?,
     manageSeason: (Int) -> Unit,
     episodes: List<DownloadItem>,
     speeds: Map<String, Long>,
@@ -728,6 +741,7 @@ private fun LazyListScope.downloadsShowContent(
         }
         return
     }
+    val playableEpisodes = episodes.filter { it.isPlayable }.sortedForSeriesDownloads()
 
     item(key = "summary") {
         val watchedCount = episodes.count { watchStatusOf(it).isWatched }
@@ -762,12 +776,15 @@ private fun LazyListScope.downloadsShowContent(
             }
             items(items = seasonEpisodes, key = { it.id }) { item ->
                 if (item.status == DownloadStatus.Completed) {
+                    val castIdx = playableEpisodes.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
                     DownloadedEpisodeRow(
                         cast = cast,
                         item = item,
                         watchStatus = watchStatusOf(item),
                         onPlay = { onPlay(item) },
                         onOpenActions = { onOpenActions(item) },
+                        castPlaylist = playableEpisodes.ifEmpty { listOf(item) },
+                        castIndex = castIdx,
                     )
                 } else {
                     ActiveDownloadRow(
