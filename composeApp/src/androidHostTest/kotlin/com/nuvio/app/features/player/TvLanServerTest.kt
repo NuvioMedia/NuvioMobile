@@ -6,6 +6,21 @@ import java.net.URL
 import kotlin.test.*
 
 class TvLanServerTest {
+    @Test fun reconnectMatchesTheFileEvenAfterReorderingAndRespectsOff() {
+        val entry = TvServedEntry("ep3", "Episode", "file:///three", "three.mkv", "three", "three.ass",
+            "three.srt", null, null, listOf(TvLocalTrack("ar", "Arabic"), TvLocalTrack("en", "English")),
+            TvSubtitles(listOf("Arabic", "English"), 1, 0))
+        val choice = TvReconnectText(1, "receiver", "ep3", entry.videoUri, "ar", -300)
+        val restored = choice.restore(1, "receiver", entry)
+        assertEquals(0, restored.tracks.selected)
+        assertEquals(-300, restored.tracks.delayMs)
+        assertEquals(-1, choice.copy(source = null).restore(1, "receiver", entry).tracks.selected)
+        assertEquals(entry, choice.restore(2, "receiver", entry))
+        assertEquals(entry, choice.restore(1, "other", entry))
+        assertEquals(entry, choice.copy(id = "ep2").restore(1, "receiver", entry))
+        assertEquals(entry, choice.copy(source = "deleted").restore(1, "receiver", entry))
+    }
+
     @Test fun directVideoIsLimitedToHeaderFreeHttps() {
         val movie = "https://example.org/movie.mkv"
         assertEquals(movie, tvDirectUrl(movie, emptyMap()))

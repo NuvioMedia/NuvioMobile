@@ -15,4 +15,6 @@
     <string name="plus_delete_failed">تعذّر حذف %1$d من العناصر. تحقق من إذن التخزين وأعد المحاولة.</string>
     <string name="plus_finishing">جارٍ التحقق من التنزيل…</string>
     <string name="plus_repair">فحص واستئناف</string>
+    <string name="plus_search_saved">البحث في الترجمات المحفوظة</string>
+    <string name="plus_add_track">إضافة ترجمة</string>
 </resources>

@@ -1,5 +1,14 @@
 package com.nuvio.app.features.downloads
 
+import androidx.compose.material.icons.rounded.Tv
+import nuvio.composeapp.generated.resources.tv_cast_action
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import nuvio.composeapp.generated.resources.action_play
+import nuvio.composeapp.generated.resources.episodes_cd_watched
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,6 +159,13 @@ fun DownloadsScreen(
         selectedShowId = null
     }
 
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val columns = if (width >= 1300.dp) 3 else if (width >= 860.dp) 2 else 1
+    val watchById = remember(showEpisodes, watchStatusOf) { showEpisodes.associate { it.id to watchStatusOf(it) } }
+    val next = remember(showEpisodes, watchById) { showEpisodes.nextDownload { watchById.getValue(it.id) } }
+    val seasons = showEpisodes.mapNotNull { it.seasonNumber }.distinct()
+    var chosenSeason by rememberSaveable(profile, selectedShowId) { mutableStateOf<Int?>(null) }
+    val visibleSeason = chosenSeason?.takeIf { it in seasons } ?: next?.seasonNumber ?: seasons.firstOrNull()
     NuvioScreen {
         stickyHeader {
             NuvioScreenHeader(
@@ -221,9 +237,13 @@ fun DownloadsScreen(
             downloadsShowContent(
                 cast = openTvCast,
                 episodes = showEpisodes,
+                columns = columns,
+                visibleSeason = visibleSeason,
+                onSeason = { chosenSeason = it },
+                seasons = seasons,
                 manageSeason = { selectedSeason = it; manage = true },
                 speeds = speeds,
-                watchStatusOf = watchStatusOf,
+                watchStatusOf = { watchById.getValue(it.id) },
                 onPlay = onOpenDownload,
                 onOpenActions = onOpenActions,
             )
@@ -278,7 +298,7 @@ fun DownloadsScreen(
     if (showSheetEpisodes != null) {
         val cover = showSheetEpisodes.first()
         val playableEpisodes = showSheetEpisodes.filter { it.isPlayable }.sortedForSeriesDownloads()
-        val startIndex = playableEpisodes.indexOfFirst { !watchStatusOf(it).isWatched }.coerceAtLeast(0)
+        val startIndex = playableEpisodes.nextDownload(watchStatusOf)?.let { playableEpisodes.indexOf(it) } ?: 0
         DownloadedShowSheet(
             title = cover.title,
             onDismiss = { showSheetMetaId = null },
@@ -729,6 +749,10 @@ private fun LazyListScope.seasonQueueEntries(pending: List<SeasonQueueEntry>) {
 private fun LazyListScope.downloadsShowContent(
     cast: ((List<DownloadItem>, Int) -> Unit)?,
     manageSeason: (Int) -> Unit,
+    columns: Int,
+    visibleSeason: Int?,
+    seasons: List<Int>,
+    onSeason: (Int) -> Unit,
     episodes: List<DownloadItem>,
     speeds: Map<String, Long>,
     watchStatusOf: (DownloadItem) -> DownloadWatchStatus,
@@ -743,60 +767,76 @@ private fun LazyListScope.downloadsShowContent(
     }
     val playableEpisodes = episodes.filter { it.isPlayable }.sortedForSeriesDownloads()
 
-    item(key = "summary") {
-        val watchedCount = episodes.count { watchStatusOf(it).isWatched }
-        SummaryText(
-            listOfNotNull(
-                pluralStringResource(Res.plurals.downloads_episodes, episodes.size, episodes.size),
-                formatBytes(episodes.sumOf { it.sizeOnDiskBytes }),
-                stringResource(Res.string.downloads_watched_count, watchedCount).takeIf { watchedCount > 0 },
-            ),
-        )
-    }
-
-    episodes
-        .groupBy { it.seasonNumber ?: 0 }
-        .toList()
-        .sortedBy { (season, _) -> season }
-        .forEach { (season, seasonEpisodes) ->
-            item(key = "season_$season") {
-                SectionHeader(
-                    actionText = stringResource(Res.string.plus_manage),
-                    onAction = { manageSeason(season) },
-                    title = if (season == 0) {
-                        stringResource(Res.string.episodes_specials)
-                    } else {
-                        stringResource(Res.string.episodes_season, season)
+    val seasonEpisodes = episodes.filter { it.seasonNumber == visibleSeason }
+    val next = seasonEpisodes.nextDownload(watchStatusOf)
+    val indices = playableEpisodes.mapIndexed { index, item -> item.id to index }.toMap()
+    if (seasons.size > 1) item("season-picker") {
+        val state = rememberLazyListState(initialFirstVisibleItemIndex = seasons.indexOfFirst { it == visibleSeason }.coerceAtLeast(0))
+        LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(seasons, key = { it }) { number ->
+                FilterChip(
+                    selected = visibleSeason == number,
+                    onClick = { onSeason(number) },
+                    label = {
+                        Text(if (number == 0) stringResource(Res.string.episodes_specials)
+                            else stringResource(Res.string.episodes_season, number))
                     },
-                    detail = listOf(
-                        pluralStringResource(Res.plurals.downloads_episodes, seasonEpisodes.size, seasonEpisodes.size),
-                        formatBytes(seasonEpisodes.sumOf { it.sizeOnDiskBytes }),
-                    ).joinToString(DownloadTextSeparator),
                 )
             }
-            items(items = seasonEpisodes, key = { it.id }) { item ->
-                if (item.status == DownloadStatus.Completed) {
-                    val castIdx = playableEpisodes.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
-                    DownloadedEpisodeRow(
-                        cast = cast,
-                        item = item,
-                        watchStatus = watchStatusOf(item),
-                        onPlay = { onPlay(item) },
-                        onOpenActions = { onOpenActions(item) },
-                        castPlaylist = playableEpisodes.ifEmpty { listOf(item) },
-                        castIndex = castIdx,
-                    )
-                } else {
-                    ActiveDownloadRow(
-                        item = item,
-                        speedBytesPerSecond = speeds[item.id],
-                        inShowPage = true,
-                        onToggle = item::toggleTransfer,
-                        onOpenActions = { onOpenActions(item) },
-                    )
+        }
+    }
+    item("season_$visibleSeason") {
+        val watched = seasonEpisodes.count { watchStatusOf(it).isWatched }
+        SectionHeader(
+            actionText = stringResource(Res.string.plus_manage),
+            onAction = { manageSeason(visibleSeason ?: 0) },
+            title = if (visibleSeason == 0) stringResource(Res.string.episodes_specials)
+                else stringResource(Res.string.episodes_season, visibleSeason ?: 0),
+            detail = listOf(
+                pluralStringResource(Res.plurals.downloads_episodes, seasonEpisodes.size, seasonEpisodes.size),
+                stringResource(Res.string.downloads_watched_count, watched),
+                formatBytes(seasonEpisodes.sumOf { it.sizeOnDiskBytes }),
+            ).joinToString(DownloadTextSeparator),
+        )
+    }
+    if (next != null) item("next_${next.id}") {
+        val status = watchStatusOf(next)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onPlay(next) }) {
+                Icon(Icons.Rounded.PlayArrow, null)
+                Text(stringResource(if (status.progress > 0f) Res.string.action_resume else Res.string.action_play) +
+                    "  S${next.seasonNumber} · E${next.episodeNumber}")
+            }
+            if (cast != null) IconButton(onClick = { cast(playableEpisodes, indices.getValue(next.id)) }) {
+                Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action))
+            }
+            watchStatusText(status)?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+        }
+    }
+    items(seasonEpisodes.chunked(columns), key = { "episode-row:${it.first().id}" }) { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { item ->
+                androidx.compose.runtime.key(item.id) {
+                    Box(Modifier.weight(1f)) {
+                        if (item.status == DownloadStatus.Completed) {
+                            DownloadedEpisodeRow(
+                                cast = cast, item = item, watchStatus = watchStatusOf(item),
+                                onPlay = { onPlay(item) }, onOpenActions = { onOpenActions(item) },
+                                castPlaylist = playableEpisodes, castIndex = indices[item.id] ?: 0,
+                                highlighted = item.id == next?.id,
+                            )
+                        } else {
+                            ActiveDownloadRow(
+                                item = item, speedBytesPerSecond = speeds[item.id], inShowPage = true,
+                                onToggle = item::toggleTransfer, onOpenActions = { onOpenActions(item) },
+                            )
+                        }
+                    }
                 }
             }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
 }
 
 @Composable
@@ -1087,9 +1127,9 @@ private fun ManageEpisodes(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (checked) {
-                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                MaterialTheme.nuvio.colors.surfaceCard
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1115,7 +1155,7 @@ private fun ManageEpisodes(
                                     )
                                     val metaParts = listOfNotNull(
                                         formatBytes(episode.sizeOnDiskBytes).takeIf { episode.sizeOnDiskBytes > 0L },
-                                        stringResource(Res.string.home_continue_watching_watched).takeIf { episodeStatus.isWatched },
+                                        watchStatusText(episodeStatus),
                                     )
                                     if (metaParts.isNotEmpty()) {
                                         Text(

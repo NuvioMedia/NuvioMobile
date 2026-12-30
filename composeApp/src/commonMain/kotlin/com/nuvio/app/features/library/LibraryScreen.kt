@@ -1,5 +1,7 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.features.downloads.nextDownload
+import com.nuvio.app.features.downloads.sortedForSeriesDownloads
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -192,7 +194,20 @@ fun LibraryScreen(
         }
     }
     val downloadSpeeds = rememberDownloadSpeeds(downloadsUiState.items)
-    val castDownload = com.nuvio.app.features.player.rememberTvCastOpener()
+    val playback by remember {
+        WatchProgressRepository.ensureLoaded()
+        WatchProgressRepository.uiState
+    }.collectAsStateWithLifecycle()
+    val statuses = remember(downloadEntries, watchedUiState, playback) {
+        downloadEntries.flatMap { it.completed }.associate { it.id to it.watchStatus(playback) }
+    }
+    val castDownload = com.nuvio.app.features.player.rememberTvSeasonCastOpener()?.let { open ->
+        { items: List<DownloadItem> ->
+            val ready = items.filter { it.isPlayable }.sortedForSeriesDownloads()
+            val next = ready.nextDownload { statuses[it.id] ?: DownloadWatchStatus() }
+            if (ready.isNotEmpty()) open(ready, next?.let { ready.indexOf(it) } ?: 0)
+        }
+    }
     var downloadActionsItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadDeleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadShowSheetKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -517,6 +532,7 @@ fun LibraryScreen(
             } else if (sourceMode == LibraryViewMode.Downloads) {
                 libraryDownloadsContent(
                     entries = downloadEntries,
+                    statuses = statuses,
                     onCast = castDownload,
                     queue = visibleSeasonQueue,
                     holds = seasonQueueHolds,
@@ -530,7 +546,7 @@ fun LibraryScreen(
                             // A finished copy plays even while another copy is still downloading.
                             movie != null && onOpenDownload != null -> onOpenDownload(movie)
                             !entry.isSeries -> {
-                                downloadActionsItemId = (entry.completed + entry.active).firstOrNull()?.id
+                                downloadActionsItemId = entry.playableMovie?.id ?: (entry.completed + entry.active).firstOrNull()?.id
                             }
                         }
                     },
@@ -538,7 +554,7 @@ fun LibraryScreen(
                         if (entry.isSeries) {
                             if (entry.completed.isNotEmpty() || entry.active.isNotEmpty()) downloadShowSheetKey = entry.key
                         } else {
-                            downloadActionsItemId = (entry.completed + entry.active).firstOrNull()?.id
+                            downloadActionsItemId = entry.playableMovie?.id ?: (entry.completed + entry.active).firstOrNull()?.id
                         }
                     },
                     activeDownloads = activeDownloads,

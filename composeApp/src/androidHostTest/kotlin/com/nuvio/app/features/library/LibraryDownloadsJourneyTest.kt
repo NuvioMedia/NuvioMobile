@@ -1,5 +1,7 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.features.downloads.nextDownload
+import com.nuvio.app.features.downloads.DownloadWatchStatus
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -101,6 +103,9 @@ class LibraryDownloadsJourneyTest {
         openDownloadsTab()
 
         poster("Film One").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue(navigated.isEmpty()) }
+        compose.onNode(hasText("Play") and hasClickAction()).performClick()
 
         compose.runOnIdle {
             val route = assertIs<PlayerRoute>(navigated.single(), "routes asked for: $navigated")
@@ -109,6 +114,24 @@ class LibraryDownloadsJourneyTest {
             assertEquals("film-one", launch.parentMetaId)
             assertEquals("Film One", launch.title)
         }
+    }
+
+    @Test fun movieQuickPlayKeepsOneTapPlayback() {
+        seed(movie("film-one", "Film One", DownloadStatus.Completed, videoFile("quick.mkv")))
+        showRecorded()
+        openDownloadsTab()
+        compose.onNodeWithContentDescription("Play").performClick()
+        compose.runOnIdle { assertIs<PlayerRoute>(navigated.single()) }
+    }
+
+    @Test fun resumeUsesLatestPlayableEpisodeAndSkipsCompletedItems() {
+        val (one, two) = series()
+        val items = listOf(one, two)
+        assertEquals(two, items.nextDownload { DownloadWatchStatus(progress = 0.4f, updatedMs = if (it == two) 20 else 10) })
+        assertEquals(one, items.nextDownload { DownloadWatchStatus(progress = 0.4f, updatedMs = if (it == one) 30 else 10) })
+        assertEquals(two, items.nextDownload { DownloadWatchStatus(isWatched = it == one) })
+        assertEquals(null, items.nextDownload { DownloadWatchStatus(isWatched = true) })
+        assertEquals(two, listOf(one.copy(localFileUri = null), two).nextDownload { DownloadWatchStatus() })
     }
 
     @Test fun downloadedSeriesOpensItsEpisodesNotPlayback() {

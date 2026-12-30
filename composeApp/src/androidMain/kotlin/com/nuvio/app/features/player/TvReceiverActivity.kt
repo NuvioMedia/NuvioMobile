@@ -479,7 +479,12 @@ class TvReceiverActivity : Activity() {
                     if (url != null) {
                         retry = scope.launch {
                             delay(1500L * retries)
-                            engine?.prepare(url, pos, manualAudio ?: queue?.audio ?: TvAudioPreference(), true)
+                            val player = engine ?: return@launch
+                            if (captions && embedded) {
+                                pendingText = embeddedChoices().getOrNull(selectedText - externalNames().size)
+                                autoText = pendingText != null
+                            }
+                            player.prepare(url, pos, manualAudio ?: queue?.audio ?: TvAudioPreference(), player.playWhenReady)
                         }
                         return
                     }
@@ -503,25 +508,25 @@ class TvReceiverActivity : Activity() {
         return TvExoEngine(this, videoHost, client, windowManager, callbacks, arabic)
     }
 
-    private fun switchEngine(targetType: TvEngineType, showNotice: Boolean = true) {
+    private fun switchEngine(targetType: TvEngineType, showNotice: Boolean = true, retryPlayback: Boolean = false) {
         val list = queue ?: return
         val peer = link?.inetAddress ?: return
         val item = list.episodes.getOrNull(episode) ?: return
         val reload = targetType == TvEngineType.MPV && (engine as? TvMpvEngine)?.preset != mpvPreset
-        if (switchingEngine || (engine?.type == targetType && !reload)) return
+        if (switchingEngine || (engine?.type == targetType && !reload && !retryPlayback)) return
         retry?.cancel()
         subtitleJob?.cancel()
-        val restoreTrack = pendingText ?: if (embedded) embeddedChoices().getOrNull(selectedText - externalNames().size) else null
+        val restoreTrack = if (!captions) null else pendingText ?: if (embedded) embeddedChoices().getOrNull(selectedText - externalNames().size) else null
         val prevEngine = engine
         seekJob?.cancel()
         seekPreview = null
         val snap = TvPlaybackSnapshot(
             episodeIndex = episode,
             positionMs = prevEngine?.currentPositionMs ?: 0L,
-            isPlaying = prevEngine?.playWhenReady != false,
+            isPlaying = retryPlayback || prevEngine?.playWhenReady != false,
             audioLanguage = prevEngine?.audioTracks()?.firstOrNull { it.selected }?.sound?.language,
             audioLabel = prevEngine?.audioTracks()?.firstOrNull { it.selected }?.sound?.label,
-            subtitleTrack = selectedText,
+            subtitleTrack = if (captions) selectedText else -1,
             subtitleDelayMs = offset,
         )
         previousEngineForFallback = prevEngine?.type
@@ -1198,7 +1203,7 @@ class TvReceiverActivity : Activity() {
                 return
             }
             TvCommand.TOGGLE -> when {
-                active.errorCodeName != null -> play(episode, active.currentPositionMs)
+                active.errorCodeName != null -> switchEngine(active.type, showNotice = false, retryPlayback = true)
                 active.isPlaying || active.playWhenReady -> active.pause()
                 else -> active.play()
             }
@@ -1207,8 +1212,10 @@ class TvReceiverActivity : Activity() {
             TvCommand.NEXT -> play(episode + 1)
             TvCommand.PREVIOUS -> play(episode - 1)
             TvCommand.CAPTIONS -> if (selectedText >= 0) {
-                captions = !captions
-                if (!captions) active.selectEmbeddedText(null)
+                if (captions) {
+                    captions = false
+                    active.selectEmbeddedText(null)
+                } else selectText(selectedText)
             } else if (externalNames().isNotEmpty()) selectText(0) else { openText(); return }
             TvCommand.LATER -> {
                 offset = minOf(offset + 100, 60000)
@@ -1218,7 +1225,7 @@ class TvReceiverActivity : Activity() {
                 offset = maxOf(offset - 100, -60000)
                 if (embedded) active.setSubtitleDelayMs(offset)
             }
-            TvCommand.RETRY -> play(episode)
+            TvCommand.RETRY -> switchEngine(active.type, showNotice = false, retryPlayback = true)
             TvCommand.INFO -> { technicalInfo(); return }
             TvCommand.TONE -> {
                 tone = (tone + 1) % 3

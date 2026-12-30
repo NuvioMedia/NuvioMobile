@@ -35,6 +35,26 @@ class DeviceSubtitleStoreTest {
         assertFailsWith<IllegalStateException> { store.markEditor(key, 0, "clock") }
     }
 
+    @Test fun historyDoesNotRestoreDeletedCopiesAndSeasonFilesRemainReachable() {
+        val root = temp.newFolder()
+        val store = DeviceSubtitleStore(root)
+        val personal = PersonalSubtitleStore(root)
+        val target = LocalSubtitleTarget(1, "show", "s6e3")
+        val video = LibraryVideo(target, "Show", 6, 3)
+        store.recordVideo(video, 0)
+        fun saved() = savedSubtitleVideos(1, store.recordedVideos(1) + video, emptyList(), store, personal)
+        assertTrue(saved().isEmpty())
+        val url = store.save(target, "hello", "srt")
+        assertEquals(listOf(video), saved())
+        store.deleteCopy(target, url, 0)
+        assertTrue(saved().isEmpty())
+        val season = PersonalSubtitleSeason(1, "show", 6, setOf(3, 4))
+        val record = personal.saveBatch(season, listOf(PreparedPersonalSubtitle(4, "four.srt", "hello", "srt", "en")), 0)
+        assertEquals(4, saved().single().episode)
+        personal.deleteEpisode(season, 4, record.getValue(4).url, 0)
+        assertTrue(saved().isEmpty())
+    }
+
     @Test fun managedCopiesKeepTheirNamesAndCannotBeRemovedAcrossProfiles() {
         val root = temp.newFolder()
         val store = DeviceSubtitleStore(root)

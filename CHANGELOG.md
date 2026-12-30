@@ -4,7 +4,17 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Unified Nuvio TV player, Arabic fonts & direct stream casting
+## Next build — Downloads, saved subtitles and TV recovery
+
+- افتح خيارات الفيلم من البوستر أو شغّله مباشرة بزر التشغيل. اختر الموسم وتابع الحلقة من آخر موضع محفوظ، مع علامات مشاهدة وبطاقات تتكيف مع عرض الشاشة.
+- تتجمع الترجمات المحفوظة حسب العمل والموسم والحلقة. اختر «إضافة ترجمة» للوصول للتنزيلات وسجل المشاهدة. يحذف زر «حذف» النسخة المختارة داخل التطبيق.
+- يظهر ريموت التلفزيون المصغّر في مساحة مستقلة. يحافظ التطبيق على اختيار الترجمة الخارجية عند إعادة الاتصال التلقائي المتوافق بنفس الفيديو والتلفزيون.
+
+- Tap a movie poster for options or use quick play. Browse downloads by season and resume from a highlighted episode with watch progress.
+- Browse saved subtitle files by title, season and episode. Add subtitles from downloads or history and delete individual managed copies.
+- Dock the compact TV remote outside the list and restore the external subtitle choice on compatible automatic reconnects to the same TV and video.
+
+## Build 36 — Unified Nuvio TV player, Arabic fonts & direct stream casting
 
 - فتح شاشة استقبال Google TV تلقائيًا على أجهزة التلفزيون مع زر التبديل للتطبيق الكامل ومن داخل الإعدادات، وإعادة تسجيل الاكتشاف تلقائيًا عند تغير الشبكة.
 - بدء العرض مباشرة بعد الاقتران، ودعم حفظ حتى 5 أجهزة موثوقة مع زر مرئي لنسيانها، وإضافة `WifiLock` للبث أثناء إطفاء الشاشة، ورسالة إعادة الاتصال التلقائي عند الانقطاع المفاجئ.

@@ -302,6 +302,7 @@ internal fun ReceiverControls(
                         ux1 = ux1,
                         initialEpisode = initialEpisode,
                         initialPositionMs = initialPositionMs,
+                        receiverFingerprint = verified?.fingerprint,
                         serviceName = destination.serviceName,
                         streamRequest = streamRequest,
                     )
@@ -341,6 +342,21 @@ internal fun ReceiverControls(
     TextButton(onClick = { peer = null; code = "" }) { Text(tr("إلغاء", "Cancel")) }
 }
 
+// Only held in memory for an interrupted connection. Never reapply a numeric track
+// index to a rebuilt list: the user's chosen file can move or disappear.
+internal data class TvReconnectText(
+    val profile: Int, val peer: String, val id: String, val videoUri: String,
+    val source: String?, val delayMs: Int,
+) {
+    fun restore(owner: Int, fingerprint: String, entry: TvServedEntry): TvServedEntry {
+        if (owner != profile || peer != fingerprint || entry.id != id || entry.videoUri != videoUri) return entry
+        val index = if (source == null) -1 else entry.sources.indices.singleOrNull {
+            it in entry.tracks.names.indices && entry.sources[it].url == source
+        } ?: return entry
+        return entry.copy(tracks = TvSubtitles(entry.tracks.names, index, if (index < 0) 0 else delayMs))
+    }
+}
+
 internal class TvSession(
     private val app: Context,
     initialServer: TvLanServer,
@@ -356,6 +372,7 @@ internal class TvSession(
     private val initialPositionMs: Long = 0L,
     val serviceName: String = "",
     private var streamRequest: TvCastStreamRequest? = null,
+    private val receiverFingerprint: String? = null,
 ) {
     var server by mutableStateOf(initialServer)
         private set
@@ -507,6 +524,7 @@ internal class TvSession(
     companion object {
         var current by mutableStateOf<TvSession?>(null)
             private set
+        var reconnectText: TvReconnectText? = null
         var disconnectedOffer by mutableStateOf<List<DownloadItem>?>(null)
         var disconnectedStream by mutableStateOf<TvCastStreamRequest?>(null)
         var disconnectedEpisode by mutableIntStateOf(0)
@@ -671,6 +689,7 @@ internal class TvSession(
         if (current !== this) return
         if (byUser) {
             endedByUser = true
+            reconnectText = null
             disconnectedOffer = null
             disconnectedStream = null
             disconnectedEpisode = 0
@@ -705,6 +724,7 @@ internal class TvSession(
 
     fun start(input: DataInputStream, output: DataOutputStream, pairing: TvPairing) {
         check(current == null && profile == ProfileRepository.activeProfileId)
+        reconnectText = null
         disconnectedOffer = null
         disconnectedStream = null
         disconnectedEpisode = 0
@@ -900,6 +920,14 @@ internal class TvSession(
                                 isLoading = false, durationMs = dur, positionMs = pos), syncRemote = false)
                         }
                     }
+                    val entry = server.entries.getOrNull(idx)
+                    val text = subtitleState
+                    val source = entry?.sources?.getOrNull(text.selectedSubtitleTrack)
+                    reconnectText = if (ux1 && !changing && entry != null && receiverFingerprint != null &&
+                        text.playbackReady && (!text.captionsEnabled || source != null)) {
+                        TvReconnectText(profile, receiverFingerprint, entry.id, entry.videoUri,
+                            if (text.captionsEnabled) source?.url else null, text.delayMs.coerceIn(-60000, 60000))
+                    } else null
                     disconnectedEpisode = idx.coerceIn(0, (server.entries.size - 1).coerceAtLeast(0))
                     disconnectedPositionMs = pos.coerceAtLeast(0L)
                     disconnectedServiceName = serviceName.takeIf { it.isNotBlank() }
@@ -922,6 +950,7 @@ private suspend fun trySilentTvReconnect(
 ): Boolean {
     val manager = context.getSystemService(NsdManager::class.java) ?: return false
     val profile = ProfileRepository.activeProfileId
+    val savedText = TvSession.reconnectText
     val identity = TvIdentity(context.applicationContext, "sender.$profile")
     if (!identity.hasTrusted()) return false
     val keys = withContext(Dispatchers.IO) { identity.keys() } ?: return false
@@ -993,7 +1022,10 @@ private suspend fun trySilentTvReconnect(
                                 val fontNames = SubtitleFonts.installed().associate { it.id to it.name }
                                 server = TvLanServer(
                                     context = context.applicationContext,
-                                    entries = entries,
+                                    entries = entries.mapIndexed { index, entry ->
+                                        if (ux1 && index == initialEpisode && savedText != null)
+                                            savedText.restore(profile, verified.fingerprint, entry) else entry
+                                    },
                                     styleProvider = { PlayerSettingsRepository.uiState.value.subtitleStyle },
                                     fontNameProvider = { fontId -> fontNames[fontId] },
                                 )
@@ -1015,6 +1047,7 @@ private suspend fun trySilentTvReconnect(
                                     ux1 = ux1,
                                     initialEpisode = initialEpisode,
                                     initialPositionMs = initialPositionMs,
+                                    receiverFingerprint = (verified as TvPeer).fingerprint,
                                     serviceName = targetServiceName,
                                     streamRequest = streamRequest,
                                 )
@@ -1171,11 +1204,25 @@ private fun TvRemote(session: TvSession) {
     val ar = LocalContext.current.resources.configuration.locales[0].language == "ar"
     fun tr(a: String, en: String) = if (ar) a else en
     if (!session.expanded) {
-        Box(Modifier.fillMaxSize().systemBarsPadding().padding(end = 12.dp, bottom = 88.dp), contentAlignment = Alignment.BottomEnd) {
-            FilledTonalButton(onClick = { session.expanded = true }) {
-                Icon(Icons.Rounded.Tv, null)
-                Spacer(Modifier.width(8.dp))
-                Text(tr("تحكم بالبث", "TV remote"))
+        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.navigationBarsPadding()) {
+                if (session.durationMs > 0L) {
+                    com.nuvio.app.core.ui.NuvioProgressBar(
+                        progress = session.positionMs.toFloat() / session.durationMs,
+                        height = 3.dp,
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { session.expanded = true }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.Tv, tr("تحكم بالبث", "TV remote"))
+                        Spacer(Modifier.width(8.dp))
+                        Text(session.server.entries.getOrNull(session.episode)?.title.orEmpty(),
+                            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { session.send(TvCommand.TOGGLE) }) {
+                        Text(if (session.status.startsWith("▶")) tr("إيقاف مؤقت", "Pause") else tr("تشغيل", "Play"))
+                    }
+                }
             }
         }
         return

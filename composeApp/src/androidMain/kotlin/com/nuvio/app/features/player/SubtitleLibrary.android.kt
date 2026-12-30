@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.downloads.DownloadItem
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -12,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
@@ -53,6 +54,37 @@ internal data class LibraryVideo(
     val episode: Int?,
 ) {
     val label get() = if (season == null || episode == null) name else "$name · S$season E$episode"
+}
+
+// History and catalog entries identify possible import destinations, not evidence of a saved file.
+// Read each season manifest once, including episodes whose video has since been removed.
+internal fun savedSubtitleVideos(
+    profile: Int,
+    catalog: List<LibraryVideo>,
+    downloads: List<DownloadItem>,
+    device: DeviceSubtitleStore,
+    personal: PersonalSubtitleStore,
+): List<LibraryVideo> {
+    val local = downloads.filter { it.isPlayable }.groupBy { LocalSubtitleTarget(profile, it.parentMetaId, it.videoId) }
+    val candidates = catalog.filter { it.target.profileId == profile }.distinctBy { it.target }
+    val saved = candidates.filter { video ->
+        device.copies(video.target).isNotEmpty() || local[video.target].orEmpty().any { item ->
+            item.localFileUri?.let { DownloadSubtitles.localSubtitles(it).isNotEmpty() } == true
+        }
+    }.toMutableList()
+    candidates.filter { it.season != null && it.episode != null }
+        .groupBy { it.target.parentMetaId to requireNotNull(it.season) }.forEach { (id, videos) ->
+            val episodes = videos.associateBy { it.episode }
+            val season = PersonalSubtitleSeason(profile, id.first, id.second, videos.mapNotNull { it.episode }.toSet())
+            personal.seasonRecords(season).forEach { (number, record) ->
+                if (runCatching { File(URI(record.url)).isFile }.getOrDefault(false)) {
+                    saved += episodes[number] ?: LibraryVideo(
+                        season.key(number).fileTarget, videos.first().name, id.second, number,
+                    )
+                }
+            }
+        }
+    return saved.distinctBy { it.target }
 }
 
 private data class LibraryRow(
@@ -107,26 +139,58 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                         it.title, it.seasonNumber, it.episodeNumber)
                 }
         }
-        var saved by remember { mutableStateOf<List<LibraryVideo>>(emptyList()) }
-        LaunchedEffect(selected) { saved = withContext(Dispatchers.IO) { device.recordedVideos(profile) } }
-        val catalog = remember(saved, videos) { (saved + videos).distinctBy { it.target } }
+        var recorded by remember(profile) { mutableStateOf<List<LibraryVideo>>(emptyList()) }
+        var saved by remember(profile) { mutableStateOf<List<LibraryVideo>>(emptyList()) }
+        var scanning by remember(profile) { mutableStateOf(true) }
+        var scanFailed by remember(profile) { mutableStateOf(false) }
+        var adding by remember(profile) { mutableStateOf(false) }
+        var work by remember(profile) { mutableStateOf<String?>(null) }
+        var seasonFilter by remember(profile) { mutableStateOf<Int?>(null) }
+        var query by remember(profile) { mutableStateOf("") }
+        var mediaFilter by remember(profile) { mutableIntStateOf(0) }
+        val ready = downloads.filter { it.isPlayable }
+        LaunchedEffect(selected, videos, ready, profile) {
+            if (selected != null) return@LaunchedEffect
+            scanning = true
+            scanFailed = false
+            try {
+                recorded = withContext(Dispatchers.IO) { device.recordedVideos(profile) }
+                val candidates = videos + recorded
+                saved = withContext(Dispatchers.IO) {
+                    savedSubtitleVideos(profile, candidates, ready, device, PersonalSubtitleStorage.requireStore())
+                }
+                if (!adding && saved.none { it.target.parentMetaId == work && it.season == seasonFilter }) seasonFilter = null
+                if (!adding && saved.none { it.target.parentMetaId == work }) work = null
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { scanFailed = true }
+            finally { scanning = false }
+        }
+        val catalog = (videos + recorded + saved).distinctBy { it.target }
         val video = selected
         if (video == null) {
-            var query by remember { mutableStateOf("") }
-            var mediaFilter by remember { mutableIntStateOf(0) }
             val trimmed = query.trim()
-            val filtered = remember(catalog, trimmed, mediaFilter) {
-                catalog.filter { item ->
-                    val matchesType = when (mediaFilter) {
-                        1 -> item.season == null || item.episode == null
-                        2 -> item.season != null && item.episode != null
-                        else -> true
-                    }
-                    matchesType && (trimmed.isEmpty() || item.label.contains(trimmed, ignoreCase = true))
-                }
+            val available = if (adding) videos.distinctBy { it.target } else saved
+            val filtered = available.filter { item ->
+                val movie = item.season == null || item.episode == null
+                (mediaFilter == 0 || (mediaFilter == 1) == movie) &&
+                    (trimmed.isEmpty() || item.label.contains(trimmed, ignoreCase = true))
+            }
+            val nested = filtered.filter { it.target.parentMetaId == work && it.episode != null && it.season != null }
+            val seasons = nested.mapNotNull { it.season }.distinct().sorted()
+            val shownSeason = seasonFilter?.takeIf { it in seasons } ?: seasons.firstOrNull()
+            val roots = filtered.distinctBy {
+                if (it.episode == null || it.season == null) "film:${it.target.videoId}:${it.target.parentMetaId}"
+                else "series:${it.target.parentMetaId}"
+            }
+            val visible = if (work == null) roots else nested.filter { it.season == shownSeason }.sortedBy { it.episode }
+            fun back() {
+                if (work != null) { work = null; seasonFilter = null }
+                else if (adding) { adding = false; query = ""; mediaFilter = 0 }
+                else open = false
             }
             AlertDialog(
-                onDismissRequest = { open = false },
+                onDismissRequest = { back() },
+                containerColor = MaterialTheme.nuvio.colors.surfaceCard,
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -137,11 +201,12 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                         )
-                        Text(stringResource(Res.string.plus_library))
+                        Text(nested.firstOrNull()?.name ?: stringResource(Res.string.plus_library), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (work == null) {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
@@ -150,7 +215,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                             leadingIcon = {
                                 Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
                             },
-                            label = { Text(stringResource(Res.string.plus_find)) },
+                            label = { Text(stringResource(if (adding) Res.string.plus_find else Res.string.plus_search_saved)) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (catalog.any { it.season == null } && catalog.any { it.season != null }) {
@@ -172,7 +237,21 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                                 )
                             }
                         }
-                        if (filtered.isEmpty()) {
+                        } else {
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(seasons) { number ->
+                                    FilterChip(
+                                        selected = number == shownSeason,
+                                        onClick = { seasonFilter = number },
+                                        label = { Text(if (number == 0) stringResource(Res.string.episodes_specials)
+                                            else stringResource(Res.string.episodes_season, number)) },
+                                    )
+                                }
+                            }
+                        }
+                        if (scanFailed) Text(stringResource(Res.string.subtitle_load_from_device_failed))
+                        if (scanning && !adding) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else if (visible.isEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -180,7 +259,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                             ) {
                                 Text(
                                     text = stringResource(
-                                        if (catalog.isEmpty()) Res.string.subtitle_library_empty_hint else Res.string.plus_empty,
+                                        if (adding) Res.string.plus_empty else Res.string.subtitle_library_empty_hint,
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -192,7 +271,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                                 modifier = Modifier.heightIn(max = 380.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(filtered, key = { "${it.target.profileId}:${it.target.parentMetaId}:${it.target.videoId}" }) { row ->
+                                items(visible, key = { "${it.target.profileId}:${it.target.parentMetaId}:${it.target.videoId}" }) { row ->
                                     val isEpisode = row.season != null && row.episode != null
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
@@ -200,7 +279,10 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
-                                            .clickable { selected = row },
+                                            .clickable {
+                                                if (work == null && isEpisode) work = row.target.parentMetaId
+                                                else selected = row
+                                            },
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -218,14 +300,15 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                             ) {
                                                 Text(
-                                                    text = row.name,
+                                                    text = if (work == null) row.name else row.label.substringAfterLast(" · "),
                                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
-                                                if (isEpisode) {
+                                                if (isEpisode && work == null) {
+                                                    val count = filtered.count { it.target.parentMetaId == row.target.parentMetaId && it.episode != null }
                                                     Text(
-                                                        text = "S${row.season} · E${row.episode}",
+                                                        text = org.jetbrains.compose.resources.pluralStringResource(Res.plurals.downloads_episodes, count, count),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -238,7 +321,16 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(Res.string.action_close)) } },
+                confirmButton = {
+                    TextButton(onClick = { back() }) {
+                        Text(stringResource(if (work != null || adding) Res.string.action_back else Res.string.action_close))
+                    }
+                },
+                dismissButton = {
+                    if (work == null && !adding) TextButton(onClick = { adding = true; query = ""; mediaFilter = 0 }) {
+                        Text(stringResource(Res.string.plus_add_track))
+                    }
+                },
             )
         } else key(video) {
             val season = player?.personalSubtitleSeason ?: video.season?.let { number ->
@@ -316,16 +408,20 @@ private fun LibraryDetails(
     }, onSeasonDeleted = {
         if (current()) { player?.onPersonalSeasonDeleted(); refresh++ }
     })
-    LaunchedEffect(refresh, uri) {
+    val copies = downloadsSnapshot.filter { it.isPlayable && it.parentMetaId == target.parentMetaId &&
+        it.videoId == target.videoId }.mapNotNull { it.localFileUri }.distinct()
+    LaunchedEffect(refresh, uri, copies) {
         try {
             rows = withContext(Dispatchers.IO) {
                 buildList {
                     device.copies(target).forEach { add(LibraryRow(it.url, it.fileName)) }
-                    if (uri != null) DownloadSubtitles.localSubtitles(uri).forEach {
-                        add(LibraryRow(it.url, it.language + " · " + it.url.substringAfterLast('/'), download = uri))
+                    copies.forEach { source ->
+                        DownloadSubtitles.localSubtitles(source).forEach {
+                            add(LibraryRow(it.url, it.language + " · " + it.url.substringAfterLast('/'), download = source))
+                        }
                     }
                     if (season != null) personal.seasonRecords(season).forEach { (episode, file) ->
-                        add(LibraryRow(file.url, file.fileName, episode))
+                        if (episode == video.episode) add(LibraryRow(file.url, file.fileName, episode))
                     }
                 }
             }
@@ -691,12 +787,8 @@ private fun LibraryDetails(
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
                                     }
-                                    IconButton(enabled = !busy, onClick = { confirm = row }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = stringResource(Res.string.action_delete),
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
+                                    TextButton(enabled = !busy, onClick = { confirm = row }) {
+                                        Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
