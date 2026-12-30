@@ -29,7 +29,6 @@ import com.nuvio.app.features.usenet.UsenetConfiguration
 import com.nuvio.app.features.usenet.UsenetPlatform
 import com.nuvio.app.features.usenet.UsenetProvider
 import com.nuvio.app.features.usenet.UsenetProviderTestResult
-import com.nuvio.app.features.usenet.UsenetRepository
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -111,10 +110,7 @@ internal fun ProviderTuneDialog(
     fun apply() {
         val result = success?.result ?: return
         val tuned = provider.copy(port = result.port, tls = result.tls, connections = result.connections)
-        val saved = UsenetRepository.updateSources { config ->
-            config.copy(providers = config.providers.map { if (it.id == provider.id) tuned else it })
-        }.isSuccess
-        if (saved) onApplied(tuned)
+        onApplied(tuned)
         onDismiss()
     }
 

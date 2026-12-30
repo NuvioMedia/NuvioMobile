@@ -13,7 +13,6 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.refTo
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.value
-import kotlinx.serialization.json.Json
 import platform.CoreFoundation.CFDataCreate
 import platform.CoreFoundation.CFDataGetBytePtr
 import platform.CoreFoundation.CFDataGetLength
@@ -46,27 +45,22 @@ import platform.Security.kSecMatchLimitOne
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 
-/**
- * Profile-local sources in the Keychain, readable on this device only after its first unlock; never
- * part of profile or cloud sync, nor of device backups.
- */
 internal class KeychainUsenetSourceStorage {
     private val lock = SynchronizedObject()
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     // Screens read the sources on the main thread: each profile is read once, every later read is this copy.
-    private val decoded = HashMap<Int, UsenetSourceConfiguration>()
+    private val decoded = HashMap<Int, StoredUsenetSources>()
 
-    fun read(profileId: Int): UsenetSourceConfiguration = synchronized(lock) {
+    fun read(profileId: Int): StoredUsenetSources = synchronized(lock) {
         decoded[profileId]?.let { return@synchronized it }
         // Do not silently overwrite credentials if the Keychain cannot be read.
-        val stored = Keychain.read(key(profileId)) ?: return@synchronized UsenetSourceConfiguration()
-        json.decodeFromString(UsenetSourceConfiguration.serializer(), stored).also { decoded[profileId] = it }
+        val stored = Keychain.read(key(profileId)) ?: return@synchronized StoredUsenetSources()
+        StoredUsenetSources.decode(stored).also { decoded[profileId] = it }
     }
 
-    fun update(profileId: Int, value: UsenetSourceConfiguration): Unit = synchronized(lock) {
-        value.validate()
-        Keychain.write(key(profileId), json.encodeToString(UsenetSourceConfiguration.serializer(), value))
+    fun update(profileId: Int, value: StoredUsenetSources): Unit = synchronized(lock) {
+        value.sources.validate()
+        Keychain.write(key(profileId), value.encode())
         decoded[profileId] = value
     }
 

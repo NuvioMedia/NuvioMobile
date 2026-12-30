@@ -22,6 +22,7 @@ import com.nuvio.app.core.ui.DialogButtonStyle
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogOption
 import com.nuvio.app.core.ui.DialogSurface
+import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.usenet.UsenetIndexerVariable
 import com.nuvio.app.features.usenet.UsenetRepository
@@ -47,7 +48,9 @@ import nuvio.composeapp.generated.resources.usenet_indexer_variable_host
 import nuvio.composeapp.generated.resources.usenet_indexer_variable_name
 import nuvio.composeapp.generated.resources.usenet_indexer_variable_tagline
 import nuvio.composeapp.generated.resources.usenet_indexer_variable_url
+import nuvio.composeapp.generated.resources.usenet_source_changed
 import nuvio.composeapp.generated.resources.usenet_source_name
+import nuvio.composeapp.generated.resources.usenet_sources_save_error
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -64,8 +67,8 @@ private enum class NamingDialog { NAME, FORMAT }
 
 /** Usenet's own name and the label format of its results, as NuvioTV places them before the filters. */
 @Composable
-internal fun UsenetNamingRows(sources: UsenetSourceConfiguration, isTablet: Boolean) {
-    var dialog by remember { mutableStateOf<NamingDialog?>(null) }
+internal fun UsenetNamingRows(sources: UsenetSourceConfiguration, profileId: Int, isTablet: Boolean) {
+    var dialog by remember(profileId) { mutableStateOf<NamingDialog?>(null) }
     SettingsNavigationRow(
         title = stringResource(Res.string.usenet_custom_addon_name),
         description = sources.customAddonName.ifBlank { stringResource(Res.string.usenet_custom_addon_name_hint) },
@@ -80,21 +83,33 @@ internal fun UsenetNamingRows(sources: UsenetSourceConfiguration, isTablet: Bool
         onClick = { dialog = NamingDialog.FORMAT },
     )
     SettingsGroupDivider(isTablet = isTablet)
-    when (dialog) {
-        NamingDialog.NAME -> CustomNameDialog(sources.customAddonName, onDismiss = { dialog = null }) { name ->
-            UsenetRepository.updateSources { it.copy(customAddonName = name.trim()) }
-            dialog = null
-        }
+    val editing = dialog ?: return
+    fun value(config: UsenetSourceConfiguration) = if (editing == NamingDialog.NAME) config.customAddonName else config.addonNameFormat
+    val original = remember(editing) { value(sources) }
+    val changed = stringResource(Res.string.usenet_source_changed)
+    val failed = stringResource(Res.string.usenet_sources_save_error)
+    fun save(draft: String) {
+        var stale = false
+        UsenetRepository.updateSources {
+            stale = profileId != UsenetRepository.uiState.value.profileId || value(it) != original
+            check(!stale)
+            when (editing) {
+                NamingDialog.NAME -> it.copy(customAddonName = draft.trim())
+                NamingDialog.FORMAT -> it.copy(addonNameFormat = draft)
+            }
+        }.onFailure { NuvioToastController.show(if (stale) changed else failed) }
+        dialog = null
+    }
+
+    when (editing) {
+        NamingDialog.NAME -> CustomNameDialog(original, onDismiss = { dialog = null }, onSave = ::save)
         NamingDialog.FORMAT -> NameFormatDialog(
-            format = sources.addonNameFormat,
+            format = original,
             exampleCustomName = sources.indexers.firstOrNull { it.enabled }?.name
                 ?: stringResource(Res.string.usenet_indexer_example_custom_name),
             onDismiss = { dialog = null },
-        ) { format ->
-            UsenetRepository.updateSources { it.copy(addonNameFormat = format) }
-            dialog = null
-        }
-        null -> Unit
+            onSave = ::save,
+        )
     }
 }
 

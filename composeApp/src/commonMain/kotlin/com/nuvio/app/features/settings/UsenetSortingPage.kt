@@ -142,6 +142,7 @@ import nuvio.composeapp.generated.resources.usenet_ranking_rules
 import nuvio.composeapp.generated.resources.usenet_ranking_rules_hint
 import nuvio.composeapp.generated.resources.usenet_ranking_samples
 import nuvio.composeapp.generated.resources.usenet_ranking_saved
+import nuvio.composeapp.generated.resources.usenet_source_changed
 import nuvio.composeapp.generated.resources.usenet_ranking_score
 import nuvio.composeapp.generated.resources.usenet_ranking_score_value
 import nuvio.composeapp.generated.resources.usenet_ranking_section_profile
@@ -175,16 +176,20 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
             UsenetRepository.uiState
         }.collectAsStateWithLifecycle()
         val sources = uiState.sources
-        var draft by remember(uiState.loaded) { mutableStateOf(StreamRankingEditing.startingDraft(sources.ranking, sources.sort)) }
-        var dirty by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
-        var expandedRule by remember { mutableStateOf<Int?>(null) }
-        var choice by remember { mutableStateOf<SortingChoice?>(null) }
+        val profileId = uiState.profileId
+        val ranking = sources.ranking to sources.sort
+        var original by remember(profileId, uiState.loaded) { mutableStateOf(ranking) }
+        var draft by remember(profileId, uiState.loaded) { mutableStateOf(StreamRankingEditing.startingDraft(sources.ranking, sources.sort)) }
+        var dirty by remember(profileId) { mutableStateOf(false) }
+        var error by remember(profileId) { mutableStateOf<String?>(null) }
+        var expandedRule by remember(profileId) { mutableStateOf<Int?>(null) }
+        var choice by remember(profileId) { mutableStateOf<SortingChoice?>(null) }
         var mediaType by remember { mutableStateOf("movie") }
         var samples by remember { mutableStateOf(StreamRankingEditing.defaultSamples) }
-        var preview by remember { mutableStateOf<RankingPreview?>(null) }
-        var previewError by remember { mutableStateOf<String?>(null) }
+        var preview by remember(profileId) { mutableStateOf<RankingPreview?>(null) }
+        var previewError by remember(profileId) { mutableStateOf<String?>(null) }
         val clipboard = LocalClipboardManager.current
+        val changedText = stringResource(Res.string.usenet_source_changed)
         val savedText = stringResource(Res.string.usenet_ranking_saved)
         val copiedText = stringResource(Res.string.usenet_ranking_copied)
         val importedText = stringResource(Res.string.usenet_ranking_imported)
@@ -192,6 +197,15 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
         val invalidText = stringResource(Res.string.usenet_ranking_invalid)
         val newTierName = stringResource(Res.string.usenet_ranking_tier_name)
         val newRuleName = stringResource(Res.string.usenet_ranking_rule_name)
+
+        LaunchedEffect(ranking) {
+            if (!dirty && original != ranking) {
+                original = ranking
+                choice = null
+                preview = null
+                draft = StreamRankingEditing.startingDraft(sources.ranking, sources.sort)
+            }
+        }
 
         fun edit(change: (StreamRankingProfile) -> StreamRankingProfile) {
             draft = change(draft)
@@ -212,9 +226,12 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
             val profile = draft
             runCatching {
                 profile.validate()
-                UsenetRepository.updateSources { it.copy(ranking = it.ranking.copy(preset = StreamRankingPreset.CUSTOM, custom = profile)) }
-                    .getOrThrow()
+                UsenetRepository.updateSources {
+                    check(UsenetRepository.uiState.value.profileId == profileId && (it.ranking to it.sort) == original) { changedText }
+                    it.copy(ranking = it.ranking.copy(preset = StreamRankingPreset.CUSTOM, custom = profile))
+                }.getOrThrow()
             }.onSuccess {
+                original = it.ranking to it.sort
                 dirty = false
                 error = null
                 NuvioToastController.show(savedText)
@@ -236,6 +253,7 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
                     NuvioPrimaryButton(text = stringResource(Res.string.usenet_save), enabled = uiState.loaded, onClick = ::save)
                     if (dirty) {
                         TextButton(onClick = {
+                            original = ranking
                             draft = StreamRankingEditing.startingDraft(sources.ranking, sources.sort)
                             dirty = false
                             error = null

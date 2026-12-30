@@ -87,6 +87,7 @@ object ProfileSettingsSync {
         ensureRepositoriesLoaded()
         ProviderCredentialSync.startObserving()
         MediaServerSync.startObserving()
+        UsenetSync.startObserving()
         observeLocalChangesAndPush()
     }
 
@@ -96,6 +97,7 @@ object ProfileSettingsSync {
         skipNextPushSignature = null
         ProviderCredentialSync.clearAccountState()
         MediaServerSync.clearAccountState()
+        UsenetSync.clearAccountState()
     }
 
     fun onProfileChanged() {
