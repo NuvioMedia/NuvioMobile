@@ -48,6 +48,15 @@ class TvOverlayTest {
                     assertTrue(labels.none { it.top < 588 * h / 720 })
                     assertTrue(labels.none { it.text.contains("S02E12") })
                 }
+                if (screen == "pause" || screen == "movie") {
+                    val buttons = (0 until stage.childCount).map { stage.getChildAt(it) }
+                        .filter { it.contentDescription != null }
+                    assertTrue(buttons.size == if (screen == "movie") 5 else 6)
+                    assertTrue(buttons.count { it.isSelected } == 1)
+                    val centerLabel = labels.single { it.text.toString().contains(expected) }
+                    assertTrue(buttons.all { it.right <= centerLabel.left || it.left >= centerLabel.right })
+                    assertTrue(buttons.zipWithNext().all { (a, b) -> if (ar) a.left >= b.right else a.right <= b.left })
+                }
                 assertTrue(labels.all { it.left >= 0 && it.right <= stage.width && it.top >= 0 && it.bottom <= stage.height })
                 File(folder, "tv-$screen-$lang.png").outputStream().use {
                     assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -78,6 +87,8 @@ class TvOverlayTest {
             capture("seek", "2:00:00")
             ui.playback("S01E03", if (ar) "متوقف مؤقتًا" else "Paused", 65000, 190000, paused = true, focused = 2)
             capture("pause", if (ar) "الصوت" else "Audio")
+            ui.playback("Fjord", "Paused", 318000, 8734000, paused = true, focused = 4, hasEpisodes = false)
+            capture("movie", if (ar) "محرك التشغيل" else "Playback engine")
             ui.confirmEnd(false)
             capture("continue", if (ar) "استمرار المشاهدة" else "Keep watching")
             ui.confirmEnd(true)

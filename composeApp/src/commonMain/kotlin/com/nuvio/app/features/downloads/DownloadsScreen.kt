@@ -808,9 +808,9 @@ private fun LazyListScope.downloadsShowContent(
                     "  S${next.seasonNumber} · E${next.episodeNumber}")
             }
             if (cast != null) IconButton(onClick = { cast(playableEpisodes, indices.getValue(next.id)) }) {
-                Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action))
+                Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action), tint = MaterialTheme.nuvio.colors.textPrimary)
             }
-            watchStatusText(status)?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            watchStatusText(status)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.nuvio.colors.textSecondary) }
         }
     }
     items(seasonEpisodes.chunked(columns), key = { "episode-row:${it.first().id}" }) { row ->
@@ -864,7 +864,7 @@ private fun SectionHeader(
     ) {
         Column(Modifier.weight(1f)) {
             NuvioSectionLabel(text = title)
-            if (actionText != null && detail != null) Text(detail, style = MaterialTheme.nuvioTypeScale.bodySm)
+            if (actionText != null && detail != null) Text(detail, style = MaterialTheme.nuvioTypeScale.bodySm, color = MaterialTheme.nuvio.colors.textSecondary)
         }
         when {
             actionText != null -> NuvioActionLabel(text = actionText, onClick = onAction)

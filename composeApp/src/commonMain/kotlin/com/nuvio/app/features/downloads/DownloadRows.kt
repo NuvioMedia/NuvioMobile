@@ -128,7 +128,7 @@ internal fun DownloadedMovieRow(
         },
         trailing = {
             Row {
-                if (item.isPlayable) IconButton(onClick = onPlay) { Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action_play)) }
+                if (item.isPlayable) IconButton(onClick = onPlay) { Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action_play), tint = MaterialTheme.nuvio.colors.textPrimary) }
                 CastButton(item, cast)
                 MoreActionsButton(onClick = onOpenActions)
             }

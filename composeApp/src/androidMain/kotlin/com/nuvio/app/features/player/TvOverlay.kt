@@ -267,6 +267,8 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
                 pen.color = Color.WHITE
                 c.drawCircle(24f, 24f, 23f, pen)
             }
+            val glyphScale = if (index == 4) 0.78f else 0.88f
+            c.scale(glyphScale, glyphScale, 24f, 24f)
             pen.color = if (focused) Color.BLACK else Color.WHITE
             when (index) {
                 0 -> if (paused) {
@@ -350,9 +352,9 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             val change = (if (delta >= 0) "+" else "−") + tvTime(kotlin.math.abs(delta))
             label(change, 480, clockY, 320, 46, 25, white, true, Gravity.CENTER, latin = true)
         }
-        val thick = if (focused < 0) 10 else 6
+        val thick = if (focused < 0) 8 else 5
         val y = clockY + 58
-        box(75, y - thick / 2, 1130, thick, 0x55ffffff, 5)
+        box(75, y - thick / 2, 1130, thick, 0x38ffffff, 5)
         if (duration > 0) {
             val cached = (1130.0 * buffered.coerceIn(0, duration) / duration).roundToInt()
             if (cached > 0) box(if (ar) 1205 - cached else 75, y - thick / 2, cached, thick, 0x59ffffff, 5)
@@ -366,7 +368,8 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             tr("الترجمة", "Subtitles"), tr("الصوت", "Audio"), tr("المعلومات", "Info"),
             tr("محرك التشغيل", "Playback engine"), tr("الحلقات", "Episodes")).take(if (hasEpisodes) 6 else 5)
         actions.forEachIndexed { index, name ->
-            val x = 77 + index * 90
+            // Preserve D-pad order, with the less frequent actions at the opposite edge.
+            val x = if (index < 3) 75 + index * 90 else 1127 - (actions.lastIndex - index) * 90
             val active = index == focused
             val icon = Control(context, index, paused, active)
             icon.contentDescription = name
@@ -374,6 +377,6 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             place(icon, x, 577, 78, 78)
         }
         val currentAction = actions.getOrNull(focused) ?: return
-        label(currentAction, 632, 583, 572, 66, 27, white, true, Gravity.END)
+        label(currentAction, 365, 583, 550, 66, 25, white, true, Gravity.CENTER)
     }
 }

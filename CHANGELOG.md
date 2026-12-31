@@ -7,10 +7,12 @@ Newest first.
 ## Next build — TV playback and downloads readability
 
 - أوضحنا أسماء الحلقات وأزرار التشغيل، وحسّنّا تباين الخيار المحدد ومعاينة الترجمة العربية على التلفزيون.
-- يفضّل مستقبل التلفزيون ExoPlayer عند كشف Dolby Vision Profile 7، ويعرض حالة التخزين المؤقت والإطارات الفائتة أثناء تشغيل ملفات Remux.
+- وزّعنا أدوات المشغل على طرفي الشريط مع إظهار اسم الزر المحدد في الوسط. يظهر الحوار الفعلي عند ضبط التوقيت.
+- يعرض المستقبل توصية باستخدام ExoPlayer عند كشف Dolby Vision Profile 7، ويتيح اختيار المحرك يدويًا. تعرض التفاصيل مخزون التشغيل وتوقفات التحميل والإطارات الفائتة في ExoPlayer.
 
 - Improve episode title and play-button contrast, TV settings focus, and the Arabic subtitle preview.
-- Prefer ExoPlayer for detected Dolby Vision Profile 7 sources, adjust TV buffering for large files, and show stalls and dropped frames in playback details.
+- Group controls at both ends of the timeline and label the focused action in the middle. Show live dialogue during timing adjustments.
+- Recommend ExoPlayer for recognized Dolby Vision Profile 7 sources while respecting manual selection. Adjust TV buffering and show live ExoPlayer buffer, stall and dropped frame statistics.
 
 ## Build 37 — Downloads, saved subtitles and TV recovery
 

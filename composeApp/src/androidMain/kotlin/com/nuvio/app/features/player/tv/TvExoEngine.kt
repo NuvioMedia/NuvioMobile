@@ -47,6 +47,7 @@ internal class TvExoEngine(
     private var lastUrl: String? = null
     private var lastAudioPref = TvAudioPreference()
     private var appliedAudio = false
+    private var seeking = false
     private var rebufferCount = 0
     private var droppedVideoFrames = 0
 
@@ -129,8 +130,11 @@ internal class TvExoEngine(
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) lastError = null
-                        if (playbackState == Player.STATE_BUFFERING && firstFrameSent && playWhenReady) rebufferCount++
+                        if (playbackState == Player.STATE_READY) {
+                            seeking = false
+                            lastError = null
+                        }
+                        if (playbackState == Player.STATE_BUFFERING && firstFrameSent && !seeking && playWhenReady) rebufferCount++
                         callbacks.onStateChanged()
                         if (playbackState == Player.STATE_ENDED) callbacks.onEnded()
                     }
@@ -177,6 +181,7 @@ internal class TvExoEngine(
         lastAudioPref = preferredAudio
         appliedAudio = false
         firstFrameSent = false
+        seeking = false
         rebufferCount = 0
         droppedVideoFrames = 0
         lastError = null
@@ -195,7 +200,12 @@ internal class TvExoEngine(
 
     override fun play() { player?.play() }
     override fun pause() { player?.pause() }
-    override fun seekTo(positionMs: Long) { player?.seekTo(positionMs.coerceAtLeast(0L)) }
+    override fun seekTo(positionMs: Long) {
+        val active = player ?: return
+        seeking = true
+        active.seekTo(positionMs.coerceAtLeast(0L))
+        if (active.playbackState != Player.STATE_BUFFERING) seeking = false
+    }
     override fun setPlaybackSpeed(speed: Float) {
         player?.playbackParameters = PlaybackParameters(speed.coerceIn(0.25f, 3.0f))
     }

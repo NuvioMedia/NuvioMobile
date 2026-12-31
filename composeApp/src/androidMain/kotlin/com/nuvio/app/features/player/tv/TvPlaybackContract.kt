@@ -124,9 +124,6 @@ internal object TvEngineSelector {
         preference: TvEnginePreference,
     ): TvEngineType? {
         if (preference == TvEnginePreference.EXO) return TvEngineType.EXO
-        // Prefer the Android decoder path for a known Profile 7 source. MPV remains
-        // available if Exo could not play the file or for other profiles.
-        if (media.dolbyVisionProfile == 7 && !media.failedOnExo && device.supportsExoVideo) return TvEngineType.EXO
         if (preference == TvEnginePreference.MPV) return TvEngineType.MPV
         if (media.failedOnExo && !media.failedOnMpv && device.supportsMpvVideo) return TvEngineType.MPV
         if (media.failedOnMpv && !media.failedOnExo && device.supportsExoVideo) return TvEngineType.EXO
@@ -169,15 +166,17 @@ internal data class TvEmbeddedTextOption(
 internal fun tvTrackNeedsAss(codec: String) =
     codec.lowercase() in setOf("ass", "ssa", "text/x-ssa", "application/x-ass", "text/x-ass")
 
-internal fun TvVideoTelemetry.mediaProfile(track: TvEmbeddedTextOption?, exoFailed: Boolean, mpvFailed: Boolean) =
-    TvMediaProfile(
-        hasDolbyVision = dolbyVision,
-        isHdr = hdr || dolbyVision,
-        hasComplexAss = verifiedSdr && track != null && tvTrackNeedsAss(track.codec),
+internal fun TvVideoTelemetry.mediaProfile(track: TvEmbeddedTextOption?, exoFailed: Boolean, mpvFailed: Boolean): TvMediaProfile {
+    val dv = dolbyVision || tvDolbyVision(codecs)
+    return TvMediaProfile(
+        hasDolbyVision = dv,
+        isHdr = hdr || dv,
+        hasComplexAss = verifiedSdr && !hdr && !dv && track != null && tvTrackNeedsAss(track.codec),
         failedOnExo = exoFailed,
         failedOnMpv = mpvFailed,
         dolbyVisionProfile = tvDolbyVisionCodecProfile(codecs),
     )
+}
 
 internal data class TvVideoTelemetry(
     val dolbyVision: Boolean = false,

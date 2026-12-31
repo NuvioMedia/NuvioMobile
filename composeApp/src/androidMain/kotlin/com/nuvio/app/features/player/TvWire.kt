@@ -274,9 +274,7 @@ internal fun tvTime(ms: Long): String {
     return (if (hours > 0) "$hours:" else "") + minutes + ":" + (seconds % 60).toString().padStart(2, '0')
 }
 
-internal fun tvDolbyVision(codecs: String?): Boolean = codecs.orEmpty().split(',').any {
-    it.trim().substringBefore('.').lowercase() in setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
-}
+internal fun tvDolbyVision(codecs: String?): Boolean = tvDolbyVisionCodecTag(codecs) != null
 
 private fun tvDolbyVisionCodecTag(codecs: String?): String? =
     codecs.orEmpty().split(',').map { it.trim().lowercase() }.firstOrNull {

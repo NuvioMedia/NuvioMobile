@@ -57,10 +57,11 @@ class TvEngineSelectorTest {
     }
 
     @Test
-    fun keepsRecognizedProfileSevenOnExoWhenSelectingMpv() {
-        val profile = TvVideoTelemetry(dolbyVision = true, codecs = "dvhe.07.06").mediaProfile(null, false, false)
+    fun profileSevenPrefersExoInAutoAndRespectsManualOverride() {
+        val profile = TvVideoTelemetry(codecs = "dvhe.07.06").mediaProfile(null, false, false)
         assertEquals(7, profile.dolbyVisionProfile)
-        assertEquals(TvEngineType.EXO, TvEngineSelector.selectEngine(profile, dvTv, TvEnginePreference.MPV))
+        assertEquals(TvEngineType.EXO, TvEngineSelector.selectEngine(profile, dvTv, TvEnginePreference.AUTO))
+        assertEquals(TvEngineType.MPV, TvEngineSelector.selectEngine(profile, dvTv, TvEnginePreference.MPV))
         assertEquals(TvEngineType.EXO, TvEngineSelector.selectEngine(profile, hdrOnlyTv, TvEnginePreference.AUTO))
         assertEquals(TvEngineType.MPV, TvEngineSelector.selectEngine(profile.copy(failedOnExo = true), dvTv, TvEnginePreference.AUTO))
         assertEquals(TvEngineType.MPV, TvEngineSelector.selectEngine(profile.copy(dolbyVisionProfile = 8), dvTv, TvEnginePreference.MPV))
