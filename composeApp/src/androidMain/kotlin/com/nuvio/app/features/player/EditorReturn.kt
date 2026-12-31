@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioMediaDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -107,7 +108,7 @@ internal actual fun EditorReturnHost(profile: Int) {
     val done = stringResource(Res.string.editor_done)
     val apply = stringResource(Res.string.editor_import)
     fun close() { if (offered == uri) offered = null }
-    AlertDialog(onDismissRequest = { if (!busy) close() },
+    NuvioMediaDialog(onDismissRequest = { if (!busy) close() },
         title = { Text(stringResource(Res.string.subtitle_improve)) },
         text = {
             if (busy) LinearProgressIndicator()

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioMediaDialog
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -112,7 +112,7 @@ internal actual fun rememberSeasonSubtitlePicker(
     }
 
     if (chooser && season != null) {
-        AlertDialog(
+        NuvioMediaDialog(
             onDismissRequest = { chooser = false },
             title = { Text(stringResource(Res.string.personal_subtitle_import)) },
             text = {
@@ -139,7 +139,7 @@ internal actual fun rememberSeasonSubtitlePicker(
 
     val deletion = deleteRequest
     if (deletion != null && isCurrent(deletion)) {
-        AlertDialog(
+        NuvioMediaDialog(
             onDismissRequest = { deleteRequest = null },
             title = { Text(stringResource(Res.string.personal_subtitle_delete_season)) },
             text = { Text(stringResource(Res.string.personal_subtitle_delete_confirm)) },
@@ -176,7 +176,7 @@ internal actual fun rememberSeasonSubtitlePicker(
 
     val pending = preview
     if (pending != null && isCurrent(pending.request)) {
-        AlertDialog(
+        NuvioMediaDialog(
             onDismissRequest = { preview = null },
             title = { Text(stringResource(Res.string.personal_subtitle_review)) },
             text = {

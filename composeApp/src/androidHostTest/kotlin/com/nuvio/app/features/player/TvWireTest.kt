@@ -20,6 +20,14 @@ class TvWireTest {
         }
     }
 
+    @Test fun settingsStayOutsideCenteredPreviewAtEveryHeight() {
+        for (percent in 1..75) {
+            val panelTop = tvSettingsTop(percent)
+            val baseline = 720 - tvCaptionInset(720, 1280, percent, null)
+            assertTrue(panelTop + 232 <= baseline - 160 || panelTop >= baseline + 12)
+        }
+    }
+
     @Test fun compactSeekLiftsOnlyAsFarAsNecessary() {
         assertEquals(21, tvCaptionInset(720, 1280, 3, null))
         assertEquals(144, tvCaptionInset(720, 1280, 3, 588))

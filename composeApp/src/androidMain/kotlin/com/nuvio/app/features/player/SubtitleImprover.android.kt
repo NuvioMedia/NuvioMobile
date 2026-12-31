@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioMediaDialog
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -399,7 +400,7 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
         }
     }
     fun dismiss() { job?.cancel(); apiKey = ""; close() }
-    AlertDialog(onDismissRequest = { if (job == null) dismiss() },
+    NuvioMediaDialog(onDismissRequest = { if (job == null) dismiss() },
         title = { Text(label) },
         text = {
             Column(

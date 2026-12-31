@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioMediaDialog
+import com.nuvio.app.core.ui.nuvio
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,7 +23,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -201,7 +202,7 @@ internal fun TvCastDialog(
         copiedMessage = copiedText
     }
 
-    AlertDialog(
+    NuvioMediaDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(
@@ -296,7 +297,7 @@ internal fun TvCastDialog(
                         val rootDirUrl = "${activeServer.baseUrl}/"
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = MaterialTheme.nuvio.colors.surfaceCard,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioMediaDialog
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SkipNext
@@ -335,7 +336,7 @@ internal fun ReceiverControls(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (remembered) Text(tr("جارٍ الاتصال بالتلفزيون المحفوظ…", "Connecting to saved TV…"))
         else if (code.isBlank()) LinearProgressIndicator() else {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.nuvio.colors.surfaceCard, contentColor = MaterialTheme.nuvio.colors.textPrimary) {
                 Text(code, Modifier.padding(horizontal = 24.dp, vertical = 10.dp), style = MaterialTheme.typography.displaySmall)
             }
             Text(if (remoteConfirmed) tr("✓ وافق التلفزيون", "✓ TV confirmed") else tr("١  •  التلفزيون", "1  •  TV"),
@@ -1163,7 +1164,7 @@ internal fun TvSessionHost() {
             val svc = TvSession.disconnectedServiceName
             val itemsSnapshot = retryItems.orEmpty()
             if (autoReconnecting && svc != null) {
-                AlertDialog(
+                NuvioMediaDialog(
                     onDismissRequest = { autoReconnecting = false },
                     title = { Text(if (ar) "جارٍ إعادة الاتصال بالتلفزيون…" else "Reconnecting to TV…") },
                     text = {
@@ -1194,7 +1195,7 @@ internal fun TvSessionHost() {
                     },
                 )
             } else {
-                AlertDialog(
+                NuvioMediaDialog(
                     onDismissRequest = {
                         TvSession.disconnectedOffer = null
                         TvSession.disconnectedStream = null
@@ -1272,7 +1273,7 @@ private fun TvRemote(session: TvSession) {
     val currentTitle = server.entries.getOrNull(session.episode)?.title.orEmpty()
     fun hide() { session.expanded = false }
     if (confirmStop) {
-        AlertDialog(
+        NuvioMediaDialog(
             onDismissRequest = { confirmStop = false },
             title = { Text(tr("إنهاء البث؟", "End this stream?")) },
             text = { Text(currentTitle) },
@@ -1283,8 +1284,7 @@ private fun TvRemote(session: TvSession) {
         )
         return
     }
-    AlertDialog(
-        containerColor = MaterialTheme.nuvio.colors.surfaceCard,
+    NuvioMediaDialog(
         onDismissRequest = { if (page == 0) hide() else page = if (page == 3) 4 else 0 },
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1583,7 +1583,7 @@ private fun TvRemote(session: TvSession) {
                                 )
                                 TextButton(onClick = { session.send(TvCommand.INFO) }) { Text(tr("إظهار التفاصيل على التلفزيون", "Show details on TV")) }
                             } else {
-                                val tabs = listOf(tr("المسارات", "Tracks"), tr("المظهر", "Style"), tr("التوقيت", "Timing"))
+                                val tabs = listOf(tr("المسارات", "Tracks"), tr("المظهر", "Style"), tr("التوقيت والمزامنة", "Timing & sync"))
                                 if (session.ux1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     tabs.forEachIndexed { i, name ->
                                         FilterChip(selected = i == subtitleTab, onClick = { subtitleTab = i }, label = { Text(name) })
@@ -1612,10 +1612,18 @@ private fun TvRemote(session: TvSession) {
                                         adjust(tr("التوقيت  0.1 ث", "Delay  0.1 s"), delay, TvCommand.EARLIER, TvCommand.LATER)
                                     } else Text(tr("اختر ترجمة أولًا", "Select a subtitle first"))
                                 }
-                                if (subtitleTab == 2 && session.ux1 && session.smart && sub.captionsEnabled &&
-                                    sub.selectedSubtitleTrack in server.entries.getOrNull(session.episode)?.sources.orEmpty().indices) {
+                                if (subtitleTab == 2 && session.ux1) {
                                     Text(tr("المزامنة الذكية", "Smart sync"), style = MaterialTheme.typography.labelLarge)
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val unavailable = when {
+                                        !session.smart -> tr("حدّث مستقبل التلفزيون لاستخدام المزامنة", "Update the TV receiver to use sync")
+                                        !sub.captionsEnabled || sub.selectedSubtitleTrack < 0 ->
+                                            tr("اختر ترجمة من المسارات", "Choose a subtitle in Tracks")
+                                        sub.selectedSubtitleTrack !in server.entries.getOrNull(session.episode)?.sources.orEmpty().indices ->
+                                            tr("اختر ملف ترجمة خارجيًا للمزامنة", "Select an external subtitle file to sync")
+                                        else -> null
+                                    }
+                                    if (unavailable != null) Text(unavailable, style = MaterialTheme.typography.bodySmall)
+                                    else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 0) }) { Text(tr("مزامنة ذكية", "Auto sync")) }
                                         OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 1) }) { Text(tr("مع الصوت", "Audio sync")) }
                                         OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 2) }) { Text(tr("مع ترجمة أخرى", "Reference sync")) }

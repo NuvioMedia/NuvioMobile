@@ -1052,7 +1052,7 @@ class TvReceiverActivity : Activity() {
             params.bottomMargin = margin
             caption.layoutParams = params
             caption.animate().cancel()
-            if (caption.visibility == View.VISIBLE && previous > margin) {
+            if (menu < 0 && caption.visibility == View.VISIBLE && previous > margin) {
                 caption.translationY = (margin - previous).toFloat()
                 caption.animate().translationY(0f).setDuration(160L).start()
             } else caption.translationY = 0f
@@ -1072,10 +1072,7 @@ class TvReceiverActivity : Activity() {
             null, TvCommand.EARLIER, TvCommand.CAPTIONS -> false
             else -> true
         }
-        // The settings panel ends above a normally positioned two-line preview.
-        // At elevated positions keep the sample clear of the panel without changing the saved height.
-        val besidePanel = picker != null || infoVisible ||
-            (menu >= 0 && captionInset() + caption.height + root.height / 50 > root.height * 228 / 720)
+        val besidePanel = picker != null || infoVisible
         val gap = root.width / 40
         val limit = if (besidePanel) {
             (root.width * (if (infoVisible) 0.39f else 0.52f)).toInt()
@@ -1100,7 +1097,7 @@ class TvReceiverActivity : Activity() {
         val value = if (editingStyle && dialogue.isBlank() && !embedded) {
             "مثال للترجمة العربية\nعلى شاشة التلفزيون"
         } else dialogue
-        if (caption.text.toString() != value) {
+        if (!android.text.TextUtils.equals(caption.text, value)) {
             caption.textDirection = if (needsArabicDirection(value)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_FIRST_STRONG_LTR
             caption.text = value
             caption.visibility = if (value.isEmpty()) View.INVISIBLE else View.VISIBLE
@@ -1313,7 +1310,7 @@ class TvReceiverActivity : Activity() {
             "OK",
         )
         hide?.cancel()
-        panel.choices(tr("الترجمة", "Subtitles"), names, menu, values)
+        panel.subtitleSettings(tr("إعدادات الترجمة", "Subtitle settings"), names, menu, values, look.bottom)
     }
 
     private fun command(cmd: TvCommand) {
