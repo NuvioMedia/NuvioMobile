@@ -146,8 +146,8 @@ internal fun PlayerScreenRuntime.applySubtitleAutoSyncCue(cue: SubtitleSyncCue) 
     setSubtitleDelay(newDelayMs)
 }
 
-/** Subtitle cues come over the network unless the subtitle is a local file (picked from the device). */
-internal fun subtitleCuesNeedNetwork(url: String): Boolean = !url.startsWith("file:", ignoreCase = true)
+/** Subtitle cues come over the network unless the subtitle is local (file://, content://, or app path). */
+internal fun subtitleCuesNeedNetwork(url: String): Boolean = !url.isLocalSubtitleUri()
 
 internal val AddonSubtitle.isDeviceSubtitle: Boolean
     get() = id.startsWith("device:")

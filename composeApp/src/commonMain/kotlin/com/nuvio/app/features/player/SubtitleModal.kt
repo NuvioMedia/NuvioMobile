@@ -103,6 +103,7 @@ fun SubtitleModal(
     modifier: Modifier = Modifier,
     supportsAssStyleCustomization: Boolean = false,
     onImportSeasonSubtitles: (() -> Unit)? = null,
+    smartSyncContent: (@Composable () -> Unit)? = null,
 ) {
     var previewOpen by remember(visible) { mutableStateOf(false) }
     val effectiveSelectedAddonSubtitle = selectedAddonSubtitle
@@ -383,6 +384,7 @@ fun SubtitleModal(
                                     isCompact = railMaxHeight < 420.dp,
                                     showHeader = false,
                                     supportsAssStyleCustomization = supportsAssStyleCustomization,
+                                    smartSyncContent = smartSyncContent,
                                     onStyleChanged = onStyleChanged,
                                     onSubtitleDelayChanged = onSubtitleDelayChanged,
                                     onSubtitleDelayReset = onSubtitleDelayReset,

@@ -109,6 +109,7 @@ internal fun PlayerScreenModalHosts(
     onSubmitIntroDismissed: () -> Unit,
     onSubmitIntroSuccess: () -> Unit,
     onImportSeasonSubtitles: (() -> Unit)? = null,
+    smartSyncContent: (@Composable () -> Unit)? = null,
 ) {
     if (pendingP2pSwitch != null) {
         P2pConsentDialog(
@@ -178,6 +179,7 @@ internal fun PlayerScreenModalHosts(
         onSubtitleLibrary = onSubtitleLibrary,
         onImproveSubtitles = onImproveSubtitles,
         onImportSeasonSubtitles = onImportSeasonSubtitles,
+        smartSyncContent = smartSyncContent,
         onStyleChanged = onSubtitleStyleChanged,
         onSubtitleDelayChanged = onSubtitleDelayChanged,
         onSubtitleDelayReset = onSubtitleDelayReset,

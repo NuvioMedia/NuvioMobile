@@ -87,8 +87,11 @@ private fun parseEnabledStateLine(line: String): Pair<String, Boolean>? {
 internal object AddonHttpClientProvider {
     private const val cacheSizeBytes = 50L * 1024L * 1024L
     private var client = buildAddonHttpClient()
+    @Volatile
+    internal var appContext: Context? = null
 
     fun initialize(context: Context) {
+        appContext = context.applicationContext
         if (client.cache != null) return
         client = buildAddonHttpClient(
             cache = Cache(
@@ -206,10 +209,23 @@ private fun readResponseBody(body: ResponseBody?): String =
  * Subtitles picked from the device are copied to the app cache as UTF-8 and attached by a
  * `file:` URL; read those straight from disk instead of going through OkHttp.
  */
-private suspend fun readLocalTextFileOrNull(url: String): String? {
-    if (!url.startsWith("file:", ignoreCase = true)) return null
-    return withContext(Dispatchers.IO) {
-        java.io.File(java.net.URI(url)).readText(Charsets.UTF_8)
+private suspend fun readLocalTextFileOrNull(url: String): String? = withContext(Dispatchers.IO) {
+    when {
+        url.startsWith("content:", ignoreCase = true) -> {
+            AddonHttpClientProvider.appContext?.contentResolver
+                ?.openInputStream(android.net.Uri.parse(url))
+                ?.use { stream ->
+                    val readResult = readAtMostBytes(stream, API_RESPONSE_MAX_BYTES)
+                    String(readResult.bytes, Charsets.UTF_8)
+                }
+        }
+        url.startsWith("/") -> {
+            File(url).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+        }
+        url.startsWith("file:", ignoreCase = true) -> {
+            File(java.net.URI(url)).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+        }
+        else -> null
     }
 }
 

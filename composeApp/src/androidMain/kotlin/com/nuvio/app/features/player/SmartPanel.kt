@@ -17,25 +17,81 @@ import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.*
 
+private data class SyncedOriginalRef(
+    val syncedUri: String,
+    val original: AddonSubtitle,
+    val fallbackBuiltInIndex: Int,
+)
+
+private val activeSyncedRefs = mutableMapOf<String, SyncedOriginalRef>()
+
+private fun syncRefKey(target: LocalSubtitleTarget, sourceUrl: String): String =
+    "${target.profileId}|${target.parentMetaId}|${target.episodeId.orEmpty()}|$sourceUrl"
+
+private fun PlayerScreenRuntime.resolveActiveSyncTarget(): AddonSubtitle? {
+    selectedAddonSubtitle?.let { return it }
+    if (selectedSubtitleIndex < 0) return null
+    val activeBuiltIn = subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex } ?: return null
+    val recorded = activeSyncedRefs[syncRefKey(localSubtitleTarget, activeSourceUrl)]
+    if (recorded != null && (activeBuiltIn.id == recorded.syncedUri || activeBuiltIn.id.contains(recorded.syncedUri))) {
+        return recorded.original
+    }
+    val localExternal = externalSubtitles.filter { it.url.isLocalSubtitleUri() }
+    val match = localExternal.firstOrNull { ext ->
+        val expectedLabel = ext.name ?: ext.language
+        (activeBuiltIn.label.isNotBlank() && activeBuiltIn.label == expectedLabel) ||
+            (activeBuiltIn.id.isNotBlank() && activeBuiltIn.id.contains(ext.url))
+    } ?: localExternal.singleOrNull { ext ->
+        activeBuiltIn.language != null && languageMatchesPreference(ext.language, activeBuiltIn.language)
+    } ?: return null
+    return match.toAddonSubtitle()
+}
+
 private fun PlayerScreenRuntime.smartTrack(sub: AddonSubtitle) = SmartText(sub.url,
     externalSubtitles.firstOrNull { it.url == sub.url }?.headers.orEmpty(), sub.language)
 
-private fun PlayerScreenRuntime.applySmart(url: String) {
+private fun PlayerScreenRuntime.applySmart(
+    url: String,
+    original: AddonSubtitle? = null,
+    fallbackBuiltInIndex: Int = selectedSubtitleIndex,
+) {
+    if (original != null && selectedAddonSubtitle == null && fallbackBuiltInIndex >= 0) {
+        activeSyncedRefs[syncRefKey(localSubtitleTarget, activeSourceUrl)] = SyncedOriginalRef(
+            syncedUri = url,
+            original = original,
+            fallbackBuiltInIndex = fallbackBuiltInIndex,
+        )
+    }
     (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay()
     playerController?.setSubtitleUri(url)
+    applySubtitleDelayToController(force = true)
+}
+
+private fun PlayerScreenRuntime.restoreSmartOriginal(originalUrl: String, fallbackBuiltInIndex: Int) {
+    val recorded = activeSyncedRefs.remove(syncRefKey(localSubtitleTarget, activeSourceUrl))
+    val targetIndex = recorded?.fallbackBuiltInIndex ?: fallbackBuiltInIndex
+    (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay()
+    if (selectedAddonSubtitle == null && targetIndex >= 0) {
+        playerController?.clearExternalSubtitleAndSelect(targetIndex)
+    } else {
+        playerController?.setSubtitleUri(originalUrl)
+    }
     applySubtitleDelayToController(force = true)
 }
 
 @Composable
 internal fun RestoreSmart(player: PlayerScreenRuntime) {
     val context = LocalContext.current.applicationContext
-    val selected = player.selectedAddonSubtitle ?: return
+    val selected = player.resolveActiveSyncTarget() ?: return
+    val isAddonSelected = player.selectedAddonSubtitle != null
+    val builtInIndex = player.selectedSubtitleIndex
     val controller = player.playerController ?: return
     val target = player.localSubtitleTarget
     val source = player.activeSourceUrl
     val track = player.smartTrack(selected)
-    LaunchedEffect(target, source, track.url, controller, player.useCustomSubtitles) {
-        if (!player.useCustomSubtitles || target.profileId != ProfileRepository.activeProfileId) return@LaunchedEffect
+    LaunchedEffect(target, source, track.url, controller, player.useCustomSubtitles, isAddonSelected, builtInIndex) {
+        if (target.profileId != ProfileRepository.activeProfileId) return@LaunchedEffect
+        if (isAddonSelected && !player.useCustomSubtitles) return@LaunchedEffect
         val delay = player.subtitleDelayMs
         val file = withContext(Dispatchers.IO) {
             runCatching {
@@ -45,11 +101,253 @@ internal fun RestoreSmart(player: PlayerScreenRuntime) {
         } ?: return@LaunchedEffect
         ensureActive()
         if (target.profileId == ProfileRepository.activeProfileId && player.playerController === controller &&
-            player.activeSourceUrl == source && player.selectedAddonSubtitle?.url == track.url &&
-            player.localSubtitleTarget == target && player.subtitleDelayMs == delay && player.useCustomSubtitles)
+            player.activeSourceUrl == source && player.resolveActiveSyncTarget()?.url == track.url &&
+            player.localSubtitleTarget == target && player.subtitleDelayMs == delay &&
+            (!isAddonSelected || player.useCustomSubtitles))
         {
             if (delay != 0 && file.savedSmartDelay() == delay) player.setSubtitleDelay(0)
-            player.applySmart(Uri.fromFile(file).toString())
+            player.applySmart(Uri.fromFile(file).toString(), original = selected, fallbackBuiltInIndex = builtInIndex)
+        }
+    }
+}
+
+@Composable
+internal actual fun rememberPlayerSmartSyncContent(
+    player: PlayerScreenRuntime,
+): (@Composable () -> Unit)? = {
+    PlayerSmartSyncSection(player)
+}
+
+internal fun smartSyncDiagnosticMessage(reason: SmartSyncReason?, ar: Boolean): String = when (reason) {
+    SmartSyncReason.UNREADABLE_SUBTITLE ->
+        if (ar) "تعذّر قراءة ملف الترجمة. تحقق من الملف أو الاتصال."
+        else "Could not read subtitle file. Check the file or connection."
+    SmartSyncReason.INVALID_SUBTITLE ->
+        if (ar) "ملف الترجمة قصير جدًا أو لا يحتوي سطورًا كافية للتحليل."
+        else "Subtitle file has too few lines or invalid duration to analyze."
+    SmartSyncReason.STREAM_NO_RANGE ->
+        if (ar) "خادم البث لا يدعم قراءة الصوت (Range). جرّب «مع ترجمة أخرى» أو «تحديد مرجع»."
+        else "Stream server does not support Range requests. Try 'With subtitles' or 'Choose reference'."
+    SmartSyncReason.NO_AUDIO_OR_SPEECH ->
+        if (ar) "تعذّر استخراج حوار واضح من مسار الصوت."
+        else "Could not extract enough speech from the audio track."
+    SmartSyncReason.NO_REFERENCE_MATCH ->
+        if (ar) "لم تتوفر ترجمة مرجعية متطابقة. جرّب «مع الصوت» أو «تحديد مرجع»."
+        else "No matching reference subtitle found. Try 'With audio' or 'Choose reference'."
+    SmartSyncReason.TIMELINE_INCONSISTENT ->
+        if (ar) "النتائج غير متطابقة بدقة كافية؛ بقي التوقيت كما هو."
+        else "Detected match was inconsistent. Original timing unchanged."
+    SmartSyncReason.TIMEOUT ->
+        if (ar) "انتهت مهلة التحليل. أعد المحاولة أو اختر مرجعًا نصيًا."
+        else "Analysis timed out. Retry or pick a subtitle reference."
+    SmartSyncReason.NOT_NEEDED ->
+        if (ar) "توقيت الأصل متوافق مع المرجع."
+        else "Original timing matches the reference."
+    null ->
+        if (ar) "لم تتوفر مطابقة موثوقة. بقي التوقيت كما هو."
+        else "No reliable match. Timing unchanged."
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
+    val context = LocalContext.current.applicationContext
+    val ar = LocalContext.current.resources.configuration.locales[0].language == "ar"
+    fun tr(a: String, e: String) = if (ar) a else e
+    val target = player.localSubtitleTarget
+    val selected = player.resolveActiveSyncTarget()
+    val isAddonSelected = player.selectedAddonSubtitle != null
+    val builtInIndex = player.selectedSubtitleIndex
+    val sourceUrl = player.activeSourceUrl
+    val scope = rememberCoroutineScope()
+    var task by remember(target, selected?.url, sourceUrl) { mutableStateOf<Job?>(null) }
+    var message by remember(target, selected?.url, sourceUrl) { mutableStateOf("") }
+    var isError by remember(target, selected?.url, sourceUrl) { mutableStateOf(false) }
+    var choosing by remember(target, selected?.url) { mutableStateOf(false) }
+    var copyRevision by remember(target, selected?.url, sourceUrl) { mutableIntStateOf(0) }
+    val hasSyncedCopy by produceState(false, target, selected?.url, sourceUrl, copyRevision) {
+        value = if (selected != null && sourceUrl.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching { timingFiles(target, sourceUrl, selected.url).hasCopy() }.getOrDefault(false)
+            }
+        } else false
+    }
+    val localRefs = player.externalSubtitles.filter { it.url.isLocalSubtitleUri() }.map { it.toAddonSubtitle() }
+    val references = (player.addonSubtitles + player.deviceSubtitles + localRefs)
+        .filter { it.url != selected?.url }
+        .distinctBy { it.url }
+
+    DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
+
+    fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {
+        if (sourceUrl.isBlank() || selected == null) {
+            isError = true
+            message = tr("اختر ترجمة خارجية أو من الجهاز أولًا", "Select an external or device subtitle first")
+            return
+        }
+        choosing = false
+        val store = DeviceSubtitleStorage.requireStore()
+        val epoch = store.generation(target.profileId)
+        val controller = player.playerController
+        val previousDelay = player.subtitleDelayMs
+        val identity = player.activePlaybackIdentity
+        fun current() = ProfileRepository.activeProfileId == target.profileId &&
+            epoch == store.generation(target.profileId) &&
+            player.activePlaybackIdentity == identity &&
+            player.localSubtitleTarget == target &&
+            controller === player.playerController &&
+            player.resolveActiveSyncTarget()?.url == selected.url &&
+            player.subtitleDelayMs == previousDelay &&
+            (!isAddonSelected || player.useCustomSubtitles)
+        val headers = player.activeSourceHeaders
+        val audio = player.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: sourceUrl
+        val live = player.smartTrack(selected)
+        val candidates = references.map { player.smartTrack(it) }
+        val original = MetaDetailsRepository.peek(player.parentMetaType, target.parentMetaId)?.language
+        isError = false
+        message = tr("جارٍ التحليل…", "Analyzing timing…")
+        task = scope.launch {
+            try {
+                val cache = withContext(Dispatchers.IO) { timingFiles(target, sourceUrl, selected.url) }
+                if (undo) {
+                    if (current()) {
+                        val prior = withContext(Dispatchers.IO) { cache.undo() }
+                        if (!current()) return@launch
+                        if (prior != null) {
+                            player.setSubtitleDelay(prior)
+                            player.restoreSmartOriginal(live.url, builtInIndex)
+                            copyRevision++
+                            isError = false
+                            message = tr("استُعيد الملف الأصلي", "Original restored")
+                        } else {
+                            isError = false
+                            message = tr("الترجمة على توقيتها الأصلي بالفعل", "Already on original timing")
+                        }
+                    }
+                    return@launch
+                }
+                val raw = withContext(Dispatchers.IO) { SmartSync.body(context, live) }
+                val outcome = SmartSync.runDetailed(
+                    context = context,
+                    source = SmartSource(sourceUrl, headers, original, audio),
+                    target = live,
+                    raw = raw,
+                    alternatives = candidates,
+                    mode = mode,
+                    manual = manual,
+                )
+                ensureActive()
+                if (!current()) return@launch
+                val result = outcome.output
+                if (result == null) {
+                    isError = true
+                    message = smartSyncDiagnosticMessage(outcome.reason, ar)
+                    return@launch
+                }
+                if (!result.changed) {
+                    isError = false
+                    message = smartSyncDiagnosticMessage(SmartSyncReason.NOT_NEEDED, ar)
+                    return@launch
+                }
+                val file = withContext(Dispatchers.IO) {
+                    synchronized(store) {
+                        check(current())
+                        cache.save(requireNotNull(raw), result, previousDelay)
+                    }
+                }
+                if (current()) {
+                    player.setSubtitleDelay(0)
+                    player.applySmart(Uri.fromFile(file).toString(), original = selected, fallbackBuiltInIndex = builtInIndex)
+                    copyRevision++
+                    isError = false
+                    message = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained.")
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                isError = true
+                message = smartSyncDiagnosticMessage(null, ar)
+            } finally {
+                task = null
+            }
+        }
+    }
+
+    SubtitleStyleSection(title = tr("المزامنة الذكية", "Smart sync")) {
+        if (hasSyncedCopy) {
+            Text(
+                text = tr("✓  نسخة متزامنة مفعّلة", "✓  Synced copy active"),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        val canSync = task == null && selected != null && sourceUrl.isNotBlank()
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SubtitleTextAction(
+                label = tr("مزامنة ذكية", "Smart sync"),
+                enabled = canSync,
+                onClick = { run(SmartMode.AUTO) },
+            )
+            SubtitleTextAction(
+                label = tr("مع الصوت", "With audio"),
+                enabled = canSync,
+                onClick = { run(SmartMode.AUDIO) },
+            )
+            SubtitleTextAction(
+                label = tr("مع ترجمة أخرى", "With subtitles"),
+                enabled = canSync,
+                onClick = { run(SmartMode.REFERENCE) },
+            )
+            if (selected != null && references.isNotEmpty()) {
+                SubtitleTextAction(
+                    label = tr("تحديد مرجع", "Choose reference"),
+                    enabled = task == null,
+                    selected = choosing,
+                    onClick = { choosing = !choosing },
+                )
+            }
+            SubtitleTextAction(
+                label = tr("استعادة الأصل", "Restore original"),
+                enabled = canSync && hasSyncedCopy,
+                onClick = { run(SmartMode.AUTO, undo = true) },
+            )
+        }
+        if (selected == null) {
+            Text(
+                text = tr(
+                    "اختر ترجمة خارجية أو من الجهاز لمزامنتها؛ المسارات المدمجة تعمل كمرجع تلقائيًا.",
+                    "Select an external or device subtitle to sync it; built-in tracks serve as reference.",
+                ),
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (choosing && selected != null && task == null) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                references.take(16).forEach { ref ->
+                    SubtitleTextAction(
+                        label = listOf(ref.display, ref.language).filter { it.isNotBlank() }.joinToString(" · "),
+                        onClick = { run(SmartMode.REFERENCE, manual = player.smartTrack(ref)) },
+                    )
+                }
+            }
+        }
+        if (task != null) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            SubtitleTextAction(
+                label = tr("إلغاء", "Cancel"),
+                onClick = { task?.cancel(); task = null; isError = false; message = "" },
+            )
+        }
+        if (message.isNotBlank()) {
+            Text(
+                text = message,
+                color = if (isError) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
@@ -62,7 +360,9 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
     fun tr(a: String, e: String) = if (ar) a else e
     val target = video.target
     val scope = rememberCoroutineScope()
-    val selected = player?.selectedAddonSubtitle
+    val selected = player?.resolveActiveSyncTarget()
+    val isAddonSelected = player?.selectedAddonSubtitle != null
+    val builtInIndex = player?.selectedSubtitleIndex ?: -1
     val sourceUrl = player?.activeSourceUrl ?: download?.localFileUri
     var expanded by remember(target) { mutableStateOf(false) }
     var message by remember(target, selected?.url, sourceUrl) { mutableStateOf("") }
@@ -76,7 +376,8 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
             }.getOrDefault(emptyList())
         }
     }
-    val references = (player?.addonSubtitles.orEmpty() + player?.deviceSubtitles.orEmpty())
+    val localRefs = player?.externalSubtitles.orEmpty().filter { it.url.isLocalSubtitleUri() }.map { it.toAddonSubtitle() }
+    val references = (player?.addonSubtitles.orEmpty() + player?.deviceSubtitles.orEmpty() + localRefs)
         .filter { it.url != selected?.url }.distinctBy { it.url }
     var choosing by remember(target) { mutableStateOf(false) }
     DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
@@ -93,15 +394,15 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
         val identity = player?.activePlaybackIdentity
         fun current() = ProfileRepository.activeProfileId == target.profileId && epoch == store.generation(target.profileId) &&
             (player == null || (player.activePlaybackIdentity == identity && player.localSubtitleTarget == target &&
-                controller === player.playerController && player.selectedAddonSubtitle?.url == selected?.url &&
-                player.subtitleDelayMs == previousDelay && player.useCustomSubtitles))
+                controller === player.playerController && player.resolveActiveSyncTarget()?.url == selected?.url &&
+                player.subtitleDelayMs == previousDelay && (!isAddonSelected || player.useCustomSubtitles)))
         val headers = player?.activeSourceHeaders.orEmpty()
         val audio = player?.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: sourceUrl
         val live = if (player != null && selected != null) player.smartTrack(selected) else null
         val candidates = player?.let { p -> references.map { p.smartTrack(it) } }.orEmpty()
         val chosen = manual
         val original = MetaDetailsRepository.peek(player?.parentMetaType ?: download?.parentMetaType.orEmpty(), target.parentMetaId)?.language
-        val noFit = tr("لم تتوفر مطابقة موثوقة. بقي التوقيت كما هو.", "No reliable match. Timing unchanged.")
+        val noFit = smartSyncDiagnosticMessage(null, ar)
         message = tr("جارٍ التحليل، أبقِ المكتبة مفتوحة…", "Checking timing… Keep the library open.")
         task = scope.launch {
             try {
@@ -127,27 +428,31 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                                 PlayerTrackPreferenceStorage.saveSubtitleDelayMs(delayKey, prior)
                             }
                         }
-                        player?.applySmart(track.url)
+                        player?.restoreSmartOriginal(track.url, builtInIndex)
                         message = tr("استُعيد الملف الأصلي", "Original restored")
                     }
                     return@launch
                 }
-                val raw = withContext(Dispatchers.IO) { SmartSync.body(context, track) } ?: error("No track")
+                val raw = withContext(Dispatchers.IO) { SmartSync.body(context, track) }
                 val alternatives = entry?.sources?.map { SmartText(it.url, language = it.language) } ?: candidates
-                val result = SmartSync.run(context, SmartSource(sourceUrl, headers, original, audio), track, raw, alternatives, mode, chosen)
+                val outcome = SmartSync.runDetailed(context, SmartSource(sourceUrl, headers, original, audio), track, raw, alternatives, mode, chosen)
                 ensureActive()
-                if (result == null || !current()) { message = noFit; return@launch }
+                val result = outcome.output
+                if (result == null || !current()) {
+                    message = smartSyncDiagnosticMessage(outcome.reason, ar)
+                    return@launch
+                }
                 if (!result.changed) {
-                    message = tr("توقيت الأصل متوافق مع المرجع", "Original timing matches the reference")
+                    message = smartSyncDiagnosticMessage(SmartSyncReason.NOT_NEEDED, ar)
                     return@launch
                 }
                 val file = withContext(Dispatchers.IO) {
-                    synchronized(store) { check(current()); cache.save(raw, result, previousDelay ?: entry?.tracks?.delayMs ?: 0) }
+                    synchronized(store) { check(current()); cache.save(requireNotNull(raw), result, previousDelay ?: entry?.tracks?.delayMs ?: 0) }
                 }
                 if (current()) {
                     if (player != null) {
                         player.setSubtitleDelay(0)
-                        player.applySmart(Uri.fromFile(file).toString())
+                        player.applySmart(Uri.fromFile(file).toString(), original = selected, fallbackBuiltInIndex = builtInIndex)
                     } else {
                         val delayKey = if (track.url.contains("/personal-subtitles/")) {
                             "personal/" + target.preferenceKey + "/" + track.url.substringAfterLast('/')

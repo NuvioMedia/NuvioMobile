@@ -25,20 +25,53 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
 internal enum class SmartMode { AUTO, AUDIO, REFERENCE }
+internal enum class SmartSyncReason {
+    NOT_NEEDED,
+    UNREADABLE_SUBTITLE,
+    INVALID_SUBTITLE,
+    STREAM_NO_RANGE,
+    NO_AUDIO_OR_SPEECH,
+    NO_REFERENCE_MATCH,
+    TIMELINE_INCONSISTENT,
+    TIMEOUT,
+}
 internal data class SmartSource(val video: String, val headers: Map<String, String> = emptyMap(),
     val original: String? = null, val audio: String = video)
 internal data class SmartText(val url: String, val headers: Map<String, String> = emptyMap(), val language: String? = null)
 internal data class SyncOutput(val body: String, val extension: String, val changed: Boolean)
+internal data class SmartSyncOutcome(val output: SyncOutput? = null, val reason: SmartSyncReason? = null)
+
+private class StreamNoRangeException : IOException("Stream does not support range reads")
+
 internal object SmartSync {
     private val lock = Mutex()
-    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+    private val rawClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .callTimeout(40, TimeUnit.SECONDS)
-        .addNetworkInterceptor { chain ->
-            val request = chain.request()
-            val response = chain.proceed(request)
+        .build()
+    internal val client = rawClient.newBuilder()
+        .addInterceptor { chain ->
+            var request = chain.request()
+            val originalHost = request.url.host
+            var response = chain.proceed(request)
+            var hops = 0
+            while (response.code in setOf(301, 302, 303, 307, 308) && hops < 5) {
+                val location = response.header("Location") ?: break
+                val nextUrl = request.url.resolve(location) ?: break
+                if (!nextUrl.scheme.equals("https", true) && !nextUrl.scheme.equals("http", true)) break
+                response.close()
+                val nextBuilder = request.newBuilder().url(nextUrl)
+                if (!nextUrl.host.equals(originalHost, ignoreCase = true)) {
+                    nextBuilder.removeHeader("Authorization")
+                    nextBuilder.removeHeader("Cookie")
+                    nextBuilder.removeHeader("Proxy-Authorization")
+                }
+                request = nextBuilder.build()
+                response = chain.proceed(request)
+                hops++
+            }
             if (request.header("Range") != null && response.code == 200) {
                 response.close()
-                throw IOException("Stream does not support range reads")
+                throw StreamNoRangeException()
             }
             response
         }.build()
@@ -55,17 +88,33 @@ internal object SmartSync {
 
     suspend fun run(context: Context, source: SmartSource, target: SmartText, raw: String,
         alternatives: List<SmartText>, mode: SmartMode, manual: SmartText? = null): SyncOutput? =
-        withContext(Dispatchers.IO) {
+        runDetailed(context, source, target, raw, alternatives, mode, manual).output
+
+    suspend fun runDetailed(context: Context, source: SmartSource, target: SmartText, raw: String?,
+        alternatives: List<SmartText>, mode: SmartMode, manual: SmartText? = null): SmartSyncOutcome {
+        if (raw == null) return SmartSyncOutcome(reason = SmartSyncReason.UNREADABLE_SUBTITLE)
+        return withContext(Dispatchers.IO) {
             lock.withLock {
-                withTimeoutOrNull(120_000) { attempt { analyze(context, source, target, raw, alternatives, mode, manual) } }
+                withTimeoutOrNull(120_000) {
+                    try {
+                        analyzeDetailed(context, source, target, raw, alternatives, mode, manual)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        SmartSyncOutcome(reason = SmartSyncReason.NO_REFERENCE_MATCH)
+                    }
+                } ?: SmartSyncOutcome(reason = SmartSyncReason.TIMEOUT)
             }
         }
+    }
 
-    private suspend fun analyze(context: Context, source: SmartSource, target: SmartText, raw: String,
-        alternatives: List<SmartText>, mode: SmartMode, manual: SmartText?): SyncOutput? {
-        if (raw.length !in 1..LIMIT) return null
+    private suspend fun analyzeDetailed(context: Context, source: SmartSource, target: SmartText, raw: String,
+        alternatives: List<SmartText>, mode: SmartMode, manual: SmartText?): SmartSyncOutcome {
+        if (raw.length !in 1..LIMIT) return SmartSyncOutcome(reason = SmartSyncReason.INVALID_SUBTITLE)
         val cues = PlayerSubtitleCueParser.parse(raw, target.url)
-        if (cues.size !in 18..9000 || cues.last().endTimeMs !in 45_000L..21_600_000L) return null
+        if (cues.size !in 18..9000 || cues.last().endTimeMs !in 45_000L..21_600_000L) {
+            return SmartSyncOutcome(reason = SmartSyncReason.INVALID_SUBTITLE)
+        }
         val job = currentCoroutineContext().job
         val online = isRemoteAutoSyncSubtitle(source.video)
         val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept") }
@@ -106,19 +155,47 @@ internal object SmartSync {
                 if (refs.size >= 2) break
             }
         }
+        var rangeBlocked = false
         val speech = if (mode == SmartMode.AUDIO || (mode == SmartMode.AUTO && !anchored) ||
-            (mode == SmartMode.REFERENCE && !anchored && manual == null && refs.size == 1))
-            attempt { audioMap(context, source, cues, job) } else null
+            (mode == SmartMode.REFERENCE && !anchored && manual == null && refs.size == 1)) {
+            try {
+                audioMap(context, source, cues, job)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                var cause: Throwable? = error
+                while (cause != null) {
+                    if (cause is StreamNoRangeException) {
+                        rangeBlocked = true
+                        break
+                    }
+                    cause = cause.cause
+                }
+                null
+            }
+        } else null
         job.ensureActive()
-        val map = choose(cues, refs, speech, anchored || manual != null, mode) ?: return null
+        if (refs.isEmpty() && speech == null) {
+            val reason = when {
+                rangeBlocked -> SmartSyncReason.STREAM_NO_RANGE
+                mode == SmartMode.AUDIO -> SmartSyncReason.NO_AUDIO_OR_SPEECH
+                else -> SmartSyncReason.NO_REFERENCE_MATCH
+            }
+            return SmartSyncOutcome(reason = reason)
+        }
+        val map = choose(cues, refs, speech, anchored || manual != null, mode)
+            ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         val changed = needsCorrection(cues, map)
         val ext = PlayerSubtitleCueParser.fileExtension(raw, target.url)
-        if (!changed) return SyncOutput(raw, ext, false)
-        val result = AutoSyncSubtitleTextRetimer.retime(raw, map) ?: return null
+        if (!changed) return SmartSyncOutcome(SyncOutput(raw, ext, false), SmartSyncReason.NOT_NEEDED)
+        val result = AutoSyncSubtitleTextRetimer.retime(raw, map)
+            ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         val parsed = PlayerSubtitleCueParser.parse(result, target.url)
-        if (parsed.size != cues.size || parsed.zipWithNext().any { (a,b) -> b.startTimeMs < a.startTimeMs } ||
-            parsed.indices.any { parsed[it].text != cues[it].text || parsed[it].endTimeMs <= parsed[it].startTimeMs }) return null
-        return SyncOutput(result, ext, true)
+        if (parsed.size != cues.size || parsed.zipWithNext().any { (a, b) -> b.startTimeMs < a.startTimeMs } ||
+            parsed.indices.any { parsed[it].text != cues[it].text || parsed[it].endTimeMs <= parsed[it].startTimeMs }) {
+            return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
+        }
+        return SmartSyncOutcome(SyncOutput(result, ext, true))
     }
 
     internal fun needsCorrection(cues: List<SubtitleSyncCue>, map: SubtitleTimeMapping): Boolean {
