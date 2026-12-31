@@ -95,4 +95,83 @@ class SmartSyncTest {
         assertEquals(reply, TvAction.read(input))
         assertEquals(TvCommand.POLL, TvAction.read(input).type)
     }
+
+    @Test fun detailedOutcomesReportExplicitReasonsAndDiagnostics() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val unreadable = SmartSync.runDetailed(app, SmartSource("https://example.invalid/v.mp4"), SmartText("ar.srt"), null, emptyList(), SmartMode.AUTO)
+        assertEquals(SmartSyncReason.UNREADABLE_SUBTITLE, unreadable.reason)
+        assertNull(unreadable.output)
+
+        val invalid = SmartSync.runDetailed(app, SmartSource("https://example.invalid/v.mp4"), SmartText("ar.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHi\n", emptyList(), SmartMode.AUTO)
+        assertEquals(SmartSyncReason.INVALID_SUBTITLE, invalid.reason)
+        assertNull(invalid.output)
+
+        val reference = File.createTempFile("sync-ref-match", ".srt")
+        try {
+            fun stamp(ms: Long) = String.format(Locale.ROOT, "%02d:%02d:%02d,%03d",
+                ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000)
+            fun body(line: String) = buildString {
+                var start = 10000L
+                val random = Random(9)
+                repeat(100) { n ->
+                    val end = start + random.nextLong(900, 2800)
+                    append("${n+1}\n${stamp(start)} --> ${stamp(end)}\n$line $n\n\n")
+                    start = end + random.nextLong(200, 3000)
+                }
+            }
+            reference.writeText(body("Hello"))
+            val aligned = SmartSync.runDetailed(app, SmartSource("https://example.invalid/no-fetch"),
+                SmartText("ar.srt"), body("مرحباً"), emptyList(), SmartMode.REFERENCE, SmartText(reference.toURI().toString()))
+            assertEquals(SmartSyncReason.NOT_NEEDED, aligned.reason)
+            assertEquals(false, aligned.output?.changed)
+        } finally { reference.delete() }
+
+        for (ar in listOf(false, true)) {
+            assertTrue(smartSyncDiagnosticMessage(null, ar).isNotBlank())
+            for (reason in SmartSyncReason.entries) {
+                assertTrue(smartSyncDiagnosticMessage(reason, ar).isNotBlank(), "Empty message for $reason (ar=$ar)")
+            }
+        }
+    }
+
+    @Test fun streamClientFollowsCrossHostRedirectsWithoutLeakingAuthAndRejectsUnranged200() {
+        val origin = okhttp3.mockwebserver.MockWebServer()
+        val cdn = okhttp3.mockwebserver.MockWebServer()
+        origin.start()
+        cdn.start()
+        try {
+            val redirectTarget = "http://127.0.0.1:${cdn.port}/media.mkv"
+            origin.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(302).addHeader("Location", redirectTarget))
+            cdn.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(206).setBody("ok"))
+
+            val req = okhttp3.Request.Builder()
+                .url("http://localhost:${origin.port}/stream")
+                .header("Range", "bytes=0-1023")
+                .header("Authorization", "Bearer secret-token")
+                .header("Cookie", "sid=secret")
+                .header("Proxy-Authorization", "Basic secret")
+                .build()
+            SmartSync.client.newCall(req).execute().use { resp ->
+                assertEquals(206, resp.code)
+            }
+            val originReq = origin.takeRequest()
+            assertEquals("Bearer secret-token", originReq.getHeader("Authorization"))
+            val cdnReq = cdn.takeRequest()
+            assertNull(cdnReq.getHeader("Authorization"))
+            assertNull(cdnReq.getHeader("Cookie"))
+            assertNull(cdnReq.getHeader("Proxy-Authorization"))
+
+            origin.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(200).setBody("full-body-ignored"))
+            val noRangeReq = okhttp3.Request.Builder()
+                .url("http://localhost:${origin.port}/no-range")
+                .header("Range", "bytes=0-1023")
+                .build()
+            assertFailsWith<IOException> {
+                SmartSync.client.newCall(noRangeReq).execute().close()
+            }
+        } finally {
+            origin.shutdown()
+            cdn.shutdown()
+        }
+    }
 }

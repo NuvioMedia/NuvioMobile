@@ -80,3 +80,8 @@ internal expect fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
 
 @androidx.compose.runtime.Composable
 internal expect fun EditorReturnHost(profile: Int)
+
+@Composable
+internal expect fun rememberPlayerSmartSyncContent(
+    player: PlayerScreenRuntime,
+): (@Composable () -> Unit)?

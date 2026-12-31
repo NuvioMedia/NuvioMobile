@@ -711,6 +711,10 @@ internal fun readLocalSubtitleText(url: String, context: Context? = null): Strin
             result.toString()
         }
     }
+    if (url.startsWith("/")) {
+        val file = File(url)
+        return if (file.isFile && file.length() in 1L..MaxLocalSubtitleBytes) file.readText() else null
+    }
     if (!url.startsWith("file:", ignoreCase = true)) return null
     val file = File(URI(url))
     if (!file.isFile || file.length() !in 1L..MaxLocalSubtitleBytes) return null

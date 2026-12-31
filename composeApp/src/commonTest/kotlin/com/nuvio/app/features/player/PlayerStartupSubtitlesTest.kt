@@ -49,4 +49,14 @@ class PlayerStartupSubtitlesTest {
             merged.map { it.url },
         )
     }
+
+    @Test
+    fun subtitleCuesNeedNetworkOnlyForRemoteUrls() {
+        assertFalse(subtitleCuesNeedNetwork("file:///storage/emulated/0/Movie.ar.srt"))
+        assertFalse(subtitleCuesNeedNetwork("content://com.android.externalstorage.documents/document/sub.srt"))
+        assertFalse(subtitleCuesNeedNetwork("android.resource://com.nuvio.app/raw/sample"))
+        assertFalse(subtitleCuesNeedNetwork("/data/user/0/com.nuvio.app/files/sub.srt"))
+        assertTrue(subtitleCuesNeedNetwork("https://opensubtitles.example/sub.srt"))
+        assertTrue(subtitleCuesNeedNetwork("http://192.168.1.50:8080/sub.srt"))
+    }
 }

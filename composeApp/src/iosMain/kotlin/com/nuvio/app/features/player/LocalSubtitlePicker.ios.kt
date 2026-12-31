@@ -25,6 +25,11 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
 internal actual fun EditorReturnHost(profile: Int) = Unit
 
 @Composable
+internal actual fun rememberPlayerSmartSyncContent(
+    player: PlayerScreenRuntime,
+): (@Composable () -> Unit)? = null
+
+@Composable
 internal actual fun rememberTvCastOpener(): ((List<com.nuvio.app.features.downloads.DownloadItem>) -> Unit)? = null
 
 @Composable

@@ -76,6 +76,7 @@ fun SubtitleStylePanel(
     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
     onAutoSyncReload: () -> Unit,
     supportsAssStyleCustomization: Boolean = false,
+    smartSyncContent: (@Composable () -> Unit)? = null,
 ) {
     val sectionGap = if (isCompact) 12.dp else 16.dp
 
@@ -110,6 +111,8 @@ fun SubtitleStylePanel(
                 onClick = onSubtitleDelayReset,
             )
         }
+
+        smartSyncContent?.invoke()
 
         SubtitleAppearanceControls(
             style = style,
