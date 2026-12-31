@@ -181,6 +181,7 @@ actual fun PlatformPlayerSurface(
                             label = trackLabel,
                             language = trackLanguage,
                             trackId = trackId,
+                            hasForcedSelectionFlag = bridge.isSubtitleTrackForced(i),
                         ),
                         formatBadge = subtitleFormatBadgeForCodec(bridge.getSubtitleTrackCodec(i)),
                     )

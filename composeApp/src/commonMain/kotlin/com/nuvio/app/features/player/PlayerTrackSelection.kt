@@ -298,8 +298,8 @@ internal fun subtitleTrackMatchesSelectedAudioLanguage(
 }
 
 internal fun addonSubtitleIsForced(subtitle: AddonSubtitle): Boolean {
-    return listOfNotNull(subtitle.id, subtitle.url, subtitle.addonName)
-        .any { value -> value.contains("forced", ignoreCase = true) }
+    return listOfNotNull(subtitle.id, subtitle.url, subtitle.addonName, subtitle.title, subtitle.label)
+        .any(::nameIndicatesForcedSubtitle)
 }
 
 internal fun addonSubtitleMatchesLanguage(subtitle: AddonSubtitle, target: String): Boolean {
@@ -547,8 +547,21 @@ internal fun findPersistedSubtitleTrackIndex(
     tracks: List<SubtitleTrack>,
     preference: PersistedPlayerTrackPreference,
 ): Int {
+    // Older builds saved a missing or wrong forced flag; the name still says it (e.g. "ITA FRC").
+    val wantsForced = preference.subtitleIsForced == true || inferForcedSubtitleTrack(
+        label = preference.subtitleName,
+        language = preference.subtitleLanguage,
+        trackId = null,
+    )
+    // Track ids are positional (mpv "3"), so the same id can be another track in a later episode.
+    val savedLanguage = preference.subtitleLanguage?.takeIf { it.isNotBlank() }
     preference.subtitleTrackId?.takeIf { it.isNotBlank() }?.let { trackId ->
-        tracks.firstOrNull { it.id == trackId }?.let { return it.index }
+        tracks.firstOrNull { track ->
+            track.id == trackId &&
+                (!wantsForced || track.isForced) &&
+                (savedLanguage == null || track.language.isNullOrBlank() ||
+                    SubtitleLanguageMatching.matchesLanguageCode(track.language, savedLanguage))
+        }?.let { return it.index }
     }
 
     val languageCandidates = preference.subtitleLanguage?.takeIf { it.isNotBlank() }?.let { language ->
@@ -557,7 +570,7 @@ internal fun findPersistedSubtitleTrackIndex(
                 subtitleTrackMatchesLanguage(tracks[index], language)
         }
     }.orEmpty()
-    val forcedFiltered = if (preference.subtitleIsForced == true) {
+    val forcedFiltered = if (wantsForced) {
         languageCandidates.filter { index -> tracks[index].isForced }
     } else {
         languageCandidates
@@ -581,7 +594,7 @@ internal fun findPersistedSubtitleTrackIndex(
 
     preference.subtitleName?.takeIf { it.isNotBlank() }?.let { name ->
         val nameMatches = tracks.filter { it.label.equals(name, ignoreCase = true) }
-        val forcedNameMatches = if (preference.subtitleIsForced == true) {
+        val forcedNameMatches = if (wantsForced) {
             nameMatches.filter { it.isForced }
         } else {
             nameMatches
