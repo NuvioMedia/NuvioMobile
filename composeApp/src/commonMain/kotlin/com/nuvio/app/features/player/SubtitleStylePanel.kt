@@ -362,6 +362,7 @@ internal fun SubtitleTextAction(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    selected: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
 
@@ -369,13 +370,13 @@ internal fun SubtitleTextAction(
         modifier = Modifier
             .alpha(if (enabled) 1f else tokens.opacity.disabled)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(
-            text = label,
-            color = Color.White,
+            text = if (selected) "✓  $label" else label,
+            color = if (selected) Color.Black else Color.White,
             style = MaterialTheme.typography.labelLarge,
         )
     }

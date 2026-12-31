@@ -1,5 +1,9 @@
 package com.nuvio.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import android.content.Intent
 import android.content.res.Configuration
 import com.nuvio.app.features.audiosync.AudioSyncFallback
@@ -169,8 +173,10 @@ open class MainActivity : AppCompatActivity() {
         handleIncomingAppIntent(intent)
 
         setContent {
-            App()
-            com.nuvio.app.features.player.TvSessionHost()
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) { App() }
+                com.nuvio.app.features.player.TvSessionHost()
+            }
         }
     }
 

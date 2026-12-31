@@ -15,4 +15,6 @@
     <string name="plus_delete_failed">Could not delete %1$d items. Check storage access and retry.</string>
     <string name="plus_finishing">Checking download…</string>
     <string name="plus_repair">Check and resume</string>
+    <string name="plus_search_saved">Search saved subtitles</string>
+    <string name="plus_add_track">Add subtitles</string>
 </resources>

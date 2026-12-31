@@ -1,5 +1,14 @@
 package com.nuvio.app.features.downloads
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.nuvio.app.core.ui.NuvioAnimatedWatchedBadge
+import com.nuvio.app.core.ui.NuvioCardDepthSurface
+import com.nuvio.app.core.ui.nuvioCardDepth
+import nuvio.composeapp.generated.resources.library_watched_filter_unwatched
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -112,13 +121,14 @@ internal fun DownloadedMovieRow(
             stringResource(Res.string.media_movie),
             formatBytes(item.sizeOnDiskBytes),
         ).joinToString(DownloadTextSeparator),
-        onClick = onPlay,
+        onClick = onOpenActions,
         onLongClick = onOpenActions,
         footer = {
             watchStatusText(watchStatus)?.let { StatusText(text = it) }
         },
         trailing = {
             Row {
+                if (item.isPlayable) IconButton(onClick = onPlay) { Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action_play)) }
                 CastButton(item, cast)
                 MoreActionsButton(onClick = onOpenActions)
             }
@@ -176,31 +186,40 @@ internal fun DownloadedEpisodeRow(
     onOpenActions: () -> Unit,
     castPlaylist: List<DownloadItem> = listOf(item),
     castIndex: Int = 0,
+    highlighted: Boolean = false,
 ) {
-    DownloadRow(
-        artwork = {
-            DownloadThumbnail(
-                imageUrl = item.landscapeArtwork(),
-                watchProgress = watchStatus.progress,
-            )
-        },
-        title = item.episodeDisplayTitle(),
-        subtitle = listOfNotNull(
-            formatBytes(item.sizeOnDiskBytes),
-            watchStatusText(watchStatus),
-        ).joinToString(DownloadTextSeparator),
-        onClick = if (cast != null && item.isPlayable) onOpenActions else onPlay,
-        onLongClick = onOpenActions,
-        trailing = {
-            Row {
-                CastButton(item, cast, castPlaylist, castIndex)
-                if (cast != null && item.isPlayable) IconButton(onClick = onPlay) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.action_play))
-                }
-                MoreActionsButton(onClick = onOpenActions)
+    val shape = RoundedCornerShape(16.dp)
+    val palette = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(shape)
+            .background(if (highlighted) palette.primary.copy(alpha = 0.12f) else palette.surfaceVariant.copy(alpha = 0.45f))
+            .nuvioCardDepth(shape = shape, surface = NuvioCardDepthSurface.EpisodeCards, fallbackBorderAlpha = 0.12f)
+            .then(if (highlighted) Modifier.border(1.dp, palette.primary.copy(alpha = 0.65f), shape) else Modifier)
+            .combinedClickable(onClick = onOpenActions, onLongClick = onOpenActions)
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            DownloadThumbnail(imageUrl = item.landscapeArtwork(), watchProgress = watchStatus.progress)
+            NuvioAnimatedWatchedBadge(isVisible = watchStatus.isWatched, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(item.episodeDisplayTitle(), style = MaterialTheme.typography.titleMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(watchStatusText(watchStatus) ?: stringResource(Res.string.library_watched_filter_unwatched),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (highlighted) palette.primary else MaterialTheme.nuvio.colors.textSecondary)
+            Text(formatBytes(item.sizeOnDiskBytes), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.nuvio.colors.textMuted)
+        }
+        Column {
+            if (item.isPlayable) IconButton(onClick = onPlay) {
+                Icon(Icons.Rounded.PlayArrow, stringResource(if (watchStatus.progress > 0f) Res.string.action_resume else Res.string.action_play))
             }
-        },
-    )
+            CastButton(item, cast, castPlaylist, castIndex)
+        }
+    }
 }
 
 @Composable
@@ -388,7 +407,7 @@ private fun activeStatusText(item: DownloadItem, speedBytesPerSecond: Long?): St
 }
 
 @Composable
-private fun watchStatusText(status: DownloadWatchStatus): String? = when {
+internal fun watchStatusText(status: DownloadWatchStatus): String? = when {
     status.isWatched -> stringResource(Res.string.episodes_cd_watched)
     status.remainingMs > 0L -> formatTimeLeft(status.remainingMs)
     status.progress > 0f -> stringResource(

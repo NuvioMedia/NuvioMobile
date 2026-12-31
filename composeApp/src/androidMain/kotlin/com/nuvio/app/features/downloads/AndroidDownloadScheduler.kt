@@ -359,7 +359,9 @@ internal class AndroidDownloadScheduler(val context: Context) {
             throw IllegalStateException("The download folder is no longer accessible. Choose it again in Downloads.")
         }
         val current = store.get(transfer.item.fileName)?.takeIf { it.generation == transfer.generation } ?: transfer
-        val resumable = current.documentUri?.takeIf { DownloadDocuments.exists(context, it) }
+        val resumable = current.documentUri?.takeIf {
+            checkNotNull(DownloadDocuments.presence(context, it)) { "Cannot access partial download. Check storage and retry." }
+        }
         val documentUri = resumable ?: run {
             val folder = DocumentDownloads.folderFor(context, transfer.item)
             val name = DocumentDownloads.uniqueName(context, transfer.item, folder, DocumentDownloads.displayName(transfer.item))

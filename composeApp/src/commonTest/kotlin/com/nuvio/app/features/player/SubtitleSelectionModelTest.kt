@@ -5,6 +5,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class SubtitleSelectionModelTest {
+    @Test fun duplicateNamesAndCacheFilenamesHaveReadableLabelsWithoutChangingTrackIds() {
+        val hash = "a".repeat(64) + ".srt"
+        val tracks = (0..3).map { subtitleTrack(it, "ar", "Arabic (AIOStreams)") } +
+            subtitleTrack(4, "ar", hash)
+        val device = addonSubtitle("device:ar", "ar", "file:///copies/$hash", "Episode 3.ar.srt")
+        val display = subtitlePickerLabels(tracks, listOf(device), "Device")
+        assertEquals(tracks.map { it.id }, display.map { it.id })
+        assertEquals((1..4).map { "Arabic (AIOStreams) · $it" }, display.take(4).map { it.label })
+        assertEquals("Episode 3.ar.srt", display.last().label)
+        assertEquals("Device", subtitlePickerLabels(tracks, emptyList(), "Device").last().label)
+        assertEquals(hash, tracks.last().label)
+    }
+
 
     @Test
     fun groupsTracksAndAddonsByLanguageWithPreferredLanguagesFirst() {

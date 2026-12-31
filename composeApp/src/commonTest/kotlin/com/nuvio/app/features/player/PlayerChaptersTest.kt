@@ -6,6 +6,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerChaptersTest {
+    @Test fun onlyAutoNumberedChaptersUseTheLocalizedLabel() {
+        assertNull(PlayerChapters.displayTitle("Глава 01", 1))
+        assertNull(PlayerChapters.displayTitle("CHAPTER 02", 2))
+        assertEquals("Глава 01 — Intro", PlayerChapters.displayTitle("Глава 01 — Intro", 1))
+        assertEquals("Chapter 10", PlayerChapters.displayTitle("Chapter 10", 1))
+    }
+
 
     private val chapters = listOf(
         PlayerChapter(0L, "Intro"),

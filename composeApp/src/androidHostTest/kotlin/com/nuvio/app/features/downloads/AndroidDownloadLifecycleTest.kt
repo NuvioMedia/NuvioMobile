@@ -157,6 +157,24 @@ class AndroidDownloadLifecycleTest {
             status = DownloadStatus.Completed,
             localFileUri = missingDocUri,
         )
+        // A null provider response means "unknown", not a confirmed deletion.
+        assertFalse(DocumentDownloads.deleteDownload(context, missingDocUri))
+        assertFalse(scheduler.deleteOwned(docItem))
+        val resolver = org.robolectric.Shadows.shadowOf(context.contentResolver)
+        val uri = android.net.Uri.parse(missingDocUri)
+        fun reply(extras: android.os.Bundle) {
+            resolver.setCursor(uri, object : org.robolectric.fakes.BaseCursor() {
+                override fun moveToFirst() = false
+                override fun getExtras() = extras
+                override fun close() = Unit
+            })
+        }
+        reply(android.os.Bundle().apply { putBoolean(android.provider.DocumentsContract.EXTRA_LOADING, true) })
+        assertFalse(scheduler.deleteOwned(docItem))
+        reply(android.os.Bundle().apply { putString(android.provider.DocumentsContract.EXTRA_ERROR, "offline") })
+        assertFalse(scheduler.deleteOwned(docItem))
+        // A completed query with no rows confirms that the file is missing.
+        reply(android.os.Bundle.EMPTY)
         assertTrue(DocumentDownloads.deleteDownload(context, missingDocUri))
         assertTrue(scheduler.deleteOwned(docItem))
 

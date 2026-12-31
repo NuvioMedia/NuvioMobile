@@ -1,5 +1,12 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.features.downloads.DownloadWatchStatus
+import com.nuvio.app.features.downloads.nextDownload
+import com.nuvio.app.features.downloads.episodeCode
+import com.nuvio.app.features.downloads.sortedForSeriesDownloads
+import com.nuvio.app.core.ui.NuvioProgressBar
+import com.nuvio.app.core.ui.NuvioAnimatedWatchedBadge
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -155,7 +162,7 @@ internal fun buildLibraryDownloadEntries(
 /**
  * The library's Downloads tab is the whole download manager: a summary row with pause all and the
  * download settings, the season queue, then every title as a poster (running ones with progress).
- * Tap plays a movie or opens a show's episodes; long-press opens its actions, delete included.
+ * A movie poster opens its actions. Its play button is a direct shortcut.
  */
 internal fun LazyListScope.libraryDownloadsContent(
     entries: List<LibraryDownloadEntry>,
@@ -171,6 +178,7 @@ internal fun LazyListScope.libraryDownloadsContent(
     onToggleTransfer: (DownloadItem) -> Unit = {},
     onItemActions: (DownloadItem) -> Unit = {},
     groupByMediaType: Boolean = false,
+    statuses: Map<String, DownloadWatchStatus> = emptyMap(),
 ) {
     item(key = "library-downloads-summary") {
         LibraryDownloadsSummary(
@@ -243,6 +251,7 @@ internal fun LazyListScope.libraryDownloadsContent(
     val seriesEntries = if (groupByMediaType) entries.filter { it.isSeries } else emptyList()
     if (groupByMediaType && movieEntries.isNotEmpty() && seriesEntries.isNotEmpty()) {
         libraryDownloadPosterGrid(
+            statuses = statuses,
             sectionKey = "movies",
             sectionEntries = movieEntries,
             columns = columns,
@@ -258,6 +267,7 @@ internal fun LazyListScope.libraryDownloadsContent(
             onCast = onCast,
         )
         libraryDownloadPosterGrid(
+            statuses = statuses,
             sectionKey = "series",
             sectionEntries = seriesEntries,
             columns = columns,
@@ -274,6 +284,7 @@ internal fun LazyListScope.libraryDownloadsContent(
         )
     } else {
         libraryDownloadPosterGrid(
+            statuses = statuses,
             sectionKey = "all",
             sectionEntries = entries,
             columns = columns,
@@ -286,6 +297,7 @@ internal fun LazyListScope.libraryDownloadsContent(
 }
 
 private fun LazyListScope.libraryDownloadPosterGrid(
+    statuses: Map<String, DownloadWatchStatus>,
     sectionKey: String,
     sectionEntries: List<LibraryDownloadEntry>,
     columns: Int,
@@ -315,6 +327,7 @@ private fun LazyListScope.libraryDownloadPosterGrid(
         ) {
             row.forEach { entry ->
                 DownloadPosterTile(
+                    statuses = statuses,
                     onCast = onCast,
                     entry = entry,
                     modifier = Modifier.weight(1f),
@@ -387,6 +400,7 @@ private fun LibraryDownloadsSummary(
 
 @Composable
 private fun DownloadPosterTile(
+    statuses: Map<String, DownloadWatchStatus>,
     onCast: ((List<DownloadItem>) -> Unit)?,
     entry: LibraryDownloadEntry,
     onClick: () -> Unit,
@@ -398,7 +412,20 @@ private fun DownloadPosterTile(
     val style = rememberPosterCardStyleUiState()
     val shape = RoundedCornerShape(style.cornerRadiusDp.dp)
     val state = entry.activeState
-    val detail = downloadEntryDetail(entry)
+    val playable = entry.completed.filter { it.isPlayable }.sortedForSeriesDownloads()
+    val upcoming = playable.nextDownload { statuses[it.id] ?: DownloadWatchStatus() }
+    val finished = playable.isNotEmpty() && playable.all { statuses[it.id]?.isWatched == true }
+    val watching = upcoming?.let { statuses[it.id]?.progress } ?: 0f
+    val detail = listOfNotNull(
+        downloadEntryDetail(entry),
+        when {
+            entry.isSeries && upcoming != null && watching > 0f -> upcoming.episodeCode()
+            finished -> stringResource(Res.string.episodes_cd_watched)
+            entry.isSeries && playable.any { statuses[it.id]?.isWatched == true } -> upcoming?.episodeCode()
+            watching > 0f -> "${(watching * 100).toInt()}%"
+            else -> null
+        },
+    ).joinToString(DownloadTextSeparator)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -411,7 +438,7 @@ private fun DownloadPosterTile(
                 .background(MaterialTheme.colorScheme.surface)
                 .nuvioCardDepth(shape = shape, surface = NuvioCardDepthSurface.Posters)
                 .posterCardClickable(
-                    onClick = onClick,
+                    onClick = if (entry.isSeries) onClick else onLongClick,
                     onLongClick = onLongClick,
                     zoomImageUrl = entry.poster,
                     zoomCornerRadius = style.cornerRadiusDp.dp,
@@ -468,14 +495,28 @@ private fun DownloadPosterTile(
                     )
                 }
             }
+            if (entry.playableMovie != null) {
+                IconButton(onClick = onClick, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 8.dp)) {
+                    Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.76f), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.PlayArrow, stringResource(if (watching > 0f) Res.string.action_resume else Res.string.action_play),
+                            tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+            if (badge == null) NuvioAnimatedWatchedBadge(
+                isVisible = finished, modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            )
+            if (watching > 0f && state == null) NuvioProgressBar(
+                progress = watching, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp),
+            )
             if (onCast != null && (entry.playableMovie != null || entry.isSeries && entry.completed.any { it.isPlayable })) {
                 IconButton(
                     onClick = { onCast(entry.completed.filter { it.isPlayable }) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp),
                 ) {
-                    Box(Modifier.size(36.dp).background(Color(0xEB0B1926), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.76f), CircleShape), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Tv, stringResource(if (entry.isSeries) Res.string.tv_cast_season_action else Res.string.tv_cast_action),
-                            tint = Color(0xFF76EFCC), modifier = Modifier.size(21.dp))
+                            tint = Color.White, modifier = Modifier.size(21.dp))
                     }
                 }
             }

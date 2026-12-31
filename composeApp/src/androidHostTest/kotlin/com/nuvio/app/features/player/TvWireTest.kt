@@ -8,6 +8,39 @@ class TvWireTest {
     private val item = TvEpisode("1", "مسلسل", "E 01.mkv", "E 01.ar.srt")
     private val queue = TvQueue(32100, "a12345678901", listOf(item, item.copy(id = "2")))
 
+    @Test fun absoluteAdjustmentsKeepTrackAndEpisodeAndLeaveNextActionAligned() {
+        for (type in listOf(TvCommand.SET_SIZE, TvCommand.SET_POSITION, TvCommand.SET_LIGHT, TvCommand.SET_DELAY)) {
+            val action = TvAction(type, index = 3, episode = 2, value = if (type == TvCommand.SET_DELAY) -700L else 42L)
+            val bytes = ByteArrayOutputStream()
+            DataOutputStream(bytes).use { action.write(it); TvAction(TvCommand.POLL).write(it) }
+            val input = DataInputStream(ByteArrayInputStream(bytes.toByteArray()))
+            assertEquals(action, TvAction.read(input))
+            assertEquals(TvCommand.POLL, TvAction.read(input).type)
+            assertEquals(0, input.available())
+        }
+    }
+
+    @Test fun compactSeekLiftsOnlyAsFarAsNecessary() {
+        assertEquals(21, tvCaptionInset(720, 1280, 3, null))
+        assertEquals(144, tvCaptionInset(720, 1280, 3, 588))
+        assertEquals(240, tvCaptionInset(720, 1280, 3, 492))
+        assertEquals(540, tvCaptionInset(1080, 1920, 50, 492))
+        assertEquals(10000L, tvHeldStepMs(0L))
+        assertEquals(30000L, tvHeldStepMs(2200L))
+        assertEquals(60000L, tvHeldStepMs(5000L))
+    }
+
+    @Test fun replacementCarriesStartEpisodeWithoutAnExtraPlayRequest() {
+        val output = ByteArrayOutputStream()
+        val action = TvAction(TvCommand.REPLACE_AT, episode = 1, value = 123000L)
+        DataOutputStream(output).use { action.write(it); queue.write(it, true); TvAction(TvCommand.POLL).write(it) }
+        val input = DataInputStream(ByteArrayInputStream(output.toByteArray()))
+        assertEquals(action, TvAction.read(input))
+        assertEquals(queue, TvQueue.read(input, true))
+        assertEquals(TvCommand.POLL, TvAction.read(input).type)
+        assertEquals(0, input.available())
+    }
+
     @Test fun tracksPreserveTabletSelectionDelayAndOldQueueLayout() {
         val list = TvSubtitles(listOf("English", "العربية"), 1, -350)
         val off = TvSubtitles(listOf("Old"), -1, 0)
