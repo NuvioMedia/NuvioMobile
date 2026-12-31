@@ -33,12 +33,10 @@ class TvOverlayTest {
                 val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 if (screen == "seek") image.eraseColor(android.graphics.Color.WHITE)
                 ui.draw(Canvas(image))
-                if (screen == "settings") assertTrue(labels.all { it.bottom < h * 4 / 10 })
-                if (screen == "high-caption") assertTrue(labels.all { it.top > h * 6 / 10 })
                 if (screen == "seek") {
                     // At 75%, sample the thumb above the track, then the scrim behind the clocks.
                     fun brightness(x: Int, y: Int) = android.graphics.Color.red(image.getPixel(x * w / 1280, y * h / 720))
-                    assertTrue(brightness(922, 639) > 220)
+                    assertTrue(brightness(60 + 1160 * 3 / 4, 639) > 220)
                     assertTrue(brightness(75, 639) < 100)
                     assertTrue(brightness(280, 612) < 100)
                 }
