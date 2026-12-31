@@ -212,18 +212,26 @@ private fun readResponseBody(body: ResponseBody?): String =
 private suspend fun readLocalTextFileOrNull(url: String): String? = withContext(Dispatchers.IO) {
     when {
         url.startsWith("content:", ignoreCase = true) -> {
-            AddonHttpClientProvider.appContext?.contentResolver
-                ?.openInputStream(android.net.Uri.parse(url))
-                ?.use { stream ->
-                    val readResult = readAtMostBytes(stream, API_RESPONSE_MAX_BYTES)
-                    String(readResult.bytes, Charsets.UTF_8)
-                }
+            runCatching {
+                AddonHttpClientProvider.appContext?.contentResolver
+                    ?.openInputStream(android.net.Uri.parse(url))
+                    ?.use { stream ->
+                        val readResult = readAtMostBytes(stream, API_RESPONSE_MAX_BYTES)
+                        String(readResult.bytes, Charsets.UTF_8)
+                    }
+            }.getOrNull()
         }
         url.startsWith("/") -> {
             File(url).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
         }
         url.startsWith("file:", ignoreCase = true) -> {
-            File(java.net.URI(url)).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+            val path = android.net.Uri.parse(url).path
+            if (!path.isNullOrBlank()) {
+                File(path).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+            } else {
+                runCatching { File(java.net.URI(url)) }.getOrNull()
+                    ?.takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+            }
         }
         else -> null
     }

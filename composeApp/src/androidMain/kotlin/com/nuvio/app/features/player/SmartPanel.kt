@@ -23,28 +23,21 @@ private data class SyncedOriginalRef(
     val fallbackBuiltInIndex: Int,
 )
 
-private val activeSyncedRefs = mutableMapOf<String, SyncedOriginalRef>()
+private val activeSyncedRefs = java.util.Collections.synchronizedMap(mutableMapOf<String, SyncedOriginalRef>())
 
 private fun syncRefKey(target: LocalSubtitleTarget, sourceUrl: String): String =
     "${target.profileId}|${target.preferenceKey}|$sourceUrl"
 
 private fun PlayerScreenRuntime.resolveActiveSyncTarget(): AddonSubtitle? {
-    selectedAddonSubtitle?.let { return it }
+    resolveActiveLocalOrAddonSubtitle()?.let { return it }
     if (selectedSubtitleIndex < 0) return null
     val activeBuiltIn = subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex } ?: return null
-    val recorded = activeSyncedRefs[syncRefKey(localSubtitleTarget, activeSourceUrl)]
-    if (recorded != null && (activeBuiltIn.id == recorded.syncedUri || activeBuiltIn.id.contains(recorded.syncedUri))) {
-        return recorded.original
-    }
-    val localExternal = externalSubtitles.filter { it.url.isLocalSubtitleUri() }
-    val match = localExternal.firstOrNull { ext ->
-        val expectedLabel = ext.name ?: ext.language
-        (activeBuiltIn.label.isNotBlank() && activeBuiltIn.label == expectedLabel) ||
-            (activeBuiltIn.id.isNotBlank() && activeBuiltIn.id.contains(ext.url))
-    } ?: localExternal.singleOrNull { ext ->
-        activeBuiltIn.language != null && languageMatchesPreference(ext.language, activeBuiltIn.language)
-    } ?: return null
-    return match.toAddonSubtitle()
+    val recorded = activeSyncedRefs[syncRefKey(localSubtitleTarget, activeSourceUrl)] ?: return null
+    val syncedFileName = Uri.parse(recorded.syncedUri).lastPathSegment
+    val matchesSynced = activeBuiltIn.id == recorded.syncedUri ||
+        activeBuiltIn.id.contains(recorded.syncedUri) ||
+        (!syncedFileName.isNullOrBlank() && activeBuiltIn.label == syncedFileName)
+    return if (matchesSynced) recorded.original else null
 }
 
 private fun PlayerScreenRuntime.smartTrack(sub: AddonSubtitle) = SmartText(sub.url,
@@ -172,10 +165,20 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             }
         } else false
     }
+    val originalLang = MetaDetailsRepository.peek(player.parentMetaType, target.parentMetaId)?.language
     val localRefs = player.externalSubtitles.filter { it.url.isLocalSubtitleUri() }.map { it.toAddonSubtitle() }
     val references = (player.addonSubtitles + player.deviceSubtitles + localRefs)
         .filter { it.url != selected?.url }
         .distinctBy { it.url }
+        .sortedWith(
+            compareByDescending<AddonSubtitle> {
+                !originalLang.isNullOrBlank() && languageMatchesPreference(it.language, originalLang)
+            }.thenByDescending {
+                languageMatchesPreference(it.language, "en")
+            }.thenByDescending {
+                it.url.isLocalSubtitleUri()
+            },
+        )
 
     DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
 
@@ -376,9 +379,19 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
             }.getOrDefault(emptyList())
         }
     }
+    val originalLang = MetaDetailsRepository.peek(player?.parentMetaType ?: download?.parentMetaType.orEmpty(), target.parentMetaId)?.language
     val localRefs = player?.externalSubtitles.orEmpty().filter { it.url.isLocalSubtitleUri() }.map { it.toAddonSubtitle() }
     val references = (player?.addonSubtitles.orEmpty() + player?.deviceSubtitles.orEmpty() + localRefs)
         .filter { it.url != selected?.url }.distinctBy { it.url }
+        .sortedWith(
+            compareByDescending<AddonSubtitle> {
+                !originalLang.isNullOrBlank() && languageMatchesPreference(it.language, originalLang)
+            }.thenByDescending {
+                languageMatchesPreference(it.language, "en")
+            }.thenByDescending {
+                it.url.isLocalSubtitleUri()
+            },
+        )
     var choosing by remember(target) { mutableStateOf(false) }
     DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
     fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {

@@ -89,11 +89,26 @@ internal fun PlayerScreenRuntime.applySubtitleDelayToController(force: Boolean =
     lastAppliedSubtitleDelayMs = subtitleDelayMs
 }
 
+internal fun PlayerScreenRuntime.resolveActiveLocalOrAddonSubtitle(): AddonSubtitle? {
+    selectedAddonSubtitle?.let { return it }
+    if (selectedSubtitleIndex < 0) return null
+    val activeBuiltIn = subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex } ?: return null
+    val localExternal = externalSubtitles.filter { it.url.isLocalSubtitleUri() }
+    val match = localExternal.firstOrNull { ext ->
+        val expectedLabel = ext.name ?: ext.language
+        (activeBuiltIn.label.isNotBlank() && activeBuiltIn.label == expectedLabel) ||
+            (activeBuiltIn.id.isNotBlank() && activeBuiltIn.id.contains(ext.url))
+    } ?: localExternal.singleOrNull { ext ->
+        activeBuiltIn.language != null && languageMatchesPreference(ext.language, activeBuiltIn.language)
+    } ?: return null
+    return match.toAddonSubtitle()
+}
+
 internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false) {
-    val subtitle = selectedAddonSubtitle ?: return
+    val subtitle = resolveActiveLocalOrAddonSubtitle() ?: return
     if (!force && (subtitleAutoSyncState.cues.isNotEmpty() || subtitleAutoSyncState.isLoading)) return
     // Offline: the cue download would only hang, so skip it and leave the state as is. A subtitle
-    // picked from the device is a local file and loads without the network.
+    // picked from the device or downloaded locally loads without the network.
     if (subtitleCuesNeedNetwork(subtitle.url) && isNetworkOffline()) return
     val request = ++subtitleCueRequestGeneration
     val target = localSubtitleTarget
@@ -111,7 +126,7 @@ internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         if (request != subtitleCueRequestGeneration || localSubtitleTarget != target ||
             activePlaybackIdentity != identity || ProfileRepository.activeProfileId != target.profileId ||
-            selectedAddonSubtitle?.url != subtitle.url) return@launch
+            resolveActiveLocalOrAddonSubtitle()?.url != subtitle.url) return@launch
         result.fold(
             onSuccess = { cues ->
                 subtitleAutoSyncState = subtitleAutoSyncState.copy(

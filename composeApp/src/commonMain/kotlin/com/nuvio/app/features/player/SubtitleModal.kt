@@ -104,10 +104,12 @@ fun SubtitleModal(
     supportsAssStyleCustomization: Boolean = false,
     onImportSeasonSubtitles: (() -> Unit)? = null,
     smartSyncContent: (@Composable () -> Unit)? = null,
+    autoSyncSubtitle: AddonSubtitle? = null,
 ) {
     var previewOpen by remember(visible) { mutableStateOf(false) }
     val effectiveSelectedAddonSubtitle = selectedAddonSubtitle
         ?: addonSubtitles.findSelectedAddon(selectedAddonSubtitleId)
+    val effectiveAutoSyncSubtitle = autoSyncSubtitle ?: effectiveSelectedAddonSubtitle
     val playbackLanguageKey = selectedSubtitleLanguageKey(
         subtitleTracks = subtitleTracks,
         selectedSubtitleIndex = selectedSubtitleIndex,
@@ -379,7 +381,7 @@ fun SubtitleModal(
                                 SubtitleStylePanel(
                                     style = subtitleStyle,
                                     subtitleDelayMs = subtitleDelayMs,
-                                    selectedAddonSubtitle = effectiveSelectedAddonSubtitle,
+                                    selectedAddonSubtitle = effectiveAutoSyncSubtitle,
                                     subtitleAutoSyncState = subtitleAutoSyncState,
                                     isCompact = railMaxHeight < 420.dp,
                                     showHeader = false,

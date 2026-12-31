@@ -60,7 +60,7 @@ internal object SmartSync {
                 if (!nextUrl.scheme.equals("https", true) && !nextUrl.scheme.equals("http", true)) break
                 response.close()
                 val nextBuilder = request.newBuilder().url(nextUrl)
-                if (!nextUrl.host.equals(originalHost, ignoreCase = true)) {
+                if (!nextUrl.host.equals(originalHost, ignoreCase = true) || (request.url.isHttps && !nextUrl.isHttps)) {
                     nextBuilder.removeHeader("Authorization")
                     nextBuilder.removeHeader("Cookie")
                     nextBuilder.removeHeader("Proxy-Authorization")

@@ -174,4 +174,10 @@ class SmartSyncTest {
             cdn.shutdown()
         }
     }
+
+    @Test fun smartSyncedCachePathMatchesOnlyDeviceTimingCache() {
+        assertTrue(isSmartSyncedCachePath("/data/user/0/com.nuvio.app/files/local-subtitles/1/work/vid/timing/abc.srt"))
+        assertFalse(isSmartSyncedCachePath("/storage/emulated/0/Movies/timing/Movie.ar.srt"))
+        assertFalse(isSmartSyncedCachePath("/storage/emulated/0/Movies/Movie.ar.srt"))
+    }
 }

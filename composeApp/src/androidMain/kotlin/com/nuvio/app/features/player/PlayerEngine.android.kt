@@ -1212,6 +1212,10 @@ private fun ExoPlayerSurface(
 
                 override fun selectSubtitleTrack(index: Int) {
                     Log.d(TAG, "selectSubtitleTrack: index=$index")
+                    if (attachedAddonSubtitleConfig != null) {
+                        clearExternalSubtitleAndSelect(index)
+                        return
+                    }
                     sidecarController.stopSidecarAddonSubtitle(clearView = true)
                     if (index < 0) {
                         Log.d(TAG, "selectSubtitleTrack: disabling text tracks")
@@ -2612,9 +2616,25 @@ private class NuvioLibmpvView(
                 }
             }
 
+            private fun removeSmartSyncedExternalSubtitles(keepPath: String? = null) {
+                mpv.getPropertyNode("track-list")?.asArray()?.toList().orEmpty()
+                    .filter { node ->
+                        node.nodeString("type") == "sub" && node.nodeBoolean("external") == true
+                    }
+                    .forEach { node ->
+                        val filename = node.nodeString("external-filename") ?: return@forEach
+                        if (isSmartSyncedCachePath(filename) && filename != keepPath) {
+                            node.nodeInt("id")?.let { id -> runCatching { mpv.command("sub-remove", id.toString()) } }
+                        }
+                    }
+            }
+
             override fun selectSubtitleTrack(index: Int) {
                 if (index < 0) {
-                    executeMpv { mpv.setPropertyString("sid", "no") }
+                    executeMpv {
+                        mpv.setPropertyString("sid", "no")
+                        removeSmartSyncedExternalSubtitles()
+                    }
                 } else {
                     latestSubtitleTracks.getOrNull(index)?.let { track ->
                         executeMpv {
@@ -2623,6 +2643,7 @@ private class NuvioLibmpvView(
                                 post { secondaryTrackId = null }
                             }
                             mpv.setPropertyInt("sid", track.id)
+                            removeSmartSyncedExternalSubtitles()
                         }
                     }
                 }
@@ -2636,6 +2657,9 @@ private class NuvioLibmpvView(
                     url
                 }
                 executeMpv {
+                    if (isSmartSyncedCachePath(target)) {
+                        removeSmartSyncedExternalSubtitles(keepPath = target)
+                    }
                     // Re-select an already loaded device file instead of piling up copies.
                     val existing = if (url.startsWith("file:", true)) {
                         mpv.getPropertyNode("track-list")?.asArray()?.toList()?.firstOrNull {
@@ -2656,7 +2680,10 @@ private class NuvioLibmpvView(
             }
 
             override fun clearExternalSubtitle() {
-                executeMpv { mpv.setPropertyString("sid", "no") }
+                executeMpv {
+                    mpv.setPropertyString("sid", "no")
+                    removeSmartSyncedExternalSubtitles()
+                }
             }
 
             override fun clearExternalSubtitleAndSelect(trackIndex: Int) {
@@ -2927,7 +2954,11 @@ private class NuvioLibmpvView(
         val nodes = mpv.getPropertyNode("track-list")?.asArray()?.toList().orEmpty()
         val primaryId = if (type == "sub") mpv.getPropertyInt("sid") else null
         return nodes
-            .filter { node -> node.nodeString("type") == type }
+            .filter { node ->
+                node.nodeString("type") == type &&
+                    !(type == "sub" && node.nodeBoolean("external") == true &&
+                        node.nodeString("external-filename")?.let(::isSmartSyncedCachePath) == true)
+            }
             .mapIndexedNotNull { index, node ->
                 val id = node.nodeInt("id") ?: return@mapIndexedNotNull null
                 val codec = node.nodeString("codec")
@@ -2956,6 +2987,9 @@ private class NuvioLibmpvView(
             }
     }
 }
+
+internal fun isSmartSyncedCachePath(path: String): Boolean =
+    path.contains("/local-subtitles/") && path.contains("/timing/")
 
 private data class LibmpvTrack(
     val id: Int,
