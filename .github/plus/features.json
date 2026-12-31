@@ -147,6 +147,8 @@
         "androidMain/kotlin/com/nuvio/app/features/player/LocalSubtitlePicker.android.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/DeviceSubtitleCache.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/LocalSubtitlePicker.ios.kt",
+        "commonMain/kotlin/com/nuvio/app/core/ui/NuvioMediaDialog.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerStartupSubtitles.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/SubtitleModal.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerScreenRuntimeSubtitleActions.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerAutoSyncAdapter.kt",

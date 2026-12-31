@@ -48,6 +48,13 @@ class PlaybackSubtitleMimeTest {
             StreamSubtitle(url = "file:///downloads/E03.ar.$it.srt", language = "ar", name = "Arabic")
         }
         val original = startupSubtitleConfigurations(files)
+        original.forEachIndexed { index, config ->
+            val track = SubtitleTrack(index, "1:${config.id}", "Arabic", "ar", localFileKey = config.id)
+            assertEquals(files[index], track.localSyncFile(files.reversed()))
+            assertEquals(null, track.copy(localFileKey = "").localSyncFile(files))
+            assertEquals(null, track.copy(localFileKey = null).localSyncFile(files))
+            assertEquals(null, track.localSyncFile(files - files[index]))
+        }
         val media = MediaItem.Builder().setUri("content://downloads/episode3")
             .setSubtitleConfigurations(original).build()
         // A device SRT was displayed in the sidecar. Returning must reuse the existing media.

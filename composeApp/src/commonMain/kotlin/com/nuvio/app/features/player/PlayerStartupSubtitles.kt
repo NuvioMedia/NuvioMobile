@@ -30,3 +30,13 @@ internal fun mergeStreamAndAddonSubtitles(
     return (remoteStreamSubtitles.map { it.toAddonSubtitle() } + addonSubtitles)
         .distinctBy { "${it.id}|${it.url}" }
 }
+
+// Never put the device path in a player track ID or guess between same-language files.
+internal fun startupFileKey(url: String): String = "nuvio_local_" + url.hashCode().toUInt().toString(16)
+
+internal fun SubtitleTrack.localSyncFile(files: List<StreamSubtitle>): StreamSubtitle? {
+    val local = files.filter { it.url.isLocalSubtitleUri() }
+    if (localFileKey != null) return local.singleOrNull { startupFileKey(it.url) == localFileKey }
+    return local.singleOrNull { id == it.url }
+        ?: local.singleOrNull { label.isNotBlank() && label == (it.name ?: it.language) }
+}

@@ -7,9 +7,11 @@ Newest first.
 ## Next build — Tablet sync and TV controls
 
 - افتح «مزامنة تلقائية» من شريط الترجمة في التابلت للمزامنة مع الصوت أو ترجمة أخرى أو تحديد مرجع واستعادة الأصل. يدعم المشغل الترجمات الخارجية للأفلام والحلقات المحمّلة وملفات الجهاز. يوضّح ريموت التابلت سبب تعذّر المزامنة.
+- ميّزنا ملفات الترجمة المحمّلة المتطابقة في الاسم واللغة عند اختيار ملف للمزامنة.
 - تبقى الترجمة في منتصف العرض عند ضبط ارتفاعها على التلفزيون، وتنتقل لوحة الضبط عند رفع النص. وسّعنا شريط الوقت ووحّدنا ألوان نوافذ البث والتنزيلات والترجمة مع نيفيو.
 
 - Open Auto Sync from the tablet player’s subtitle toolbar for automatic, audio or reference sync and restore. Support local files and downloaded subtitles. Explain unavailable sync in the TV remote.
+- Match downloaded sync targets by file identity when labels and languages repeat.
 - Center the TV caption during position adjustments, move the settings panel out of its way and widen the timeline. Use Nuvio dialog colors for casting, downloads and subtitle tools.
 
 ## Build 38 — TV playback and downloads readability
