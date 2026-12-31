@@ -5,6 +5,20 @@ import java.net.InetAddress
 import kotlin.test.*
 
 class TvWireTest {
+    @Test fun directConnectionAcceptsOnlyLocalAddressesAndValidReceiverPorts() {
+        assertEquals("192.168.1.20", tvDirectEndpoint("192.168.1.20:45678")?.address?.hostAddress)
+        assertEquals(65535, tvDirectEndpoint("10.0.0.3:65535")?.port)
+        assertEquals(1024, tvDirectEndpoint("172.16.1.1:1024")?.port)
+        for (invalid in listOf("host:8000", "8.8.8.8:1234", "127.0.0.1:9876", "192.168.0.2:80",
+            "10.0.0.1:65536", "192.168.0.256:2000", "http://10.0.0.3:8797", "10.0.0.3:2000/")) {
+            assertNull(tvDirectEndpoint(invalid))
+        }
+        assertTrue(tvServiceMatches("_nuvioplus._tcp", "TV", "TV"))
+        assertTrue(tvServiceMatches(ReceiverServiceType, "TV", "TV"))
+        assertFalse(tvServiceMatches(ReceiverServiceType, "Other TV", "TV"))
+        assertFalse(tvServiceMatches("_http._tcp.", "TV", "TV"))
+    }
+
     private val item = TvEpisode("1", "مسلسل", "E 01.mkv", "E 01.ar.srt")
     private val queue = TvQueue(32100, "a12345678901", listOf(item, item.copy(id = "2")))
 

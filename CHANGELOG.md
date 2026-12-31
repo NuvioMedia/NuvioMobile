@@ -4,7 +4,14 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Tablet sync and TV controls
+## Next build — Smart sync and TV connection
+
+- تعرض المزامنة مراحل التحليل في المشغل، وتحدّ الانتظار عند تعطل قراءة الملف أو الصوت. يمكن اختيار مرجع نصي دون انتظار تحليل الفيديو.
+- جرّب الاتصال المباشر بعنوان التلفزيون من شاشة الاستقبال إذا تعذّر البحث التلقائي. طابق الرمز على الجهازين قبل البث.
+- Show analysis stages, bound waiting for media reads and let manual subtitle reference matching proceed independently.
+- Try available local TV addresses, release abandoned pairing attempts and allow direct LAN pairing with confirmation on both devices.
+
+## Build 39 — Tablet sync and TV controls
 
 - افتح «مزامنة تلقائية» من شريط الترجمة في التابلت للمزامنة مع الصوت أو ترجمة أخرى أو تحديد مرجع واستعادة الأصل. يدعم المشغل الترجمات الخارجية للأفلام والحلقات المحمّلة وملفات الجهاز. يوضّح ريموت التابلت سبب تعذّر المزامنة.
 - ميّزنا ملفات الترجمة المحمّلة المتطابقة في الاسم واللغة عند اختيار ملف للمزامنة.

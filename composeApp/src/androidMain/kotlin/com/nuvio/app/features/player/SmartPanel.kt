@@ -210,14 +210,18 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         val candidates = references.map { player.smartTrack(it) }
         val original = MetaDetailsRepository.peek(player.parentMetaType, target.parentMetaId)?.language
         isError = false
-        message = tr("جارٍ التحليل…", "Analyzing timing…")
-        task = scope.launch {
+        val interrupted = tr("تغيّر التشغيل أو التوقيت. أعد المحاولة للترجمة الحالية.", "Playback or timing changed. Retry with the current track.")
+        var finished = false
+        message = if (undo) tr("جارٍ استعادة الأصل…", "Restoring original…") else tr("بانتظار التحليل…", "Waiting for analysis…")
+        val request = scope.launch(start = CoroutineStart.LAZY) {
+            val owner = coroutineContext.job
             try {
                 val cache = withContext(Dispatchers.IO) { timingFiles(target, sourceUrl, selected.url) }
                 if (undo) {
                     if (current()) {
                         val prior = withContext(Dispatchers.IO) { cache.undo() }
                         if (!current()) return@launch
+                        finished = true
                         if (prior != null) {
                             player.setSubtitleDelay(prior)
                             player.restoreSmartOriginal(live.url, builtInIndex)
@@ -231,19 +235,24 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                     }
                     return@launch
                 }
-                val raw = withContext(Dispatchers.IO) { SmartSync.body(context, live) }
-                val outcome = SmartSync.runDetailed(
-                    context = context,
-                    source = SmartSource(sourceUrl, headers, original, audio),
-                    target = live,
-                    raw = raw,
-                    alternatives = candidates,
-                    mode = mode,
-                    manual = manual,
+                val (raw, outcome) = SmartSync.analyzeFile(
+                    context, SmartSource(sourceUrl, headers, original, audio), live, candidates, mode, manual,
+                    progress = { stage ->
+                        withContext(Dispatchers.Main.immediate) {
+                            if (task === owner && owner.isActive) message = when (stage) {
+                                SyncStage.READING -> tr("قراءة الترجمة…", "Reading subtitles…")
+                                SyncStage.EMBEDDED -> tr("فحص توقيت المسارات المدمجة…", "Checking embedded timings…")
+                                SyncStage.REFERENCES -> tr("مقارنة ملفات الترجمة…", "Comparing subtitles…")
+                                SyncStage.AUDIO -> tr("تحليل عينات الصوت…", "Analyzing speech samples…")
+                                SyncStage.VERIFYING -> tr("التحقق من تطابق التوقيت…", "Verifying timing…")
+                            }
+                        }
+                    },
                 )
                 ensureActive()
                 if (!current()) return@launch
                 val result = outcome.output
+                finished = result == null || !result.changed
                 if (result == null) {
                     isError = true
                     message = smartSyncDiagnosticMessage(outcome.reason, ar)
@@ -264,18 +273,28 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                     player.setSubtitleDelay(0)
                     player.applySmart(Uri.fromFile(file).toString(), original = selected, fallbackBuiltInIndex = builtInIndex)
                     copyRevision++
+                    finished = true
                     isError = false
                     message = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained.")
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+                finished = true
                 isError = true
                 message = smartSyncDiagnosticMessage(null, ar)
             } finally {
-                task = null
+                if (task === owner) {
+                    if (!finished) {
+                        message = interrupted
+                        isError = true
+                    }
+                    task = null
+                }
             }
         }
+        task = request
+        request.start()
     }
 
     SubtitleStyleSection(title = tr("المزامنة الذكية", "Smart sync")) {
@@ -452,9 +471,8 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                     }
                     return@launch
                 }
-                val raw = withContext(Dispatchers.IO) { SmartSync.body(context, track) }
                 val alternatives = entry?.sources?.map { SmartText(it.url, language = it.language) } ?: candidates
-                val outcome = SmartSync.runDetailed(context, SmartSource(sourceUrl, headers, original, audio), track, raw, alternatives, mode, chosen)
+                val (raw, outcome) = SmartSync.analyzeFile(context, SmartSource(sourceUrl, headers, original, audio), track, alternatives, mode, chosen)
                 ensureActive()
                 val result = outcome.output
                 if (result == null || !current()) {

@@ -70,8 +70,8 @@ class TvOverlayTest {
                 thumb.recycle()
                 image.recycle()
             }
-            ui.lobby("Nuvio • TCL C855")
-            capture("ready", "C855")
+            ui.lobby("Nuvio • TCL C855", endpoint = "192.168.1.20:45678", canOpenFullApp = true)
+            capture("ready", "192.168.1.20:45678")
             ui.lobby("Nuvio • TCL C855", "105827")
             capture("code", "105827")
             ui.lobby("Nuvio • TCL C855", "105827", true)

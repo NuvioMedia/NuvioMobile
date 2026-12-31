@@ -6,6 +6,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.*
+import kotlinx.coroutines.async
+import com.nuvio.app.features.audiosync.SpeechTimeline
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,6 +17,49 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SmartSyncTest {
+    @Test fun blockedReadCannotHoldCallerOrPublishLateResults() = runBlocking {
+        val lane = SyncAnalysisLane()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        try {
+            val first = async {
+                lane.await(500) {
+                    entered.complete(Unit)
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    "late"
+                }
+            }
+            kotlinx.coroutines.withTimeout(2000) { entered.await() }
+            assertNull(lane.await(50) { "queued" })
+            assertNull(kotlinx.coroutines.withTimeout(2000) { first.await() })
+            assertEquals("reference", SyncAnalysisLane().await(2000) { "reference" })
+        } finally { release.countDown() }
+        assertEquals("retry", lane.await(2000) { "retry" })
+    }
+
+    @Test fun speechSamplesRecoverPositiveAndNegativeOffsetsAndRejectSilence() {
+        val random = Random(334)
+        val timeline = SpeechTimeline()
+        var start = 10000L
+        val originals = List(200) {
+            val end = start + random.nextLong(650, 2400)
+            SubtitleSyncCue(start, end, "Dialogue").also { start = end + random.nextLong(300, 2900) }
+        }
+        assertNull(SmartSpeech.fit(timeline, originals))
+        for (index in listOf(20, 74, 126, 174)) {
+            val frame = SpeechTimeline.frameForTimeUs((originals[index].startTimeMs - 3500) * 1000)
+            repeat(810) {
+                val time = (frame + it) * 32L - 200L
+                timeline.record(frame + it, if (originals.any { cue -> time in cue.startTimeMs until cue.endTimeMs }) 0.98f else 0.01f)
+            }
+        }
+        for (offset in listOf(-3200L, 4800L)) {
+            val shifted = originals.map { SubtitleSyncCue(it.startTimeMs + offset, it.endTimeMs + offset, it.text) }
+            val fit = assertNotNull(SmartSpeech.fit(timeline, shifted))
+            for (i in listOf(0, 100, 199)) assertTrue(abs(fit.mapStartMs(shifted[i].startTimeMs) - originals[i].startTimeMs) < 200)
+        }
+    }
+
     @Test fun rejectsConflictingOrUnverifiedTiming() {
         val cues = List(60) { SubtitleSyncCue(60000L * it, text = "Test") }
         val a = SmartShift(1.0, 600.0)

@@ -135,6 +135,55 @@ class TvPlaybackService : Service() {
 }
 
 @Suppress("DEPRECATION")
+private suspend fun resolveTv(manager: NsdManager, service: NsdServiceInfo): NsdServiceInfo? {
+    val result = CompletableDeferred<NsdServiceInfo?>()
+    val callback = object : NsdManager.ResolveListener {
+        override fun onResolveFailed(info: NsdServiceInfo, error: Int) { result.complete(null) }
+        override fun onServiceResolved(info: NsdServiceInfo) { result.complete(info) }
+    }
+    return try {
+        manager.resolveService(service, callback)
+        withTimeoutOrNull(4500L) { result.await() }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: RuntimeException) {
+        null
+    } finally {
+        if (!result.isCompleted && android.os.Build.VERSION.SDK_INT >= 34) {
+            runCatching { manager.stopServiceResolution(callback) }
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun NsdServiceInfo.privateHosts(): List<java.net.InetAddress> {
+    if (port !in 1024..65535) return emptyList()
+    val hosts = if (android.os.Build.VERSION.SDK_INT >= 34) hostAddresses else listOfNotNull(host)
+    return hosts.filter { it.isTvLanAddress() }.distinct().take(3)
+}
+
+private suspend fun connectTv(
+    info: NsdServiceInfo, pending: java.util.concurrent.atomic.AtomicReference<Socket?>,
+): Socket? = withContext(Dispatchers.IO) {
+    for (address in info.privateHosts()) {
+        ensureActive()
+        val socket = Socket()
+        pending.set(socket)
+        try {
+            ensureActive()
+            if (android.os.Build.VERSION.SDK_INT >= 33) info.network?.bindSocket(socket)
+            socket.connect(InetSocketAddress(address, info.port), 3000)
+            ensureActive()
+            return@withContext socket
+        } catch (error: Exception) {
+            runCatching { socket.close() }
+            if (error is CancellationException) throw error
+        }
+    }
+    null
+}
+
+@Suppress("DEPRECATION")
 @Composable
 internal fun ReceiverControls(
     server: TvLanServer,
@@ -163,9 +212,34 @@ internal fun ReceiverControls(
     var remembered by remember(peer) { mutableStateOf(false) }
     var forgotten by remember { mutableStateOf(false) }
     val pairing = remember(peer) { TvPairing() }
-    val phone = remember(peer) { Socket() }
+    val pendingSocket = remember(peer) { java.util.concurrent.atomic.AtomicReference<Socket?>() }
+    var direct by remember { mutableStateOf(false) }
+    var endpoint by remember { mutableStateOf("") }
     val destination = peer
     if (destination == null) {
+        TextButton(onClick = { direct = !direct; failure = "" }) {
+            Text(if (direct) tr("البحث التلقائي", "Automatic discovery") else tr("اتصال مباشر", "Direct connection"))
+        }
+        if (direct) {
+            val address = tvDirectEndpoint(endpoint)
+            OutlinedTextField(value = endpoint, onValueChange = { endpoint = it.take(24) },
+                singleLine = true, label = { Text(tr("العنوان الظاهر على التلفزيون", "Address shown on TV")) },
+                placeholder = { Text("192.168.1.20:45678") })
+            if (failure.isNotBlank()) Text(failure, color = MaterialTheme.colorScheme.error)
+            Button(enabled = address != null, onClick = {
+                if (address != null) {
+                    failure = ""
+                    peer = NsdServiceInfo().apply {
+                        serviceName = "Nuvio Plus TV"
+                        serviceType = ReceiverServiceType
+                        host = address.address
+                        port = address.port
+                        for (flag in listOf("controls", "queue4", "ux2", "subs1", "sync1", "replace1", "adjust1")) setAttribute(flag, "1")
+                    }
+                }
+            }) { Text(tr("اتصال ومطابقة الرمز", "Connect and match code")) }
+            return
+        }
         if (failure.isNotBlank()) {
             Text(failure, color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { failure = ""; problem = false; scan++ }) {
@@ -235,34 +309,33 @@ internal fun ReceiverControls(
         }
         return
     }
-    DisposableEffect(phone) {
+    DisposableEffect(pendingSocket) {
         onDispose {
             pending.cancel()
-            if (TvSession.current?.phone !== phone) runCatching { phone.close() }
+            pendingSocket.getAndSet(null)?.let { socket ->
+                if (TvSession.current?.phone !== socket) runCatching { socket.close() }
+            }
         }
     }
-    LaunchedEffect(phone) {
-        var stage = tr("تعذر الاتصال بالتلفزيون. افتح Nuvio على الجهازين وأعد البحث.",
-            "Cannot reach the TV. Open Nuvio on both devices and scan again.")
+    LaunchedEffect(pendingSocket) {
+        var stage = tr("تعذّر جلب عنوان التلفزيون. جرّب الاتصال المباشر.", "Could not resolve the TV address. Try direct connection.")
         try {
-            val resolved = CompletableDeferred<NsdServiceInfo>()
-            manager.resolveService(destination, object : NsdManager.ResolveListener {
-                override fun onResolveFailed(info: NsdServiceInfo, error: Int) {
-                    resolved.completeExceptionally(IllegalStateException("NSD $error"))
-                }
-                override fun onServiceResolved(info: NsdServiceInfo) { resolved.complete(info) }
-            })
-            val info = withTimeoutOrNull(8000) { resolved.await() } ?: error("Discovery timeout")
+            val info = if (direct) destination else resolveTv(manager, destination) ?: run {
+                delay(400)
+                resolveTv(manager, destination) ?: error("Discovery timeout")
+            }
+            stage = tr("لم يظهر عنوان محلي صالح للتلفزيون. جرّب الاتصال المباشر.", "No local IPv4 address found. Try direct connection.")
+            check(info.privateHosts().isNotEmpty())
+            stage = tr("تعذّر فتح الاتصال. تحقق أن الجهازين على الشبكة المنزلية نفسها وأن العنوان حديث.",
+                "TV unreachable. Check the home network and the address on the TV.")
+            val phone = connectTv(info, pendingSocket) ?: error("TV unavailable")
+            stage = tr("التلفزيون لم يكمل التحقق. أغلق أي جلسة سابقة على التلفزيون ثم أعد المحاولة.",
+                "TV handshake failed. Close any previous TV session and retry.")
             val modern = info.attributes.containsKey("controls")
             val extended = modern && info.attributes.containsKey("queue4")
-            val address = if (android.os.Build.VERSION.SDK_INT >= 34) {
-                info.hostAddresses.firstOrNull { it.isTvLanAddress() } ?: error("No private IPv4")
-            } else requireNotNull(info.host)
-            require(address.isTvLanAddress() && info.port in 1024..65535)
             withContext(Dispatchers.IO) {
                 val ux1 = extended && info.attributes.containsKey("ux2")
                 val keys = if (modern && info.attributes.containsKey("remember")) identity.keys() else null
-                phone.connect(InetSocketAddress(address, info.port), 5000)
                 phone.soTimeout = 6000
                 val input = DataInputStream(phone.getInputStream().buffered())
                 val output = DataOutputStream(phone.getOutputStream().buffered())
@@ -581,8 +654,12 @@ internal class TvSession(
         val entry = server.entries.getOrNull(index) ?: return
         val item = items.getOrNull(index)
         val activeStream = streamRequest
-        val selected = entry.sources.getOrNull(track) ?: return
-        val target = entry.timingTarget ?: return
+        val selected = entry.sources.getOrNull(track)
+        val target = entry.timingTarget
+        if (selected == null || target == null) {
+            scope.launch { commands.send(QueuedCommand(TvAction(TvCommand.NO_FIT, id, index))) }
+            return
+        }
         val priorDelay = if (ux1 && subtitleState.selectedSubtitleTrack == track) subtitleState.delayMs else null
         val device = DeviceSubtitleStorage.requireStore()
         val epoch = device.generation(profile)
@@ -609,13 +686,13 @@ internal class TvSession(
                         }
                         TvCommand.SYNCED
                     } else {
-                        val raw = requireNotNull(
-                            readLocalSubtitleText(selected.url, app)
-                                ?: readRemoteSubtitleText(selected.url, selected.headers),
+                        val (raw, outcome) = SmartSync.analyzeFile(
+                            app, SmartSource(entry.videoUri, entry.sourceHeaders, original = language),
+                            SmartText(selected.url, selected.headers), entry.sources.map { SmartText(it.url, it.headers, it.language) },
+                            SmartMode.entries[mode],
+                            read = { readLocalSubtitleText(selected.url, app) ?: readRemoteSubtitleText(selected.url, selected.headers) },
                         )
-                        val output = SmartSync.run(app, SmartSource(entry.videoUri, entry.sourceHeaders, original = language),
-                            SmartText(selected.url, selected.headers), raw, entry.sources.map { SmartText(it.url, it.headers, it.language) },
-                            SmartMode.entries[mode])
+                        val output = outcome.output
                         ensureActive()
                         when {
                             output == null -> TvCommand.NO_FIT
@@ -624,7 +701,7 @@ internal class TvSession(
                                 val initialDelay = priorDelay
                                     ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(tvTrackDelayKey(target, selected.url))
                                     ?: if (entry.tracks.selected == track) entry.tracks.delayMs else 0
-                                synchronized(device) { if (valid()) cache.save(raw, output, initialDelay) }
+                                synchronized(device) { if (valid()) cache.save(requireNotNull(raw), output, initialDelay) }
                                 withContext(Dispatchers.Main) {
                                     if (valid()) persistTvSubtitleDelay(index, track, 0)
                                 }
@@ -991,7 +1068,7 @@ private suspend fun trySilentTvReconnect(
                 override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
                 override fun onServiceLost(info: NsdServiceInfo) = Unit
                 override fun onServiceFound(info: NsdServiceInfo) {
-                    if (info.serviceType == ReceiverServiceType && info.serviceName == targetServiceName) {
+                    if (tvServiceMatches(info.serviceType, info.serviceName, targetServiceName)) {
                         found.complete(info)
                     }
                 }
@@ -1006,25 +1083,22 @@ private suspend fun trySilentTvReconnect(
                 if (started) runCatching { manager.stopServiceDiscovery(discovery) }
             }
             if (service != null) {
-                val resolved = CompletableDeferred<NsdServiceInfo?>()
-                manager.resolveService(service, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, error: Int) { resolved.complete(null) }
-                    override fun onServiceResolved(info: NsdServiceInfo) { resolved.complete(info) }
-                })
-                val info = withTimeoutOrNull(4_000L) { resolved.await() }
+                val info = resolveTv(manager, service)
                 if (info != null && info.attributes.containsKey("controls") && info.attributes.containsKey("remember")) {
                     val extended = info.attributes.containsKey("queue4")
                     val ux1 = extended && info.attributes.containsKey("ux2")
-                    val address = if (android.os.Build.VERSION.SDK_INT >= 34) {
-                        info.hostAddresses.firstOrNull { it.isTvLanAddress() }
-                    } else info.host?.takeIf { it.isTvLanAddress() }
-                    if (address != null && info.port in 1024..65535) {
-                        val socket = Socket()
+                    val pendingSocket = java.util.concurrent.atomic.AtomicReference<Socket?>()
+                    val socket = try {
+                        connectTv(info, pendingSocket)
+                    } catch (cancel: CancellationException) {
+                        runCatching { pendingSocket.get()?.close() }
+                        throw cancel
+                    }
+                    if (socket != null) {
                         var server: TvLanServer? = null
                         var handedOff = false
                         try {
                             val (input, output, verified, pairing) = withContext(Dispatchers.IO) {
-                                socket.connect(InetSocketAddress(address, info.port), 3500)
                                 socket.soTimeout = 5000
                                 val input = DataInputStream(socket.getInputStream().buffered())
                                 val output = DataOutputStream(socket.getOutputStream().buffered())

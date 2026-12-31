@@ -116,6 +116,7 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         canOpenFullApp: Boolean = false,
         hasTrusted: Boolean = false,
         lobbyFocus: Int = -1,
+        endpoint: String? = null,
     ) {
         begin(true)
         label("Nuvio Plus", 82, 48, 270, 50, 32, accent, true, latin = true)
@@ -137,6 +138,10 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         label(tr("اسم التلفزيون", "TV name"), 82, 475, 530, 38, 21, accent, true)
         label(device, 82, 515, 536, 52, 29, white, true)
         box(670, 182, 528, 380, palette.backgroundElevated.toArgb(), 32, 0x29ffffff)
+        if (code == null && endpoint != null) {
+            label(tr("اتصال مباشر", "Direct connection") + "   " + tvIsolate(endpoint),
+                82, 552, 575, 38, 21, muted, latin = !ar)
+        }
         if (code != null) {
             label(tr("رمز الاقتران", "Pairing code"), 698, 222, 472, 54, 26, muted, align = Gravity.CENTER)
             label(code, 688, 282, 492, 136, 108, white, true, Gravity.CENTER, latin = true)
