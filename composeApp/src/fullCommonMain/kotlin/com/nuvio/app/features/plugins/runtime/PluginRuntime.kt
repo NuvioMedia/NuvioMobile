@@ -1,5 +1,6 @@
 package com.nuvio.app.features.plugins.runtime
 
+import com.nuvio.app.features.plugins.PluginMediaMeta
 import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginStorage
 import com.nuvio.app.features.plugins.runtime.crypto.CryptoBridge
@@ -57,6 +58,7 @@ internal object PluginRuntime {
         season: Int?,
         episode: Int?,
         scraperId: String,
+        meta: PluginMediaMeta? = null,
         respectSearchPause: Boolean = true,
     ): List<PluginRuntimeResult> {
         suspend fun run(): List<PluginRuntimeResult> {
@@ -76,6 +78,7 @@ internal object PluginRuntime {
                             episode = episode,
                             scraperId = scraperId,
                             scraperSettings = scraperSettingsMap,
+                            meta = meta,
                         )
                     }
                 }
@@ -130,6 +133,7 @@ internal object PluginRuntime {
         episode: Int?,
         scraperId: String,
         scraperSettings: Map<String, JsonElement>,
+        meta: PluginMediaMeta? = null,
     ): List<PluginRuntimeResult> {
         val jsRuntime = JsRuntime()
         val deferred = CompletableDeferred<String>()
@@ -140,6 +144,7 @@ internal object PluginRuntime {
                 "mediaType" to JsonPrimitive(mediaType),
                 "season" to (season?.let(::JsonPrimitive) ?: JsonNull),
                 "episode" to (episode?.let(::JsonPrimitive) ?: JsonNull),
+                "meta" to (meta?.let { json.encodeToJsonElement(PluginMediaMeta.serializer(), it) } ?: JsonNull),
             ),
         ).toString()
 

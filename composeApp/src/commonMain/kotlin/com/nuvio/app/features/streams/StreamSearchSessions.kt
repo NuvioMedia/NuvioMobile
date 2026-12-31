@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.buildAddonResourceUrl
 import com.nuvio.app.features.addons.fetchAddonResponseText
 import com.nuvio.app.features.debrid.LocalDebridAvailabilityService
+import com.nuvio.app.features.plugins.PluginMediaMeta
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.plugins.pluginContentId
 import com.nuvio.app.features.servers.ServerStreamSource
@@ -50,6 +51,8 @@ internal class StreamSearchTargets(
     val pluginProviderGroups: List<PluginProviderGroup>,
     /** The built-in Usenet search, when it is set up and can search this title. */
     val usenetSource: UsenetStreamSource? = null,
+    /** Already-loaded media metadata passed as an optional 5th argument to plugin getStreams(). */
+    val pluginMeta: PluginMediaMeta? = null,
     /** The debrid account streams are checked with, as the checked streams are kept with the search. */
     val debridConfiguration: String = LocalDebridAvailabilityService.cacheCheckConfiguration(),
 ) {
@@ -290,6 +293,7 @@ private fun CoroutineScope.launchStreamSearchTasks(
                     mediaType = targets.type,
                     season = targets.season,
                     episode = targets.episode,
+                    meta = targets.pluginMeta,
                 ).fold(
                     onSuccess = { results ->
                         StreamLoadCompletion.PluginScraper(

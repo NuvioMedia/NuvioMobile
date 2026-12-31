@@ -318,6 +318,12 @@ object PlayerStreamsRepository {
             return
         }
 
+        val pluginMeta = MetaDetailsRepository.findPluginMediaMeta(
+            videoId = videoId,
+            season = season,
+            episode = episode,
+            parentMetaId = parentMetaId,
+        )
         val searchTargets = StreamSearchTargets(
             type = type,
             videoId = videoId,
@@ -327,6 +333,7 @@ object PlayerStreamsRepository {
             serverSources = serverSources,
             pluginProviderGroups = pluginProviderGroups,
             usenetSource = usenetSource,
+            pluginMeta = pluginMeta,
         )
         val installedAddonOrder = BuiltInUsenetOrder.sourceOrder(
             addonNames = streamAddons.map { it.addonName },
