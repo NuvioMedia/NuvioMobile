@@ -730,7 +730,8 @@ class TvReceiverActivity : Activity() {
                                 TvCommand.SET_SIZE -> look = look.copy(size = action.value.coerceIn(22, 86).toInt())
                                 TvCommand.SET_POSITION -> look = look.copy(bottom = action.value.coerceIn(1, 75).toInt())
                                 TvCommand.SET_LIGHT -> look = look.copy(light = action.value.coerceIn(10, 100).toInt())
-                                else -> if (action.index == selectedText && selectedText >= 0 && captions) {
+                                else -> if (action.index == selectedText && selectedText >= 0 && captions &&
+                                    (!embedded || engine?.type == TvEngineType.MPV)) {
                                     syncRequest = 0
                                     offset = action.value.coerceIn(-60000, 60000).toInt()
                                     if (embedded) engine?.setSubtitleDelayMs(offset) else textDelays[selectedText] = offset
@@ -754,16 +755,11 @@ class TvReceiverActivity : Activity() {
                         show(tr("جارٍ ضبط التوقيت على جهاز الإرسال…", "Checking timing on sender…"))
                     }
                     TvCommand.SWITCH_ENGINE -> if (uxPeer) {
-                        engineMode = TvEnginePreference.fromMode(action.index)
-                        if (action.episode in 0..3) mpvPreset = TvMpvPreset.fromCode(action.episode)
-                        prefs.edit().putInt("engineMode", engineMode.mode).putInt("mpvPreset", mpvPreset.code).apply()
-                        val desired = TvEngineSelector.selectEngine(
-                            detectedProfile(),
-                            TvDeviceCapabilities(supportsDolbyVision = displaySupportsDv()),
-                            engineMode,
-                        ) ?: TvEngineType.EXO
-                        if (engine?.type != desired || (engine as? TvMpvEngine)?.preset?.let { it != mpvPreset } == true) switchEngine(desired)
-                        else show(summary())
+                        setEngineMode(
+                            TvEnginePreference.fromMode(action.index),
+                            action.episode.takeIf { it in 0..3 }?.let { TvMpvPreset.fromCode(it) },
+                            reportStatus = true,
+                        )
                     }
                     TvCommand.FONT_CHECK -> {
                         require(modern)
@@ -1072,27 +1068,38 @@ class TvReceiverActivity : Activity() {
     private fun updateCue() {
         if (waitingForPlay) return
         if ((caption.layoutParams as FrameLayout.LayoutParams).bottomMargin != captionInset()) style()
-        val limit = if (picker != null || menu >= 0 || infoVisible) {
+        val editingStyle = when (options.getOrNull(menu)?.first) {
+            null, TvCommand.EARLIER, TvCommand.CAPTIONS -> false
+            else -> true
+        }
+        // The settings panel ends above a normally positioned two-line preview.
+        // At elevated positions keep the sample clear of the panel without changing the saved height.
+        val besidePanel = picker != null || infoVisible ||
+            (menu >= 0 && captionInset() + caption.height + root.height / 50 > root.height * 228 / 720)
+        val gap = root.width / 40
+        val limit = if (besidePanel) {
             (root.width * (if (infoVisible) 0.39f else 0.52f)).toInt()
-        } else root.width
+        } else (root.width - gap * 2).coerceAtLeast(0)
         if (limit > 0 && caption.maxWidth != limit) caption.maxWidth = limit
         val placement = caption.layoutParams as FrameLayout.LayoutParams
-        val gravity = Gravity.BOTTOM or if (picker != null || menu >= 0 || infoVisible) {
+        val gravity = Gravity.BOTTOM or if (besidePanel) {
             if (arabic == (root.layoutDirection == View.LAYOUT_DIRECTION_RTL)) Gravity.END else Gravity.START
         } else Gravity.CENTER_HORIZONTAL
-        val gap = if (picker == null && menu < 0 && !infoVisible) 0 else root.width / 40
-        if (placement.gravity != gravity || placement.leftMargin != gap) {
+        if (placement.gravity != gravity || placement.leftMargin != gap || placement.rightMargin != gap) {
             placement.gravity = gravity
             placement.leftMargin = gap
             placement.rightMargin = gap
             caption.layoutParams = placement
         }
         val active = engine ?: return
-        val value = if (!captions) "" else if (embedded) {
-            active.currentCueText()
-        } else cues.atPlayback(active.currentPositionMs, offset).ifEmpty {
-            if (menu >= 0) tr("مثال للترجمة العربية\nعلى شاشة التلفزيون", "Arabic subtitle preview\nSecond line on TV") else ""
+        val dialogue = when {
+            !captions -> ""
+            embedded -> active.currentCueText()
+            else -> cues.atPlayback(active.currentPositionMs, offset)
         }
+        val value = if (editingStyle && dialogue.isBlank() && !embedded) {
+            "مثال للترجمة العربية\nعلى شاشة التلفزيون"
+        } else dialogue
         if (caption.text.toString() != value) {
             caption.textDirection = if (needsArabicDirection(value)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_FIRST_STRONG_LTR
             caption.text = value
@@ -1142,7 +1149,11 @@ class TvReceiverActivity : Activity() {
 
     private fun labels() = when (picker) {
         TvCommand.AUDIO -> audioChoices().map { it.name }
-        TvCommand.SWITCH_ENGINE -> listOf(tr("تلقائي", "Automatic"), "ExoPlayer", "MPV").mapIndexed { index, name ->
+        TvCommand.SWITCH_ENGINE -> listOf(
+            tr("تلقائي", "Automatic"),
+            if (detectedProfile().dolbyVisionProfile == 7) tr("ExoPlayer · موصى به لـ DV7", "ExoPlayer · Recommended for DV7") else "ExoPlayer",
+            "MPV",
+        ).mapIndexed { index, name ->
             if (engineMode.mode == index) "✓  $name" else name
         }
         TvCommand.CAPTIONS -> run {
@@ -1197,6 +1208,19 @@ class TvReceiverActivity : Activity() {
 
     private fun technicalInfo() {
         val active = engine ?: return
+        hide?.cancel()
+        infoVisible = true
+        railIndex = 3
+        hud = false
+        hide = scope.launch {
+            while (isActive && infoVisible && engine === active) {
+                renderTechnicalInfo(active)
+                delay(1000)
+            }
+        }
+    }
+
+    private fun renderTechnicalInfo(active: TvPlaybackEngine) {
         val t = active.telemetry()
         val fps = t.formatFps().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
         val mbps = t.formatMbps().takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
@@ -1214,31 +1238,40 @@ class TvReceiverActivity : Activity() {
             t.audioCodec.takeIf { it.isNotBlank() },
             audioCh,
         ).joinToString(" · ").ifBlank { "—" }
-        hide?.cancel()
-        infoVisible = true
-        railIndex = 3
-        hud = false
         panel.details(listOf(
             tr("المصدر", "Source") to "${t.width} × ${t.height}$fps$mbps",
             tr("اللون والترميز", "Color & Codec") to "${t.colorSource}$bitDepth$codecTag",
-            tr("مسار فك الترميز", "Decoder path") to (t.decoderName.takeIf { it.isNotBlank() }?.let { "${t.outputPath} · $it" } ?: t.outputPath),
+            tr("مسار فك الترميز", "Decoder path") to (t.decoderName.takeIf { it.isNotBlank() && it != t.outputPath }?.let { "${t.outputPath} · $it" } ?: t.outputPath),
             "Dolby Vision" to (tr("دعم الشاشة", "Display support") + " · " + capability),
             tr("الصوت", "Audio") to audioText,
-            tr("البث", "Streaming") to tr("بث مباشر أصلي · لا إعادة ترميز", "Direct Play · No transcoding"),
-            tr("التخزين المؤقت", "Buffered") to tvTime(t.bufferedMs),
+            tr("البث", "Streaming") to if (t.engineType == TvEngineType.EXO) {
+                tr("توقفات ${t.rebufferCount} · إطارات فائتة ${t.droppedVideoFrames}", "${t.rebufferCount} stalls · ${t.droppedVideoFrames} dropped frames")
+            } else tr("بث مباشر أصلي", "Direct Play"),
+            tr("التخزين المؤقت", "Buffer") to buildString {
+                append(tvTime(t.bufferedMs))
+                if (active.isBuffering) append(" · " + tr("انتظار البيانات", "Buffering"))
+            },
         ))
     }
 
     private fun fontName() = listOf("Sans", "Serif", "Bold", customName.ifBlank { tr("مخصص", "Custom") }, "Noto Arabic", "Noto Bold", "Cairo", "Cairo Bold")[look.font.coerceIn(0, 7)]
     private fun toneName() = (if (arabic) listOf("أبيض", "أبيض دافئ", "أصفر سينمائي")
         else listOf("White", "Warm white", "Cinema yellow"))[tone.coerceIn(0, 2)]
-    private fun setEngineMode(mode: TvEnginePreference) {
-        engineMode = mode
-        prefs.edit().putInt("engineMode", mode.mode).apply()
+    private fun setEngineMode(
+        mode: TvEnginePreference,
+        preset: TvMpvPreset? = null,
+        reportStatus: Boolean = false,
+    ) {
+        val profile = detectedProfile()
         val desired = TvEngineSelector.selectEngine(
-            detectedProfile(), TvDeviceCapabilities(supportsDolbyVision = displaySupportsDv()), mode,
+            profile, TvDeviceCapabilities(supportsDolbyVision = displaySupportsDv()), mode,
         ) ?: TvEngineType.EXO
-        if (engine?.type != desired) switchEngine(desired)
+        engineMode = mode
+        if (preset != null) mpvPreset = preset
+        prefs.edit().putInt("engineMode", mode.mode).putInt("mpvPreset", mpvPreset.code).apply()
+        if (engine?.type != desired || (engine as? TvMpvEngine)?.preset?.let { it != mpvPreset } == true) {
+            switchEngine(desired)
+        } else if (reportStatus) show(summary())
     }
 
     private val options = listOf(
@@ -1265,7 +1298,7 @@ class TvReceiverActivity : Activity() {
         } else {
             listOf("Size", "Position", "Brightness", "Text color", "Font", "Delay", "Show captions", "Outline", "Background", "Shadow", "Reset style")
         }
-        val delayText = if (embedded) "—" else tvIsolate("${offset / 1000.0} ") + tr("ث", "s")
+        val delayText = if (embedded && engine?.type == TvEngineType.EXO) "—" else tvIsolate("${offset / 1000.0} ") + tr("ث", "s")
         val values = listOf(
             tvIsolate("${(look.size * 100 + 23) / 46}%"),
             tvIsolate("${look.bottom}%"),
@@ -1286,6 +1319,7 @@ class TvReceiverActivity : Activity() {
     private fun command(cmd: TvCommand) {
         if (confirmEnd) { confirmEnd = false; closeTransport() }
         val active = engine ?: return
+        if (embedded && active.type == TvEngineType.EXO && (cmd == TvCommand.LATER || cmd == TvCommand.EARLIER)) return
         if (waitingForPlay) {
             if (cmd == TvCommand.TOGGLE) play(episode)
             return
@@ -1346,7 +1380,7 @@ class TvReceiverActivity : Activity() {
                 prefs.edit().putInt("size", look.size).putInt("bottom", look.bottom)
                     .putInt("light", look.light).putInt("outline", look.outline)
                     .putInt("box", look.box).putInt("shadow", look.shadow).putInt("tone", tone)
-                    .also { if (look.font != 3) it.putInt("font", look.font) }.apply()
+                    .putInt("font", look.font).apply()
                 style()
             }
         }

@@ -204,17 +204,19 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             box(534, 118, 4, 320, 0x40ffffff, 2)
             box(534, 118 + first * (320 - thumb) / (rows.size - visibleRows), 4, thumb, accent, 2)
         }
+        val focusedBackground = if (values != null) 0xffe3e8f1.toInt() else accent
+        val focusedText = if (values != null) 0xff121724.toInt() else ink
         for (index in first until minOf(first + visibleRows, rows.size)) {
             val top = 118 + (index - first) * 64
             val active = selected == index
-            if (active) box(60, top, 466, 59, accent, 13, white)
+            if (active) box(60, top, 466, 59, focusedBackground, 13, white)
             val checked = rows[index].startsWith("✓")
-            if (checked) label("✓", 68, top, 32, 59, 23, if (active) ink else accent, true, Gravity.CENTER)
+            if (checked) label("✓", 68, top, 32, 59, 23, if (active) focusedText else accent, true, Gravity.CENTER)
             val indent = if (checked) 28 else 0
             label(rows[index].removePrefix("✓").trim(), 76 + indent, top,
                 (if (values == null) 434 else 214) - indent, 59, if (values == null) 21 else 22,
-                if (active) ink else white, active, lines = if (values == null) 2 else 1)
-            if (values != null) label(values[index], 292, top, 218, 59, 21, if (active) ink else muted, active, Gravity.END)
+                if (active) focusedText else white, active, lines = if (values == null) 2 else 1)
+            if (values != null) label(values[index], 292, top, 218, 59, 23, if (active) focusedText else muted, true, Gravity.END)
         }
         if (values != null) label(tr("◀  ▶  للتعديل", "◀  ▶  Adjust"), 74, 118 + visibleRows * 64, 430, 44, 19, muted)
     }
@@ -265,6 +267,8 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
                 pen.color = Color.WHITE
                 c.drawCircle(24f, 24f, 23f, pen)
             }
+            val glyphScale = if (index == 4) 0.78f else 0.88f
+            c.scale(glyphScale, glyphScale, 24f, 24f)
             pen.color = if (focused) Color.BLACK else Color.WHITE
             when (index) {
                 0 -> if (paused) {
@@ -348,9 +352,9 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             val change = (if (delta >= 0) "+" else "−") + tvTime(kotlin.math.abs(delta))
             label(change, 480, clockY, 320, 46, 25, white, true, Gravity.CENTER, latin = true)
         }
-        val thick = if (focused < 0) 10 else 6
+        val thick = if (focused < 0) 8 else 5
         val y = clockY + 58
-        box(75, y - thick / 2, 1130, thick, 0x55ffffff, 5)
+        box(75, y - thick / 2, 1130, thick, 0x38ffffff, 5)
         if (duration > 0) {
             val cached = (1130.0 * buffered.coerceIn(0, duration) / duration).roundToInt()
             if (cached > 0) box(if (ar) 1205 - cached else 75, y - thick / 2, cached, thick, 0x59ffffff, 5)
@@ -364,7 +368,8 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             tr("الترجمة", "Subtitles"), tr("الصوت", "Audio"), tr("المعلومات", "Info"),
             tr("محرك التشغيل", "Playback engine"), tr("الحلقات", "Episodes")).take(if (hasEpisodes) 6 else 5)
         actions.forEachIndexed { index, name ->
-            val x = 77 + index * 90
+            // Preserve D-pad order, with the less frequent actions at the opposite edge.
+            val x = if (index < 3) 75 + index * 90 else 1127 - (actions.lastIndex - index) * 90
             val active = index == focused
             val icon = Control(context, index, paused, active)
             icon.contentDescription = name
@@ -372,6 +377,6 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             place(icon, x, 577, 78, 78)
         }
         val currentAction = actions.getOrNull(focused) ?: return
-        label(currentAction, 632, 583, 572, 66, 27, white, true, Gravity.END)
+        label(currentAction, 365, 583, 550, 66, 25, white, true, Gravity.CENTER)
     }
 }

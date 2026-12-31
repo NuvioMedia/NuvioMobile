@@ -10,6 +10,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TvEngineSelectorTest {
+    @Test fun exoBufferAccountsForTheDeviceHeap() {
+        val mib = 1024L * 1024
+        assertEquals((32 * mib).toInt(), tvExoBufferTargetBytes(96 * mib))
+        assertEquals((128 * mib).toInt(), tvExoBufferTargetBytes(384 * mib))
+        assertEquals((192 * mib).toInt(), tvExoBufferTargetBytes(768 * mib))
+    }
+
     @Test fun handoffRequiresMatchingPlaybackAndOnlyConfirmsOnce() {
         TvHandoff.begin("movie") { 45000L }
         assertNull(TvHandoff.confirm("other"))
@@ -47,6 +54,17 @@ class TvEngineSelectorTest {
         val hdrAssMedia = TvMediaProfile(hasDolbyVision = true, isHdr = true, hasComplexAss = true)
         assertEquals(TvEngineType.EXO, TvEngineSelector.selectEngine(hdrAssMedia, dvTv, TvEnginePreference.EXO))
         assertEquals(TvEngineType.MPV, TvEngineSelector.selectEngine(hdrAssMedia, dvTv, TvEnginePreference.MPV))
+    }
+
+    @Test
+    fun profileSevenPrefersExoInAutoAndRespectsManualOverride() {
+        val profile = TvVideoTelemetry(codecs = "dvhe.07.06").mediaProfile(null, false, false)
+        assertEquals(7, profile.dolbyVisionProfile)
+        assertEquals(TvEngineType.EXO, TvEngineSelector.selectEngine(profile, dvTv, TvEnginePreference.AUTO))
+        assertEquals(TvEngineType.MPV, TvEngineSelector.selectEngine(profile, dvTv, TvEnginePreference.MPV))
+        assertEquals(TvEngineType.EXO, TvEngineSelector.selectEngine(profile, hdrOnlyTv, TvEnginePreference.AUTO))
+        assertEquals(TvEngineType.MPV, TvEngineSelector.selectEngine(profile.copy(failedOnExo = true), dvTv, TvEnginePreference.AUTO))
+        assertEquals(TvEngineType.MPV, TvEngineSelector.selectEngine(profile.copy(dolbyVisionProfile = 8), dvTv, TvEnginePreference.MPV))
     }
 
     @Test

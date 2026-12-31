@@ -54,6 +54,9 @@ internal data class TvMpvSettings(
     }
 }
 
+internal fun tvExoBufferTargetBytes(maxHeapBytes: Long): Int =
+    (maxHeapBytes / 3).coerceIn(32L * 1024 * 1024, 192L * 1024 * 1024).toInt()
+
 internal fun calculateTvBufferBytes(
     bitrateBps: Long,
     preset: TvMpvPreset,
@@ -104,6 +107,7 @@ internal data class TvMediaProfile(
     val hasComplexAss: Boolean = false,
     val failedOnExo: Boolean = false,
     val failedOnMpv: Boolean = false,
+    val dolbyVisionProfile: Int? = null,
 )
 
 internal data class TvDeviceCapabilities(
@@ -162,14 +166,17 @@ internal data class TvEmbeddedTextOption(
 internal fun tvTrackNeedsAss(codec: String) =
     codec.lowercase() in setOf("ass", "ssa", "text/x-ssa", "application/x-ass", "text/x-ass")
 
-internal fun TvVideoTelemetry.mediaProfile(track: TvEmbeddedTextOption?, exoFailed: Boolean, mpvFailed: Boolean) =
-    TvMediaProfile(
-        hasDolbyVision = dolbyVision,
-        isHdr = hdr || dolbyVision,
-        hasComplexAss = verifiedSdr && track != null && tvTrackNeedsAss(track.codec),
+internal fun TvVideoTelemetry.mediaProfile(track: TvEmbeddedTextOption?, exoFailed: Boolean, mpvFailed: Boolean): TvMediaProfile {
+    val dv = dolbyVision || tvDolbyVision(codecs)
+    return TvMediaProfile(
+        hasDolbyVision = dv,
+        isHdr = hdr || dv,
+        hasComplexAss = verifiedSdr && !hdr && !dv && track != null && tvTrackNeedsAss(track.codec),
         failedOnExo = exoFailed,
         failedOnMpv = mpvFailed,
+        dolbyVisionProfile = tvDolbyVisionCodecProfile(codecs),
     )
+}
 
 internal data class TvVideoTelemetry(
     val dolbyVision: Boolean = false,
@@ -190,6 +197,8 @@ internal data class TvVideoTelemetry(
     val audioChannels: Int = -1,
     val bufferedMs: Long = 0L,
     val engineType: TvEngineType = TvEngineType.EXO,
+    val rebufferCount: Int = 0,
+    val droppedVideoFrames: Int = 0,
 ) {
     fun mediaBadges(): String = buildList {
         when {

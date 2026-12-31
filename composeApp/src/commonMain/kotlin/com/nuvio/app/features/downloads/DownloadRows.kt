@@ -128,7 +128,7 @@ internal fun DownloadedMovieRow(
         },
         trailing = {
             Row {
-                if (item.isPlayable) IconButton(onClick = onPlay) { Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action_play)) }
+                if (item.isPlayable) IconButton(onClick = onPlay) { Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action_play), tint = MaterialTheme.nuvio.colors.textPrimary) }
                 CastButton(item, cast)
                 MoreActionsButton(onClick = onOpenActions)
             }
@@ -190,6 +190,7 @@ internal fun DownloadedEpisodeRow(
 ) {
     val shape = RoundedCornerShape(16.dp)
     val palette = MaterialTheme.colorScheme
+    val colors = MaterialTheme.nuvio.colors
     Row(
         modifier = Modifier.fillMaxWidth().clip(shape)
             .background(if (highlighted) palette.primary.copy(alpha = 0.12f) else palette.surfaceVariant.copy(alpha = 0.45f))
@@ -205,7 +206,7 @@ internal fun DownloadedEpisodeRow(
             NuvioAnimatedWatchedBadge(isVisible = watchStatus.isWatched, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(item.episodeDisplayTitle(), style = MaterialTheme.typography.titleMedium,
+            Text(item.episodeDisplayTitle(), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(watchStatusText(watchStatus) ?: stringResource(Res.string.library_watched_filter_unwatched),
                 style = MaterialTheme.typography.labelMedium,
@@ -215,7 +216,10 @@ internal fun DownloadedEpisodeRow(
         }
         Column {
             if (item.isPlayable) IconButton(onClick = onPlay) {
-                Icon(Icons.Rounded.PlayArrow, stringResource(if (watchStatus.progress > 0f) Res.string.action_resume else Res.string.action_play))
+                Icon(Icons.Rounded.PlayArrow,
+                    stringResource(if (watchStatus.progress > 0f) Res.string.action_resume else Res.string.action_play),
+                    tint = colors.textPrimary,
+                )
             }
             CastButton(item, cast, castPlaylist, castIndex)
         }
