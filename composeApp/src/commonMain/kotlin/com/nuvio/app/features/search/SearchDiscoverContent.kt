@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import com.nuvio.app.core.i18n.localizedGenreLabel
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -163,11 +164,15 @@ private fun DiscoverFilterRow(
             if (selectedCatalog?.genreRequired != true) {
                 add(NuvioDropdownOption(key = "", label = stringResource(Res.string.discover_all_genres)))
             }
-            addAll(state.genreOptions.map { genre -> NuvioDropdownOption(key = genre, label = genre) })
+            addAll(
+                state.genreOptions.map { genre ->
+                    NuvioDropdownOption(key = genre, label = localizedGenreLabel(genre))
+                },
+            )
         }
         NuvioDropdownChip(
             title = stringResource(Res.string.discover_select_genre),
-            label = state.selectedGenre ?: stringResource(Res.string.discover_all_genres),
+            label = state.selectedGenre?.let(::localizedGenreLabel) ?: stringResource(Res.string.discover_all_genres),
             selectedKey = state.selectedGenre ?: "",
             options = genreOptions,
             enabled = genreOptions.size > 1 || selectedCatalog?.genreRequired == true,

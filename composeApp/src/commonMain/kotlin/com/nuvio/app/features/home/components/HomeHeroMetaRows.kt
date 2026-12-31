@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
+import com.nuvio.app.core.i18n.localizedGenreLabel
 import com.nuvio.app.core.i18n.localizedMediaStatusLabel
 import com.nuvio.app.features.details.components.DetailHeroMetaBadge
 import com.nuvio.app.features.details.components.ImdbRatingSourceLabel
@@ -50,7 +51,7 @@ internal fun HomeHeroMetaRows(
         "series" -> stringResource(Res.string.media_series)
         else -> item.type.replaceFirstChar(Char::uppercase)
     }
-    val genre = item.genres.firstOrNull()?.takeIf { it.isNotBlank() }
+    val genre = item.genres.firstOrNull()?.takeIf { it.isNotBlank() }?.let(::localizedGenreLabel)
     val runtime = formatRuntimeForDisplay(item.runtime)?.takeIf { it.isNotBlank() }
     val release = item.releaseInfo?.takeIf { it.isNotBlank() }?.let(::formatReleaseDateForDisplay)
     val status = item.status?.trim()?.takeIf { it.isNotBlank() }
