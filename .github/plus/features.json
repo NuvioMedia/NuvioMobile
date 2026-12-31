@@ -224,7 +224,8 @@
         "SmartSyncTest",
         "TvSessionTest",
         "TvOverlayTest",
-        "TvLanServerTest"
+        "TvLanServerTest",
+        "PlayerStartupSubtitlesTest"
       ],
       "keywords": [
         "LocalSubtitlePicker",
@@ -255,7 +256,8 @@
         "androidHostTest/kotlin/com/nuvio/app/features/player/TvEngineSelectorTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/SmartSyncTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/TvOverlayTest.kt",
-        "androidHostTest/kotlin/com/nuvio/app/features/player/TvLanServerTest.kt"
+        "androidHostTest/kotlin/com/nuvio/app/features/player/TvLanServerTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/player/PlayerStartupSubtitlesTest.kt"
       ]
     },
     {

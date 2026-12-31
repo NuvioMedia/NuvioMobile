@@ -26,7 +26,7 @@ private data class SyncedOriginalRef(
 private val activeSyncedRefs = mutableMapOf<String, SyncedOriginalRef>()
 
 private fun syncRefKey(target: LocalSubtitleTarget, sourceUrl: String): String =
-    "${target.profileId}|${target.parentMetaId}|${target.episodeId.orEmpty()}|$sourceUrl"
+    "${target.profileId}|${target.preferenceKey}|$sourceUrl"
 
 private fun PlayerScreenRuntime.resolveActiveSyncTarget(): AddonSubtitle? {
     selectedAddonSubtitle?.let { return it }
