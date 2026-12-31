@@ -473,6 +473,8 @@ actual object PluginRepository {
                             hasSettings = info.hasSettings,
                             logo = info.logo,
                             contentLanguage = info.contentLanguage ?: emptyList(),
+                            excludeLanguages = info.excludeLanguages ?: emptyList(),
+                            onlyGenres = info.onlyGenres ?: emptyList(),
                             formats = info.formats ?: info.supportedFormats,
                             code = code,
                         )

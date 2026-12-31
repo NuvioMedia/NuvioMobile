@@ -185,8 +185,20 @@ object StreamsRepository {
         val serverSources = ServerStreams.sources(type, videoId, season, episode, forceRefresh, debridSettings)
         val preferredGroupIds = serverSources.filter { it.preferred }.mapTo(mutableSetOf()) { it.addonId }
         val installedAddons = if (isNativeServerRequest) emptyList() else AddonRepository.uiState.value.addons.enabledAddons()
+        val currentMeta = MetaDetailsRepository.uiState.value.meta?.takeIf { meta ->
+            meta.id == videoId ||
+                (parentMetaId != null && meta.id == parentMetaId) ||
+                meta.imdbId == videoId ||
+                (parentMetaId != null && meta.imdbId == parentMetaId) ||
+                meta.videos.any { it.id == videoId }
+        }
         val pluginScrapers = if (AppFeaturePolicy.pluginsEnabled && !isNativeServerRequest) {
-            PluginRepository.getEnabledScrapersForType(type)
+            PluginRepository.getEnabledScrapersForType(type).filter { scraper ->
+                scraper.matchesMediaContext(
+                    originalLanguage = currentMeta?.language,
+                    genres = currentMeta?.genres.orEmpty(),
+                )
+            }
         } else {
             emptyList()
         }
