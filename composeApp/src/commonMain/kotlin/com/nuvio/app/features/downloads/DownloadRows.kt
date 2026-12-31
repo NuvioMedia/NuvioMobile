@@ -189,13 +189,12 @@ internal fun DownloadedEpisodeRow(
     highlighted: Boolean = false,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val palette = MaterialTheme.colorScheme
     val colors = MaterialTheme.nuvio.colors
     Row(
         modifier = Modifier.fillMaxWidth().clip(shape)
-            .background(if (highlighted) palette.primary.copy(alpha = 0.12f) else palette.surfaceVariant.copy(alpha = 0.45f))
+            .background(if (highlighted) colors.focusBackground else colors.surfaceCard)
             .nuvioCardDepth(shape = shape, surface = NuvioCardDepthSurface.EpisodeCards, fallbackBorderAlpha = 0.12f)
-            .then(if (highlighted) Modifier.border(1.dp, palette.primary.copy(alpha = 0.65f), shape) else Modifier)
+            .then(if (highlighted) Modifier.border(1.dp, colors.borderSelected, shape) else Modifier)
             .combinedClickable(onClick = onOpenActions, onLongClick = onOpenActions)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -210,7 +209,7 @@ internal fun DownloadedEpisodeRow(
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(watchStatusText(watchStatus) ?: stringResource(Res.string.library_watched_filter_unwatched),
                 style = MaterialTheme.typography.labelMedium,
-                color = if (highlighted) palette.primary else MaterialTheme.nuvio.colors.textSecondary)
+                color = if (highlighted) colors.textPrimary else colors.textSecondary)
             Text(formatBytes(item.sizeOnDiskBytes), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.nuvio.colors.textMuted)
         }

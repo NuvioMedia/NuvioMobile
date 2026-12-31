@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioMediaDialog
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.downloads.DownloadItem
 import android.content.Intent
@@ -188,9 +189,8 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                 else if (adding) { adding = false; query = ""; mediaFilter = 0 }
                 else open = false
             }
-            AlertDialog(
+            NuvioMediaDialog(
                 onDismissRequest = { back() },
-                containerColor = MaterialTheme.nuvio.colors.surfaceCard,
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -254,7 +254,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                         else if (visible.isEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                color = MaterialTheme.nuvio.colors.surfaceCard,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
@@ -275,7 +275,7 @@ internal actual fun rememberSubtitleLibrary(player: PlayerScreenRuntime?): (() -
                                     val isEpisode = row.season != null && row.episode != null
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        color = MaterialTheme.nuvio.colors.surfaceCard,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
@@ -550,7 +550,7 @@ private fun LibraryDetails(
     val pending = confirm
     val exporting = exportTarget
     if (pending != null) {
-        AlertDialog(
+        NuvioMediaDialog(
             onDismissRequest = { confirm = null },
             title = { Text(pending.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = { Text(stringResource(Res.string.plus_remove_copy)) },
@@ -564,7 +564,7 @@ private fun LibraryDetails(
             },
         )
     } else if (exporting != null) {
-        AlertDialog(
+        NuvioMediaDialog(
             onDismissRequest = { exportTarget = null },
             title = { Text(stringResource(Res.string.subtitle_export_action)) },
             text = {
@@ -596,7 +596,7 @@ private fun LibraryDetails(
                 TextButton(onClick = { exportTarget = null }) { Text(stringResource(Res.string.action_cancel)) }
             },
         )
-    } else AlertDialog(
+    } else NuvioMediaDialog(
         onDismissRequest = { if (!busy) close() },
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -684,7 +684,7 @@ private fun LibraryDetails(
                 if (rows.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.nuvio.colors.surfaceCard,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -711,7 +711,7 @@ private fun LibraryDetails(
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                    MaterialTheme.nuvio.colors.surfaceCard
                                 },
                                 border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                                 modifier = Modifier.fillMaxWidth(),

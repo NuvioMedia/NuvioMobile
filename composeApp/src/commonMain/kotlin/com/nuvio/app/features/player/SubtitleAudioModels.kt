@@ -25,6 +25,8 @@ data class SubtitleTrack(
     val isSelected: Boolean = false,
     val isForced: Boolean = false,
     val formatBadge: SubtitleFormatBadge? = null,
+    // Null for engines without provenance, empty for a known non-startup track.
+    val localFileKey: String? = null,
 )
 
 enum class SubtitleFormatBadge(val label: String) {

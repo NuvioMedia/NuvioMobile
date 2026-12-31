@@ -249,6 +249,8 @@ internal class TvCueTimeline(input: List<SubtitleSyncCue>) {
             if (ends[mid] <= time) left = mid + 1 else right = mid
         }
         if (left >= cues.size || cues[left].startTimeMs > time) return ""
+        // The common single-cue case runs on every playback tick. Reuse the decoded string.
+        if (left == cues.lastIndex || cues[left + 1].startTimeMs > time) return cues[left].text
         return buildString {
             for (i in left until cues.size) {
                 val cue = cues[i]
@@ -415,6 +417,9 @@ internal fun tvHeldStepMs(heldMs: Long): Long = when {
     heldMs >= 1800 -> 30000L
     else -> 10000L
 }
+
+// 720-unit viewport. Keep the 232-unit panel clear of the centered two-line caption.
+internal fun tvSettingsTop(bottomPercent: Int): Int = if (bottomPercent >= 39) 452 else 36
 
 internal fun tvCaptionInset(height: Int, width: Int, bottomPercent: Int, controlsTop: Int?): Int {
     val preferred = (height * bottomPercent.coerceIn(0, 100)) / 100

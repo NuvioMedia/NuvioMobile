@@ -4,17 +4,25 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — TV playback and downloads readability
+## Next build — Tablet sync and TV controls
+
+- افتح «مزامنة تلقائية» من شريط الترجمة في التابلت للمزامنة مع الصوت أو ترجمة أخرى أو تحديد مرجع واستعادة الأصل. يدعم المشغل الترجمات الخارجية للأفلام والحلقات المحمّلة وملفات الجهاز. يوضّح ريموت التابلت سبب تعذّر المزامنة.
+- ميّزنا ملفات الترجمة المحمّلة المتطابقة في الاسم واللغة عند اختيار ملف للمزامنة.
+- تبقى الترجمة في منتصف العرض عند ضبط ارتفاعها على التلفزيون، وتنتقل لوحة الضبط عند رفع النص. وسّعنا شريط الوقت ووحّدنا ألوان نوافذ البث والتنزيلات والترجمة مع نيفيو.
+
+- Open Auto Sync from the tablet player’s subtitle toolbar for automatic, audio or reference sync and restore. Support local files and downloaded subtitles. Explain unavailable sync in the TV remote.
+- Match downloaded sync targets by file identity when labels and languages repeat.
+- Center the TV caption during position adjustments, move the settings panel out of its way and widen the timeline. Use Nuvio dialog colors for casting, downloads and subtitle tools.
+
+## Build 38 — TV playback and downloads readability
 
 - أوضحنا أسماء الحلقات وأزرار التشغيل، وحسّنّا تباين الخيار المحدد ومعاينة الترجمة العربية على التلفزيون.
 - وزّعنا أدوات المشغل على طرفي الشريط مع إظهار اسم الزر المحدد في الوسط. يظهر الحوار الفعلي عند ضبط التوقيت.
 - يعرض المستقبل توصية باستخدام ExoPlayer عند كشف Dolby Vision Profile 7، ويتيح اختيار المحرك يدويًا. تعرض التفاصيل مخزون التشغيل وتوقفات التحميل والإطارات الفائتة في ExoPlayer.
-- أضفنا أدوات المزامنة الذكية كاملة (تلقائي، مع الصوت، مع ترجمة أخرى، تحديد مرجع، واستعادة الأصل) مباشرة داخل لوحة الترجمة في مشغل التابلت، مع دعم ترجمات الأفلام والحلقات المحمّلة، وإصلاح قراءة ملفات الجهاز للمزامنة بدون إنترنت، ودعم إعادة التوجيه مع رسائل تشخيص واضحة عند التعذر.
 
 - Improve episode title and play-button contrast, TV settings focus, and the Arabic subtitle preview.
 - Group controls at both ends of the timeline and label the focused action in the middle. Show live dialogue during timing adjustments.
 - Recommend ExoPlayer for recognized Dolby Vision Profile 7 sources while respecting manual selection. Adjust TV buffering and show live ExoPlayer buffer, stall and dropped frame statistics.
-- Expose all SmartSync modes (auto, audio, subtitle reference, manual reference, and restore original) inside the tablet player subtitle style rail, support downloaded local companion subtitles, fix offline `content://` AutoSync reads, follow stream redirects safely for audio sync, and show clear diagnostic messages on failure.
 
 ## Build 37 — Downloads, saved subtitles and TV recovery
 

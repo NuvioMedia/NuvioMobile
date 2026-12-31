@@ -93,15 +93,7 @@ internal fun PlayerScreenRuntime.resolveActiveLocalOrAddonSubtitle(): AddonSubti
     selectedAddonSubtitle?.let { return it }
     if (selectedSubtitleIndex < 0) return null
     val activeBuiltIn = subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex } ?: return null
-    val localExternal = externalSubtitles.filter { it.url.isLocalSubtitleUri() }
-    val match = localExternal.firstOrNull { ext ->
-        val expectedLabel = ext.name ?: ext.language
-        (activeBuiltIn.label.isNotBlank() && activeBuiltIn.label == expectedLabel) ||
-            (activeBuiltIn.id.isNotBlank() && activeBuiltIn.id.contains(ext.url))
-    } ?: localExternal.singleOrNull { ext ->
-        activeBuiltIn.language != null && languageMatchesPreference(ext.language, activeBuiltIn.language)
-    } ?: return null
-    return match.toAddonSubtitle()
+    return activeBuiltIn.localSyncFile(externalSubtitles)?.toAddonSubtitle()
 }
 
 internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false) {

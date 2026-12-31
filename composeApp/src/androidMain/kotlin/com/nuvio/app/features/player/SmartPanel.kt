@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.NuvioMediaDialog
 import android.content.Context
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -324,9 +326,13 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                     "اختر ترجمة خارجية أو من الجهاز لمزامنتها؛ المسارات المدمجة تعمل كمرجع تلقائيًا.",
                     "Select an external or device subtitle to sync it; built-in tracks serve as reference.",
                 ),
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f),
+                color = MaterialTheme.nuvio.colors.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        if (selected != null && sourceUrl.isBlank()) {
+            Text(tr("انتظر تحميل مصدر الفيديو", "Wait for the video source to load"),
+                color = MaterialTheme.nuvio.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         }
         if (choosing && selected != null && task == null) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -348,7 +354,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         if (message.isNotBlank()) {
             Text(
                 text = message,
-                color = if (isError) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.nuvio.colors.textPrimary,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -492,7 +498,7 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
         }
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
     }
-    if (expanded && task == null) AlertDialog(
+    if (expanded && task == null) NuvioMediaDialog(
         onDismissRequest = { expanded = false },
         title = { Text(tr("خيارات المزامنة", "Sync options")) },
         confirmButton = { TextButton(onClick = { expanded = false }) { Text(tr("إغلاق", "Close")) } },

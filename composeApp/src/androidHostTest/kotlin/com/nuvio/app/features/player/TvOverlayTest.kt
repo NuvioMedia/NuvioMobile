@@ -36,13 +36,15 @@ class TvOverlayTest {
                 if (screen == "seek") {
                     // At 75%, sample the thumb above the track, then the scrim behind the clocks.
                     fun brightness(x: Int, y: Int) = android.graphics.Color.red(image.getPixel(x * w / 1280, y * h / 720))
-                    assertTrue(brightness(922, 639) > 220)
+                    assertTrue(brightness(60 + 1160 * 3 / 4, 639) > 220)
                     assertTrue(brightness(75, 639) < 100)
                     assertTrue(brightness(280, 612) < 100)
                 }
                 val stage = ui.getChildAt(0) as ViewGroup
                 val labels = (0 until stage.childCount).map { stage.getChildAt(it) }.filterIsInstance<TextView>()
                 assertTrue(labels.any { it.text.toString().contains(expected) && it.width > 0 })
+                if (screen == "settings") assertTrue(labels.all { it.bottom < h * 4 / 10 })
+                if (screen == "high-caption") assertTrue(labels.all { it.top > h * 6 / 10 })
                 if (screen == "seek") {
                     assertTrue(labels.size == 3)
                     assertTrue(labels.none { it.top < 588 * h / 720 })
@@ -76,10 +78,14 @@ class TvOverlayTest {
             capture("confirmed", if (ar) "وافق" else "confirmed")
             ui.ready("S01E03", 65000)
             capture("start", "01:05")
-            ui.choices(if (ar) "الترجمة" else "Subtitles",
+            ui.subtitleSettings(if (ar) "إعدادات الترجمة" else "Subtitle settings",
                 if (ar) listOf("الحجم", "الارتفاع", "السطوع", "الخط", "التوقيت", "الحدود") else listOf("Size", "Position", "Brightness", "Font", "Delay", "Outline"),
-                2, listOf("4.6%", "9%", "65%", "Noto Arabic", "0 s", "Thin"))
+                2, listOf("100%", "9%", "65%", "Noto Arabic", "0 s", "Thin"), 9)
             capture("settings", "65%")
+            ui.subtitleSettings(if (ar) "إعدادات الترجمة" else "Subtitle settings",
+                if (ar) listOf("الحجم", "الارتفاع", "السطوع") else listOf("Size", "Position", "Brightness"),
+                1, listOf("122%", "75%", "90%"), 75)
+            capture("high-caption", "75%")
             ui.playback("S01E03", if (ar) "قيد التشغيل" else "Playing", 65000, 190000)
             capture("transport", "01:05")
             ui.playback("S02E12 · رحلة إلى الفضاء — A Journey Beyond the Stars · Extended Edition 4K",

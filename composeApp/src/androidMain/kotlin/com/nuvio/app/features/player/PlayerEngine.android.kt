@@ -2032,6 +2032,7 @@ private class NuvioLibmpvView(
     private var fallbackUserAgentRetried: Boolean = false
     private var startedWithCachedFallbackUa: Boolean = false
     private var currentClearKeys: String? = null
+    private val startupKeysBySource = mutableMapOf<String, String>()
     private var currentExternalSubtitles: List<com.nuvio.app.features.streams.StreamSubtitle> = emptyList()
     @Volatile
     private var latestSnapshot = PlayerPlaybackSnapshot()
@@ -2249,6 +2250,7 @@ private class NuvioLibmpvView(
         mpv.setPropertyString("secondary-sid", "no")
         post { secondaryTrackId = null }
         latestSubtitleTracks = emptyList()
+        startupKeysBySource.clear()
         fileLoaded = false
         if (resumePositionMs > 0L) {
             val startOption = String.format(Locale.US, "start=+%.3f", resumePositionMs / 1000.0)
@@ -2357,7 +2359,15 @@ private class NuvioLibmpvView(
         executeMpv {
             currentExternalSubtitles.forEachIndexed { index, subtitle ->
                 val flag = if (index == 0) "auto" else "cached"
-                mpv.command("sub-add", subtitle.url.toMpvSource(), flag, subtitle.name ?: subtitle.language, subtitle.language)
+                // Keep the exact source handed to MPV, including the one-shot SAF descriptor.
+                val source = subtitle.url.toMpvSource()
+                if (subtitle.url.isLocalSubtitleUri()) {
+                    val key = startupFileKey(subtitle.url)
+                    val previous = startupKeysBySource[source]
+                    // A provider can reuse a closed descriptor. Never resolve an ambiguous source.
+                    startupKeysBySource[source] = if (previous == null || previous == key) key else ""
+                }
+                mpv.command("sub-add", source, flag, subtitle.name ?: subtitle.language, subtitle.language)
             }
         }
     }
@@ -2579,6 +2589,7 @@ private class NuvioLibmpvView(
                         isSelected = track.isSelected,
                         isForced = track.isForced,
                         formatBadge = track.formatBadge,
+                        localFileKey = track.localFileKey,
                     )
                 }
 
@@ -2983,6 +2994,9 @@ private class NuvioLibmpvView(
                         hasForcedSelectionFlag = node.nodeBoolean("forced") ?: false,
                     ),
                     formatBadge = if (isSubtitle) subtitleFormatBadgeForCodec(codec) else null,
+                    localFileKey = if (isSubtitle && node.nodeBoolean("external") == true) {
+                        node.nodeString("external-filename")?.let { startupKeysBySource[it] }
+                    } else "",
                 )
             }
     }
@@ -2998,6 +3012,7 @@ private data class LibmpvTrack(
     val isSelected: Boolean,
     val isForced: Boolean,
     val formatBadge: SubtitleFormatBadge?,
+    val localFileKey: String?,
 )
 
 /**
@@ -3584,6 +3599,7 @@ private fun ExoPlayer.extractSubtitleTracks(context: Context): List<SubtitleTrac
                     hasForcedSelectionFlag = hasForcedSelectionFlag,
                 ),
                 formatBadge = format.subtitleFormatBadge(),
+                localFileKey = format.id?.substringAfterLast(':')?.takeIf { it.startsWith("nuvio_local_") }.orEmpty(),
             )
         )
         idx++

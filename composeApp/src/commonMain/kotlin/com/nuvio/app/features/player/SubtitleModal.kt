@@ -64,6 +64,7 @@ import nuvio.composeapp.generated.resources.compose_player_built_in
 import nuvio.composeapp.generated.resources.compose_player_no_subtitles_found
 import nuvio.composeapp.generated.resources.compose_player_languages
 import nuvio.composeapp.generated.resources.compose_player_none
+import nuvio.composeapp.generated.resources.compose_player_auto_sync
 import nuvio.composeapp.generated.resources.compose_player_style
 import nuvio.composeapp.generated.resources.compose_player_subtitles
 import nuvio.composeapp.generated.resources.settings_playback_option_forced
@@ -202,6 +203,15 @@ fun SubtitleModal(
         contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 76.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val rails = rememberScrollState()
+            val styleScroll = rememberScrollState()
+            var syncRequested by remember(visible) { mutableStateOf(false) }
+            LaunchedEffect(syncRequested, rails.maxValue) {
+                if (syncRequested && rails.maxValue != Int.MAX_VALUE) {
+                    styleScroll.scrollTo(0)
+                    rails.animateScrollTo(rails.maxValue)
+                }
+            }
             val railMaxHeight = (maxHeight - 72.dp).coerceAtLeast(120.dp)
 
             Column(
@@ -219,6 +229,13 @@ fun SubtitleModal(
                         style = MaterialTheme.typography.headlineMedium,
                     )
                     SubtitleTextAction(stringResource(Res.string.subtitle_preview), onClick = { previewOpen = !previewOpen })
+                    if (smartSyncContent != null) {
+                        SubtitleTextAction(
+                            label = stringResource(Res.string.compose_player_auto_sync),
+                            selected = syncRequested,
+                            onClick = { syncRequested = !syncRequested },
+                        )
+                    }
                     if (onQuickDelay != null) {
                         SubtitleTextAction(stringResource(Res.string.compose_player_subtitle_delay), onClick = onQuickDelay)
                     }
@@ -237,7 +254,7 @@ fun SubtitleModal(
                 }
 
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.horizontalScroll(rails),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -365,20 +382,21 @@ fun SubtitleModal(
                     }
 
                     AnimatedVisibility(
-                        visible = styleVisible,
+                        visible = styleVisible || syncRequested,
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
                         SubtitleRail(
-                            title = stringResource(Res.string.compose_player_style),
+                            title = stringResource(if (syncRequested) Res.string.compose_player_auto_sync else Res.string.compose_player_style),
                             width = 280.dp,
                         ) {
                             Column(
                                 modifier = Modifier
                                     .heightIn(max = railMaxHeight)
-                                    .verticalScroll(rememberScrollState()),
+                                    .verticalScroll(styleScroll),
                             ) {
-                                SubtitleStylePanel(
+                                if (syncRequested) smartSyncContent?.invoke()
+                                else SubtitleStylePanel(
                                     style = subtitleStyle,
                                     subtitleDelayMs = subtitleDelayMs,
                                     selectedAddonSubtitle = effectiveAutoSyncSubtitle,
@@ -386,7 +404,6 @@ fun SubtitleModal(
                                     isCompact = railMaxHeight < 420.dp,
                                     showHeader = false,
                                     supportsAssStyleCustomization = supportsAssStyleCustomization,
-                                    smartSyncContent = smartSyncContent,
                                     onStyleChanged = onStyleChanged,
                                     onSubtitleDelayChanged = onSubtitleDelayChanged,
                                     onSubtitleDelayReset = onSubtitleDelayReset,

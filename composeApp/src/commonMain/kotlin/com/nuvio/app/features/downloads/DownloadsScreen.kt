@@ -1,5 +1,6 @@
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.core.ui.NuvioMediaDialog
 import androidx.compose.material.icons.rounded.Tv
 import nuvio.composeapp.generated.resources.tv_cast_action
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -71,7 +72,6 @@ import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_cancel
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.heightIn
@@ -464,7 +464,7 @@ internal fun DownloadSettingsCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.nuvio.colors.surfaceCard,
     ) {
         Column(
             modifier = Modifier
@@ -657,7 +657,7 @@ private fun LazyListScope.seasonQueueEntries(pending: List<SeasonQueueEntry>) {
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = MaterialTheme.nuvio.colors.surfaceCard,
         ) {
             Row(
                 modifier = Modifier
@@ -1017,7 +1017,7 @@ private fun ManageEpisodes(
     }
     val heading = if (seasonLabel == null) title else "$title · $seasonLabel"
     if (frozen != null) {
-        AlertDialog(
+        NuvioMediaDialog(
             onDismissRequest = { confirm = null },
             title = { Text(heading) },
             text = {
@@ -1044,7 +1044,7 @@ private fun ManageEpisodes(
     val allSelected = visible.isNotEmpty() && chosen.size == visible.size
     val watchedSelected = visible.isNotEmpty() &&
         visible.filter { status(it).isWatched }.map { it.id }.toSet().let { it.isNotEmpty() && ids == it }
-    AlertDialog(
+    NuvioMediaDialog(
         onDismissRequest = onClose,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1099,7 +1099,7 @@ private fun ManageEpisodes(
                 if (waiting.isNotEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.nuvio.colors.surfaceCard,
                         modifier = Modifier
                             .fillMaxWidth()
                             .toggleable(cancelWaiting, role = Role.Checkbox) { cancelWaiting = it },
@@ -1149,6 +1149,7 @@ private fun ManageEpisodes(
                                 ) {
                                     Text(
                                         text = "S${episode.seasonNumber ?: 0} · ${episode.episodeDisplayTitle()}",
+                                        color = MaterialTheme.nuvio.colors.textPrimary,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,

@@ -11,6 +11,7 @@ internal fun startupSubtitleConfigurations(
     subtitles.mapNotNull { subtitle ->
         if (!subtitle.url.isLocalSubtitleUri()) return@mapNotNull null
         MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
+            .setId(startupFileKey(subtitle.url))
             .setMimeType(PlayerSubtitleUtils.mimeTypeFromUrl(subtitle.url))
             .setLanguage(subtitle.language)
             .setLabel(subtitle.name ?: subtitle.language)
