@@ -51,6 +51,10 @@
       "since": "Build 1",
       "files": [
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/PlaybackSubtitleMime.android.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerTimeline.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerChapters.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerChaptersPanel.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerModels.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerEngine.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/AssColorSafeRendering.kt",
@@ -77,6 +81,8 @@
         "androidApp/src/androidTest/kotlin/com/nuvio/android/NetworkDropPlaybackTest.kt",
         "androidApp/src/androidTest/kotlin/com/nuvio/android/PlaybackSmoothnessTest.kt",
         "androidHostTest/kotlin/com/nuvio/app/features/player/AssColorSafeRenderingTest.kt",
+        "androidHostTest/kotlin/com/nuvio/app/features/player/PlaybackSubtitleMimeTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/player/PlayerChaptersTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/player/MpvPictureTuningTest.kt"
       ]
     },

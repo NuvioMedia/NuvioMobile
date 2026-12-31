@@ -10,6 +10,7 @@ Newest first.
 - تتجمع الترجمات المحفوظة حسب العمل والموسم والحلقة. اختر «إضافة ترجمة» للوصول للتنزيلات وسجل المشاهدة. يحذف زر «حذف» النسخة المختارة داخل التطبيق.
 - يحتفظ ExoPlayer بترجمات الحلقة المحمّلة عند التبديل من ملف الجهاز، ويزيل المسار المؤقت وحده.
 - تستخدم قائمتا MPV نفس المسارات المحدثة. تُرقّم الأسماء المكررة ويظهر اسم ملف الترجمة بدل رمز التخزين متى توفر.
+- تظهر عناوين الفصول المرقّمة تلقائيًا بلغة التطبيق مع الاحتفاظ بأسماء المشاهد.
 - يظهر ريموت التلفزيون المصغّر في مساحة مستقلة. يحافظ التطبيق على اختيار الترجمة الخارجية عند إعادة الاتصال التلقائي المتوافق بنفس الفيديو والتلفزيون.
 - يظهر شريط وقت مختصر عند التقديم والترجيع وترتفع الترجمة فوقه مؤقتًا. تحكّم بالحجم والسطوع والموضع والتوقيت بالسحب من التابلت عند تحديث الطرفين.
 
@@ -17,6 +18,7 @@ Newest first.
 - Browse saved subtitle files by title, season and episode. Add subtitles from downloads or history and delete individual managed copies.
 - Keep downloaded subtitles available when switching away from a device file in ExoPlayer.
 - Both MPV subtitle pickers share the live track list, number duplicate labels and replace opaque cache names with readable labels.
+- Localize automatically numbered chapters while keeping named scenes intact.
 - Dock the compact TV remote outside the list and restore the external subtitle choice on compatible automatic reconnects to the same TV and video.
 - Seek with a compact timeline and temporary caption lift. Adjust size, brightness, position and timing with sliders when both devices are updated.
 

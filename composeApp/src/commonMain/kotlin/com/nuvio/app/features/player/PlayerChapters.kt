@@ -10,6 +10,14 @@ data class PlayerChapter(
 )
 
 internal object PlayerChapters {
+    private val genericTitle = Regex("""(?:chapter|глава|chapitre|kapitel|capítulo|capitolo|الفصل)\s*#?\s*([0-9]+)""", RegexOption.IGNORE_CASE)
+
+    // Only localize automatic numbering. Keep authored names and non-sequential numbers intact.
+    fun displayTitle(title: String?, number: Int): String? {
+        val value = title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return value.takeUnless { genericTitle.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() == number }
+    }
+
 
     /** Going back within this much of a chapter's start goes to the chapter before, as in mpv. */
     const val PREVIOUS_RESTART_THRESHOLD_MS = 3_000L
