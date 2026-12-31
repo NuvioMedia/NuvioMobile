@@ -43,8 +43,35 @@ internal data class SmartSyncOutcome(val output: SyncOutput? = null, val reason:
 
 private class StreamNoRangeException : IOException("Stream does not support range reads")
 
+internal enum class SyncStage { READING, EMBEDDED, REFERENCES, AUDIO, VERIFYING }
+
+internal data class SyncAnalysis(val raw: String?, val outcome: SmartSyncOutcome)
+
+// A native extractor may block past coroutine cancellation. Only read-only analysis runs here.
+// The caller owns all writes and can stop waiting even while a platform read is unwinding.
+internal class SyncAnalysisLane {
+    private val gate = Mutex()
+    private val workers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    suspend fun <T : Any> await(timeoutMs: Long, work: suspend () -> T): T? {
+        currentCoroutineContext().ensureActive()
+        val pending = workers.async {
+            gate.withLock {
+                ensureActive()
+                work()
+            }
+        }
+        return try {
+            withTimeoutOrNull(timeoutMs) { pending.await() }
+        } finally {
+            pending.cancel()
+        }
+    }
+}
+
 internal object SmartSync {
-    private val lock = Mutex()
+    private val mediaLane = SyncAnalysisLane()
+    private val manualLane = SyncAnalysisLane()
     private val rawClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .callTimeout(40, TimeUnit.SECONDS)
         .build()
@@ -92,24 +119,31 @@ internal object SmartSync {
 
     suspend fun runDetailed(context: Context, source: SmartSource, target: SmartText, raw: String?,
         alternatives: List<SmartText>, mode: SmartMode, manual: SmartText? = null): SmartSyncOutcome {
-        if (raw == null) return SmartSyncOutcome(reason = SmartSyncReason.UNREADABLE_SUBTITLE)
-        return withContext(Dispatchers.IO) {
-            lock.withLock {
-                withTimeoutOrNull(120_000) {
-                    try {
-                        analyzeDetailed(context, source, target, raw, alternatives, mode, manual)
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        SmartSyncOutcome(reason = SmartSyncReason.NO_REFERENCE_MATCH)
-                    }
-                } ?: SmartSyncOutcome(reason = SmartSyncReason.TIMEOUT)
-            }
-        }
+        return analyzeFile(context, source, target, alternatives, mode, manual, read = { raw }).outcome
+    }
+
+    suspend fun analyzeFile(
+        context: Context, source: SmartSource, target: SmartText, alternatives: List<SmartText>,
+        mode: SmartMode, manual: SmartText? = null,
+        progress: suspend (SyncStage) -> Unit = {},
+        read: suspend () -> String? = { body(context, target) },
+    ): SyncAnalysis {
+        // A specifically chosen text reference never opens the video or waits for a season scan.
+        val lane = if (manual != null && mode == SmartMode.REFERENCE) manualLane else mediaLane
+        return lane.await(if (lane === manualLane) 30_000L else 60_000L) {
+            progress(SyncStage.READING)
+            val raw = attempt { read() }
+            currentCoroutineContext().ensureActive()
+            val outcome = if (raw == null) SmartSyncOutcome(reason = SmartSyncReason.UNREADABLE_SUBTITLE)
+            else attempt { analyzeDetailed(context, source, target, raw, alternatives, mode, manual, progress) }
+                ?: SmartSyncOutcome(reason = SmartSyncReason.NO_REFERENCE_MATCH)
+            SyncAnalysis(raw, outcome)
+        } ?: SyncAnalysis(null, SmartSyncOutcome(reason = SmartSyncReason.TIMEOUT))
     }
 
     private suspend fun analyzeDetailed(context: Context, source: SmartSource, target: SmartText, raw: String,
-        alternatives: List<SmartText>, mode: SmartMode, manual: SmartText?): SmartSyncOutcome {
+        alternatives: List<SmartText>, mode: SmartMode, manual: SmartText?,
+        progress: suspend (SyncStage) -> Unit): SmartSyncOutcome {
         if (raw.length !in 1..LIMIT) return SmartSyncOutcome(reason = SmartSyncReason.INVALID_SUBTITLE)
         val cues = PlayerSubtitleCueParser.parse(raw, target.url)
         if (cues.size !in 18..9000 || cues.last().endTimeMs !in 45_000L..21_600_000L) {
@@ -128,6 +162,7 @@ internal object SmartSync {
             return AutoSyncTimelineTimeMapper(result)
         }
         if (mode != SmartMode.AUDIO && manual == null) {
+            progress(SyncStage.EMBEDDED)
             val indexed = attempt {
                 if (online) EmbeddedSubtitleTimelineLoader.load(source.video, safeHeaders)?.tracks.orEmpty()
                     .filterNot { it.sampled }.sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
@@ -142,12 +177,16 @@ internal object SmartSync {
         }
         val anchored = refs.isNotEmpty()
         if (mode != SmartMode.AUDIO && !anchored) {
+            progress(SyncStage.REFERENCES)
             val tried = mutableSetOf<Int>()
             val options = if (manual != null) listOf(manual) else alternatives
                 .filter { it.url != target.url }.distinctBy { it.url }
                 .sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
             for (option in options.take(4)) {
-                val text = attempt { body(context, option) } ?: continue
+                job.ensureActive()
+                val text = withTimeoutOrNull(if (manual == null) 5_000L else 15_000L) {
+                    attempt { body(context, option) }
+                } ?: continue
                 if (text == raw) continue
                 val other = PlayerSubtitleCueParser.parse(text, option.url)
                 if (!tried.add(other.map { it.startTimeMs }.hashCode())) continue
@@ -158,6 +197,7 @@ internal object SmartSync {
         var rangeBlocked = false
         val speech = if (mode == SmartMode.AUDIO || (mode == SmartMode.AUTO && !anchored) ||
             (mode == SmartMode.REFERENCE && !anchored && manual == null && refs.size == 1)) {
+            progress(SyncStage.AUDIO)
             try {
                 audioMap(context, source, cues, job)
             } catch (cancel: CancellationException) {
@@ -183,6 +223,7 @@ internal object SmartSync {
             }
             return SmartSyncOutcome(reason = reason)
         }
+        progress(SyncStage.VERIFYING)
         val map = choose(cues, refs, speech, anchored || manual != null, mode)
             ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         val changed = needsCorrection(cues, map)
@@ -218,6 +259,7 @@ internal object SmartSync {
     }
 
     private fun localReferences(context: Context, source: SmartSource, job: Job): List<List<SubtitleSyncCue>> {
+        val started = System.nanoTime()
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, Uri.parse(source.video), null)
@@ -231,6 +273,8 @@ internal object SmartSync {
             val starts = tracks.associateWith { mutableListOf<Long>() }
             while (extractor.sampleTrackIndex >= 0) {
                 job.ensureActive()
+                // Discard a partial scan: aligning only the beginning can corrupt later scenes.
+                if (System.nanoTime() - started > 5_000_000_000L) return emptyList()
                 val times = starts[extractor.sampleTrackIndex] ?: break
                 if (times.size > 9000) return emptyList()
                 times.add(extractor.sampleTime / 1000)
@@ -295,9 +339,10 @@ internal object SmartSync {
                     buf.clear()
                     val size = extractor.readSampleData(buf, 0)
                     if (size <= 0) break
+                    val enqueueStart = System.nanoTime()
                     while (!sink.offer(formats[index], extractor.sampleTime, buf.array(), 0, size)) {
                         job.ensureActive()
-                        if (!sink.accepts(formats[index])) return null
+                        if (!sink.accepts(formats[index]) || System.nanoTime() - enqueueStart > 2_000_000_000L) return null
                         Thread.sleep(6)
                     }
                     if (!extractor.advance()) break

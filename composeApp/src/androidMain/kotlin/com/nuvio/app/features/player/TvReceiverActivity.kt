@@ -117,6 +117,13 @@ class TvReceiverActivity : Activity() {
             canOpenFullApp = true,
             hasTrusted = identity.hasTrusted(),
             lobbyFocus = lobbyFocus,
+            endpoint = if (serverPort > 0 && listener?.isClosed == false) runCatching {
+                val cm = getSystemService(android.net.ConnectivityManager::class.java)
+                val network = cm?.activeNetwork ?: return@runCatching null
+                val address = cm.getLinkProperties(network)?.linkAddresses
+                    ?.firstOrNull { it.address.isTvLanAddress() }?.address ?: return@runCatching null
+                "${address.hostAddress}:$serverPort"
+            }.getOrNull() else null,
         )
     }
 
@@ -335,6 +342,7 @@ class TvReceiverActivity : Activity() {
                 val server = withContext(Dispatchers.IO) { ServerSocket(0, 2).also { listener = it } }
                 serverPort = server.localPort
                 keys = withContext(Dispatchers.IO) { identity.keys() }
+                showLobby()
                 advertise(server.localPort)
                 while (isActive) {
                     val socket = withContext(Dispatchers.IO) { server.accept() }
@@ -413,13 +421,13 @@ class TvReceiverActivity : Activity() {
                 }
             }
             override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) {
-                runOnUiThread { if (registration === this && link == null) show(tr("تعذّر الاكتشاف. تحقق من الشبكة", "Discovery unavailable. Check network."), true) }
+                runOnUiThread { if (registration === this && link == null) showLobby(tr("تعذّر الاكتشاف. استخدم الاتصال المباشر", "Discovery unavailable. Use direct connection.")) }
             }
             override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) = Unit
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
         }
         registration = callback
-        nsd.registerService(NsdServiceInfo().also {
+        val service = NsdServiceInfo().also {
             it.serviceName = "Nuvio • ${Build.MODEL.take(30)}"
             it.serviceType = ReceiverServiceType
             it.setAttribute("controls", "2")
@@ -431,7 +439,13 @@ class TvReceiverActivity : Activity() {
             it.setAttribute("adjust1", "1")
             if (keys != null) it.setAttribute("remember", "1")
             it.port = port
-        }, NsdManager.PROTOCOL_DNS_SD, callback)
+        }
+        try {
+            nsd.registerService(service, NsdManager.PROTOCOL_DNS_SD, callback)
+        } catch (_: RuntimeException) {
+            registration = null
+            if (link == null) showLobby(tr("استخدم الاتصال المباشر", "Use direct connection"))
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -639,12 +653,31 @@ class TvReceiverActivity : Activity() {
             val confirmation = CompletableDeferred<Boolean>()
             accept = confirmation
             panel.lobby(device, code)
-            val approved = withTimeoutOrNull(45000) { confirmation.await() } == true
+            // No queue bytes are legal before the receiver ACK. Detect a closed sender while
+            // the PIN is visible so an abandoned attempt cannot occupy the only listener for 45s.
+            val approved = try {
+                withTimeoutOrNull(45000) {
+                    withContext(Dispatchers.IO) {
+                        socket.soTimeout = 350
+                        while (!confirmation.isCompleted) {
+                            ensureActive()
+                            try {
+                                input.read()
+                                return@withContext false
+                            } catch (_: java.net.SocketTimeoutException) {
+                                // The sender is still waiting for the remote control.
+                            }
+                        }
+                        confirmation.await()
+                    }
+                } == true
+            } finally {
+                accept = null
+            }
             if (!approved) {
                 withContext(Dispatchers.IO) { output.writeBoolean(false); output.flush() }
                 return
             }
-            accept = null
             panel.lobby(device, code, confirmed = true)
         }
         var startEpisode = 0

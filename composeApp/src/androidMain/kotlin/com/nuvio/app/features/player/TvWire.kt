@@ -17,6 +17,23 @@ internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress
 
+internal fun tvServiceMatches(type: String, name: String, expected: String): Boolean =
+    type.trim('.').equals(ReceiverServiceType.trim('.'), ignoreCase = true) && name == expected
+
+// Numeric LAN endpoints only. Never resolve arbitrary host names or open links entered here.
+internal fun tvDirectEndpoint(value: String): java.net.InetSocketAddress? {
+    val text = value.trim()
+    val port = text.substringAfter(':', "").toIntOrNull()?.takeIf { it in 1024..65535 } ?: return null
+    val parts = text.substringBefore(':').split('.')
+    if (parts.size != 4) return null
+    val bytes = parts.map { part ->
+        if (part.length !in 1..3 || part.any { it !in '0'..'9' }) return null
+        part.toInt().takeIf { it in 0..255 }?.toByte() ?: return null
+    }.toByteArray()
+    val host = InetAddress.getByAddress(bytes).takeIf { it.isTvLanAddress() } ?: return null
+    return java.net.InetSocketAddress(host, port)
+}
+
 /** Both confirmations are mandatory. Never send a playlist while only one side has agreed. */
 internal class TvPairing {
     private var local = false
