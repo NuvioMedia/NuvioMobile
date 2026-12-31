@@ -2,16 +2,18 @@ from pathlib import Path
 import json
 import shutil
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+from generate_logo_colorways import THEME_VARIANTS, VARIANTS as COLORWAY_VARIANTS, recolor
 
 
 ROOT = Path(__file__).resolve().parents[1]
 COLORWAYS = ROOT / "asset/Logo Colorways - Black"
 ANDROID_RES = ROOT / "composeApp/src/androidMain/res"
 ANDROID_THEMES = ANDROID_RES / "values/themes.xml"
-ANDROID_THEMES_V31 = ANDROID_RES / "values-v31/themes.xml"
 ANDROID_SPLASH = ANDROID_RES / "drawable-nodpi"
 COMPOSE_DRAWABLE = ROOT / "composeApp/src/commonMain/composeResources/drawable"
+SPLASH_ANIMATION = ROOT / "composeApp/src/commonMain/composeResources/files/splash.json"
 IOS_ASSETS = ROOT / "iosApp/iosApp/Assets.xcassets"
 PREVIEW_BOARD = ROOT / "build/app-icon-full-catalogue.png"
 WORDMARK_SOURCE = COMPOSE_DRAWABLE / "app_logo_wordmark.png"
@@ -42,6 +44,7 @@ ALL_VARIANTS = [
     ("copper", "22-copper.png", "AppIconCopper", "Copper"),
     ("champagne", "23-champagne.png", "AppIconChampagne", "Champagne"),
     ("graphite", "24-graphite.png", "AppIconGraphite", "Graphite"),
+    ("gold", "theme-gold.png", "AppIconGold", "Gold"),
 ]
 
 SHORTLIST_KEYS = {
@@ -51,13 +54,10 @@ SHORTLIST_KEYS = {
     "rose_gold",
     "copper",
     "graphite",
+    "gold",
 }
 
 VARIANTS = [variant for variant in ALL_VARIANTS if variant[0] in SHORTLIST_KEYS]
-
-THEME_WORDMARK_VARIANTS = [
-    ("gold", "theme-gold.png"),
-]
 
 DENSITIES = {
     "mdpi": 1.0,
@@ -127,6 +127,59 @@ def save_webp(image: Image.Image, path: Path) -> None:
     image.save(path, "WEBP", lossless=True, method=6)
 
 
+def colorway(key: str) -> dict:
+    slug = key.replace("_", "-")
+    return next(
+        variant
+        for variant in COLORWAY_VARIANTS + THEME_VARIANTS
+        if variant["slug"] in (slug, f"{slug}-on-black")
+    )
+
+
+def launch_icon(key: str) -> Image.Image:
+    icon_dp = 288
+    symbol_dp = 220
+    with Image.open(COMPOSE_DRAWABLE / "launch_symbol.png") as source:
+        symbol = source.convert("RGBA")
+    if key != "original":
+        symbol = recolor(symbol, colorway(key))
+    inset = round(symbol.width * (icon_dp - symbol_dp) / (2 * symbol_dp))
+    return ImageOps.expand(symbol, border=inset)
+
+
+def animation_colors(node, found: list) -> list:
+    if isinstance(node, dict):
+        if node.get("ty") in ("fl", "st"):
+            if node["c"].get("a"):
+                raise ValueError("animated splash colors are not supported")
+            found.append((node["c"]["k"], 0))
+        elif node.get("ty") in ("gf", "gs"):
+            if node["g"]["k"].get("a"):
+                raise ValueError("animated splash gradients are not supported")
+            values = node["g"]["k"]["k"]
+            found.extend((values, stop * 4 + 1) for stop in range(node["g"]["p"]))
+        for value in node.values():
+            animation_colors(value, found)
+    elif isinstance(node, list):
+        for value in node:
+            animation_colors(value, found)
+    return found
+
+
+def launch_animation(key: str) -> str:
+    animation = json.loads(SPLASH_ANIMATION.read_text(encoding="utf-8"))
+    colors = animation_colors(animation, [])
+    strip = Image.new("RGBA", (len(colors), 1))
+    strip.putdata([
+        tuple(round(channel * 255) for channel in values[start:start + 3]) + (255,)
+        for values, start in colors
+    ])
+    mapped = recolor(strip, colorway(key)).load()
+    for index, (values, start) in enumerate(colors):
+        values[start:start + 3] = [round(channel / 255, 4) for channel in mapped[index, 0][:3]]
+    return json.dumps(animation, separators=(",", ":"))
+
+
 def round_icon(image: Image.Image) -> Image.Image:
     rgba = image.convert("RGBA")
     mask = Image.new("L", rgba.size, 0)
@@ -187,24 +240,7 @@ def splash_theme_name(ios_name: str) -> str:
     return f"Theme.Nuvio.Splash.{ios_name.removeprefix('AppIcon')}"
 
 
-def base_theme_contents() -> str:
-    alternate_themes = "\n".join(
-        f'    <style name="{splash_theme_name(ios_name)}" parent="@style/Theme.Nuvio.Splash" />'
-        for _, _, ios_name, _ in VARIANTS[1:]
-    )
-    return f"""<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.Nuvio" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/nuvio_background</item>
-    </style>
-
-    <style name="Theme.Nuvio.Splash" parent="@style/Theme.Nuvio" />
-{alternate_themes}
-</resources>
-"""
-
-
-def v31_theme_contents() -> str:
+def theme_contents() -> str:
     alternate_themes = "\n\n".join(
         f"""    <style name="{splash_theme_name(ios_name)}" parent="@style/Theme.Nuvio.Splash">
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo_{key}</item>
@@ -235,6 +271,7 @@ def remove_retired_assets() -> None:
         (COMPOSE_DRAWABLE / f"app_icon_{key}.png").unlink(missing_ok=True)
         (COMPOSE_DRAWABLE / f"app_logo_wordmark_{key}.png").unlink(missing_ok=True)
         (ANDROID_SPLASH / f"ic_splash_logo_{key}.webp").unlink(missing_ok=True)
+        SPLASH_ANIMATION.with_name(f"splash_{key}.json").unlink(missing_ok=True)
         (ANDROID_RES / "mipmap-anydpi-v26" / f"ic_launcher_{key}.xml").unlink(
             missing_ok=True,
         )
@@ -305,7 +342,12 @@ def generate() -> None:
         splash_name = "ic_splash_logo" if key == "original" else f"ic_splash_logo_{key}"
         previews.append((label, black))
 
-        save_webp(transparent, ANDROID_SPLASH / f"{splash_name}.webp")
+        save_webp(launch_icon(key), ANDROID_SPLASH / f"{splash_name}.webp")
+        if key != "original":
+            SPLASH_ANIMATION.with_name(f"splash_{key}.json").write_text(
+                launch_animation(key),
+                encoding="utf-8",
+            )
 
         adaptive_directory = ANDROID_RES / "mipmap-anydpi-v26"
         adaptive_directory.mkdir(parents=True, exist_ok=True)
@@ -353,17 +395,8 @@ def generate() -> None:
                     directory / "ic_launcher_monochrome.webp",
                 )
 
-    for key, filename in THEME_WORDMARK_VARIANTS:
-        transparent = Image.open(COLORWAYS / "transparent" / filename).convert("RGBA")
-        wordmark_for(transparent).save(
-            COMPOSE_DRAWABLE / f"app_logo_wordmark_{key}.png",
-            "PNG",
-            optimize=True,
-        )
-
     generate_preview_board(previews)
-    ANDROID_THEMES.write_text(base_theme_contents(), encoding="utf-8")
-    ANDROID_THEMES_V31.write_text(v31_theme_contents(), encoding="utf-8")
+    ANDROID_THEMES.write_text(theme_contents(), encoding="utf-8")
 
 
 if __name__ == "__main__":

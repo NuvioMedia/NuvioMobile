@@ -10,6 +10,9 @@ import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_EVENT_TORRENT_ERROR
 import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_EVENT_TORRENT_METADATA_READY
 import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_STATUS_NO_EVENT
 import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_STATUS_OK
+import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_STORAGE_DISK
+import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_STORAGE_MEMORY
+import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_STREAM_FLAG_VERIFIED_ONLY
 import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_TORRENT_PROFILE_BALANCED
 import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_TORRENT_PROFILE_FAST
 import com.nuvio.app.features.p2p.native.NUVIO_ENGINE_TORRENT_PROFILE_SOFT
@@ -60,6 +63,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -68,6 +72,7 @@ import kotlinx.coroutines.withContext
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSLog
+import platform.Foundation.NSProcessInfo
 
 private const val StatsPollIntervalMs = 250L
 private const val StartupStatsPollIntervalMs = 1_000L
@@ -78,7 +83,7 @@ actual object P2pStreamingEngine {
     private data class EngineConfigurationKey(
         val uploadEnabled: Boolean,
         val torrentProfile: P2pTorrentProfile,
-        val diskCacheCapacityBytes: Long,
+        val cacheSize: P2pCacheSize,
     )
 
     private data class NativeEvent(
@@ -133,6 +138,7 @@ actual object P2pStreamingEngine {
     private var cacheStatsJob: Job? = null
     private var generation = 0L
     private val knownTorrentIds = mutableSetOf<String>()
+    private val downloadStreamIds = mutableSetOf<String>()
 
     actual suspend fun startStream(request: P2pStreamRequest): String = lifecycleMutex.withLock {
         stopLocked(shutdownEngine = false)
@@ -205,6 +211,9 @@ actual object P2pStreamingEngine {
             _state.value !is P2pStreamingState.Streaming) {
             "Torrent cache cannot be cleared during active playback"
         }
+        check(downloadStreamIds.isEmpty()) {
+            "Torrent cache cannot be cleared while torrents are downloading"
+        }
         _cacheState.value = _cacheState.value.copy(isClearing = true)
         try {
             val activeEngine = ensureEngine()
@@ -219,6 +228,50 @@ actual object P2pStreamingEngine {
             )
         } finally {
             _cacheState.value = _cacheState.value.copy(isClearing = false)
+        }
+    }
+
+    actual suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream {
+        val torrentHash = canonicalP2pInfoHash(request.infoHash)
+        while (true) {
+            _state.first { currentTorrentId != torrentHash }
+            val opened = lifecycleMutex.withLock {
+                if (currentTorrentId == torrentHash) return@withLock null
+                val activeEngine = ensureEngine()
+                val torrentId = if (torrentHash in knownTorrentIds) {
+                    torrentHash
+                } else {
+                    withP2pMetadataTimeout {
+                        addMagnet(
+                            activeEngine,
+                            buildP2pMagnetUri(request.infoHash, (DefaultTrackers + request.trackers).distinct()),
+                        )
+                    }.also(knownTorrentIds::add)
+                }
+                val stream = prepareStream(
+                    activeEngine,
+                    torrentId,
+                    request.fileIdx,
+                    request.filename,
+                    NUVIO_ENGINE_STREAM_FLAG_VERIFIED_ONLY,
+                )
+                downloadStreamIds += stream.id
+                P2pDownloadStream(id = stream.id, url = stream.url)
+            }
+            if (opened != null) return opened
+        }
+    }
+
+    actual suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats? = lifecycleMutex.withLock {
+        val activeEngine = engine?.takeIf { streamId in downloadStreamIds } ?: return@withLock null
+        runCatching { readDownloadStreamStats(activeEngine, streamId) }.getOrNull()
+    }
+
+    actual suspend fun closeDownloadStream(streamId: String): Unit = withContext(NonCancellable) {
+        lifecycleMutex.withLock {
+            if (!downloadStreamIds.remove(streamId)) return@withLock
+            runCatching { stopNativeStream(engine, streamId) }
+            if (downloadStreamIds.isEmpty() && currentStream == null) closeEngine()
         }
     }
 
@@ -243,7 +296,7 @@ actual object P2pStreamingEngine {
         currentTorrentId = null
         _state.value = P2pStreamingState.Idle
         stream?.let { runCatching { stopNativeStream(engine, it.id) } }
-        if (shutdownEngine) closeEngine()
+        if (shutdownEngine && downloadStreamIds.isEmpty()) closeEngine()
     }
 
     private fun startStartupStatsPolling(
@@ -322,9 +375,9 @@ actual object P2pStreamingEngine {
         val configuration = EngineConfigurationKey(
             uploadEnabled = settings.enableUpload,
             torrentProfile = settings.torrentProfile,
-            diskCacheCapacityBytes = settings.cacheSize.bytes,
+            cacheSize = settings.cacheSize,
         )
-        engine?.takeIf { engineConfigurationKey == configuration }?.let { return it }
+        engine?.takeIf { engineConfigurationKey == configuration || downloadStreamIds.isNotEmpty() }?.let { return it }
         closeEngine()
 
         val stateDirectory = "${NSHomeDirectory()}/Library/Application Support/NuvioEngine/state"
@@ -338,7 +391,16 @@ actual object P2pStreamingEngine {
             config.data_directory = stateDirectory.cstr.getPointer(this)
             config.cache_directory = cacheDirectory.cstr.getPointer(this)
             config.memory_cache_capacity_bytes = MemoryCacheCapacityBytes.toULong()
-            config.disk_cache_capacity_bytes = configuration.diskCacheCapacityBytes.toULong()
+            config.disk_cache_capacity_bytes = configuration.cacheSize.bytes.toULong()
+            config.storage_mode = if (configuration.cacheSize == P2pCacheSize.MEMORY_ONLY) {
+                NUVIO_ENGINE_STORAGE_MEMORY
+            } else {
+                NUVIO_ENGINE_STORAGE_DISK
+            }
+            config.memory_storage_capacity_bytes = p2pMemoryStorageCapacityBytes(
+                totalMemoryBytes = NSProcessInfo.processInfo.physicalMemory.toLong(),
+                lowRamDevice = false,
+            ).toULong()
             config.upload_mode = if (configuration.uploadEnabled) {
                 NUVIO_ENGINE_UPLOAD_UNLIMITED
             } else {
@@ -407,6 +469,7 @@ actual object P2pStreamingEngine {
         torrentId: String,
         fileIndex: Int?,
         filename: String?,
+        flags: UInt = 0u,
     ): NativeStream {
         val requestId = memScoped {
             val request = alloc<nuvio_engine_stream_request>()
@@ -417,6 +480,7 @@ actual object P2pStreamingEngine {
             request.torrent_id = torrentId.cstr.getPointer(this)
             request.file_index = fileIndex?.toUInt() ?: UInt.MAX_VALUE
             request.filename_hint = filename?.cstr?.getPointer(this)
+            request.flags = flags
             val output = alloc<ULongVar>()
             checkStatus(nuvio_engine_prepare_stream(activeEngine, request.ptr, output.ptr))
             output.value
@@ -520,6 +584,23 @@ actual object P2pStreamingEngine {
             contiguousReady = stats.contiguous_ready_bytes.toLong(),
             verified = stats.verified_file_bytes.toLong(),
             delivered = stats.delivered_bytes.toLong(),
+        )
+    }
+
+    private fun readDownloadStreamStats(
+        activeEngine: CPointer<nuvio_engine>,
+        streamId: String,
+    ): P2pDownloadStreamStats = memScoped {
+        val stats = alloc<nuvio_engine_stream_stats>()
+        nuvio_engine_stream_stats_init_sized(
+            stats.ptr,
+            sizeOf<nuvio_engine_stream_stats>().toUInt(),
+        )
+        checkStatus(nuvio_engine_get_stream_stats(activeEngine, streamId, stats.ptr))
+        P2pDownloadStreamStats(
+            connectedPeers = stats.connected_peers.toInt(),
+            connectedSeeds = stats.connected_seeds.toInt(),
+            downloadRateBytesPerSecond = stats.download_rate_bytes_per_second.toLong(),
         )
     }
 

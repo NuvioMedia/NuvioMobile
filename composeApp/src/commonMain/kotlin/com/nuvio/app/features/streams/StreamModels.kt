@@ -2,6 +2,8 @@ package com.nuvio.app.features.streams
 
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.servers.ServerPlaybackTarget
+import com.nuvio.app.features.usenet.BUILT_IN_USENET_GROUP_ID
+import com.nuvio.app.features.usenet.UsenetRepository
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -33,8 +35,24 @@ data class StreamItem(
     val externalSubtitles: List<StreamSubtitle> = emptyList(),
     val badges: List<StreamBadge> = emptyList(),
     val serverTarget: ServerPlaybackTarget? = null,
+    /** A built-in Usenet result's label: the name its settings give, or its indexer's. Results are filtered by it. */
+    val usenetLabel: String? = null,
     /** True when [url] was produced by Nuvio's own debrid resolver, not returned by the add-on. */
     val debridResolved: Boolean = false,
+    /** An NZB to play through the Usenet engine, from an addon or the built-in indexer search. */
+    val nzbUrl: String? = null,
+    /** The NNTP servers the engine reads [nzbUrl]'s articles from. */
+    val nzbServers: List<String> = emptyList(),
+    /** Selects the file of a multi-file NZB whose name contains this. */
+    val fileMustInclude: String? = null,
+    /** When a built-in Usenet release was posted, in epoch milliseconds, if its indexer said. */
+    val publishedAt: Long? = null,
+    /**
+     * The season and episode a built-in Usenet release was searched by, when the episode's own
+     * numbering differs (an anime catalog's); its file in a pack is chosen by these.
+     */
+    val usenetSeason: Int? = null,
+    val usenetEpisode: Int? = null,
 ) {
     val streamLabel: String
         get() = name?.takeIf { it.isNotBlank() } ?: "Stream"
@@ -58,8 +76,16 @@ data class StreamItem(
             ?.trim()
             ?.takeIf { it.isNotEmpty() && !it.isMagnetLink() && !it.isTorrentSchemeUrl() }
 
+    /** An NZB the Usenet engine opens before playback; its [url] is the engine's once prepared. */
+    val isUsenet: Boolean
+        get() = !nzbUrl.isNullOrBlank() && url.isNullOrBlank()
+
+    val needsUsenetPreparation: Boolean
+        get() = isUsenet
+
     val shouldOpenExternally: Boolean
-        get() = url.isNullOrBlank() &&
+        get() = !isUsenet &&
+            url.isNullOrBlank() &&
             infoHash.isNullOrBlank() &&
             clientResolve == null &&
             externalOpenUrl != null
@@ -95,7 +121,7 @@ data class StreamItem(
         get() = addonId.startsWith("addon:")
 
     val isTorrentStream: Boolean
-        get() = !isDirectDebridStream && (
+        get() = !isUsenet && !isDirectDebridStream && (
             !infoHash.isNullOrBlank() ||
             url.isMagnetLink() ||
             externalUrl.isMagnetLink() ||
@@ -132,7 +158,7 @@ data class StreamItem(
 
     val hasPlayableSource: Boolean
         get() = url != null || infoHash != null || externalUrl != null || clientResolve != null || ytId != null ||
-            serverTarget != null
+            serverTarget != null || isUsenet
 
     val needsServerPreparation: Boolean
         get() = serverTarget != null && playableDirectUrl == null
@@ -199,6 +225,7 @@ private fun String?.extractBtihInfoHash(): String? {
 
 fun StreamItem.isSelectableForPlayback(debridEnabled: Boolean): Boolean =
     playableDirectUrl != null ||
+        (isUsenet && UsenetRepository.isSupported) ||
         serverTarget != null ||
         shouldOpenExternally ||
         youTubeIdToResolve != null ||
@@ -212,6 +239,8 @@ data class StreamBehaviorHints(
     val videoSize: Long? = null,
     val filename: String? = null,
     val proxyHeaders: StreamProxyHeaders? = null,
+    // ClearKey DRM pairs as `kid:key,kid:key` (hex), see [toStreamClearKeys].
+    val clearKeys: String? = null,
 )
 
 data class StreamProxyHeaders(
@@ -305,7 +334,26 @@ data class AddonStreamGroup(
     val streams: List<StreamItem>,
     val isLoading: Boolean = false,
     val error: String? = null,
+    /** The name shown for the group when it differs from [addonName], as built-in Usenet's own name. */
+    val displayName: String? = null,
 )
+
+/**
+ * The groups the source chips offer: built-in Usenet's results split by their labels, one chip per
+ * indexer unless the settings give Usenet one name. The list of all results keeps its group whole,
+ * in the search's order.
+ */
+fun List<AddonStreamGroup>.chipGroups(): List<AddonStreamGroup> = flatMap { group ->
+    if (group.addonId != BUILT_IN_USENET_GROUP_ID) return@flatMap listOf(group)
+    val labelled = group.streams.groupBy { it.usenetLabel }
+    if (group.streams.isEmpty() || null in labelled.keys) {
+        return@flatMap listOf(group.copy(addonName = group.displayName ?: group.addonName))
+    }
+    labelled.map { (label, streams) ->
+        AddonStreamGroup(addonName = label.orEmpty(), addonId = "$BUILT_IN_USENET_GROUP_ID:$label", streams = streams,
+            isLoading = group.isLoading)
+    }
+}
 
 enum class StreamsEmptyStateReason {
     NoAddonsInstalled,
@@ -330,7 +378,7 @@ data class StreamsUiState(
 ) {
     val filteredGroups: List<AddonStreamGroup>
         get() = if (selectedFilter == null) groups
-                else groups.filter { it.addonId == selectedFilter }
+                else groups.chipGroups().filter { it.addonId == selectedFilter }
 
     val allStreams: List<StreamItem>
         get() = filteredGroups.flatMap { it.streams }

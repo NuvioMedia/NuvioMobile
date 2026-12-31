@@ -1,8 +1,10 @@
 package com.nuvio.app.features.tracking
 
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.watching.sync.WatchedSyncAdapter
+import com.nuvio.app.features.watchprogress.WatchProgressCompletionPercentThreshold
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.shouldUseAsCompletedSeedForContinueWatching
 import kotlinx.coroutines.flow.Flow
@@ -31,12 +33,14 @@ fun TrackingLibraryTab.supportsContentType(contentType: String): Boolean =
         supported.equals(contentType, ignoreCase = true)
     }
 
-fun TrackingLibraryTab.membershipTitle(): String =
-    providerId?.let { "${it.displayName} · $title" } ?: title
-
 internal fun trackingMembershipDestinations(
     tabs: List<TrackingLibraryTab>,
 ): List<TrackingLibraryTab> = tabs.filter(TrackingLibraryTab::isMembershipDestination)
+
+internal fun trackingMembershipSources(
+    tabs: List<TrackingLibraryTab>,
+): List<Pair<TrackingProviderId?, List<TrackingLibraryTab>>> =
+    trackingMembershipDestinations(tabs).groupBy(TrackingLibraryTab::providerId).toList()
 
 fun toggleTrackingLibraryMembership(
     tabs: List<TrackingLibraryTab>,
@@ -97,6 +101,7 @@ interface TrackingLibraryProvider {
     suspend fun refresh(intent: TrackingRefreshIntent)
     fun snapshot(): TrackingLibrarySnapshot
     fun contains(contentId: String, contentType: String? = null): Boolean
+    fun membershipLookup(): LibraryMembershipLookup = LibraryMembershipLookup(::contains)
     fun find(contentId: String): LibraryItem?
     suspend fun membership(item: LibraryItem): Map<String, Boolean>
     fun toggledDefaultMembership(currentMembership: Map<String, Boolean>): Map<String, Boolean>
@@ -163,4 +168,29 @@ interface TrackingProgressProvider {
     fun normalizeParentContentId(parentContentId: String, videoId: String?): String = parentContentId
     suspend fun refreshEpisodeProgress(contentId: String, forceRefresh: Boolean) = Unit
     fun isHiddenFromProgress(contentId: String): Boolean = false
+
+    /**
+     * The progress, in percent, from which this source counts a stop as a watch, for a playback whose
+     * content ends at [contentEndPercent]. Null when the source has no bar of its own.
+     *
+     * While the provider is the progress source, what it reports is what the app shows as watched,
+     * so the local completion follows its bar instead of deciding against it.
+     */
+    fun completionThresholdPercent(contentEndPercent: Double?): Double? = null
+}
+
+/**
+ * The completion fraction a local progress row carries when the progress source counts a watch only
+ * from a higher point than the app's own bar.
+ *
+ * It only ever raises the bar: below it the row and the source already agree, and a source that
+ * counts a watch earlier shows it as watched from its own data anyway.
+ */
+internal fun localCompletionThresholdFor(sourceThresholdPercent: Double?): Double? {
+    val fraction = sourceThresholdPercent
+        ?.takeIf { percent -> percent.isFinite() }
+        ?.let { percent -> percent / 100.0 }
+        ?: return null
+    if (fraction <= WatchProgressCompletionPercentThreshold / 100.0) return null
+    return fraction.coerceAtMost(1.0)
 }

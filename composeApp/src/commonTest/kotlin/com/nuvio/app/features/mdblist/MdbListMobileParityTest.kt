@@ -14,7 +14,7 @@ import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.tracking.effectiveLibrarySourceMode
 import com.nuvio.app.features.tracking.effectiveWatchProgressSource
-import com.nuvio.app.features.tracking.membershipTitle
+import com.nuvio.app.features.tracking.trackingMembershipSources
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -34,10 +34,15 @@ class MdbListMobileParityTest {
         assertEquals(LibrarySourceMode.MDBLIST, effectiveLibrarySourceMode(LibrarySourceMode.MDBLIST) { it == TrackingProviderId.MDBLIST })
         assertEquals(WatchProgressSource.NUVIO_SYNC, effectiveWatchProgressSource(WatchProgressSource.MDBLIST) { false })
         assertEquals(WatchProgressSource.MDBLIST, effectiveWatchProgressSource(WatchProgressSource.MDBLIST) { it == TrackingProviderId.MDBLIST })
-        val names = listOf(TrackingProviderId.TRAKT, TrackingProviderId.MDBLIST).map {
-            TrackingLibraryTab(it.storageId, "Watchlist", it, TrackingLibraryTabKind.WATCHLIST).membershipTitle()
-        }
-        assertEquals(listOf("Trakt · Watchlist", "MDBList · Watchlist"), names)
+        val sources = trackingMembershipSources(
+            listOf(TrackingProviderId.TRAKT, TrackingProviderId.MDBLIST).map {
+                TrackingLibraryTab(it.storageId, "Watchlist", it, TrackingLibraryTabKind.WATCHLIST)
+            },
+        )
+        assertEquals(
+            listOf(TrackingProviderId.TRAKT to listOf("trakt"), TrackingProviderId.MDBLIST to listOf("mdblist")),
+            sources.map { (providerId, tabs) -> providerId to tabs.map(TrackingLibraryTab::key) },
+        )
     }
 
     @Test

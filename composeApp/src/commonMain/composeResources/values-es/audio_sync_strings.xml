@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_sync_setting_title">Sincronizar los subtítulos con el audio</string>
+    <string name="audio_sync_setting_description">Ajusta los subtítulos a los diálogos cuando la sincronización automática no encuentra una coincidencia fiable.</string>
+    <string name="audio_sync_model_title">Modelo de voz en inglés (%1$d MB)</string>
+    <string name="audio_sync_model_description">Opcional. Reconoce la voz en inglés y la compara con los subtítulos externos en inglés para lograr una sincronización más rápida y precisa. Usa más CPU y memoria.</string>
+    <string name="audio_sync_model_downloading">Descargando… %1$d%</string>
+    <string name="audio_sync_model_ready">Descargado. Si la reproducción va mal, elimínalo para sincronizar solo con la detección de voz.</string>
+    <string name="audio_sync_model_failed">Falló la descarga. Selecciona para reintentar. La detección de voz sigue funcionando.</string>
+    <string name="audio_sync_model_download">Descargar</string>
+    <string name="audio_sync_model_delete">Eliminar</string>
+    <string name="audio_sync_sampling_title">Muestreo de audio</string>
+    <string name="audio_sync_sampling_description">Escucha los diálogos por adelantado para encontrar antes la sincronización.</string>
+    <string name="audio_sync_sampling_off">Desactivado</string>
+    <string name="audio_sync_sampling_low">Bajo</string>
+    <string name="audio_sync_sampling_high">Alto</string>
+    <string name="audio_sync_sampling_off_description">Escucha solo lo que se está reproduciendo, así que la sincronización tarda más. No funciona con el reproductor mpv.</string>
+    <string name="audio_sync_sampling_low_description">Escucha por adelantado algunas escenas con diálogo con una conexión adicional, hasta 75 MB por título. También se usa en lugar de Alto en redes de uso medido.</string>
+    <string name="audio_sync_sampling_high_description">La sincronización más rápida. Escucha por adelantado más escenas con varias conexiones, normalmente hasta 150 MB por título, y usa más CPU. Algunos servidores limitan cuántas conexiones permiten.</string>
+    <string name="licenses_attributions_audio_sync_title">Sincronización de subtítulos con el audio</string>
+    <string name="licenses_attributions_audio_sync_body">La detección de voz usa los pesos de Silero VAD v5 (MIT, Silero Team). El reconocimiento de voz opcional usa sherpa-onnx (Apache-2.0, k2-fsa) y su modelo de inglés Zipformer GigaSpeech (Apache-2.0).</string>
+    <string name="licenses_attributions_audio_sync_license">Los avisos completos se incluyen con la aplicación en licenses/audio_sync_NOTICE.md.</string>
+</resources>

@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,7 @@ fun SubtitleStylePanel(
     onAutoSyncCapture: () -> Unit,
     onAutoSyncCueSelected: (SubtitleSyncCue) -> Unit,
     onAutoSyncReload: () -> Unit,
+    supportsAssStyleCustomization: Boolean = false,
 ) {
     val sectionGap = if (isCompact) 12.dp else 16.dp
 
@@ -107,6 +109,7 @@ fun SubtitleStylePanel(
         SubtitleAppearanceControls(
             style = style,
             spacing = sectionGap,
+            supportsAssStyleCustomization = supportsAssStyleCustomization,
             onStyleChanged = onStyleChanged,
         )
 
@@ -322,7 +325,7 @@ private fun SubtitleAutoSyncSection(
                     text = cue.text,
                     modifier = Modifier.weight(1f),
                     color = Color.White,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.ContentOrLtr),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

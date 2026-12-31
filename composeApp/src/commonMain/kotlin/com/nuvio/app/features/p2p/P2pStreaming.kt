@@ -4,6 +4,7 @@ import com.nuvio.app.core.build.AppFeaturePolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class P2pSettingsUiState(
     val p2pEnabled: Boolean = false,
@@ -20,11 +21,23 @@ enum class P2pTorrentProfile {
 }
 
 enum class P2pCacheSize(val bytes: Long) {
+    MEMORY_ONLY(0L),
     NONE(0L),
     GB_2(2L * 1024L * 1024L * 1024L),
     GB_5(5L * 1024L * 1024L * 1024L),
     GB_10(10L * 1024L * 1024L * 1024L),
 }
+
+private const val MiB = 1024L * 1024L
+internal const val MinP2pMemoryStorageBytes = 128L * MiB
+internal const val MaxP2pMemoryStorageBytes = 512L * MiB
+
+internal fun p2pMemoryStorageCapacityBytes(totalMemoryBytes: Long, lowRamDevice: Boolean): Long =
+    if (lowRamDevice) {
+        MinP2pMemoryStorageBytes
+    } else {
+        (totalMemoryBytes / 8).coerceIn(MinP2pMemoryStorageBytes, MaxP2pMemoryStorageBytes)
+    }
 
 data class P2pCacheUiState(
     val usedBytes: Long = 0L,
@@ -226,6 +239,23 @@ sealed class P2pStreamingState {
 
 class P2pStreamingException(message: String) : Exception(message)
 
+internal const val P2pMetadataTimeoutMs = 60_000L
+
+internal suspend fun <T : Any> withP2pMetadataTimeout(block: suspend () -> T): T =
+    withTimeoutOrNull(P2pMetadataTimeoutMs) { block() }
+        ?: throw P2pStreamingException("Torrent metadata did not arrive in time")
+
+data class P2pDownloadStream(
+    val id: String,
+    val url: String,
+)
+
+data class P2pDownloadStreamStats(
+    val connectedPeers: Int,
+    val connectedSeeds: Int,
+    val downloadRateBytesPerSecond: Long,
+)
+
 expect object P2pStreamingEngine {
     val state: StateFlow<P2pStreamingState>
     val cacheState: StateFlow<P2pCacheUiState>
@@ -233,6 +263,9 @@ expect object P2pStreamingEngine {
     suspend fun clearCache(): P2pCacheClearResult
     fun stopStream()
     fun shutdown()
+    suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream
+    suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats?
+    suspend fun closeDownloadStream(streamId: String)
 }
 
 internal fun formatP2pSpeed(bytesPerSec: Long): String {

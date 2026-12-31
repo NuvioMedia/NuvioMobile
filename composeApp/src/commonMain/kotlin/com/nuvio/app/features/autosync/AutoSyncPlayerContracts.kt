@@ -4,14 +4,18 @@ internal data class AutoSyncSubtitleCandidate(
     val url: String,
     val language: String,
     val name: String? = null,
+    val headers: Map<String, String> = emptyMap(),
 )
 
+enum class AutoSyncOverride { DISABLED, AUDIO }
+
 /**
- * Optional Android AutoSync capability layered beside PlayerEngineController.
+ * Optional AutoSync capability layered beside PlayerEngineController.
  * Other platforms do not need to implement it.
  */
 internal interface AutoSyncPlayerController {
     fun cancelForManualSubtitleDelay()
+    fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String? = null) {}
     fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>)
     fun setSubtitleUriWithAutoSync(url: String)
     fun setSubtitleUriWithSelectedAutoSync(url: String)
@@ -21,4 +25,6 @@ internal interface AutoSyncPlayerController {
     fun setAutoSyncAppliedListener(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
     )
+    fun setAutoSyncOverrides(overrides: Map<String, AutoSyncOverride>) {}
+    fun canSyncToAudio(url: String): Boolean = false
 }

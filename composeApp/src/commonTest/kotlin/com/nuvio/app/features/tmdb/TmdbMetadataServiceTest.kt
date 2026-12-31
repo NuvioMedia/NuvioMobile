@@ -3,6 +3,7 @@ package com.nuvio.app.features.tmdb
 import com.nuvio.app.features.details.MetaCompany
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaPerson
+import com.nuvio.app.features.details.MetaTrailer
 import com.nuvio.app.features.details.MetaVideo
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -200,6 +201,55 @@ class TmdbMetadataServiceTest {
     }
 
     @Test
+    fun `applyEnrichment merges addon trailers with TMDB trailers`() {
+        val addonYouTube = MetaTrailer(id = "yt", key = "aaaaaaaaaaa", name = "Addon", site = "YouTube")
+        val addonDirect = MetaTrailer(
+            id = "https://cdn.example/trailer.mp4",
+            key = "https://cdn.example/trailer.mp4",
+            name = "Direct",
+            site = "Direct",
+            url = "https://cdn.example/trailer.mp4",
+        )
+        val tmdbTrailer = MetaTrailer(id = "tmdb", key = "bbbbbbbbbbb", name = "TMDB", site = "YouTube", fromTmdb = true)
+        val tmdbDuplicate = MetaTrailer(id = "tmdb-dup", key = "aaaaaaaaaaa", name = "TMDB copy", site = "YouTube", fromTmdb = true)
+        val base = MetaDetails(
+            id = "tt1234567",
+            type = "movie",
+            name = "Movie",
+            trailers = listOf(addonYouTube, addonDirect),
+        )
+
+        val result = TmdbMetadataService.applyEnrichment(
+            meta = base,
+            enrichment = TmdbEnrichment(
+                localizedTitle = null,
+                description = null,
+                genres = emptyList(),
+                backdrop = null,
+                logo = null,
+                poster = null,
+                people = emptyList(),
+                director = emptyList(),
+                writer = emptyList(),
+                releaseInfo = null,
+                rating = null,
+                runtimeMinutes = null,
+                ageRating = null,
+                status = null,
+                countries = emptyList(),
+                language = null,
+                productionCompanies = emptyList(),
+                networks = emptyList(),
+                trailers = listOf(tmdbTrailer, tmdbDuplicate),
+            ),
+            episodeMap = emptyMap(),
+            settings = TmdbSettings(enabled = true),
+        )
+
+        assertEquals(listOf("tmdb", "tmdb-dup", "https://cdn.example/trailer.mp4"), result.trailers.map { it.id })
+    }
+
+    @Test
     fun `applyEnrichment preserves disabled groups`() {
         val base = MetaDetails(
             id = "tt7654321",
@@ -265,6 +315,18 @@ class TmdbMetadataServiceTest {
         assertTrue(containsCjkOrHangul("김수현"))
         assertFalse(containsCjkOrHangul("Atsuko Tanaka"))
         assertFalse(containsCjkOrHangul("Scarlett Johansson"))
+    }
+
+    @Test
+    fun `isTalkShowGuestAppearance skips talk show guests but keeps hosts and other series`() {
+        assertTrue(isTalkShowGuestAppearance(listOf(10767, 35), "Self - Guest"))
+        assertTrue(isTalkShowGuestAppearance(listOf(10767), "Self"))
+        assertTrue(isTalkShowGuestAppearance(listOf(10767), null))
+        assertFalse(isTalkShowGuestAppearance(listOf(10767), "Self - Host"))
+        assertFalse(isTalkShowGuestAppearance(listOf(10767), "Co-Host"))
+        assertFalse(isTalkShowGuestAppearance(listOf(18, 80), "Self"))
+        assertFalse(isTalkShowGuestAppearance(emptyList(), "Detective Ghost"))
+        assertTrue(isTalkShowGuestAppearance(listOf(10767), "Ghost"))
     }
 
     @Test

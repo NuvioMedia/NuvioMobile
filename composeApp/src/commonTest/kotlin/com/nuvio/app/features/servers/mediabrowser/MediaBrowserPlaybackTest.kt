@@ -12,6 +12,7 @@ import com.nuvio.app.features.servers.ServerPlaybackTarget
 import com.nuvio.app.features.servers.ServerPlayerCapabilities
 import com.nuvio.app.features.servers.ServerSession
 import com.nuvio.app.features.servers.readableTranscodeReason
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -204,5 +205,19 @@ class MediaBrowserPlaybackTest {
             deviceId = "d1",
         )
         assertEquals(listOf("spa"), playback.subtitles.map { it.language })
+    }
+
+    @Test
+    fun jellyfinDownloadsTheChosenVersionWithTheTokenInAHeader() = runTest {
+        val download = jellyfin.download(session, request.target)
+        assertEquals("https://media.example.com/jellyfin/Items/ms1/Download", download.url)
+        assertTrue(download.headers.getValue("Authorization").contains("Token=\"secret\""))
+    }
+
+    @Test
+    fun embyDownloadsTheItem() = runTest {
+        val download = emby.download(session, request.target)
+        assertEquals("https://media.example.com/jellyfin/emby/Items/item1/Download", download.url)
+        assertTrue(download.headers.getValue("X-Emby-Authorization").contains("Token=\"secret\""))
     }
 }

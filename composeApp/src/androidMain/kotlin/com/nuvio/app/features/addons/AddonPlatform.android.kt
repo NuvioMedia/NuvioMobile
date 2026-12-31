@@ -2,7 +2,9 @@ package com.nuvio.app.features.addons
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nuvio.app.core.build.appUserAgent
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
+import com.nuvio.app.core.network.API_RESPONSE_MAX_BYTES
 import com.nuvio.app.core.network.IPv4FirstDns
 import com.nuvio.app.core.network.NetworkErrorInterceptor
 import kotlinx.coroutines.CancellationException
@@ -32,6 +34,7 @@ actual object AddonStorage {
     private const val preferencesName = "nuvio_addons"
     private const val addonUrlsKey = "installed_manifest_urls"
     private const val addonEnabledStatesKey = "installed_manifest_enabled_states"
+    private const val pendingEditsKey = "pending_addon_edits"
 
     private var preferences: SharedPreferences? = null
 
@@ -72,6 +75,13 @@ actual object AddonStorage {
             ?.putString("${addonEnabledStatesKey}_$profileId", payload)
             ?.apply()
     }
+
+    actual fun loadPendingEdits(profileId: Int): String? =
+        preferences?.getString("${pendingEditsKey}_$profileId", null)
+
+    actual fun savePendingEdits(profileId: Int, payload: String?) {
+        preferences?.edit()?.putString("${pendingEditsKey}_$profileId", payload)?.apply()
+    }
 }
 
 private fun parseEnabledStateLine(line: String): Pair<String, Boolean>? {
@@ -109,6 +119,18 @@ private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
         .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            if (request.header("User-Agent") == null) {
+                chain.proceed(
+                    request.newBuilder()
+                        .header("User-Agent", appUserAgent)
+                        .build(),
+                )
+            } else {
+                chain.proceed(request)
+            }
+        }
         .addInterceptor(NetworkErrorInterceptor())
         .addInterceptor(SentryNetworkBreadcrumbInterceptor())
         .proxy(Proxy.NO_PROXY)
@@ -176,16 +198,8 @@ private fun readResponseBodyLimited(body: ResponseBody?, maxBytes: Int): String 
     return if (readResult.truncated) "$decoded\n...[truncated]" else decoded
 }
 
-private fun readResponseBody(body: ResponseBody?): String {
-    if (body == null) return ""
-    val bytes = body.bytes()
-    return runCatching {
-        val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-        String(bytes, charset)
-    }.getOrElse {
-        String(bytes, Charsets.UTF_8)
-    }
-}
+private fun readResponseBody(body: ResponseBody?): String =
+    readResponseBodyLimited(body, API_RESPONSE_MAX_BYTES)
 
 private suspend fun executeTextRequest(
     method: String,

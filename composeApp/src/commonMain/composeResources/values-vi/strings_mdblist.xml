@@ -2,6 +2,8 @@
     <string name="settings_mdb_ratings_credentials_required">Kết nối MDBList trong Theo dõi hoặc nhập mã khóa API để lấy điểm đánh giá.</string>
     <string name="settings_mdb_ratings_key_override_description">Một mã khóa API đang ghi đè tài khoản đã kết nối của bạn để lấy điểm đánh giá. Xóa mã này và lưu để dùng lại tài khoản đã kết nối.</string>
     <string name="settings_mdb_ratings_connected_account">Đang dùng tài khoản đã kết nối</string>
+    <string name="settings_mdb_rating_order_description">3 điểm đánh giá đầu tiên được bật và có sẵn sẽ hiển thị ở khu vực nổi bật trang chủ. Kéo thả để thay đổi thứ tự.</string>
+    <string name="settings_mdb_rating_reorder">Sắp xếp lại nhà cung cấp điểm đánh giá</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">Danh sách theo dõi và các danh sách phim và chương trình tĩnh của bạn.</string>
     <string name="settings_mdblist_progress_description">Lịch sử xem, tiến trình phát tiếp và danh sách tiếp theo từ MDBList.</string>

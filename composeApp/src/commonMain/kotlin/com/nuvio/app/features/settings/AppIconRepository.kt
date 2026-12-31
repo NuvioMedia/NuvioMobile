@@ -1,8 +1,18 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.sync.AppForegroundMonitor
+import com.nuvio.app.core.sync.AppVisibility
+import com.nuvio.app.features.membership.MemberAccess
+import com.nuvio.app.features.membership.MemberAccessRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 internal data class AppIconSettingsState(
     val selected: AppIconOption = AppIconOption.ORIGINAL,
@@ -11,6 +21,7 @@ internal data class AppIconSettingsState(
 )
 
 internal object AppIconRepository {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val _state = MutableStateFlow(AppIconSettingsState())
     val state: StateFlow<AppIconSettingsState> = _state.asStateFlow()
 
@@ -26,6 +37,7 @@ internal object AppIconRepository {
             AppIconPlatform.saveSelectedIconKey(selected.key)
         }
         _state.value = AppIconSettingsState(selected = selected)
+        scope.launch { revertWhenEntitlementLost() }
     }
 
     suspend fun select(icon: AppIconOption) {
@@ -54,4 +66,19 @@ internal object AppIconRepository {
         if (!current.changeFailed) return
         _state.value = current.copy(changeFailed = false)
     }
+
+    private suspend fun revertWhenEntitlementLost() {
+        MemberAccessRepository.verifiedAccess.filterNotNull().collect { access ->
+            if (isEntitled(access)) return@collect
+            if (AppIconPlatform.requiresCloseConfirmation) {
+                AppForegroundMonitor.events().first { it == AppVisibility.Background }
+            }
+            if (!isEntitled(MemberAccessRepository.verifiedAccess.value ?: access)) {
+                select(AppIconOption.ORIGINAL)
+            }
+        }
+    }
+
+    private fun isEntitled(access: MemberAccess): Boolean =
+        _state.value.selected.entitlement?.let(access.entitlements::includes) ?: true
 }

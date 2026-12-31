@@ -35,6 +35,8 @@ internal expect object DebridSettingsStorage {
     fun saveStreamNameTemplate(template: String)
     fun loadStreamDescriptionTemplate(): String?
     fun saveStreamDescriptionTemplate(template: String)
+    fun loadFormatServerResults(): Boolean?
+    fun saveFormatServerResults(enabled: Boolean)
     fun loadPendingDeviceAuthorization(providerId: String): String?
     fun savePendingDeviceAuthorization(providerId: String, payload: String)
     fun clearPendingDeviceAuthorization(providerId: String)

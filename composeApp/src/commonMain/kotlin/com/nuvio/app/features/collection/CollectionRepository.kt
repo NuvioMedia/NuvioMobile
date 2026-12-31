@@ -4,6 +4,9 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.enabledAddons
+import com.nuvio.app.features.addons.requiredExtraNames
+import com.nuvio.app.features.addons.requiredGenreDefault
+import com.nuvio.app.features.addons.requiresExtra
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -186,9 +189,13 @@ object CollectionRepository {
             addon to manifest
         }.flatMap { (addon, manifest) ->
             manifest.catalogs
-                .filter { catalog -> catalog.extra.none { it.isRequired && it.name != "genre" } }
+                .filter { catalog ->
+                    catalog.requiredExtraNames().all { it.equals("genre", ignoreCase = true) }
+                }
                 .map { catalog ->
-                    val genreExtra = catalog.extra.firstOrNull { it.name == "genre" }
+                    val genreExtra = catalog.extra
+                        .filter { it.name.trim().equals("genre", ignoreCase = true) }
+                        .let { matches -> matches.firstOrNull { it.options.isNotEmpty() } ?: matches.firstOrNull() }
                     AvailableCatalog(
                         addonId = manifest.id,
                         addonName = addon.displayTitle,
@@ -196,7 +203,8 @@ object CollectionRepository {
                         catalogId = catalog.id,
                         catalogName = catalog.name,
                         genreOptions = genreExtra?.options.orEmpty(),
-                        genreRequired = genreExtra?.isRequired == true,
+                        genreRequired = catalog.requiresExtra("genre"),
+                        defaultGenre = catalog.requiredGenreDefault(),
                     )
                 }
         }

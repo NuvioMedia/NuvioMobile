@@ -1,5 +1,6 @@
 package com.nuvio.app.features.mdblist
 
+import com.nuvio.app.features.simkl.simklHistoryPushItems
 import com.nuvio.app.features.tracking.TrackingHistoryItem
 import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -7,6 +8,7 @@ import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.tracking.TrackingWatchedProvider
 import com.nuvio.app.features.tracking.buildTrackingMediaReference
 import com.nuvio.app.features.watched.WatchedItem
+import com.nuvio.app.features.watched.watchedItemKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -56,13 +58,24 @@ class MdbListWatchedSyncAdapter(
 
     override suspend fun push(profileId: Int, items: Collection<WatchedItem>) {
         val scope = scope(profileId)
-        val result = history.add(scope, items.map { TrackingHistoryItem(it.reference().inMdbListNumbering(), it.markedAtEpochMs) })
+        val marks = simklHistoryPushItems(items)
+        if (marks.isEmpty()) return
+        val media = marks.map { it to it.reference().inMdbListNumbering() }
+        val pending = if (media.size == 1) media else {
+            sync.refresh(TrackingRefreshIntent.AUTOMATIC)
+            val watched = currentWatchedKeys()
+            media.filterNot { (item, _) -> watchedItemKey(item.type, item.id, item.season, item.episode) in watched }
+        }
+        if (pending.isEmpty()) return
+        val result = history.add(scope, pending.map { (item, reference) -> TrackingHistoryItem(reference, item.markedAtEpochMs) })
         check(result.isComplete) { "MDBList could not match ${result.notFoundCount} watched items" }
     }
 
     override suspend fun delete(profileId: Int, items: Collection<WatchedItem>) {
         val scope = scope(profileId)
-        val result = history.remove(scope, items.map { it.reference().inMdbListNumbering() })
+        val marks = simklHistoryPushItems(items)
+        if (marks.isEmpty()) return
+        val result = history.remove(scope, marks.map { it.reference().inMdbListNumbering() })
         check(result.isComplete) { "MDBList could not match ${result.notFoundCount} watched items" }
     }
 

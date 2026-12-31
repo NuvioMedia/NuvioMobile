@@ -3,17 +3,22 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.features.streams.CompiledStreamBadgeFilter
 import com.nuvio.app.features.streams.StreamBadge
 import com.nuvio.app.features.streams.StreamBadgeChipSize
 import com.nuvio.app.features.streams.StreamBadgeImage
 import com.nuvio.app.features.streams.StreamBadgeMatcher
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -41,11 +46,22 @@ internal fun PlayerScreenRuntime.rememberPlayerBadges(): List<StreamBadge> {
     // Refine decoder text with details the decoder can't report (Atmos in MKV, DTS-HD MA vs HRA,
     // HDR10+) before group exclusion runs, so those badges aren't lost.
     val playbackCandidate = refinePlaybackText(text, metaCandidates).takeIf { it.isNotBlank() }
-    return remember(playbackCandidate, metaCandidates, settings.rules, settings.playerBadgeSource) {
-        val rules = settings.rules.forPlayer(settings.playerBadgeSource)
-        val filters = StreamBadgeMatcher.compile(rules)
-        StreamBadgeMatcher.matchedPlayerBadges(playbackCandidate, metaCandidates, filters)
-            .filter { it.imageURL.isNotBlank() }
+    val rules = remember(settings.rules, settings.playerBadgeSource) {
+        settings.rules.forPlayer(settings.playerBadgeSource)
+    }
+    // A large badge pack takes long to compile and match, so neither runs on the main thread.
+    val filters by produceState<List<CompiledStreamBadgeFilter>?>(initialValue = null, rules) {
+        value = withContext(Dispatchers.Default) { StreamBadgeMatcher.compile(rules) }
+    }
+    // Another stream starts without the last one's badges; new decoder details keep them until matched.
+    return key(metaCandidates) {
+        produceState(initialValue = emptyList<StreamBadge>(), filters, playbackCandidate) {
+            val compiled = filters ?: return@produceState
+            value = withContext(Dispatchers.Default) {
+                StreamBadgeMatcher.matchedPlayerBadges(playbackCandidate, metaCandidates, compiled)
+                    .filter { it.imageURL.isNotBlank() }
+            }
+        }.value
     }
 }
 

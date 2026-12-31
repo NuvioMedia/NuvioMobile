@@ -195,16 +195,6 @@ internal actual object EpisodeReleaseNotificationPlatform {
         }
     }
 
-    actual suspend fun showTestNotification(request: EpisodeReleaseNotificationRequest) {
-        val context = appContext ?: return
-        ensureNotificationChannel()
-
-        val notification = buildNotification(context, request)
-
-        NotificationManagerCompat.from(context)
-            .notify(kotlin.math.abs(request.requestId.hashCode()), notification)
-    }
-
     internal suspend fun buildNotification(
         context: Context,
         request: EpisodeReleaseNotificationRequest,

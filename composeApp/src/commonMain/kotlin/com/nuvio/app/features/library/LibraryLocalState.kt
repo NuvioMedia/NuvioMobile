@@ -7,6 +7,8 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.Job
 
+internal const val LIBRARY_SNAPSHOT_VERSION = 1
+
 internal data class LibraryProfileToken(
     val profileId: Int,
     val generation: Long,
@@ -23,9 +25,13 @@ internal data class LibraryLocalSnapshot(
     val deltaInitialized: Boolean,
     val pendingUpsertKeys: List<LibrarySyncKey>,
     val pendingDeleteKeys: List<LibrarySyncKey>,
+    val snapshotVersion: Int = 0,
 ) {
     val hasPendingPush: Boolean
         get() = pendingUpsertKeys.isNotEmpty() || pendingDeleteKeys.isNotEmpty()
+
+    val needsSnapshot: Boolean
+        get() = !deltaInitialized || snapshotVersion < LIBRARY_SNAPSHOT_VERSION
 }
 
 internal data class LibraryStateTransition(
@@ -71,6 +77,7 @@ internal class LibraryLocalState {
     private var itemsById: MutableMap<String, LibraryItem> = mutableMapOf()
     private var deltaCursorEventId = 0L
     private var deltaInitialized = false
+    private var snapshotVersion = 0
     private var pendingUpsertKeysByKey: MutableMap<String, LibrarySyncKey> = mutableMapOf()
     private var pendingDeleteKeysByKey: MutableMap<String, LibrarySyncKey> = mutableMapOf()
     private var pushJob: Job? = null
@@ -138,6 +145,7 @@ internal class LibraryLocalState {
         itemsById = mutableMapOf()
         deltaCursorEventId = 0L
         deltaInitialized = false
+        snapshotVersion = 0
         pendingUpsertKeysByKey = mutableMapOf()
         pendingDeleteKeysByKey = mutableMapOf()
         LibraryStateTransition(
@@ -154,6 +162,7 @@ internal class LibraryLocalState {
         deltaInitialized: Boolean = false,
         pendingUpsertKeys: Collection<LibrarySyncKey> = emptyList(),
         pendingDeleteKeys: Collection<LibrarySyncKey> = emptyList(),
+        snapshotVersion: Int = 0,
     ): LibraryLocalSnapshot? = synchronized(lock) {
         if (activeProfileId != token.profileId || !isCurrentLocked(token)) {
             return@synchronized null
@@ -161,6 +170,7 @@ internal class LibraryLocalState {
         itemsById = items.associateByTo(mutableMapOf()) { libraryItemKey(it.id, it.type) }
         this.deltaCursorEventId = deltaCursorEventId.coerceAtLeast(0L)
         this.deltaInitialized = deltaInitialized
+        this.snapshotVersion = snapshotVersion
         pendingUpsertKeysByKey = pendingUpsertKeys
             .associateByTo(mutableMapOf()) { libraryItemKey(it.contentId, it.contentType) }
             .filterToExistingItems(itemsById)
@@ -187,6 +197,7 @@ internal class LibraryLocalState {
         itemsById = mutableMapOf()
         deltaCursorEventId = 0L
         deltaInitialized = false
+        snapshotVersion = 0
         pendingUpsertKeysByKey = mutableMapOf()
         pendingDeleteKeysByKey = mutableMapOf()
         LibraryStateTransition(
@@ -221,6 +232,7 @@ internal class LibraryLocalState {
         pendingDeleteKeysByKey = reconciliation.pendingDeleteKeysByKey
         deltaCursorEventId = cursorEventId.coerceAtLeast(0L)
         deltaInitialized = true
+        if (serverItems.all { item -> item.status != null }) snapshotVersion = LIBRARY_SNAPSHOT_VERSION
         hasLoaded = true
         isLoading = false
         revision += 1L
@@ -255,7 +267,7 @@ internal class LibraryLocalState {
 
     fun upsert(item: LibraryItem): LibraryLocalSnapshot = synchronized(lock) {
         val key = libraryItemKey(item.id, item.type)
-        itemsById[key] = item
+        itemsById[key] = item.withLocalStatus(itemsById[key])
         pendingUpsertKeysByKey[key] = item.toLibrarySyncKey()
         pendingDeleteKeysByKey.remove(key)
         revision += 1L
@@ -271,7 +283,7 @@ internal class LibraryLocalState {
             pendingDeleteKeysByKey[key] = removedItem.toLibrarySyncKey()
             false
         } else {
-            itemsById[key] = item
+            itemsById[key] = item.withLocalStatus(existing = null)
             pendingUpsertKeysByKey[key] = item.toLibrarySyncKey()
             pendingDeleteKeysByKey.remove(key)
             true
@@ -319,8 +331,42 @@ internal class LibraryLocalState {
         )
     }
 
+    fun setStatuses(
+        changes: Collection<LibraryStatusChange>,
+        token: LibraryProfileToken? = null,
+    ): LibraryLocalMutation = synchronized(lock) {
+        if (token != null && !isCurrentLocked(token)) {
+            return@synchronized LibraryLocalMutation(snapshot = snapshotLocked(), affectedCount = 0)
+        }
+        var affectedCount = 0
+        changes.forEach { change ->
+            val key = libraryItemKey(change.contentId, change.contentType)
+            val existing = itemsById[key] ?: return@forEach
+            if (existing.status == change.status || change.statusUpdatedAt <= existing.statusUpdatedAt) return@forEach
+            itemsById[key] = existing.copy(status = change.status, statusUpdatedAt = change.statusUpdatedAt)
+            pendingUpsertKeysByKey[key] = existing.toLibrarySyncKey()
+            affectedCount += 1
+        }
+        if (affectedCount > 0) {
+            revision += 1L
+            contentRevision += 1L
+        }
+        LibraryLocalMutation(
+            snapshot = snapshotLocked(),
+            affectedCount = affectedCount,
+        )
+    }
+
+    fun find(id: String, type: String): LibraryItem? = synchronized(lock) {
+        itemsById[libraryItemKey(id, type)]
+    }
+
     fun contains(id: String, type: String): Boolean = synchronized(lock) {
         itemsById.containsKey(libraryItemKey(id, type))
+    }
+
+    fun keys(): Set<String> = synchronized(lock) {
+        itemsById.keys.toSet()
     }
 
     fun containsId(id: String): Boolean = synchronized(lock) {
@@ -379,6 +425,7 @@ internal class LibraryLocalState {
             deltaInitialized = deltaInitialized,
             pendingUpsertKeys = pendingUpsertKeysByKey.values.toList(),
             pendingDeleteKeys = pendingDeleteKeysByKey.values.toList(),
+            snapshotVersion = snapshotVersion,
         )
 
     private fun isCurrentLocked(token: LibraryProfileToken): Boolean =
@@ -396,6 +443,13 @@ private fun MutableMap<String, LibrarySyncKey>.filterToExistingItems(
 ): MutableMap<String, LibrarySyncKey> =
     apply {
         keys.retainAll(itemsById.keys)
+    }
+
+private fun LibraryItem.withLocalStatus(existing: LibraryItem?): LibraryItem =
+    when {
+        status == null && existing != null -> copy(status = existing.status, statusUpdatedAt = existing.statusUpdatedAt)
+        status == null || statusUpdatedAt == 0L -> copy(status = effectiveStatus, statusUpdatedAt = savedAtEpochMs)
+        else -> this
     }
 
 internal fun libraryItemKey(id: String, type: String): String =

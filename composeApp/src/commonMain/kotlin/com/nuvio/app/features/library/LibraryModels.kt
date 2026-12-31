@@ -4,6 +4,7 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.tracking.TrackingAttributedItem
+import com.nuvio.app.features.tracking.TrackingListStatus
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -35,10 +36,22 @@ data class LibraryItem(
     override val trackingProviderItemId: String? = null,
     override val trackingSourceUrl: String? = null,
     val savedAtEpochMs: Long,
+    val status: TrackingListStatus? = null,
+    val statusUpdatedAt: Long = 0L,
 ) : TrackingAttributedItem {
     override val trackingContentId: String
         get() = id
+
+    val effectiveStatus: TrackingListStatus
+        get() = status ?: TrackingListStatus.PLAN_TO_WATCH
 }
+
+data class LibraryStatusChange(
+    val contentId: String,
+    val contentType: String,
+    val status: TrackingListStatus,
+    val statusUpdatedAt: Long,
+)
 
 data class LibrarySection(
     val type: String,

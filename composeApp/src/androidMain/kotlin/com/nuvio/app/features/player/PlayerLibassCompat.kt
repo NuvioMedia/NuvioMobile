@@ -7,6 +7,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -27,6 +28,7 @@ import java.util.WeakHashMap
 private val assHandlersByPlayer = Collections.synchronizedMap(WeakHashMap<ExoPlayer, AssHandler>())
 private val assMediaSourceFactoriesByPlayer =
     Collections.synchronizedMap(WeakHashMap<ExoPlayer, DefaultMediaSourceFactory>())
+private val assFontScaleByHandler = Collections.synchronizedMap(WeakHashMap<AssHandler, Float>())
 
 @OptIn(UnstableApi::class)
 internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
@@ -35,6 +37,7 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
     extractorsFactory: ExtractorsFactory = DefaultExtractorsFactory(),
     renderersFactory: RenderersFactory = DefaultRenderersFactory(context),
     audioDelayUsProvider: () -> Long = { 0L },
+    drmSessionManagerProvider: DrmSessionManagerProvider? = null,
 ): ExoPlayer {
     val assHandler = AssHandler()
     val assSubtitleParserFactory = CompatAssSubtitleParserFactory(assHandler)
@@ -48,6 +51,7 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
         assExtractorsFactory
     )
     mediaSourceFactory.setSubtitleParserFactory(assSubtitleParserFactory)
+    drmSessionManagerProvider?.let(mediaSourceFactory::setDrmSessionManagerProvider)
 
     // Wrap the renderers factory with AssRenderersFactory to add a
     // NoSampleRenderer-based position fallback for tunneled playback.
@@ -64,6 +68,16 @@ internal fun ExoPlayer.Builder.buildWithAssSupportCompat(
 }
 
 internal fun ExoPlayer.getAssHandlerCompat(): AssHandler? = assHandlersByPlayer[this]
+
+internal fun AssHandler.applyAssFontScaleCompat(scale: Float) {
+    val clamped = scale.coerceIn(0.25f, 3.0f)
+    assFontScaleByHandler[this] = clamped
+    renderCallback = { assRender ->
+        val desired = assFontScaleByHandler[this] ?: 1.0f
+        assRender?.setFontScale(desired)
+    }
+    render?.setFontScale(clamped)
+}
 
 /**
  * Whether a text track is ASS/SSA. Subtitles parsed during extraction (e.g. addon subtitles
@@ -87,6 +101,7 @@ internal fun ExoPlayer.getAssMediaSourceFactoryCompat(): DefaultMediaSourceFacto
 internal fun ExoPlayer.releaseWithAssSupportCompat() {
     val assHandler = assHandlersByPlayer.remove(this)
     assMediaSourceFactoriesByPlayer.remove(this)
+    assHandler?.let { assFontScaleByHandler.remove(it) }
     try {
         release()
     } finally {

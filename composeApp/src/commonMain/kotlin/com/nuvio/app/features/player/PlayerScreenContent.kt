@@ -121,7 +121,8 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         runtime.scope = rememberCoroutineScope()
         runtime.hapticFeedback = LocalHapticFeedback.current
         runtime.gestureController = rememberPlayerGestureController(
-            restoreBrightness = playerSettingsUiState.touchGesturesEnabled,
+            touchGesturesEnabled = playerSettingsUiState.touchGesturesEnabled,
+            rememberBrightness = playerSettingsUiState.rememberBrightness,
         )
         runtime.playerSettingsUiState = playerSettingsUiState
         runtime.p2pSettingsUiState = p2pSettingsUiState

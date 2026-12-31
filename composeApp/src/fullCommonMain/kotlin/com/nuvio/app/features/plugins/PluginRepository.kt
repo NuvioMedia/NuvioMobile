@@ -3,6 +3,8 @@ package com.nuvio.app.features.plugins
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.profiles.NuvioProfile
+import com.nuvio.app.features.profiles.ProfilePreload
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.plugins.runtime.PluginRuntime
@@ -77,7 +79,11 @@ actual object PluginRepository {
 
     private var initialized = false
     private var currentProfileId = 1
+    private val statePreload = ProfilePreload<LoadedPluginState>()
+    private var preloadedState: LoadedPluginState? = null
     private val activeRefreshJobs = mutableMapOf<String, Job>()
+    private val refreshLock = SynchronizedObject()
+    private var refreshSession = 0
     private val persistenceGeneration = atomic(0L)
     private val persistenceRevision = atomic(0L)
     private val persistenceLock = SynchronizedObject()
@@ -98,13 +104,22 @@ actual object PluginRepository {
         }
     }
 
+    actual suspend fun preload(profileId: Int) {
+        val profile = ProfileRepository.state.value.profiles.firstOrNull { it.profileIndex == profileId }
+        val effectiveProfileId = effectiveProfileId(profile, profileId)
+        val loadedState = withContext(Dispatchers.Default) { loadStateAsUiState(effectiveProfileId) }
+        statePreload.put(effectiveProfileId, loadedState)
+    }
+
     actual fun onProfileChanged(profileId: Int) {
         val effectiveProfileId = resolveEffectiveProfileId(profileId)
+        val preloaded = statePreload.take(effectiveProfileId)
         if (effectiveProfileId == currentProfileId && initialized) return
 
         cancelActiveRefreshes()
         currentProfileId = effectiveProfileId
         initialized = false
+        preloadedState = preloaded
         _uiState.value = PluginsUiState()
     }
 
@@ -113,6 +128,7 @@ actual object PluginRepository {
         persistenceGeneration.incrementAndGet()
         currentProfileId = 1
         initialized = false
+        preloadedState = null
         _uiState.value = PluginsUiState()
     }
 
@@ -241,6 +257,7 @@ actual object PluginRepository {
         if (existingJob?.isActive == true) return
 
         markRefreshing(manifestUrl)
+        val session = synchronized(refreshLock) { refreshSession }
         var refreshJob: Job? = null
         refreshJob = scope.launch {
             try {
@@ -248,38 +265,42 @@ actual object PluginRepository {
                     val previous = _uiState.value.scrapers.associateBy { it.id }
                     fetchRepositoryData(manifestUrl, previous)
                 }
-
-                _uiState.update { state ->
-                    if (state.repositories.none { it.manifestUrl == manifestUrl }) return@update state
-                    result.fold(
-                        onSuccess = { (repo, scrapers) ->
-                            val updatedRepos = state.repositories.map { existing ->
-                                if (existing.manifestUrl == manifestUrl) repo else existing
-                            }
-                            state.copy(
-                                repositories = updatedRepos,
-                                scrapers = state.scrapers.filterNot { it.repositoryUrl == manifestUrl } + scrapers,
-                            )
-                        },
-                        onFailure = { error ->
-                            state.copy(
-                                repositories = state.repositories.map { existing ->
-                                    if (existing.manifestUrl == manifestUrl) {
-                                        existing.copy(
-                                            isRefreshing = false,
-                                            errorMessage = error.message ?: runBlocking { getString(Res.string.plugins_repository_refresh_failed) },
-                                        )
-                                    } else {
-                                        existing
-                                    }
-                                },
-                            )
-                        },
-                    )
-                }
-                persist()
-                if (pushAfterRefresh) {
-                    pushToServer()
+                synchronized(refreshLock) {
+                    // After a profile switch the state belongs to the next profile, whose plugins this
+                    // would overwrite. That includes a cancelled refresh, which runCatching lets continue.
+                    if (session != refreshSession) return@synchronized
+                    _uiState.update { state ->
+                        if (state.repositories.none { it.manifestUrl == manifestUrl }) return@update state
+                        result.fold(
+                            onSuccess = { (repo, scrapers) ->
+                                val updatedRepos = state.repositories.map { existing ->
+                                    if (existing.manifestUrl == manifestUrl) repo else existing
+                                }
+                                state.copy(
+                                    repositories = updatedRepos,
+                                    scrapers = state.scrapers.filterNot { it.repositoryUrl == manifestUrl } + scrapers,
+                                )
+                            },
+                            onFailure = { error ->
+                                state.copy(
+                                    repositories = state.repositories.map { existing ->
+                                        if (existing.manifestUrl == manifestUrl) {
+                                            existing.copy(
+                                                isRefreshing = false,
+                                                errorMessage = error.message ?: runBlocking { getString(Res.string.plugins_repository_refresh_failed) },
+                                            )
+                                        } else {
+                                            existing
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
+                    persist()
+                    if (pushAfterRefresh) {
+                        pushToServer()
+                    }
                 }
             } finally {
                 if (activeRefreshJobs[manifestUrl] === refreshJob) {
@@ -380,7 +401,7 @@ actual object PluginRepository {
             PluginRuntime.executePlugin(
                 code = scraper.code,
                 tmdbId = resolvedTmdbId,
-                mediaType = normalizePluginType(mediaType),
+                mediaType = jsPluginMediaType(normalizePluginType(mediaType), scraper.supportedTypes, season, episode),
                 season = season,
                 episode = episode,
                 scraperId = scraper.id,
@@ -503,9 +524,12 @@ actual object PluginRepository {
     }
 
     private fun pushToServer() {
+        // Read before the launch: a profile switch could pair one profile's list with another's id.
+        val profileId = currentProfileId
+        val repositories = _uiState.value.repositories
         scope.launch {
             runCatching {
-                val repos = _uiState.value.repositories.mapIndexed { index, repo ->
+                val repos = repositories.mapIndexed { index, repo ->
                     PluginPushItem(
                         url = repo.manifestUrl,
                         name = repo.name,
@@ -515,7 +539,7 @@ actual object PluginRepository {
                 }
 
                 val params = buildJsonObject {
-                    put("p_profile_id", currentProfileId)
+                    put("p_profile_id", profileId)
                     put("p_plugins", json.encodeToJsonElement(repos))
                 }
                 SupabaseProvider.client.postgrest.rpc("sync_push_plugins", params)
@@ -580,6 +604,7 @@ actual object PluginRepository {
     }
 
     private fun cancelActiveRefreshes() {
+        synchronized(refreshLock) { refreshSession++ }
         activeRefreshJobs.values.forEach(Job::cancel)
         activeRefreshJobs.clear()
     }
@@ -591,8 +616,10 @@ actual object PluginRepository {
             cancelActiveRefreshes()
         }
 
+        val preloaded = preloadedState.takeIf { currentProfileId == profileId }
+        preloadedState = null
         currentProfileId = profileId
-        val loadedState = loadStateAsUiState(profileId)
+        val loadedState = preloaded ?: loadStateAsUiState(profileId)
         _uiState.value = loadedState.state
         initialized = true
         if (loadedState.requiresMigration) persist()
@@ -660,8 +687,9 @@ actual object PluginRepository {
         return if (query.isEmpty()) manifestPath else "$manifestPath?$query"
     }
 
-    private fun resolveEffectiveProfileId(profileId: Int): Int {
-        val active = ProfileRepository.state.value.activeProfile
-        return if (active != null && !active.id.isBlank() && active.usesPrimaryPlugins) 1 else profileId
-    }
+    private fun resolveEffectiveProfileId(profileId: Int): Int =
+        effectiveProfileId(ProfileRepository.state.value.activeProfile, profileId)
+
+    private fun effectiveProfileId(profile: NuvioProfile?, profileId: Int): Int =
+        if (profile != null && !profile.id.isBlank() && profile.usesPrimaryPlugins) 1 else profileId
 }

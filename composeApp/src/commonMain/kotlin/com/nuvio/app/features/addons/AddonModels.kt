@@ -32,11 +32,23 @@ fun AddonManifest.supportsResource(name: String, type: String, id: String): Bool
             (resource.idPrefixes.isEmpty() || resource.idPrefixes.any { id.startsWith(it) })
     }
 
+internal const val ADDON_PLAYER_RESOURCE = "player"
+internal const val ADDON_LIBRARY_RESOURCE = "library"
+
+val AddonManifest.isTrackingAddon: Boolean
+    get() = resources.any { resource ->
+        resource.name == ADDON_PLAYER_RESOURCE || resource.name == ADDON_LIBRARY_RESOURCE
+    }
+
 data class AddonCatalog(
     val type: String,
     val id: String,
     val name: String,
     val extra: List<AddonExtraProperty> = emptyList(),
+    /** Short-form `extraRequired` names from the manifest. */
+    val extraRequired: List<String> = emptyList(),
+    /** The manifest's `showInHome` flag, or null when the catalog doesn't declare one. */
+    val showInHome: Boolean? = null,
 )
 
 data class AddonExtraProperty(
@@ -44,6 +56,8 @@ data class AddonExtraProperty(
     val isRequired: Boolean = false,
     val options: List<String> = emptyList(),
     val optionsLimit: Int? = null,
+    /** The manifest's `default` value for this extra, if any. */
+    val defaultValue: String? = null,
 )
 
 data class AddonBehaviorHints(
@@ -110,5 +124,6 @@ internal fun List<ManagedAddon>.firstEnabledManifestError(): String? =
 
 sealed interface AddAddonResult {
     data class Success(val manifest: AddonManifest) : AddAddonResult
+    data class TrackingConsentRequired(val manifest: AddonManifest) : AddAddonResult
     data class Error(val message: String) : AddAddonResult
 }

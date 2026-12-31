@@ -33,7 +33,7 @@ internal fun AppBrandWordmark(
     val resource = rememberAppBrandWordmarkResource(icon)
     val environment = rememberResourceEnvironment()
     val bitmap by produceState(AppBrandWordmarkCache[resource], resource, environment) {
-        if (value == null) value = AppBrandWordmarkCache.load(resource, environment)
+        value = AppBrandWordmarkCache.load(resource, environment)
     }
     val loaded = bitmap
     val painter = if (loaded != null) {
@@ -50,12 +50,13 @@ internal fun AppBrandWordmark(
 }
 
 @Composable
-internal fun PreloadAppBrandWordmark() {
-    val resource = rememberAppBrandWordmarkResource(icon = null)
+internal fun rememberPreloadedWordmark(icon: AppIconOption?): DrawableResource {
+    val resource = rememberAppBrandWordmarkResource(icon)
     val environment = rememberResourceEnvironment()
     LaunchedEffect(resource, environment) {
         AppBrandWordmarkCache.load(resource, environment)
     }
+    return resource
 }
 
 @Composable

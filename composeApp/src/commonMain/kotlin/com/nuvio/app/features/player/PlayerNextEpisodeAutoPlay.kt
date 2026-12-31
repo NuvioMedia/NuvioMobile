@@ -12,10 +12,12 @@ import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
+import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamAutoPlaySource
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +46,13 @@ internal fun PlayerScreenRuntime.isAtNextEpisodeThreshold(): Boolean {
         )
         val shouldPreloadByEnd = playbackSnapshot.durationMs > 0L &&
             (playbackSnapshot.durationMs - playbackSnapshot.positionMs) <= preloadLeadMs
-        if (shouldPreloadByCard || shouldPreloadByEnd) {
+        val postCreditsSkipStartMs = PlayerNextEpisodeRules.postCreditsSkipStartMs(
+            skipIntervals = skipIntervals,
+            durationMs = playbackSnapshot.durationMs,
+        )
+        val shouldPreloadByPostCreditsSkip = postCreditsSkipStartMs != null &&
+            playbackSnapshot.positionMs + preloadLeadMs >= postCreditsSkipStartMs
+        if (shouldPreloadByCard || shouldPreloadByEnd || shouldPreloadByPostCreditsSkip) {
             preloadNextEpisodeSources()
         }
     }
@@ -76,8 +84,11 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     contentType: String?,
     settings: PlayerSettingsUiState,
     currentStreamBingeGroup: String?,
+    currentAddonId: String?,
+    currentAddonName: String?,
     onDownloadedEpisodeSelected: (DownloadItem, MetaVideo) -> Unit,
-    onEpisodeStreamSelected: (StreamItem, MetaVideo) -> Unit,
+    /** The source auto-play picked, the episode, and the sources tried before the source. */
+    onEpisodeStreamSelected: (StreamItem, MetaVideo, PlayerSourceFallbackTried) -> Unit,
     onManualSelectionRequired: (MetaVideo) -> Unit,
     onSearchingChanged: (Boolean) -> Unit,
     onSourceNameChanged: (String?) -> Unit,
@@ -151,6 +162,8 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     } else {
         null
     }
+    // The addon of the episode that is ending gets the first chance to supply the next one.
+    val watchedAddonId = currentAddonId?.takeIf { it.isNotBlank() && settings.streamAutoPlayPreferBingeGroup }
 
     return launch {
         // Connectivity may have dropped between the request and the actual search.
@@ -161,6 +174,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
 
         PlayerStreamsRepository.loadEpisodeStreams(
             type = type,
+            parentMetaId = parentMetaId,
             videoId = nextVideo.id,
             season = nextVideo.season,
             episode = nextVideo.episode,
@@ -176,10 +190,21 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
         val installedAddonNames = AddonRepository.uiState.value.addons
             .enabledAddons()
             .map { it.displayTitle }
-            .toSet()
+            .toSet() + UsenetPlayback.autoPlayAddonNames()
         val debridSettings = DebridSettingsRepository.snapshot()
 
         val timeoutSeconds = settings.streamAutoPlayTimeoutSeconds
+        val watchedPassesFilters = currentAddonName != null && if (currentAddonName in installedAddonNames) {
+            effectiveSource != StreamAutoPlaySource.ENABLED_PLUGINS_ONLY &&
+                (effectiveSelectedAddons.isEmpty() || currentAddonName in effectiveSelectedAddons)
+        } else {
+            effectiveSource != StreamAutoPlaySource.INSTALLED_ADDONS_ONLY &&
+                (effectiveSelectedPlugins.isEmpty() || currentAddonName in effectiveSelectedPlugins)
+        }
+        // Binge group matches ignore the source filters, so they are worth waiting for too.
+        var holdForWatchedAddon = watchedAddonId != null &&
+            timeoutSeconds != 0 &&
+            (watchedPassesFilters || preferredBingeGroup != null)
         var autoSelectTriggered = false
         var timeoutElapsed = false
         var selectedStream: StreamItem? = null
@@ -218,6 +243,21 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 activeResolverProviderId = debridSettings.activeResolverProviderId,
             )
 
+        fun watchedAddonStreams(groups: List<AddonStreamGroup>): List<StreamItem> =
+            groups.filter { it.addonId == watchedAddonId }.flatMap { it.streams }
+
+        fun orderedStreams(groups: List<AddonStreamGroup>): List<StreamItem> {
+            if (watchedAddonId == null) return groups.flatMap { it.streams }
+            val (watched, rest) = groups.partition { it.addonId == watchedAddonId }
+            return (watched + rest).flatMap { it.streams }
+        }
+
+        fun tryFinalSelect(groups: List<AddonStreamGroup>): StreamItem? {
+            val watched = watchedAddonStreams(groups)
+            val fromWatched = if (watched.isEmpty()) null else trySelectStream(watched)
+            return fromWatched ?: orderedStreams(groups).takeIf { it.isNotEmpty() }?.let(::trySelectStream)
+        }
+
         fun tryBingeGroupOnly(streams: List<StreamItem>): StreamItem? {
             if (preferredBingeGroup == null || !settings.streamAutoPlayPreferBingeGroup) return null
             return StreamAutoPlaySelector.selectAutoPlayStream(
@@ -240,17 +280,15 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             PlayerStreamsRepository.episodeStreamsState.collectLatest { state ->
                 if (state.groups.isEmpty() && state.isAnyLoading) return@collectLatest
 
-                val allStreams = state.groups.flatMap { it.streams }
+                val allStreams = orderedStreams(state.groups)
+                if (state.groups.any { it.addonId == watchedAddonId && !it.isLoading }) {
+                    holdForWatchedAddon = false
+                }
 
-                if (autoSelectTriggered) {
-                    // Already resolved.
+                if (autoSelectTriggered || holdForWatchedAddon) {
+                    // Already resolved, or still waiting for the watched addon.
                 } else if (timeoutElapsed) {
-                    if (allStreams.isNotEmpty()) {
-                        val candidate = trySelectStream(allStreams)
-                        if (candidate != null) {
-                            selectStream(candidate)
-                        }
-                    }
+                    tryFinalSelect(state.groups)?.let(::selectStream)
                 } else if (allStreams.isNotEmpty()) {
                     val earlyMatch = tryBingeGroupOnly(allStreams)
                     if (earlyMatch != null) {
@@ -259,12 +297,8 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 }
 
                 if (!autoSelectTriggered && !state.isAnyLoading) {
-                    if (allStreams.isNotEmpty()) {
-                        val candidate = trySelectStream(allStreams)
-                        if (candidate != null) {
-                            selectStream(candidate)
-                        }
-                    }
+                    holdForWatchedAddon = false
+                    tryFinalSelect(state.groups)?.let(::selectStream)
                     if (!autoSelectTriggered) {
                         finishWithoutSelection()
                     }
@@ -284,14 +318,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             val settled = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { autoSelectSettled.await() }
             if (settled == null) {
                 timeoutElapsed = true
+                holdForWatchedAddon = false
                 if (!autoSelectTriggered) {
-                    val allStreams = PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
-                    if (allStreams.isNotEmpty()) {
-                        val candidate = trySelectStream(allStreams)
-                        if (candidate != null) {
-                            selectStream(candidate)
-                        }
-                    }
+                    tryFinalSelect(PlayerStreamsRepository.episodeStreamsState.value.groups)?.let(::selectStream)
                 }
             }
             innerJob.cancel()
@@ -300,39 +329,59 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             }
         } else {
             timeoutElapsed = true
-            if (!autoSelectTriggered) {
-                val allStreams = PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
-                if (allStreams.isNotEmpty()) {
-                    trySelectStream(allStreams)?.let(::selectStream)
-                }
+            if (!autoSelectTriggered && !holdForWatchedAddon) {
+                tryFinalSelect(PlayerStreamsRepository.episodeStreamsState.value.groups)?.let(::selectStream)
             }
             val completed = withTimeoutOrNull(NEXT_EPISODE_HARD_TIMEOUT_MS) { autoSelectSettled.await() }
             innerJob.cancel()
             if (completed == null && !autoSelectTriggered) {
-                val allStreams = PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
-                if (allStreams.isNotEmpty()) {
-                    selectedStream = trySelectStream(allStreams)
-                }
+                selectedStream = tryFinalSelect(PlayerStreamsRepository.episodeStreamsState.value.groups)
                 finishWithoutSelection()
             }
         }
 
-        val selected = selectedStream?.let { stream ->
-            when (val result = DirectDebridPlaybackResolver.resolveToPlayableStream(stream, nextVideo.season, nextVideo.episode)) {
-                is DirectDebridPlayableResult.Success -> result.stream
-                else -> {
-                    result.toastMessage()?.let { NuvioToastController.show(it) }
-                    PlayerStreamsRepository.loadEpisodeStreams(
-                        type = type,
-                        videoId = nextVideo.id,
-                        season = nextVideo.season,
-                        episode = nextVideo.episode,
-                        forceRefresh = true,
+        // A debrid result that cannot be played (expired, no longer cached, a failed resolve) moves
+        // on to the next source auto selection would pick when falling back is on, the way the
+        // stream screen does. Only the last failure is shown.
+        val resolveRun = selectedStream?.let { stream ->
+            resolveWithSourceFallback<StreamItem, DirectDebridPlayableResult>(
+                first = stream,
+                maxSources = if (settings.streamAutoPlayFallbackActive) settings.streamAutoPlayFallbackMaxSources else 0,
+                resolve = { candidate ->
+                    when (
+                        val result = DirectDebridPlaybackResolver.resolveToPlayableStream(
+                            candidate,
+                            nextVideo.season,
+                            nextVideo.episode,
+                        )
+                    ) {
+                        is DirectDebridPlayableResult.Success -> PlayerSourceResolveAttempt.Resolved(result.stream)
+                        else -> PlayerSourceResolveAttempt.Failed(result)
+                    }
+                },
+                nextCandidate = { failed, triedKeys ->
+                    nextSourceFallbackCandidate(
+                        streams = orderedStreams(PlayerStreamsRepository.episodeStreamsState.value.groups),
+                        settings = settings,
+                        triedKeys = triedKeys,
+                        failedAddonId = failed.addonId,
+                        failedInfoHash = failed.p2pInfoHash,
                     )
-                    null
-                }
-            }
+                },
+            )
         }
+        resolveRun?.failure?.let { result ->
+            result.toastMessage()?.let { NuvioToastController.show(it) }
+            PlayerStreamsRepository.loadEpisodeStreams(
+                type = type,
+                parentMetaId = parentMetaId,
+                videoId = nextVideo.id,
+                season = nextVideo.season,
+                episode = nextVideo.episode,
+                forceRefresh = true,
+            )
+        }
+        val selected = resolveRun?.resolved
         onSearchingChanged(false)
         if (selected != null) {
             onSourceNameChanged((selected.name?.takeIf { it.isNotBlank() } ?: selected.addonName).trim())
@@ -340,7 +389,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                 onCountdownChanged(i)
                 delay(1000)
             }
-            onEpisodeStreamSelected(selected, nextVideo)
+            onEpisodeStreamSelected(selected, nextVideo, resolveRun.tried)
             onNextEpisodeCardVisibleChanged(false)
             onCountdownChanged(null)
             onSourceNameChanged(null)
@@ -364,6 +413,7 @@ internal fun PlayerScreenRuntime.preloadNextEpisodeSources() {
     nextEpisodePreloadJob = scope.launch {
         PlayerStreamsRepository.loadEpisodeStreams(
             type = type,
+            parentMetaId = parentMetaId,
             videoId = nextEp.videoId,
             season = nextEp.season,
             episode = nextEp.episode

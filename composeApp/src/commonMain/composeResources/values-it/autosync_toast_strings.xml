@@ -1,4 +1,11 @@
 <resources>
     <string name="autosync_label_synced">Sincronizzato automaticamente</string>
 
+    <string name="autosync_status_title">Stato Auto Sync</string>
+    <string name="autosync_status_synced">Sincronizzato</string>
+    <string name="autosync_status_not_needed">Non necessario</string>
+    <string name="autosync_status_in_progress">In corso</string>
+    <string name="autosync_status_no_fit">Potrebbe non corrispondere</string>
+    <string name="autosync_status_no_reference">Nessun sottotitolo incorporato</string>
+    <string name="autosync_status_failed">Non riuscito</string>
 </resources>

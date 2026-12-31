@@ -2,11 +2,15 @@ package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -59,6 +63,9 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     blurUnwatchedEpisodes: Boolean,
     onPlayNextEpisode: () -> Unit,
     onDismissNextEpisode: () -> Unit,
+    stillWatchingCountdown: Int?,
+    onContinueStillWatching: () -> Unit,
+    onExitStillWatching: () -> Unit,
     errorMessage: String?,
     onDismissError: () -> Unit,
 ) {
@@ -114,8 +121,17 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     )
 
     if (!playerControlsLocked) {
+        val skipButtonBottomPadding by animateDpAsState(
+            targetValue = if (controlsVisible) {
+                overlayBottomPadding + 16.dp
+            } else {
+                playerTimelineBottomInsets(metrics).asPaddingValues().calculateBottomPadding() + 16.dp
+            },
+            animationSpec = tween(durationMillis = 200),
+            label = "skipButtonBottomPadding",
+        )
         SkipIntroButton(
-            interval = if (!initialLoadCompleted || pausedOverlayVisible) null else activeSkipInterval,
+            interval = if (!initialLoadCompleted || (pausedOverlayVisible && !controlsVisible)) null else activeSkipInterval,
             skipsToPostCredits = skipsToPostCredits,
             dismissed = skipIntervalDismissed,
             controlsVisible = controlsVisible,
@@ -125,20 +141,22 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             onDismiss = onDismissSkipInterval,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = sliderEdgePadding, bottom = overlayBottomPadding),
+                .padding(start = sliderEdgePadding, bottom = skipButtonBottomPadding),
         )
     }
 
-    if (isSeries && !playerControlsLocked) {
+    if (isSeries && (!playerControlsLocked || stillWatchingCountdown != null)) {
         NextEpisodeCard(
             nextEpisode = nextEpisodeInfo,
-            visible = showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null,
+            visible = showNextEpisodeCard || nextEpisodeAutoPlaySearching || nextEpisodeAutoPlayCountdown != null ||
+                stillWatchingCountdown != null,
             isAutoPlaySearching = nextEpisodeAutoPlaySearching,
             autoPlaySourceName = nextEpisodeAutoPlaySourceName,
             autoPlayCountdownSec = nextEpisodeAutoPlayCountdown,
+            stillWatchingCountdownSec = stillWatchingCountdown,
             blurred = blurUnwatchedEpisodes && nextEpisodeInfo?.isWatched == false,
-            onPlayNext = onPlayNextEpisode,
-            onDismiss = onDismissNextEpisode,
+            onPlayNext = if (stillWatchingCountdown != null) onContinueStillWatching else onPlayNextEpisode,
+            onDismiss = if (stillWatchingCountdown != null) onExitStillWatching else onDismissNextEpisode,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = sliderEdgePadding, bottom = overlayBottomPadding),

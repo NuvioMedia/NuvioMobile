@@ -1,6 +1,5 @@
 package com.nuvio.app.features.details
 
-import co.touchlab.kermit.Logger
 import com.nuvio.app.features.library.LibraryClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -12,29 +11,35 @@ import kotlinx.coroutines.sync.withLock
 
 object ImdbEpisodeRatingsRepository {
     private data class CacheEntry(
-        val ratings: Map<Pair<Int, Int>, Double>,
+        val episodes: List<ExternalEpisodeRating>,
         val expiresAtMs: Long,
     )
 
-    private val log = Logger.withTag("ImdbEpisodeRatingsRepo")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
     private val cache = mutableMapOf<String, CacheEntry>()
-    private val inFlight = mutableMapOf<String, Deferred<Map<Pair<Int, Int>, Double>>>()
+    private val inFlight = mutableMapOf<String, Deferred<List<ExternalEpisodeRating>>>()
 
-    suspend fun getEpisodeRatings(
+    internal suspend fun getEpisodeRatings(
         imdbId: String?,
         tmdbId: Int?,
-    ): Map<Pair<Int, Int>, Double> {
+        addonEpisodes: List<AddonEpisodeAirDate>,
+    ): Map<Pair<Int, Int>, Double> =
+        alignEpisodeRatings(addonEpisodes, getExternalEpisodes(imdbId, tmdbId))
+
+    private suspend fun getExternalEpisodes(
+        imdbId: String?,
+        tmdbId: Int?,
+    ): List<ExternalEpisodeRating> {
         val normalizedImdbId = normalizeImdbId(imdbId)
         val normalizedTmdbId = tmdbId?.takeIf { it > 0 }
-        if (normalizedImdbId == null && normalizedTmdbId == null) return emptyMap()
+        if (normalizedImdbId == null && normalizedTmdbId == null) return emptyList()
 
         val cacheKey = normalizedImdbId?.let { "imdb:$it" } ?: "tmdb:$normalizedTmdbId"
         val now = currentTimeMs()
         mutex.withLock {
             cache[cacheKey]?.let { cached ->
-                if (cached.expiresAtMs > now) return cached.ratings
+                if (cached.expiresAtMs > now) return cached.episodes
                 cache.remove(cacheKey)
             }
         }
@@ -42,13 +47,10 @@ object ImdbEpisodeRatingsRepository {
         val deferred = mutex.withLock {
             inFlight[cacheKey] ?: scope.async {
                 try {
-                    fetchEpisodeRatings(
-                        imdbId = normalizedImdbId,
-                        tmdbId = normalizedTmdbId,
-                    ).also { ratings ->
+                    fetchEpisodeRatings(tmdbId = normalizedTmdbId).also { episodes ->
                         mutex.withLock {
                             cache[cacheKey] = CacheEntry(
-                                ratings = ratings,
+                                episodes = episodes,
                                 expiresAtMs = currentTimeMs() + CACHE_TTL_MS,
                             )
                         }
@@ -71,32 +73,23 @@ object ImdbEpisodeRatingsRepository {
         inFlight.clear()
     }
 
-    private suspend fun fetchEpisodeRatings(
-        imdbId: String?,
-        tmdbId: Int?,
-    ): Map<Pair<Int, Int>, Double> {
-        if (!imdbId.isNullOrBlank()) {
-            val primary = toRatingsMap(ImdbTapframeApi.getSeasonRatings(imdbId))
-            if (primary.isNotEmpty()) return primary
-            log.w { "Primary episode ratings empty for imdbId=$imdbId, trying fallback" }
-        }
-
+    private suspend fun fetchEpisodeRatings(tmdbId: Int?): List<ExternalEpisodeRating> {
         if (tmdbId != null) {
-            return toRatingsMap(SeriesGraphApi.getSeasonRatings(tmdbId))
+            return toEpisodeRatings(SeriesGraphApi.getSeasonRatings(tmdbId))
         }
 
-        return emptyMap()
+        return emptyList()
     }
 
-    private fun toRatingsMap(payload: List<SeriesGraphSeasonRatingsDto>): Map<Pair<Int, Int>, Double> =
-        buildMap {
-            payload.forEach { season ->
-                season.episodes.orEmpty().forEach { episode ->
-                    val seasonNumber = episode.seasonNumber ?: return@forEach
-                    val episodeNumber = episode.episodeNumber ?: return@forEach
-                    val voteAverage = episode.voteAverage?.takeIf { it > 0.0 } ?: return@forEach
-                    put(seasonNumber to episodeNumber, voteAverage)
-                }
+    private fun toEpisodeRatings(payload: List<SeriesGraphSeasonRatingsDto>): List<ExternalEpisodeRating> =
+        payload.flatMap { season ->
+            season.episodes.orEmpty().mapNotNull { episode ->
+                ExternalEpisodeRating(
+                    season = episode.seasonNumber ?: return@mapNotNull null,
+                    episode = episode.episodeNumber ?: return@mapNotNull null,
+                    airDate = episode.airDate,
+                    rating = episode.voteAverage?.takeIf { it > 0.0 },
+                )
             }
         }
 

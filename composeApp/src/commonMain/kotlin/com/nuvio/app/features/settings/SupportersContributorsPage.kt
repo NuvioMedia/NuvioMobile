@@ -70,6 +70,7 @@ private enum class CommunityTab {
     Supporters,
 }
 
+private const val ContributorsUrl = "https://nuvio.tv/api/community/contributors"
 private const val PatreonMembershipUrl = "https://www.patreon.com/settings/memberships"
 
 private data class CommunityUiState(
@@ -86,16 +87,18 @@ private data class CommunityUiState(
 )
 
 @Serializable
-private data class ContributionsResponseDto(
-    val contributors: List<ContributionDto> = emptyList(),
+private data class ContributorsResponseDto(
+    val contributors: List<ContributorDto>,
 )
 
 @Serializable
-private data class ContributionDto(
-    val name: String? = null,
-    val avatar: String? = null,
-    val profile: String? = null,
-    val total: Int? = null,
+private data class ContributorDto(
+    val id: String? = null,
+    val login: String? = null,
+    val avatarUrl: String? = null,
+    val profileUrl: String? = null,
+    val contributions: Int? = null,
+    val repoContributions: Map<String, Int> = emptyMap(),
 )
 
 @Serializable
@@ -128,10 +131,12 @@ private data class SupporterMemberDto(
 )
 
 internal data class CommunityContributor(
+    val id: String,
     val login: String,
     val avatarUrl: String?,
     val profileUrl: String?,
     val totalContributions: Int,
+    val repoContributions: Map<String, Int>,
 )
 
 internal data class CommunitySupporter(
@@ -151,18 +156,13 @@ internal data class SupportersResult(
     val progress: DonationProgress?,
 )
 
-private object SupportersContributorsRepository {
+internal object SupportersContributorsRepository {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     suspend fun getContributors(): Result<List<CommunityContributor>> = runCatching {
-        val contributionsUrl = CommunityConfig.CONTRIBUTIONS_URL.trim()
-        check(contributionsUrl.isNotBlank()) {
-            getString(Res.string.community_error_unable_load_contributors)
-        }
-
         val response = httpRequestRaw(
             method = "GET",
-            url = contributionsUrl,
+            url = ContributorsUrl,
             headers = emptyMap(),
             body = "",
         )
@@ -170,14 +170,14 @@ private object SupportersContributorsRepository {
             error(getString(Res.string.community_error_contributors_request_failed))
         }
 
-        json.decodeFromString<ContributionsResponseDto>(response.body)
+        decodeContributors(response.body)
+    }
+
+    fun decodeContributors(body: String): List<CommunityContributor> =
+        json.decodeFromString<ContributorsResponseDto>(body)
             .contributors
             .mapNotNull(::normalizeContributor)
-            .sortedWith(
-                compareByDescending<CommunityContributor> { it.totalContributions }
-                    .thenBy { it.login.lowercase() },
-            )
-    }
+            .distinctBy { it.id }
 
     suspend fun getSupporters(): Result<SupportersResult> = runCatching {
         val wallUrl = CommunityConfig.SUPPORTERS_WALL_URL.trim()
@@ -240,16 +240,18 @@ private object SupportersContributorsRepository {
             ?.let { percent -> DonationProgress(progressPercent = percent) }
     }.getOrNull()
 
-    private fun normalizeContributor(dto: ContributionDto): CommunityContributor? {
-        val login = dto.name?.trim().orEmpty()
-        val contributions = dto.total ?: 0
+    private fun normalizeContributor(dto: ContributorDto): CommunityContributor? {
+        val login = dto.login?.trim().orEmpty()
+        val contributions = dto.contributions ?: 0
         if (login.isBlank() || contributions <= 0) return null
 
         return CommunityContributor(
+            id = dto.id?.trim().orEmpty().ifBlank { login },
             login = login,
-            avatarUrl = dto.avatar?.trim()?.takeIf { it.isNotBlank() },
-            profileUrl = dto.profile?.trim()?.takeIf { it.isNotBlank() },
+            avatarUrl = dto.avatarUrl?.trim()?.takeIf { it.isNotBlank() },
+            profileUrl = dto.profileUrl?.trim()?.takeIf { it.isNotBlank() },
             totalContributions = contributions,
+            repoContributions = dto.repoContributions,
         )
     }
 
@@ -584,7 +586,7 @@ private fun ContributorsCard(
             ) {
                 items(
                     items = contributors,
-                    key = { contributor -> "${contributor.login.lowercase()}-${contributor.profileUrl.orEmpty()}" },
+                    key = { contributor -> contributor.id },
                 ) { contributor ->
                     ContributorRow(
                         contributor = contributor,

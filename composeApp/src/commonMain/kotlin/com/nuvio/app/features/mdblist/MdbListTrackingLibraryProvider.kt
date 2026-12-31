@@ -23,6 +23,7 @@ class MdbListTrackingLibraryProvider(
     override suspend fun refresh(intent: TrackingRefreshIntent) = library.refresh(intent)
     override fun snapshot() = library.snapshot()
     override fun contains(contentId: String, contentType: String?): Boolean = library.find(contentId, contentType) != null
+    override fun membershipLookup() = library.membershipLookup()
     override fun find(contentId: String): LibraryItem? = library.find(contentId)
 
     override suspend fun membership(item: LibraryItem) = library.getMembershipSnapshot(item)

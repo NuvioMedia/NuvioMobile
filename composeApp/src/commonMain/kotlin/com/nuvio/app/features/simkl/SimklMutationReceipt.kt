@@ -1,5 +1,6 @@
 package com.nuvio.app.features.simkl
 
+import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingHistoryItem
 import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.tracking.TrackingMediaKind
@@ -15,21 +16,23 @@ import kotlinx.serialization.json.jsonPrimitive
 internal data class SimklMutationReceipt(
     val result: TrackingMutationResult,
     val mutation: SimklCommittedMutation,
-    val requiresReconciliation: Boolean = false,
+    val requiresReconciliation: Boolean = false
 )
 
 internal sealed interface SimklCommittedMutation {
     data class MoveToList(
-        val items: List<SimklResolvedListMutation>,
+        val items: List<SimklResolvedListMutation>
     ) : SimklCommittedMutation
 
     data class AddToHistory(
-        val items: List<SimklResolvedHistoryMutation>,
+        val items: List<SimklResolvedHistoryMutation>
     ) : SimklCommittedMutation
 
     data class RemoveFromHistory(
         val items: List<TrackingMediaReference>,
         val deleted: SimklDeletedCounts,
+        /** Set when the removal addressed one rewatch session, not the canonical watch. */
+        val rewatchId: Long? = null
     ) : SimklCommittedMutation
 }
 
@@ -38,7 +41,7 @@ internal data class SimklResolvedListMutation(
     val status: SimklListStatus,
     val responseMedia: SimklMedia,
     val resolvedMediaType: SimklMediaType? = null,
-    val animeType: String? = null,
+    val animeType: String? = null
 )
 
 internal data class SimklResolvedHistoryMutation(
@@ -46,17 +49,19 @@ internal data class SimklResolvedHistoryMutation(
     val status: SimklListStatus?,
     val mediaType: SimklMediaType?,
     val animeType: String?,
+    val rewatchId: Long? = null,
+    val rewatchStatus: String? = null
 )
 
 internal data class SimklDeletedCounts(
     val movies: Int = 0,
     val shows: Int = 0,
-    val episodes: Int = 0,
+    val episodes: Int = 0
 )
 
 internal fun SimklApiResponse.toListMutationReceipt(
     candidates: List<TrackingMediaReference>,
-    json: Json,
+    json: Json
 ): SimklMutationReceipt {
     val payload = payload(json)
     val result = payload.toTrackingMutationResult(candidates.size)
@@ -87,8 +92,8 @@ internal fun SimklApiResponse.toListMutationReceipt(
                             status = status,
                             responseMedia = responseMedia,
                             resolvedMediaType = resolvedMediaType,
-                            animeType = animeType,
-                        ),
+                            animeType = animeType
+                        )
                     )
                 }
             }
@@ -97,16 +102,17 @@ internal fun SimklApiResponse.toListMutationReceipt(
     return SimklMutationReceipt(
         result = result,
         mutation = SimklCommittedMutation.MoveToList(accepted),
-        requiresReconciliation = accepted.size + result.notFoundCount < candidates.size,
+        requiresReconciliation = accepted.size + result.notFoundCount < candidates.size
     )
 }
 
 internal fun SimklApiResponse.toHistoryMutationReceipt(
     candidates: List<TrackingHistoryItem>,
-    json: Json,
+    json: Json
 ): SimklMutationReceipt {
     val payload = payload(json)
     val result = payload.toTrackingMutationResult(candidates.size)
+        .copy(addedCount = payload.addedEpisodeCount())
     val notFound = payload.notFoundTargets()
     val statuses = payload.historyStatuses()
     val accepted = candidates
@@ -118,6 +124,8 @@ internal fun SimklApiResponse.toHistoryMutationReceipt(
                 status = status?.status,
                 mediaType = status?.mediaType,
                 animeType = status?.animeType,
+                rewatchId = status?.rewatchId,
+                rewatchStatus = status?.rewatchStatus
             )
         }
     return SimklMutationReceipt(
@@ -125,15 +133,15 @@ internal fun SimklApiResponse.toHistoryMutationReceipt(
         mutation = SimklCommittedMutation.AddToHistory(accepted),
         requiresReconciliation = accepted.any { resolved ->
             resolved.status == null ||
-                resolved.request.media.kind != TrackingMediaKind.MOVIE &&
-                resolved.request.media.episode == null
-        },
+                resolved.request.media.kind != TrackingMediaKind.MOVIE
+        }
     )
 }
 
 internal fun SimklApiResponse.toHistoryRemovalReceipt(
     candidates: List<TrackingMediaReference>,
     json: Json,
+    rewatchId: Long? = null
 ): SimklMutationReceipt {
     val payload = payload(json)
     val result = payload.toTrackingMutationResult(candidates.size)
@@ -149,17 +157,18 @@ internal fun SimklApiResponse.toHistoryRemovalReceipt(
             deleted = SimklDeletedCounts(
                 movies = deleted?.intValue("movies") ?: 0,
                 shows = deleted?.intValue("shows") ?: 0,
-                episodes = deleted?.intValue("episodes") ?: 0,
+                episodes = deleted?.intValue("episodes") ?: 0
             ),
+            rewatchId = rewatchId
         ),
         requiresReconciliation = accepted.any { candidate ->
             candidate.kind != TrackingMediaKind.MOVIE && candidate.episode != null
-        },
+        }
     )
 }
 
 private data class SimklResponseTarget(
-    val media: SimklMedia,
+    val media: SimklMedia
 ) {
     fun matches(reference: TrackingMediaReference): Boolean =
         media.matchesTarget(reference.toSimklMedia())
@@ -170,13 +179,30 @@ private data class SimklHistoryStatus(
     val status: SimklListStatus?,
     val mediaType: SimklMediaType?,
     val animeType: String?,
+    val rewatchId: Long? = null,
+    /**
+     * What the account did with a write that asked for a repeat viewing: `active` for a run the write
+     * joined or opened, `completed`, `first_watch` for a write it read as a plain watch, `too_soon` for
+     * one folded into a watch less than two days old, and `pro_required` for a plan without rewatches.
+     */
+    val rewatchStatus: String? = null
 )
 
 private fun SimklApiResponse.payload(json: Json): JsonObject =
-    body
-        .takeIf(String::isNotBlank)
+    body.takeIf(String::isNotBlank)
         ?.let { value -> runCatching { json.parseToJsonElement(value).jsonObject }.getOrNull() }
         ?: JsonObject(emptyMap())
+
+/**
+ * The number of episodes the history response says it actually marked watched.
+ *
+ * A repeat folded into an existing watch leaves every `added` count at zero even when
+ * `added.statuses` still names the session, so this is the signal that separates a booked episode
+ * from an answer that only echoed the run. `added.shows` is not used: it counts a show added to the
+ * library, which says nothing about the episode the user marked.
+ */
+private fun JsonObject.addedEpisodeCount(): Int =
+    objectValue("added")?.intValue("episodes") ?: 0
 
 private fun JsonObject.toTrackingMutationResult(attemptedCount: Int): TrackingMutationResult {
     val notFoundCount = objectValue("not_found")
@@ -186,7 +212,7 @@ private fun JsonObject.toTrackingMutationResult(attemptedCount: Int): TrackingMu
     return TrackingMutationResult(
         attemptedCount = attemptedCount,
         notFoundCount = notFoundCount,
-        resolutions = objectValue("added")?.toMutationResolutions().orEmpty(),
+        resolutions = objectValue("added")?.toMutationResolutions().orEmpty()
     )
 }
 
@@ -215,6 +241,8 @@ private fun JsonObject.historyStatuses(): List<SimklHistoryStatus> =
                 status = response.stringValue("status")?.toSimklListStatus(),
                 mediaType = response.stringValue("simkl_type")?.toSimklMediaType(),
                 animeType = response.stringValue("anime_type"),
+                rewatchId = response.stringValue("rewatch_id")?.toLongOrNull(),
+                rewatchStatus = response.stringValue("rewatch_status")
             )
         }
 
@@ -238,25 +266,24 @@ private fun JsonObject.toMutationResolutions(): List<TrackingMutationResolution>
 
 private fun JsonObject.toMutationResolution(
     statusKey: String,
-    fallbackKind: TrackingMediaKind? = null,
+    fallbackKind: TrackingMediaKind? = null
 ): TrackingMutationResolution? {
     val status = TrackingListStatus.fromWireValue(stringValue(statusKey))
     val mediaKind = stringValue("simkl_type")?.toTrackingMediaKind()
         ?: stringValue("type")?.toTrackingMediaKind()
         ?: fallbackKind
     val providerSubtype = stringValue("anime_type")
-    if (status == null && mediaKind == null && providerSubtype == null) return null
-    return TrackingMutationResolution(
-        listStatus = status,
-        mediaKind = mediaKind,
-        providerSubtype = providerSubtype,
-    )
+    val rewatchStatus = stringValue("rewatch_status")
+    if (status == null && mediaKind == null && providerSubtype == null && rewatchStatus == null) {
+        return null
+    }
+    return TrackingMutationResolution(status, mediaKind, providerSubtype, rewatchStatus)
 }
 
 private fun JsonObject.toResponseMedia(): SimklMedia = SimklMedia(
     title = stringValue("title"),
     year = intValue("year"),
-    ids = objectValue("ids")?.toMap().orEmpty(),
+    ids = objectValue("ids")?.toMap().orEmpty()
 )
 
 private fun JsonObject.objectValue(key: String): JsonObject? =

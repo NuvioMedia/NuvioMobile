@@ -34,13 +34,16 @@ object PlayerNextEpisodeRules {
         thresholdMinutesBeforeEnd: Float,
     ): Boolean {
         if (isShortPlaceholderDuration(durationMs)) return false
-        val outroSegments = skipIntervals.filter { it.type in OUTRO_SEGMENT_TYPES }
+        val outroSegments = skipIntervals.filter {
+            it.type in OUTRO_SEGMENT_TYPES &&
+                (durationMs <= 0L || it.startTime * 1_000.0 < durationMs)
+        }
 
         if (outroSegments.isNotEmpty()) {
             if (durationMs <= 0L) return false
 
             // Use the same post-credits detection as the skip button so the
-            // next-episode card never appears over a post-credits scene.
+            // next-episode card never appears over a known post-credits scene.
             val latestOutro = outroSegments.maxByOrNull { it.endTime }
             val postCreditsScene = latestOutro?.findFollowingPostCreditsScene(skipIntervals, durationMs)
 
@@ -51,15 +54,12 @@ object PlayerNextEpisodeRules {
                     durationMs, thresholdMode, thresholdPercent, thresholdMinutesBeforeEnd
                 )
                 val isHeuristic = postCreditsScene.provider == "heuristic"
-                val sceneDurationMs = sceneEndMs - (postCreditsScene.startTime * 1_000.0).toLong()
-                val userThresholdFromEndMs = durationMs - userTriggerMs
-                return if (isHeuristic && sceneDurationMs < userThresholdFromEndMs) {
-                    false
-                } else if (isHeuristic) {
-                    positionMs >= userTriggerMs
+                val earliestCardMs = if (isHeuristic) {
+                    (postCreditsScene.startTime * 1_000.0).toLong()
                 } else {
-                    positionMs >= maxOf(sceneEndMs, userTriggerMs)
+                    sceneEndMs
                 }
+                return positionMs >= maxOf(earliestCardMs, userTriggerMs)
             }
 
             val latestOutroEndMs = (outroSegments.maxOf { it.endTime } * 1_000.0).toLong()
@@ -109,6 +109,17 @@ object PlayerNextEpisodeRules {
             }
         }
     }
+
+    fun postCreditsSkipStartMs(
+        skipIntervals: List<SkipInterval>,
+        durationMs: Long,
+    ): Long? =
+        skipIntervals
+            .filter {
+                it.startTime.isFinite() &&
+                    it.internalSkipAction(skipIntervals, durationMs)?.skipsToPostCredits == true
+            }
+            .minOfOrNull { (it.startTime * 1_000.0).toLong() }
 
     fun hasEpisodeAired(raw: String?): Boolean {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return true

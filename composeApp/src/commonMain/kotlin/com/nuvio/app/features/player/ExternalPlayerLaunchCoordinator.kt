@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import com.nuvio.app.features.downloads.DownloadSubtitles
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.player.skip.SkipIntroRepository
+import com.nuvio.app.features.player.skip.creditsStartSeconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,7 +43,7 @@ suspend fun prepareExternalPlayerLaunch(
     subtitleExtras: SubtitleRequestExtras? = null,
     onOverlayMessage: (String?) -> Unit,
 ): ExternalPlayerPlaybackRequest = coroutineScope {
-    var result = request.copy(skipSegmentsJson = null)
+    var result = request.copy(skipSegmentsJson = null, contentEndSeconds = null)
 
     val subtitlesDeferred = if (forwardSubtitles && !preferredLanguage.equals(SubtitleLanguageOption.NONE, ignoreCase = true)) {
         async {
@@ -81,7 +82,7 @@ suspend fun prepareExternalPlayerLaunch(
     }
 
     val skipSegmentsDeferred = if (sendSkipSegments) {
-        async { resolveSkipSegmentsJson(type, videoId, request.season, request.episode, contentId) }
+        async { resolveSkipIntervals(type, videoId, request.season, request.episode, contentId) }
     } else {
         null
     }
@@ -89,29 +90,34 @@ suspend fun prepareExternalPlayerLaunch(
     subtitlesDeferred?.await()?.let { subtitles ->
         result = result.copy(subtitles = subtitles)
     }
-    skipSegmentsDeferred?.await()?.let { skipSegmentsJson ->
-        result = result.copy(skipSegmentsJson = skipSegmentsJson)
+    // The credits start travels with the launch, so the result of the external player is judged
+    // against where the content really ends, the same way the internal player judges its own stop.
+    skipSegmentsDeferred?.await()?.takeIf { it.isNotEmpty() }?.let { intervals ->
+        result = result.copy(
+            skipSegmentsJson = intervals.toSkipSegmentsJson(),
+            contentEndSeconds = intervals.creditsStartSeconds(),
+        )
     }
 
     return@coroutineScope result
 }
 
 /**
- * Resolves episode or movie skip segments for the given content and serializes them to the
- * JSON contract understood by supporting external players: a JSON array of objects with
+ * Resolves episode or movie skip segments for the given content. The caller serializes them to
+ * the JSON contract understood by supporting external players: a JSON array of objects with
  * `type` (String), `start` (seconds) and `end` (seconds). Returns null if nothing resolved.
  *
  * Bounded by a timeout so a slow provider never delays the player launch. Resolution is
  * intentionally independent of the in-app skip-intro toggle (requireSkipIntroEnabled = false):
  * this is its own opt-in setting.
  */
-private suspend fun resolveSkipSegmentsJson(
+private suspend fun resolveSkipIntervals(
     type: String,
     videoId: String,
     season: Int?,
     episode: Int?,
     contentId: String?,
-): String? {
+): List<SkipInterval>? {
     val imdbFromContent = contentId?.takeIf { it.startsWith("tt") }
     val intervals = skipResolveScope.async {
         withTimeoutOrNull(SkipSegmentResolveTimeoutMs) {
@@ -139,8 +145,7 @@ private suspend fun resolveSkipSegmentsJson(
         }
     }.await()
 
-    if (intervals.isNullOrEmpty()) return null
-    return intervals.toSkipSegmentsJson()
+    return intervals?.takeIf { it.isNotEmpty() }
 }
 
 internal fun List<SkipInterval>.toSkipSegmentsJson(): String =

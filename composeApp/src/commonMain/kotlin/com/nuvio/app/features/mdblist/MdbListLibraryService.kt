@@ -5,6 +5,7 @@ import com.nuvio.app.features.tracking.TrackingListManager
 import com.nuvio.app.features.tracking.TrackingRefreshGate
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.library.LibraryItem
+import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
 import com.nuvio.app.features.tracking.TrackingLibrarySnapshot
 import kotlinx.coroutines.CancellationException
@@ -72,6 +73,11 @@ class MdbListLibraryService(
         if (runCatching { sync.currentScope() }.isFailure) return null
         val snapshot = sync.currentSnapshot()?.library ?: return null
         return MdbListLibraryProjection(snapshot.visible()).find(contentId, contentType)
+    }
+
+    fun membershipLookup(): LibraryMembershipLookup {
+        if (runCatching { sync.currentScope() }.isFailure) return LibraryMembershipLookup.NONE
+        return sync.currentSnapshot()?.library?.savedMembershipLookup() ?: LibraryMembershipLookup.NONE
     }
 
     fun observeMembership(id: String, type: String) = projection.map { it.membership(id, type) }.distinctUntilChanged()

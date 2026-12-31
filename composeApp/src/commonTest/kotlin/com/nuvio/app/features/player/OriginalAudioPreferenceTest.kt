@@ -368,6 +368,88 @@ class OriginalAudioPreferenceTest {
         assertEquals(listOf(1, 0), controller.subtitleSelections)
     }
 
+    // Addon subtitles can arrive after the first selection pass already finished with nothing to turn on,
+    // e.g. when the network comes back after playback started.
+    @Test
+    fun secondaryLanguageAddonSubtitleArrivingAfterSelectionIsSelected() {
+        val controller = RecordingController(audioTracks())
+        controller.subtitles = listOf(SubtitleTrack(0, "s1", "Portuguese", "por"))
+        val runtime = subtitleRuntime(controller)
+        repeat(2) { runtime.refreshTracks() }
+        assertTrue(runtime.preferredSubtitleSelectionApplied)
+        assertEquals(null, runtime.selectedAddonSubtitleId)
+
+        runtime.addonSubtitles = listOf(
+            AddonSubtitle("ger", "https://example.com/ger.srt", "ger", "German"),
+            AddonSubtitle("spa", "https://example.com/spa.srt", "spa", "Spanish"),
+        )
+        runtime.refreshTracks()
+
+        assertEquals("https://example.com/spa.srt", runtime.selectedAddonSubtitleId)
+        assertEquals(listOf("https://example.com/spa.srt"), controller.subtitleUris)
+    }
+
+    @Test
+    fun secondaryLanguageAddonIsNotPickedFromPartialAddonList() {
+        val controller = RecordingController(audioTracks())
+        val runtime = subtitleRuntime(controller)
+        repeat(2) { runtime.refreshTracks() }
+
+        val spanish = AddonSubtitle("spa", "https://example.com/spa.srt", "spa", "Spanish")
+        runtime.isLoadingAddonSubtitles = true
+        runtime.addonSubtitles = listOf(spanish)
+        runtime.refreshTracks()
+        assertEquals(null, runtime.selectedAddonSubtitleId)
+
+        runtime.addonSubtitles = listOf(spanish, AddonSubtitle("nor", "https://example.com/nor.srt", "nor", "Norwegian"))
+        runtime.isLoadingAddonSubtitles = false
+        runtime.refreshTracks()
+
+        assertEquals("https://example.com/nor.srt", runtime.selectedAddonSubtitleId)
+        assertEquals(listOf("https://example.com/nor.srt"), controller.subtitleUris)
+    }
+
+    @Test
+    fun subtitlesTurnedOffByUserStayOffWhenAddonsArrive() {
+        val controller = RecordingController(audioTracks())
+        val runtime = subtitleRuntime(controller)
+        runtime.isUserExplicitSubtitleSelection = true
+        runtime.preferredSubtitleSelectionApplied = true
+
+        runtime.addonSubtitles = listOf(AddonSubtitle("nor", "https://example.com/nor.srt", "nor", "Norwegian"))
+        runtime.refreshTracks()
+
+        assertEquals(null, runtime.selectedAddonSubtitleId)
+        assertEquals(emptyList(), controller.subtitleUris)
+    }
+
+    @Test
+    fun forcedOnlyPrimaryAddonDoesNotReattachSelectedSecondaryAddon() {
+        val controller = RecordingController(audioTracks())
+        val runtime = subtitleRuntime(controller)
+        runtime.playerSettingsUiState = runtime.playerSettingsUiState.copy(
+            subtitleStyle = SubtitleStyleState(useForcedSubtitles = true),
+        )
+        runtime.addonSubtitles = listOf(
+            AddonSubtitle("nor", "https://example.com/nor.forced.srt", "nor", "Norwegian"),
+            AddonSubtitle("spa", "https://example.com/spa.srt", "spa", "Spanish"),
+        )
+
+        repeat(3) { runtime.refreshTracks() }
+
+        assertEquals("https://example.com/spa.srt", runtime.selectedAddonSubtitleId)
+        assertEquals(listOf("https://example.com/spa.srt"), controller.subtitleUris)
+    }
+
+    private fun subtitleRuntime(controller: RecordingController) = runtime(controller).apply {
+        playerSettingsUiState = playerSettingsUiState.copy(
+            preferredAudioLanguage = AudioLanguageOption.DEFAULT,
+            preferredSubtitleLanguage = "no",
+            secondaryPreferredSubtitleLanguage = "es",
+        )
+        preferredSubtitleSelectionApplied = false
+    }
+
     private fun reportRequestedOriginalSelection(runtime: PlayerScreenRuntime, controller: RecordingController) {
         assertEquals(originalLanguage, controller.audioLanguagePreferences.last().first())
         assertEquals(emptyList(), controller.audioSelections)
@@ -463,6 +545,7 @@ class OriginalAudioPreferenceTest {
         val audioSelections = mutableListOf<Int>()
         val audioLanguagePreferences = mutableListOf<List<String>>()
         val subtitleSelections = mutableListOf<Int>()
+        val subtitleUris = mutableListOf<String>()
         var subtitles = emptyList<SubtitleTrack>()
 
         override fun getAudioTracks() = tracks
@@ -488,7 +571,9 @@ class OriginalAudioPreferenceTest {
         override fun seekBy(offsetMs: Long) = Unit
         override fun retry() = Unit
         override fun setPlaybackSpeed(speed: Float) = Unit
-        override fun setSubtitleUri(url: String) = Unit
+        override fun setSubtitleUri(url: String) {
+            subtitleUris += url
+        }
         override fun clearExternalSubtitle() = Unit
         override fun clearExternalSubtitleAndSelect(trackIndex: Int) = Unit
     }

@@ -90,11 +90,12 @@ private fun homeScroll() {
 }
 
 private fun openHeroDetails() {
-    val button = device.wait(Until.findObject(By.text("View Details")), 3_000L) ?: run {
-        swipeVertical(up = true, steps = 40)
-        device.wait(Until.findObject(By.text("View Details")), 3_000L)
-    } ?: return
-    button.click()
+    val hero = device.findObjects(By.clickable(true).longClickable(false))
+        .firstOrNull {
+            val bounds = it.visibleBounds
+            bounds.width() >= device.displayWidth * 3 / 4 && bounds.height() >= device.displayHeight / 3
+        } ?: return
+    hero.click()
     Thread.sleep(DETAILS_SETTLE_MS)
     repeat(4) { swipeVertical(up = true) }
     repeat(4) { swipeVertical(up = false) }

@@ -5,6 +5,7 @@ import com.nuvio.app.features.tracking.TrackingEpisode
 import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingMediaKind
 import com.nuvio.app.features.tracking.TrackingMediaReference
+import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watched.watchedItemKey
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -113,6 +114,19 @@ class SimklAnimeWatchedResolutionTest {
         // Should contain simkl: alternate keys too
         assertTrue(extraKeys.contains(watchedItemKey("series", "simkl:39687", 1, 1)))
         assertTrue(extraKeys.contains(watchedItemKey("series", "simkl:39688", 2, 1)))
+    }
+
+    @Test
+    fun `anime fallback reads the Simkl history only while Simkl is the source`() {
+        val snapshot = snapshotWithMultiSeasonAnime()
+
+        WatchProgressSource.entries.forEach { source ->
+            assertEquals(
+                source == WatchProgressSource.SIMKL,
+                SimklAnimeWatchedFallback.isWatched(source, snapshot, "mal:123:1", 1),
+                source.name,
+            )
+        }
     }
 
     @Test

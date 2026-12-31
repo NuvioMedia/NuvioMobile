@@ -5,6 +5,20 @@ import kotlin.test.assertEquals
 
 class ProfileSelectionRoutingTest {
     @Test
+    fun `startup routes only the remembered active profile`() {
+        val unlocked = NuvioProfile(profileIndex = 2)
+        val locked = NuvioProfile(profileIndex = 3, pinEnabled = true)
+        val profiles = listOf(unlocked, locked)
+
+        assertEquals(RememberedStartup.None, rememberedStartup(profiles, false, true, 3))
+        assertEquals(RememberedStartup.None, rememberedStartup(profiles, true, false, 3))
+        assertEquals(RememberedStartup.Enter(unlocked), rememberedStartup(profiles, true, true, 2))
+        assertEquals(RememberedStartup.Unlock(locked), rememberedStartup(profiles, true, true, 3))
+        assertEquals(RememberedStartup.None, rememberedStartup(profiles, true, true, 4))
+        assertEquals(RememberedStartup.None, rememberedStartup(listOf(locked), true, true, 2))
+    }
+
+    @Test
     fun `unlocked profile emits one selection request`() {
         val profile = NuvioProfile(profileIndex = 2)
         var editRequests = 0

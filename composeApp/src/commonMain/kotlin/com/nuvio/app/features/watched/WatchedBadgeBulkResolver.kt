@@ -1,6 +1,7 @@
 package com.nuvio.app.features.watched
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.media.isEpisodicType
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.simkl.SimklSyncRepository
@@ -10,7 +11,6 @@ import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.tracking.effectiveWatchProgressSource
 import com.nuvio.app.features.tracking.providerId
-import com.nuvio.app.features.trakt.TraktProgressRepository
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -33,12 +33,12 @@ suspend fun resolveWatchedBadgesBulk(
 ): Boolean = withContext(Dispatchers.Default) {
     val touchedSeriesIds = buildSet {
         watchedItems.forEach { item ->
-            if (item.type.isSeriesLikeWatchedType() && item.season != null && item.episode != null) {
+            if (item.type.isEpisodicType() && item.season != null && item.episode != null) {
                 add(item.id)
             }
         }
         progressEntries.forEach { entry ->
-            if (entry.parentMetaType.isSeriesLikeWatchedType() && entry.isEpisode && entry.isEffectivelyCompleted) {
+            if (entry.parentMetaType.isEpisodicType() && entry.isEpisode && entry.isEffectivelyCompleted) {
                 add(entry.parentMetaId)
             }
         }
@@ -90,7 +90,7 @@ suspend fun resolveWatchedBadgesBulk(
                     },
                 )
                 resolvedStates[watchedItemKey(meta.type, meta.id)] = isFullyWatched
-                if (meta.type.isSeriesLikeWatchedType() && meta.videos.isNotEmpty()) {
+                if (meta.type.isEpisodicType() && meta.videos.isNotEmpty()) {
                     resolvedIds.add(contentId)
                 }
             }
@@ -174,6 +174,3 @@ private fun rebuildWatchedKeyWithSiblingId(originalKey: String, siblingId: Strin
     val type = parts.first()
     return watchedItemKey(type = type, id = siblingId)
 }
-
-private fun String.isSeriesLikeWatchedType(): Boolean =
-    trim().lowercase() in setOf("series", "show", "tv", "tvshow", "anime")

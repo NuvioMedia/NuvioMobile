@@ -7,6 +7,7 @@ import com.nuvio.app.features.watching.sync.ProgressSyncRecord
 import com.nuvio.app.features.watching.sync.ProgressDeltaEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -89,8 +90,8 @@ class WatchProgressIdentityTest {
                 "title": "Show",
                 "seasonNumber": 1,
                 "episodeNumber": 2,
-                "lastPositionMs": 940,
-                "durationMs": 1000,
+                "lastPositionMs": 2820000,
+                "durationMs": 3000000,
                 "lastUpdatedEpochMs": 100
               }]
             }
@@ -98,7 +99,7 @@ class WatchProgressIdentityTest {
         )
 
         assertEquals("show_s1e2", decoded.single().progressKey)
-        assertEquals(940L, decoded.single().lastPositionMs)
+        assertEquals(2_820_000L, decoded.single().lastPositionMs)
         assertTrue(decoded.single().isCompleted)
     }
 
@@ -385,6 +386,35 @@ class WatchProgressIdentityTest {
 
         assertEquals(WatchProgressDeltaDecisionType.UPSERT, decision.type)
         assertEquals(200L, decision.updatedEntry?.lastPositionMs)
+    }
+
+    @Test
+    fun `synced row before the outro keeps the saved credits marker and stays unfinished`() {
+        // #3077: 47:40 episode, outro at 46:35, stopped at 42:54 (90%).
+        val durationMs = 2_860_000L
+        val positionMs = 2_574_000L
+        val current = entry(progressKey = "opaque", lastPositionMs = positionMs)
+            .copy(durationMs = durationMs, completionFraction = 0.975f)
+        val event = deltaEvent(operation = "upsert", progressKey = "opaque", lastWatched = 100L, position = positionMs)
+            .copy(duration = durationMs)
+
+        val updated = WatchProgressRepository.decideWatchProgressDeltaEvent(
+            current = current,
+            event = event,
+            isLocalDirty = false,
+        ).updatedEntry!!
+
+        assertFalse(updated.isCompleted)
+        assertFalse(updated.isEffectivelyCompleted)
+        assertEquals(positionMs, updated.lastPositionMs)
+
+        // Another release (different duration) has its own credits, so the usual percentage decides.
+        val otherRelease = WatchProgressRepository.decideWatchProgressDeltaEvent(
+            current = current,
+            event = event.copy(duration = durationMs - 60_000L),
+            isLocalDirty = false,
+        ).updatedEntry!!
+        assertTrue(otherRelease.isCompleted)
     }
 
     @Test

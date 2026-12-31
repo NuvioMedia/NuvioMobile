@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
@@ -21,6 +22,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -29,9 +32,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,20 +48,42 @@ import com.nuvio.app.core.ui.visualNavIndex
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.abs
 
+private fun jellyTabLabelStyle(compactSize: Boolean, active: Boolean) = TextStyle(
+    fontSize = if (compactSize) 12.sp else 13.sp,
+    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+    textAlign = TextAlign.Center,
+)
+
+@Composable
+internal fun jellyTabLabelHeight(items: List<FloatingNavigationItem>, compactSize: Boolean): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = items.size * 2)
+    val normalStyle = jellyTabLabelStyle(compactSize, active = false)
+    val boldStyle = jellyTabLabelStyle(compactSize, active = true)
+    // The pill moves over every tab, so either weight can be drawn at any position.
+    val height = items.maxOf { item ->
+        maxOf(
+            measurer.measure(item.label, normalStyle, maxLines = 1).size.height,
+            measurer.measure(item.label, boldStyle, maxLines = 1).size.height,
+        )
+    }
+    return with(LocalDensity.current) { height.toDp() }
+}
+
 @Composable
 internal fun JellyTabRow(
     items: List<FloatingNavigationItem>,
+    labelHeight: Dp,
     labelFraction: Float,
     motion: JellyMotion,
     active: Boolean,
+    iconSize: Dp,
     compactSize: Boolean,
     modifier: Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
     val palette = MaterialTheme.themePalette
     val color = if (active) tokens.colors.accent else tokens.colors.textMuted
-    val iconSize = if (compactSize) 24.dp else 28.dp
-    val labelHeight = if (compactSize) 14.dp else 16.dp
+    val labelStyle = jellyTabLabelStyle(compactSize, active)
     val iconModifier = Modifier.size(iconSize)
         .then(if (active) Modifier.gradientMask(palette.accentBrush()) else Modifier)
     val iconTint = if (active) Color.White else color
@@ -85,15 +111,12 @@ internal fun JellyTabRow(
                         Text(
                             text = item.label,
                             color = color,
-                            style = TextStyle(
-                                fontSize = if (compactSize) 12.sp else 13.sp,
-                                lineHeight = if (compactSize) 14.sp else 16.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                textAlign = TextAlign.Center,
-                            ),
+                            style = labelStyle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                                .wrapContentHeight(Alignment.Top, unbounded = true)
+                                .padding(horizontal = 4.dp),
                         )
                     }
                 }
@@ -105,6 +128,7 @@ internal fun JellyTabRow(
 @Composable
 internal fun JellyTabTargets(
     items: List<FloatingNavigationItem>,
+    labelHeight: Dp,
     labelFraction: Float,
     motion: JellyMotion,
     compactSize: Boolean,
@@ -153,7 +177,7 @@ internal fun JellyTabTargets(
                         ) {
                             item.content(onClick)
                         }
-                        Spacer(Modifier.height((if (compactSize) 14.dp else 16.dp) * labelFraction))
+                        Spacer(Modifier.height(labelHeight * labelFraction))
                     }
                 }
             }

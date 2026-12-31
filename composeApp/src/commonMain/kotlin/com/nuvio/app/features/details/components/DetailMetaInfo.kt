@@ -54,6 +54,7 @@ import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_TMDB
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_TOMATOES
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_TRAKT
 import com.nuvio.app.features.mdblist.RottenTomatoesStatus
+import com.nuvio.app.features.mdblist.orderRatingsForDisplay
 import com.nuvio.app.features.mdblist.rottenTomatoesStatus
 import nuvio.composeapp.generated.resources.*
 import nuvio.composeapp.generated.resources.rating_audience_score
@@ -61,7 +62,7 @@ import nuvio.composeapp.generated.resources.rating_imdb
 import nuvio.composeapp.generated.resources.rating_letterboxd
 import nuvio.composeapp.generated.resources.rating_metacritic
 import nuvio.composeapp.generated.resources.rating_rotten_tomatoes
-import nuvio.composeapp.generated.resources.rating_tmdb
+import nuvio.composeapp.generated.resources.rating_tmdb_small
 import nuvio.composeapp.generated.resources.rating_trakt
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.getString
@@ -78,6 +79,7 @@ fun DetailMetaInfo(
     horizontalScrollPadding: Dp = 0.dp,
     showOverallRatings: Boolean = true,
     isMdbListActive: Boolean = false,
+    ratingOrder: List<String> = emptyList(),
 ) {
     Column(
         modifier = modifier
@@ -160,6 +162,7 @@ fun DetailMetaInfo(
             DetailRatingsRow(
                 ratings = meta.externalRatings,
                 horizontalScrollPadding = horizontalScrollPadding,
+                ratingOrder = ratingOrder,
             )
         }
 
@@ -192,9 +195,11 @@ internal fun DetailRatingsRow(
     ratings: List<MetaExternalRating>,
     modifier: Modifier = Modifier,
     horizontalScrollPadding: Dp = 0.dp,
+    ratingOrder: List<String> = emptyList(),
 ) {
     RatingsRow(
         ratings = ratings,
+        order = ratingOrder,
         modifier = modifier
             .nuvioHorizontalScrollBleed(horizontalScrollPadding)
             .fillMaxWidth()
@@ -208,12 +213,16 @@ internal fun RatingsRow(
     ratings: List<MetaExternalRating>,
     modifier: Modifier = Modifier,
     maxItems: Int = Int.MAX_VALUE,
+    order: List<String> = emptyList(),
 ) {
-    val orderedRatings = remember(ratings, maxItems) {
-        val bySource = ratings.associateBy { it.source }
-        ratingVisuals.mapNotNull { visuals ->
-            bySource[visuals.source]?.let { rating -> visuals to rating }
-        }.take(maxItems)
+    val orderedRatings = remember(ratings, order, maxItems) {
+        orderRatingsForDisplay(
+            ratings = ratings,
+            order = order,
+            maxItems = maxItems,
+        ).mapNotNull { rating ->
+            ratingVisualsBySource[rating.source]?.let { visuals -> visuals to rating }
+        }
     }
 
     if (orderedRatings.isEmpty()) return
@@ -371,7 +380,7 @@ private val ratingVisuals = listOf(
     RatingVisuals(
         source = PROVIDER_TMDB,
         displayName = "TMDB",
-        logo = Res.drawable.rating_tmdb,
+        logo = Res.drawable.rating_tmdb_small,
         logoWidth = 16.dp,
         valueColor = Color(0xFF01B4E4),
         format = ::formatWhole,
@@ -425,6 +434,10 @@ private val ratingVisuals = listOf(
         format = ::formatWhole,
     ),
 )
+
+private val ratingVisualsBySource by lazy {
+    ratingVisuals.associateBy { it.source }
+}
 
 internal fun formatOneDecimal(value: Double): String {
     val rounded = (value * 10.0).roundToInt()

@@ -53,10 +53,15 @@ class MdbListHistoryService(
                     }
                     snapshot.watched.filterNot { record -> confirmedTargets.any { it.matches(record) } } + receipt.confirmed
                 }
+                val playback = if (remove) snapshot.playback else snapshot.playback.filterNot { session ->
+                    changes.any { change -> change.target.covers(session) }
+                }
                 val next = snapshot.copy(
                     watched = watched,
+                    playback = playback,
                     invalidatedBuckets = snapshot.invalidatedBuckets +
-                        if (receipt.needsSnapshot) setOf(MdbListSyncBucket.WATCHED) else emptySet()
+                        (if (receipt.needsSnapshot) setOf(MdbListSyncBucket.WATCHED) else emptySet()) +
+                        (if (playback.size != snapshot.playback.size) setOf(MdbListSyncBucket.PLAYBACK) else emptySet())
                 ).normalizeMedia()
                 next to TrackingMutationResult(
                     attemptedCount = batch.size,
@@ -68,4 +73,15 @@ class MdbListHistoryService(
         if (sync.currentSnapshot()?.invalidatedBuckets?.isNotEmpty() == true) sync.refreshAsync(TrackingRefreshIntent.INVALIDATED)
         return TrackingMutationResult(items.size, failed)
     }
+}
+
+internal fun MdbListMutationTarget.covers(session: MdbListPlayback): Boolean = when (type) {
+    MdbListItemType.SHOW -> session.type == MdbListItemType.EPISODE &&
+        media.ids.matches(session.media.ids) && (season == null || season == session.season)
+    MdbListItemType.EPISODE -> session.type == MdbListItemType.EPISODE && media.ids.matches(session.media.ids) && (
+        (episodeTmdbId != null && episodeTmdbId == session.episodeTmdbId) ||
+            (episodeTvdbId != null && episodeTvdbId == session.episodeTvdbId) ||
+            (season == session.season && episode == session.episode)
+        )
+    else -> matches(session)
 }

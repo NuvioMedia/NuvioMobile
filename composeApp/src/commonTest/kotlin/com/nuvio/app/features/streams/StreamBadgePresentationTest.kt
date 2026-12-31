@@ -3,6 +3,7 @@ package com.nuvio.app.features.streams
 import com.nuvio.app.features.debrid.DebridProviders
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 
 class StreamBadgePresentationTest {
     @Test
@@ -212,4 +213,49 @@ class StreamBadgePresentationTest {
         assertEquals(emptyList(), badgeNames(StreamBadgeRules()))
         assertEquals(listOf("WEB"), badgeNames(webRules))
     }
+
+    @Test
+    fun `keeps matched badges for streams with the same match key until the rules change`() {
+        val rules = singleFilterRules("CACHED", "(?i)cached-release")
+        val stream = StreamItem(name = "Movie.cached-release", url = "https://example.test/a.mp4", addonName = "A", addonId = "a")
+        val key = StreamBadgeMatcher.matchKey(stream)
+
+        assertEquals(null, StreamBadgePresentation.cachedBadges(key, rules))
+        StreamBadgePresentation.match(stream, key, rules)
+        val sameText = stream.copy(url = "https://example.test/b.mp4")
+        assertEquals(key, StreamBadgeMatcher.matchKey(sameText))
+        assertEquals(listOf("CACHED"), StreamBadgePresentation.cachedBadges(key, rules)?.map { it.name })
+
+        StreamBadgePresentation.hasFilters(singleFilterRules("OTHER", "(?i)other"))
+        assertEquals(null, StreamBadgePresentation.cachedBadges(key, rules))
+    }
+
+    @Test
+    fun `merges matched badges by match key and leaves the other streams as they are`() {
+        val existing = StreamBadge(name = "EXISTING", imageURL = "https://example.test/existing.png")
+        val matchedStream = StreamItem(name = "Matched", url = "https://example.test/a.mp4", addonName = "A", addonId = "a", badges = listOf(existing))
+        val otherStream = StreamItem(name = "Other", url = "https://example.test/b.mp4", addonName = "A", addonId = "a")
+        val untouchedGroup = AddonStreamGroup(addonName = "B", addonId = "b", streams = listOf(otherStream.copy(addonName = "B", addonId = "b")))
+        val groups = listOf(AddonStreamGroup(addonName = "A", addonId = "a", streams = listOf(matchedStream, otherStream)), untouchedGroup)
+        val web = StreamBadge(name = "WEB", imageURL = "https://example.test/web.png")
+
+        val merged = StreamBadgePresentation.merge(
+            groups,
+            mapOf(StreamBadgeMatcher.matchKey(matchedStream) to listOf(existing, web)),
+        )
+
+        assertEquals(listOf("EXISTING", "WEB"), merged[0].streams[0].badges.map { it.name })
+        assertSame(otherStream, merged[0].streams[1])
+        assertSame(untouchedGroup, merged[1])
+        assertSame(groups, StreamBadgePresentation.merge(groups, mapOf("unknown" to listOf(web))))
+    }
+
+    private fun singleFilterRules(name: String, pattern: String) = StreamBadgeRules(
+        imports = listOf(
+            StreamBadgeImport(
+                sourceUrl = "https://example.test/$name.json",
+                filters = listOf(StreamBadgeFilter(name = name, pattern = pattern, imageURL = "https://example.test/$name.png")),
+            ),
+        ),
+    )
 }

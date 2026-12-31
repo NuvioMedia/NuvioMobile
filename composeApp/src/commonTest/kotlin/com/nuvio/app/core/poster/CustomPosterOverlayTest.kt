@@ -2,6 +2,7 @@ package com.nuvio.app.core.poster
 
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
+import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -158,5 +159,27 @@ class CustomPosterOverlayTest {
         )
         val result = items.withCustomPosterUrls("")
         assertEquals(items, result)
+    }
+
+    @Test
+    fun withCustomPosterUrl_keeps_original_backdrop_for_continue_watching_playback() {
+        val item = ContinueWatchingItem(
+            parentMetaId = "tt0137523",
+            parentMetaType = "movie",
+            videoId = "tt0137523",
+            title = "Fight Club",
+            subtitle = "",
+            imageUrl = null,
+            background = "https://original.com/backdrop.jpg",
+            resumePositionMs = 0,
+            durationMs = 0,
+            progressFraction = 0f,
+        )
+        val overlaid = item.withCustomPosterUrl(shapePattern).withCustomPosterUrl(shapePattern)
+
+        assertEquals("https://example.com/imdb/landscape/tt0137523.jpg", overlaid.background)
+        assertEquals(item.background, overlaid.playbackBackground())
+        assertEquals(item.background, item.playbackBackground())
+        assertNull(item.copy(background = null).withCustomPosterUrl(shapePattern).playbackBackground())
     }
 }
