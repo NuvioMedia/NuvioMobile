@@ -4,7 +4,15 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Downloads, saved subtitles and TV recovery
+## Next build — TV playback and downloads readability
+
+- أوضحنا أسماء الحلقات وأزرار التشغيل، وحسّنّا تباين الخيار المحدد ومعاينة الترجمة العربية على التلفزيون.
+- يفضّل مستقبل التلفزيون ExoPlayer عند كشف Dolby Vision Profile 7، ويعرض حالة التخزين المؤقت والإطارات الفائتة أثناء تشغيل ملفات Remux.
+
+- Improve episode title and play-button contrast, TV settings focus, and the Arabic subtitle preview.
+- Prefer ExoPlayer for detected Dolby Vision Profile 7 sources, adjust TV buffering for large files, and show stalls and dropped frames in playback details.
+
+## Build 37 — Downloads, saved subtitles and TV recovery
 
 - افتح خيارات الفيلم من البوستر أو شغّله مباشرة بزر التشغيل. اختر الموسم وتابع الحلقة من آخر موضع محفوظ، مع علامات مشاهدة وبطاقات تتكيف مع عرض الشاشة.
 - تتجمع الترجمات المحفوظة حسب العمل والموسم والحلقة. اختر «إضافة ترجمة» للوصول للتنزيلات وسجل المشاهدة. يحذف زر «حذف» النسخة المختارة داخل التطبيق.

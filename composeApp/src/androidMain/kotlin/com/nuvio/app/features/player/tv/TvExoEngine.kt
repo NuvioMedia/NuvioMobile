@@ -18,6 +18,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -46,6 +47,8 @@ internal class TvExoEngine(
     private var lastUrl: String? = null
     private var lastAudioPref = TvAudioPreference()
     private var appliedAudio = false
+    private var rebufferCount = 0
+    private var droppedVideoFrames = 0
 
     init {
         videoHost.removeAllViews()
@@ -73,10 +76,20 @@ internal class TvExoEngine(
                     }
                     response
                 }.build())))
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(50_000, 65_000, 2_000, 5_000)
+                    .setTargetBufferBytes(tvExoBufferTargetBytes(Runtime.getRuntime().maxMemory()))
+                    .build(),
+            )
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .build().apply {
                 setVideoSurfaceView(surface)
                 addAnalyticsListener(object : AnalyticsListener {
+                    override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                        droppedVideoFrames += droppedFrames
+                    }
+
                     override fun onVideoDecoderInitialized(
                         eventTime: AnalyticsListener.EventTime,
                         decoderName: String,
@@ -117,6 +130,7 @@ internal class TvExoEngine(
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY) lastError = null
+                        if (playbackState == Player.STATE_BUFFERING && firstFrameSent && playWhenReady) rebufferCount++
                         callbacks.onStateChanged()
                         if (playbackState == Player.STATE_ENDED) callbacks.onEnded()
                     }
@@ -163,6 +177,8 @@ internal class TvExoEngine(
         lastAudioPref = preferredAudio
         appliedAudio = false
         firstFrameSent = false
+        rebufferCount = 0
+        droppedVideoFrames = 0
         lastError = null
         decoderName = null
         decoderMime = null
@@ -323,6 +339,8 @@ internal class TvExoEngine(
             audioChannels = audio?.channelCount ?: -1,
             bufferedMs = exo?.totalBufferedDuration ?: 0L,
             engineType = TvEngineType.EXO,
+            rebufferCount = rebufferCount,
+            droppedVideoFrames = droppedVideoFrames,
         )
     }
 

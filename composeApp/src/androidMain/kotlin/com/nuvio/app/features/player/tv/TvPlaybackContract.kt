@@ -54,6 +54,9 @@ internal data class TvMpvSettings(
     }
 }
 
+internal fun tvExoBufferTargetBytes(maxHeapBytes: Long): Int =
+    (maxHeapBytes / 3).coerceIn(32L * 1024 * 1024, 192L * 1024 * 1024).toInt()
+
 internal fun calculateTvBufferBytes(
     bitrateBps: Long,
     preset: TvMpvPreset,
@@ -104,6 +107,7 @@ internal data class TvMediaProfile(
     val hasComplexAss: Boolean = false,
     val failedOnExo: Boolean = false,
     val failedOnMpv: Boolean = false,
+    val dolbyVisionProfile: Int? = null,
 )
 
 internal data class TvDeviceCapabilities(
@@ -120,6 +124,9 @@ internal object TvEngineSelector {
         preference: TvEnginePreference,
     ): TvEngineType? {
         if (preference == TvEnginePreference.EXO) return TvEngineType.EXO
+        // Prefer the Android decoder path for a known Profile 7 source. MPV remains
+        // available if Exo could not play the file or for other profiles.
+        if (media.dolbyVisionProfile == 7 && !media.failedOnExo && device.supportsExoVideo) return TvEngineType.EXO
         if (preference == TvEnginePreference.MPV) return TvEngineType.MPV
         if (media.failedOnExo && !media.failedOnMpv && device.supportsMpvVideo) return TvEngineType.MPV
         if (media.failedOnMpv && !media.failedOnExo && device.supportsExoVideo) return TvEngineType.EXO
@@ -169,6 +176,7 @@ internal fun TvVideoTelemetry.mediaProfile(track: TvEmbeddedTextOption?, exoFail
         hasComplexAss = verifiedSdr && track != null && tvTrackNeedsAss(track.codec),
         failedOnExo = exoFailed,
         failedOnMpv = mpvFailed,
+        dolbyVisionProfile = tvDolbyVisionCodecProfile(codecs),
     )
 
 internal data class TvVideoTelemetry(
@@ -190,6 +198,8 @@ internal data class TvVideoTelemetry(
     val audioChannels: Int = -1,
     val bufferedMs: Long = 0L,
     val engineType: TvEngineType = TvEngineType.EXO,
+    val rebufferCount: Int = 0,
+    val droppedVideoFrames: Int = 0,
 ) {
     fun mediaBadges(): String = buildList {
         when {

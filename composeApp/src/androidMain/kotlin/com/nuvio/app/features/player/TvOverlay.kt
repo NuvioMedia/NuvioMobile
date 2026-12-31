@@ -204,17 +204,19 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             box(534, 118, 4, 320, 0x40ffffff, 2)
             box(534, 118 + first * (320 - thumb) / (rows.size - visibleRows), 4, thumb, accent, 2)
         }
+        val focusedBackground = if (values != null) 0xffe3e8f1.toInt() else accent
+        val focusedText = if (values != null) 0xff121724.toInt() else ink
         for (index in first until minOf(first + visibleRows, rows.size)) {
             val top = 118 + (index - first) * 64
             val active = selected == index
-            if (active) box(60, top, 466, 59, accent, 13, white)
+            if (active) box(60, top, 466, 59, focusedBackground, 13, white)
             val checked = rows[index].startsWith("✓")
-            if (checked) label("✓", 68, top, 32, 59, 23, if (active) ink else accent, true, Gravity.CENTER)
+            if (checked) label("✓", 68, top, 32, 59, 23, if (active) focusedText else accent, true, Gravity.CENTER)
             val indent = if (checked) 28 else 0
             label(rows[index].removePrefix("✓").trim(), 76 + indent, top,
                 (if (values == null) 434 else 214) - indent, 59, if (values == null) 21 else 22,
-                if (active) ink else white, active, lines = if (values == null) 2 else 1)
-            if (values != null) label(values[index], 292, top, 218, 59, 21, if (active) ink else muted, active, Gravity.END)
+                if (active) focusedText else white, active, lines = if (values == null) 2 else 1)
+            if (values != null) label(values[index], 292, top, 218, 59, 23, if (active) focusedText else muted, true, Gravity.END)
         }
         if (values != null) label(tr("◀  ▶  للتعديل", "◀  ▶  Adjust"), 74, 118 + visibleRows * 64, 430, 44, 19, muted)
     }
