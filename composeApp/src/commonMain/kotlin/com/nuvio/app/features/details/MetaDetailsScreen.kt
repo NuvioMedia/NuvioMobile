@@ -1517,9 +1517,7 @@ fun MetaDetailsScreen(
                             val selectedEpisodeRewatches = rememberRewatchedEpisodes(meta.id)
                             EpisodeWatchedActionSheet(
                                 episode = selectedEpisode,
-                                seasonLabel = selectedEpisode.season?.let {
-                                    stringResource(Res.string.episodes_season, it)
-                                } ?: stringResource(Res.string.episodes_specials),
+                                seasonLabel = selectedSeasonLabel(meta, selectedEpisode.season),
                                 isEpisodeWatched = isSelectedEpisodeWatched,
                                 canMarkPreviousEpisodes = previousEpisodes.isNotEmpty(),
                                 arePreviousEpisodesWatched = arePreviousEpisodesWatched,
@@ -1559,7 +1557,7 @@ fun MetaDetailsScreen(
                         }
 
                         selectedSeasonForActions?.let { selectedSeason ->
-                            val seasonLabel = selectedSeasonLabel(selectedSeason)
+                            val seasonLabel = selectedSeasonLabel(meta, selectedSeason)
                             val seasonEpisodes = remember(meta, selectedSeason, todayIsoDate) {
                                 meta.releasedEpisodesForSeason(
                                     seasonNumber = selectedSeason,
@@ -1808,9 +1806,7 @@ fun MetaDetailsScreen(
                     progressByVideoId = progressByVideoId,
                 )
             }
-            val seasonLabel = selectedEpisode.season?.let {
-                stringResource(Res.string.episodes_season, it)
-            } ?: stringResource(Res.string.episodes_specials)
+            val seasonLabel = selectedSeasonLabel(meta, selectedEpisode.season)
             val episodeRating = remember(meta, selectedEpisode) {
                 TrackingRatings.current(meta.ratingReference(selectedEpisode))
             }
@@ -2033,12 +2029,18 @@ private fun DetailHeaderOverlay(
 }
 
 @Composable
-private fun selectedSeasonLabel(season: Int): String =
-    if (season == 0) {
-        stringResource(Res.string.episodes_specials)
-    } else {
-        stringResource(Res.string.episodes_season, season)
-    }
+private fun selectedSeasonLabel(meta: MetaDetails, season: Int?): String {
+    val normalized = normalizeSeasonNumber(season)
+    return meta.videos
+        .firstOrNull { normalizeSeasonNumber(it.season) == normalized }
+        ?.seasonName
+        ?.takeIf { it.isNotBlank() }
+        ?: if (normalized == 0) {
+            stringResource(Res.string.episodes_specials)
+        } else {
+            stringResource(Res.string.episodes_season, normalized)
+        }
+}
 
 private fun isEpisodeWatchedForActions(
     meta: MetaDetails,

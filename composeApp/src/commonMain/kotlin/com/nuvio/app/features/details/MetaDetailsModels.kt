@@ -100,6 +100,9 @@ data class MetaVideo(
     val seasonPoster: String? = null,
     val season: Int? = null,
     val episode: Int? = null,
+    /** Optional display name for the season group (e.g. "ซับไทย"/"พากย์ไทย"
+     *  from addons that split audio tracks into pseudo-seasons). */
+    val seasonName: String? = null,
     val overview: String? = null,
     val runtime: Int? = null,
     val rating: Double? = null,

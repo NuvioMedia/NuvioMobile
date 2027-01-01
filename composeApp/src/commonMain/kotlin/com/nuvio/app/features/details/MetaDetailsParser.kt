@@ -250,6 +250,7 @@ internal object MetaDetailsParser {
                 seasonPoster = video.string("seasonPoster") ?: video.string("season_poster_path"),
                 season = video.int("season"),
                 episode = video.int("episode"),
+                seasonName = video.string("seasonName")?.takeIf { it.isNotBlank() },
                 overview = video.string("overview") ?: video.string("description"),
                 runtime = parseRuntimeMinutes((video["runtime"] as? JsonPrimitive)?.contentOrNull),
                 rating = video.string("rating")?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 },
