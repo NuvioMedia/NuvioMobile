@@ -233,7 +233,9 @@ object MetaDetailsRepository {
     }
 
     private fun loadServerMeta(requestKey: String, ref: ServerItemRef) {
-        if (_uiState.value.isLoading && activeRequestKey == requestKey) return
+        val current = _uiState.value
+        // Already loading or already shown: the page's effects call load() again whenever isLoading flips.
+        if (activeRequestKey == requestKey && (current.isLoading || current.meta != null)) return
         activeRequestKey = requestKey
         _uiState.value = MetaDetailsUiState(
             isLoading = true,
