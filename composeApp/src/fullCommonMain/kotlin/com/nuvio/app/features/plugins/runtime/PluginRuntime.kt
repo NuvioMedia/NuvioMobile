@@ -246,6 +246,7 @@ internal object PluginRuntime {
                     headers = headers,
                     subtitles = subtitles,
                     clearKeys = (item["behaviorHints"] as? JsonObject)?.get("clearKeys").toStreamClearKeys(),
+                    expiresAtMs = item.epochMsOrNull("expiresAt"),
                 )
             }.filter { it.url.isNotBlank() }
         }.getOrElse { emptyList() }
@@ -253,6 +254,11 @@ internal object PluginRuntime {
 
     private fun JsonObject.stringOrNull(key: String): String? =
         this[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && !it.contains("[object") }
+
+    /** Accepts seconds too, as signed links usually carry them. */
+    private fun JsonObject.epochMsOrNull(key: String): Long? =
+        (this[key] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()?.takeIf { it > 0L }
+            ?.let { if (it < 100_000_000_000L) it * 1_000L else it }
 
     private suspend fun <T> runWhenSearchActive(block: suspend () -> T): T {
         while (true) {

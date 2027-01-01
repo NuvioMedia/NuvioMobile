@@ -88,6 +88,8 @@ data class PluginRuntimeResult(
     val headers: Map<String, String>? = null,
     val subtitles: List<PluginSubtitleResult>? = null,
     val clearKeys: String? = null,
+    /** When [url] stops working, in epoch milliseconds, if the plugin said. */
+    val expiresAtMs: Long? = null,
 )
 
 @Serializable

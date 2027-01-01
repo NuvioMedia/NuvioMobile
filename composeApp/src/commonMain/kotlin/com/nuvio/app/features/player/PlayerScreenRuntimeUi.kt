@@ -203,7 +203,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 commitHorizontalSeekState = gestureCallbacks.commitHorizontalSeek,
             ),
     ) {
-        val playerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activeSourceUrl
+        val playerSurfaceSourceUrl = if (isP2pPlaybackActive) {
+            p2pResolvedSourceUrl
+        } else {
+            rememberExpiringLinkUrl(activeSourceUrl, activeSourceHeaders, onFailed = ::showErrorUnlessSourceFallback)
+        }
         val playbackKey = activePlaybackKey
         val initialPositionRequestKey = currentInitialPositionRequestKey()
 

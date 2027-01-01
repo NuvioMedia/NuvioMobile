@@ -280,18 +280,22 @@ private fun CoroutineScope.launchStreamSearchTasks(
     targets.pluginProviderGroups.forEach { providerGroup ->
         providerGroup.scrapers.forEach { scraper ->
             launch {
+                val contentId = pluginContentId(
+                    videoId = targets.videoId,
+                    season = targets.season,
+                    episode = targets.episode,
+                )
                 val completion = PluginRepository.executeScraper(
                     scraper = scraper,
-                    tmdbId = pluginContentId(
-                        videoId = targets.videoId,
-                        season = targets.season,
-                        episode = targets.episode,
-                    ),
+                    tmdbId = contentId,
                     mediaType = targets.type,
                     season = targets.season,
                     episode = targets.episode,
                 ).fold(
                     onSuccess = { results ->
+                        ExpiringLinks.registerPluginResults(
+                            results, scraper, contentId, targets.type, targets.season, targets.episode,
+                        )
                         StreamLoadCompletion.PluginScraper(
                             addonId = providerGroup.addonId,
                             streams = results.map { result ->
