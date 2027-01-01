@@ -183,6 +183,8 @@ internal object NewznabProtocol {
     /** Whether [url] names the content by id rather than by title. */
     fun isIdSearch(url: Url) = ID_PARAMS.any { url.queryParameter(it) != null }
 
+    /** The most a 24-bit column holds: some indexers store every larger IMDb ID as this one. */
+    private const val CAPPED_IMDB_ID = 0xFFFFFFL
     private val ID_PARAMS = listOf("imdbid", "tvdbid", "tmdbid")
     private val SEARCH_PARAMS = ID_PARAMS + listOf("q", "year", "season", "ep")
 
@@ -404,8 +406,10 @@ internal object NewznabProtocol {
         fun agrees(expected: Long?, reported: Long?): Boolean? =
             if (expected != null && reported != null) expected == reported else null
         return releases.filter { release ->
+            // A capped ID stands for any ID from the cap up, so it only contradicts a smaller one.
+            val reportedImdb = release.imdbId.takeUnless { it == CAPPED_IMDB_ID && imdb != null && imdb >= CAPPED_IMDB_ID }
             val agreements = listOfNotNull(
-                agrees(imdb, release.imdbId), agrees(tmdb, release.tmdbId), agrees(tvdb, release.tvdbId)
+                agrees(imdb, reportedImdb), agrees(tmdb, release.tmdbId), agrees(tvdb, release.tvdbId)
             )
             val conflict = false in agreements
             if (rejectConflictingIds && conflict) return@filter false
