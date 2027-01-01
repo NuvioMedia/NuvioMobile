@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import com.nuvio.app.features.addons.AddonEventDispatcher
 import com.nuvio.app.features.addons.AddonPlayerAction
 import com.nuvio.app.features.addons.AddonPlayerEventTarget
+import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.servers.ServerStreams
 import com.nuvio.app.features.player.skip.ContentEndToleranceSeconds
@@ -47,7 +48,13 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     } else {
         reported
     }
-    if (playbackSnapshotKey != playbackKey) reachedPosition.onLoad(activeInitialPositionMs.coerceAtLeast(0L))
+    if (playbackSnapshotKey != playbackKey) {
+        val startMs = activeInitialPositionMs.coerceAtLeast(0L)
+        reachedPosition.onLoad(startMs)
+        // A reload of the same video keeps what this player saved, which may be behind the reload position.
+        val videoId = playbackSession.videoId
+        if (savedPosition?.first != videoId) savedPosition = videoId to startMs
+    }
     playbackSnapshot = reachedPosition.resolve(timed)
     playbackSnapshotKey = playbackKey
     playbackSnapshotMark = TimeSource.Monotonic.markNow()
@@ -156,6 +163,9 @@ internal fun PlayerScreenRuntime.currentLaunch(launch: PlayerLaunch): PlayerLaun
         initialProgressFraction = activeInitialProgressFraction.takeIf { positionMs == null },
     )
 }
+
+/** How far a paused engine's position may move and still count as the saved one. */
+private const val SAVED_POSITION_TOLERANCE_MS = 1_000L
 
 private var lastIssuedScrobblePlaybackId = 0L
 
@@ -672,11 +682,41 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
         TrackingScrobbleAction.STOP -> emitAddonPlayerEvent(AddonPlayerAction.STOP)
         TrackingScrobbleAction.START -> Unit
     }
+    val session = playbackSession
+    val snapshot = reachedSnapshot
+    // A save is stamped as new, so leaving from where this player last saved would replace what
+    // another device has saved since.
+    if (
+        scrobbleAction == TrackingScrobbleAction.STOP &&
+        completionPercent == null &&
+        isAtSavedPosition(session, snapshot)
+    ) {
+        WatchProgressRepository.retryUnsyncedPush(session)
+        return
+    }
     WatchProgressRepository.flushPlaybackProgress(
-        session = playbackSession,
-        snapshot = reachedSnapshot,
+        session = session,
+        snapshot = snapshot,
         contentEndPercent = currentContentEndPercent(),
     )
+    rememberSavedPosition(session, snapshot)
+}
+
+private fun PlayerScreenRuntime.isAtSavedPosition(
+    session: WatchProgressPlaybackSession,
+    snapshot: PlayerPlaybackSnapshot,
+): Boolean {
+    val (videoId, positionMs) = savedPosition ?: return false
+    return session.profileId == ProfileRepository.activeProfileId &&
+        session.videoId == videoId &&
+        abs(snapshot.positionMs - positionMs) <= SAVED_POSITION_TOLERANCE_MS
+}
+
+private fun PlayerScreenRuntime.rememberSavedPosition(
+    session: WatchProgressPlaybackSession,
+    snapshot: PlayerPlaybackSnapshot,
+) {
+    if (snapshot.durationMs > 0L) savedPosition = session.videoId to snapshot.positionMs
 }
 
 /**
@@ -700,11 +740,14 @@ internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek(targetMs: Long) {
             while (playbackSnapshot.isLoading) delay(PlayerSeekArrivalPollMs)
         }
         if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) return@launch
+        val session = playbackSession
+        val snapshot = reachedSnapshot
         WatchProgressRepository.upsertPlaybackProgress(
-            session = playbackSession,
-            snapshot = reachedSnapshot,
+            session = session,
+            snapshot = snapshot,
             contentEndPercent = currentContentEndPercent(),
         )
+        rememberSavedPosition(session, snapshot)
         resendAddonPlayerStateAfterSeek()
 
         val progressPercent = currentPlaybackProgressPercent()

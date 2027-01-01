@@ -282,6 +282,8 @@ object WatchProgressRepository {
     private var deltaCursorEventId = 0L
     private var deltaInitialized = false
     private val remoteWriteDeduplicator = RemoteProgressWriteDeduplicator()
+    // Separate from the deduplicator above, which also remembers the pushes that failed.
+    private val retryDeduplicator = RemoteProgressWriteDeduplicator()
     internal var syncAdapter: ProgressSyncAdapter = SupabaseProgressSyncAdapter
 
     init {
@@ -363,6 +365,7 @@ object WatchProgressRepository {
         deltaCursorEventId = 0L
         deltaInitialized = false
         remoteWriteDeduplicator.clear()
+        retryDeduplicator.clear()
         TrackingProviderRegistry.progressProviders().forEach(TrackingProgressProvider::clearLocalState)
         _uiState.value = WatchProgressUiState()
     }
@@ -1220,6 +1223,25 @@ object WatchProgressRepository {
             syncRemote = syncRemote,
             contentEndPercent = contentEndPercent,
         )
+    }
+
+    /**
+     * Pushes the stored row of [session] again if the server never took it. The row keeps its own
+     * timestamp, so it is not stamped as newer than progress saved elsewhere since.
+     */
+    internal fun retryUnsyncedPush(session: WatchProgressPlaybackSession) {
+        if (session.profileId != currentProfileId) return
+        val dirtyKeys = dirtyProgressKeysSnapshot()
+        localEntriesSnapshot()
+            .filter { entry ->
+                entry.resolvedProgressKey() in dirtyKeys &&
+                    entry.videoId == session.videoId &&
+                    entry.seasonNumber == session.seasonNumber &&
+                    entry.episodeNumber == session.episodeNumber
+            }
+            // The back button and the player's disposal both ask, moments apart.
+            .filter { entry -> retryDeduplicator.shouldSend(session.profileId, entry, WatchProgressClock.nowEpochMs()) }
+            .forEach { entry -> pushScrobbleToServer(entry = entry, profileId = session.profileId) }
     }
 
     fun applyExternalProgress(entries: List<WatchProgressEntry>) {
