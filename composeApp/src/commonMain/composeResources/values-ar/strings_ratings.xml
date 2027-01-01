@@ -1,0 +1,18 @@
+<resources>
+    <string name="rating_rate">تقييم</string>
+    <string name="rating_your_rating">تقييمك</string>
+    <string name="rating_rate_episode">تقييم الحلقة</string>
+    <string name="rating_rated">تم التقييم  %1$s/10</string>
+    <string name="rating_value">%1$s من 10</string>
+    <string name="rating_syncs_to">تمت المزامنة مع %1$s</string>
+    <string name="rating_saved">تم حفظ التقييم</string>
+    <string name="rating_removed">تم حذف التقييم</string>
+    <string name="rating_failed">تعذر تحديث تقييمك على %1$s</string>
+    <string name="settings_tracking_ratings">تقييمات</string>
+    <string name="settings_tracking_ratings_description">المكان اللذي تحفظ فيه تقييماتك وتعرض منه</string>
+    <string name="settings_tracking_ratings_picker_subtitle">قيم العناوين من صفحة التفاصيل. تقييماتك تحفظ وتعرض من مزود الخدمة الذي تختاره</string>
+    <string name="settings_tracking_ratings_off_description">اخفاء زؤ التقييم</string>
+    <string name="settings_tracking_ratings_simkl_description">قيّم الأفلام والمسلسلات. تقييم عنوان غير موجود في قوائم Simkl الخاصة بك يضيفه إليها.</string>
+    <string name="settings_tracking_ratings_mdblist_description">قيم  الأفلام، المسلسلات والحلقات.</string>
+    <string name="settings_tracking_ratings_trakt_description">قيم  الأفلام، المسلسلات والحلقات.</string>
+</resources>
