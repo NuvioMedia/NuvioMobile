@@ -172,14 +172,14 @@ internal object SmartSync {
             if (reference.size !in 18..9000) return null
             val result = AutoSyncTimelineRetimer.retime(reference, cues, 1.0, 0.0,
                 discoverAlignment = true, cancellationCheck = { job.ensureActive() }) ?: return null
-            if (!result.confident || result.targetCoverage < 0.78 || result.referenceCoverage < 0.65) return null
+            if (!result.confident || result.targetCoverage < 0.68 || result.referenceCoverage < 0.55) return null
             return AutoSyncTimelineTimeMapper(result)
         }
         if (mode != SmartMode.AUDIO && manual == null) {
             progress(SyncStage.EMBEDDED)
             val indexed = attempt {
                 if (online) EmbeddedSubtitleTimelineLoader.load(source.video, safeHeaders)?.tracks.orEmpty()
-                    .filterNot { it.sampled }.sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
+                    .sortedWith(compareBy({ it.sampled }, { !languageMatchesPreference(it.language, source.original.orEmpty()) }))
                     .take(3).map { it.cues }
                 else localReferences(context, source, job)
             }.orEmpty()
@@ -256,7 +256,8 @@ internal object SmartSync {
         val result = AutoSyncSubtitleTextRetimer.retime(raw, map)
             ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         val parsed = PlayerSubtitleCueParser.parse(result, target.url)
-        if (parsed.size != cues.size || parsed.zipWithNext().any { (a, b) -> b.startTimeMs < a.startTimeMs } ||
+        val originalMonotonic = cues.zipWithNext().none { (a, b) -> b.startTimeMs < a.startTimeMs }
+        if (parsed.size != cues.size || (originalMonotonic && parsed.zipWithNext().any { (a, b) -> b.startTimeMs < a.startTimeMs }) ||
             parsed.indices.any { parsed[it].text != cues[it].text || parsed[it].endTimeMs <= parsed[it].startTimeMs }) {
             return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         }
@@ -300,7 +301,7 @@ internal object SmartSync {
             while (extractor.sampleTrackIndex >= 0) {
                 job.ensureActive()
                 // Discard a partial scan: aligning only the beginning can corrupt later scenes.
-                if (System.nanoTime() - started > 5_000_000_000L) return emptyList()
+                if (System.nanoTime() - started > 15_000_000_000L) break
                 val times = starts[extractor.sampleTrackIndex] ?: break
                 if (times.size > 9000) return emptyList()
                 times.add(extractor.sampleTime / 1000)
@@ -317,7 +318,7 @@ internal object SmartSync {
         if (!remote && Uri.parse(source.audio).scheme !in setOf("file", "content", null)) return null
         val headers = if (source.audio == source.video) source.headers else emptyMap()
         val factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers))
-        var remaining = if (remote) 72L shl 20 else 640L shl 20
+        var remaining = if (remote) 160L shl 20 else 640L shl 20
         val bounded = DataSource.Factory {
             val data = factory.createDataSource()
             object : DataSource by data {
@@ -349,7 +350,7 @@ internal object SmartSync {
                 } ?: return null
             extractor.selectTrack(index)
             val analyzer = SpeechAnalyzer(SileroVad(SileroVadBundle.load()), timeline)
-            val sink = AudioSyncDecoder(analyzer, analyzer, allowVendorDecoders = false)
+            val sink = AudioSyncDecoder(analyzer, analyzer, allowVendorDecoders = true)
             decoder = sink
             val buf = ByteBuffer.allocate(256 * 1024)
             val points = listOf(10, 37, 63, 87).map { (cues[it * cues.size / 100].startTimeMs - 3500).coerceAtLeast(0) }.distinct()
@@ -358,8 +359,10 @@ internal object SmartSync {
                 job.ensureActive()
                 val stop = remaining - remaining / (points.size - n)
                 extractor.seekTo(start * 1000, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
-                if (abs(extractor.sampleTime / 1000 - start) > 12000) continue
-                while (remaining > stop + 65536 && extractor.sampleTime in 0 until (start + 26000) * 1000) {
+                val landedMs = extractor.sampleTime / 1000
+                if (landedMs < 0 || abs(landedMs - start) > 25_000) continue
+                val windowEndUs = (landedMs + 26_000L) * 1000L
+                while (remaining > stop + 65536 && extractor.sampleTime in 0 until windowEndUs) {
                     job.ensureActive()
                     if (extractor.sampleSize !in 1L..buf.capacity().toLong()) break
                     buf.clear()

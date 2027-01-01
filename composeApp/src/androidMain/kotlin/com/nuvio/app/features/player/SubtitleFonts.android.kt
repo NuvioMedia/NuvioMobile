@@ -14,8 +14,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 internal actual object SubtitleFontStorage {
+    private val fontCache = ConcurrentHashMap<String, FontFamily>()
+
     actual fun defaultFamily(): FontFamily = FontFamily.SansSerif
 
     private fun file(name: String): File {
@@ -34,22 +37,31 @@ internal actual object SubtitleFontStorage {
         val temporary = File(target.path + ".tmp")
         temporary.writeBytes(bytes)
         check(temporary.renameTo(target))
+        fontCache.remove(name)
     }
 
-    actual fun remove(name: String) { file(name).delete() }
+    actual fun remove(name: String) {
+        file(name).delete()
+        fontCache.remove(name)
+    }
 
-    actual fun fontFamily(id: String): FontFamily? = when (id) {
-        "noto_arabic" -> runCatching {
-            val context = requireNotNull(PlayerSettingsStorage.applicationContext())
-            FontFamily(Typeface.createFromAsset(context.assets, "fonts/NotoSansArabic.ttf"))
-        }.getOrNull()
-        "cairo" -> runCatching {
-            val context = requireNotNull(PlayerSettingsStorage.applicationContext())
-            FontFamily(Typeface.createFromAsset(context.assets, "fonts/Cairo.ttf"))
-        }.getOrNull()
-        else -> file(id).takeIf { it.isFile }?.let {
-            FontFamily(Typeface.createFromFile(it))
+    actual fun fontFamily(id: String): FontFamily? {
+        fontCache[id]?.let { return it }
+        val loaded = when (id) {
+            "noto_arabic" -> runCatching {
+                val context = requireNotNull(PlayerSettingsStorage.applicationContext())
+                FontFamily(Typeface.createFromAsset(context.assets, "fonts/NotoSansArabic.ttf"))
+            }.getOrNull()
+            "cairo" -> runCatching {
+                val context = requireNotNull(PlayerSettingsStorage.applicationContext())
+                FontFamily(Typeface.createFromAsset(context.assets, "fonts/Cairo.ttf"))
+            }.getOrNull()
+            else -> file(id).takeIf { it.isFile }?.let {
+                FontFamily(Typeface.createFromFile(it))
+            }
         }
+        if (loaded != null) fontCache[id] = loaded
+        return loaded
     }
 }
 

@@ -12,19 +12,19 @@ internal class SmartShift(val scale: Double, val shift: Double) : SubtitleTimeMa
 
 internal object SmartSpeech {
     fun fit(timeline: SpeechTimeline, cues: List<SubtitleSyncCue>): SmartShift? {
-        val segments = timeline.segments(joinGapFrames = 15).filter { it.knownFrames >= 150 }
+        val segments = timeline.segments(joinGapFrames = 15).filter { it.knownFrames >= 120 }
         if (segments.size < 2) return null
         val track = SubtitleSpeechTrack.fromCues(cues.map { Triple(it.startTimeMs, it.endTimeMs, it.text) })
         val fit = SubtitleAudioAligner.estimate(segments, track, minShiftMs = -60000.0, maxShiftMs = 60000.0) ?: return null
-        if (fit.atSearchEdge || fit.analysedSeconds < 25 || fit.speechSeconds < 7 || fit.cueCount < 10 ||
-            fit.peak < 0.43 || fit.separation < 0.065) return null
+        if (fit.atSearchEdge || fit.analysedSeconds < 18 || fit.speechSeconds < 5 || fit.cueCount < 8 ||
+            fit.peak < 0.36 || fit.separation < 0.05) return null
         val agreed = segments.filter {
             val test = SubtitleAudioAligner.estimate(listOf(it), track, doubleArrayOf(fit.scale),
                 fit.shiftMs - 4000, fit.shiftMs + 4000)
-            test != null && test.peak >= 0.32 && abs(test.shiftMs - fit.shiftMs) <= 480
+            test != null && test.peak >= 0.28 && abs(test.shiftMs - fit.shiftMs) <= 650
         }
         if (agreed.size < 2 || agreed.size * 3 < segments.size * 2 ||
-            (agreed.last().fromFrame - agreed.first().fromFrame) * SpeechTimeline.FRAME_DURATION_MS < cues.last().endTimeMs * 0.35) return null
+            (agreed.last().fromFrame - agreed.first().fromFrame) * SpeechTimeline.FRAME_DURATION_MS < cues.last().endTimeMs * 0.25) return null
         return SmartShift(fit.scale, fit.shiftMs)
     }
 }

@@ -20,6 +20,8 @@ import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private data class SyncedOriginalRef(
     val syncedUri: String,
@@ -28,6 +30,54 @@ private data class SyncedOriginalRef(
 )
 
 private val activeSyncedRefs = java.util.Collections.synchronizedMap(mutableMapOf<String, SyncedOriginalRef>())
+
+private data class SmartSyncUiState(
+    val running: Boolean = false,
+    val message: String = "",
+    val isError: Boolean = false,
+    val copyRevision: Int = 0,
+)
+
+private object SmartSyncTaskHost {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val lock = Any()
+    private val states = mutableMapOf<String, MutableStateFlow<SmartSyncUiState>>()
+    private val jobs = mutableMapOf<String, Job>()
+
+    fun stateFlow(key: String): StateFlow<SmartSyncUiState> = synchronized(lock) {
+        states.getOrPut(key) { MutableStateFlow(SmartSyncUiState()) }
+    }
+
+    fun update(key: String, transform: (SmartSyncUiState) -> SmartSyncUiState) {
+        val flow = synchronized(lock) { states.getOrPut(key) { MutableStateFlow(SmartSyncUiState()) } }
+        flow.value = transform(flow.value)
+    }
+
+    fun start(key: String, block: suspend CoroutineScope.(owner: Job) -> Unit) {
+        synchronized(lock) {
+            jobs.remove(key)?.cancel()
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                val owner = coroutineContext.job
+                try {
+                    block(owner)
+                } finally {
+                    synchronized(lock) {
+                        if (jobs[key] === owner) jobs.remove(key)
+                    }
+                }
+            }
+            jobs[key] = job
+            job.start()
+        }
+    }
+
+    fun isOwner(key: String, owner: Job): Boolean = synchronized(lock) { jobs[key] === owner }
+
+    fun cancel(key: String) {
+        synchronized(lock) { jobs.remove(key) }?.cancel()
+        update(key) { it.copy(running = false, isError = false, message = "") }
+    }
+}
 
 private fun syncRefKey(target: LocalSubtitleTarget, sourceUrl: String): String =
     "${target.profileId}|${target.preferenceKey}|$sourceUrl"
@@ -168,13 +218,10 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
     val isAddonSelected = player.selectedAddonSubtitle != null
     val builtInIndex = player.selectedSubtitleIndex
     val sourceUrl = player.activeSourceUrl
-    val scope = rememberCoroutineScope()
-    var task by remember(target, selected?.url, sourceUrl) { mutableStateOf<Job?>(null) }
-    var message by remember(target, selected?.url, sourceUrl) { mutableStateOf("") }
-    var isError by remember(target, selected?.url, sourceUrl) { mutableStateOf(false) }
+    val taskKey = "${target.profileId}|${target.preferenceKey}|$sourceUrl|${selected?.url.orEmpty()}"
+    val uiState by remember(taskKey) { SmartSyncTaskHost.stateFlow(taskKey) }.collectAsState()
     var choosing by remember(target, selected?.url) { mutableStateOf(false) }
-    var copyRevision by remember(target, selected?.url, sourceUrl) { mutableIntStateOf(0) }
-    val hasSyncedCopy by produceState(false, target, selected?.url, sourceUrl, copyRevision) {
+    val hasSyncedCopy by produceState(false, target, selected?.url, sourceUrl, uiState.copyRevision) {
         value = if (selected != null && sourceUrl.isNotBlank()) {
             withContext(Dispatchers.IO) {
                 runCatching { timingFiles(target, sourceUrl, selected.url).hasCopy() }.getOrDefault(false)
@@ -196,12 +243,11 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             },
         )
 
-    DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
-
     fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {
         if (sourceUrl.isBlank() || selected == null) {
-            isError = true
-            message = tr("اختر ترجمة خارجية أو من الجهاز أولًا", "Select an external or device subtitle first")
+            SmartSyncTaskHost.update(taskKey) {
+                it.copy(isError = true, message = tr("اختر ترجمة خارجية أو من الجهاز أولًا", "Select an external or device subtitle first"))
+            }
             return
         }
         choosing = false
@@ -224,59 +270,64 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         val live = player.smartTrack(selected)
         val candidates = references.map { player.smartTrack(it) }
         val original = MetaDetailsRepository.peek(player.parentMetaType, target.parentMetaId)?.language
-        isError = false
         val interrupted = tr("تغيّر التشغيل أو التوقيت. أعد المحاولة للترجمة الحالية.", "Playback or timing changed. Retry with the current track.")
         var finished = false
-        message = if (undo) tr("جارٍ استعادة الأصل…", "Restoring original…") else tr("بانتظار التحليل…", "Waiting for analysis…")
-        val request = scope.launch(start = CoroutineStart.LAZY) {
-            val owner = coroutineContext.job
+        val initialMessage = if (undo) tr("جارٍ استعادة الأصل…", "Restoring original…") else tr("بانتظار التحليل…", "Waiting for analysis…")
+        SmartSyncTaskHost.update(taskKey) { it.copy(running = true, isError = false, message = initialMessage) }
+        SmartSyncTaskHost.start(taskKey) { owner ->
             try {
                 val cache = withContext(Dispatchers.IO) { timingFiles(target, sourceUrl, selected.url) }
                 if (undo) {
                     if (current()) {
                         val prior = withContext(Dispatchers.IO) { cache.undo() }
-                        if (!current()) return@launch
+                        if (!current()) return@start
                         finished = true
                         if (prior != null) {
                             player.setSubtitleDelay(prior)
                             player.restoreSmartOriginal(live.url, builtInIndex)
-                            copyRevision++
-                            isError = false
-                            message = tr("استُعيد الملف الأصلي", "Original restored")
+                            SmartSyncTaskHost.update(taskKey) {
+                                it.copy(copyRevision = it.copyRevision + 1, isError = false, message = tr("استُعيد الملف الأصلي", "Original restored"))
+                            }
                         } else {
-                            isError = false
-                            message = tr("الترجمة على توقيتها الأصلي بالفعل", "Already on original timing")
+                            SmartSyncTaskHost.update(taskKey) {
+                                it.copy(isError = false, message = tr("الترجمة على توقيتها الأصلي بالفعل", "Already on original timing"))
+                            }
                         }
                     }
-                    return@launch
+                    return@start
                 }
                 val (raw, outcome) = SmartSync.analyzeFile(
                     context, SmartSource(mediaUrl, headers, original, audio), live, candidates, mode, manual,
                     progress = { stage ->
                         withContext(Dispatchers.Main.immediate) {
-                            if (task === owner && owner.isActive) message = when (stage) {
-                                SyncStage.READING -> tr("قراءة الترجمة…", "Reading subtitles…")
-                                SyncStage.EMBEDDED -> tr("فحص توقيت المسارات المدمجة…", "Checking embedded timings…")
-                                SyncStage.REFERENCES -> tr("مقارنة ملفات الترجمة…", "Comparing subtitles…")
-                                SyncStage.AUDIO -> tr("تحليل عينات الصوت…", "Analyzing speech samples…")
-                                SyncStage.VERIFYING -> tr("التحقق من تطابق التوقيت…", "Verifying timing…")
+                            if (SmartSyncTaskHost.isOwner(taskKey, owner) && owner.isActive) {
+                                val stageMsg = when (stage) {
+                                    SyncStage.READING -> tr("قراءة الترجمة…", "Reading subtitles…")
+                                    SyncStage.EMBEDDED -> tr("فحص توقيت المسارات المدمجة…", "Checking embedded timings…")
+                                    SyncStage.REFERENCES -> tr("مقارنة ملفات الترجمة…", "Comparing subtitles…")
+                                    SyncStage.AUDIO -> tr("تحليل عينات الصوت…", "Analyzing speech samples…")
+                                    SyncStage.VERIFYING -> tr("التحقق من تطابق التوقيت…", "Verifying timing…")
+                                }
+                                SmartSyncTaskHost.update(taskKey) { it.copy(message = stageMsg) }
                             }
                         }
                     },
                 )
                 ensureActive()
-                if (!current()) return@launch
+                if (!current()) return@start
                 val result = outcome.output
                 finished = result == null || !result.changed
                 if (result == null) {
-                    isError = true
-                    message = smartSyncDiagnosticMessage(outcome.reason, ar)
-                    return@launch
+                    SmartSyncTaskHost.update(taskKey) {
+                        it.copy(isError = true, message = smartSyncDiagnosticMessage(outcome.reason, ar))
+                    }
+                    return@start
                 }
                 if (!result.changed) {
-                    isError = false
-                    message = smartSyncDiagnosticMessage(SmartSyncReason.NOT_NEEDED, ar)
-                    return@launch
+                    SmartSyncTaskHost.update(taskKey) {
+                        it.copy(isError = false, message = smartSyncDiagnosticMessage(SmartSyncReason.NOT_NEEDED, ar))
+                    }
+                    return@start
                 }
                 val file = withContext(Dispatchers.IO) {
                     synchronized(store) {
@@ -287,33 +338,35 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                 if (current()) {
                     player.setSubtitleDelay(0)
                     player.applySmart(Uri.fromFile(file).toString(), original = selected, fallbackBuiltInIndex = builtInIndex)
-                    copyRevision++
                     finished = true
-                    isError = false
-                    message = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained.")
+                    SmartSyncTaskHost.update(taskKey) {
+                        it.copy(
+                            copyRevision = it.copyRevision + 1,
+                            isError = false,
+                            message = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained."),
+                        )
+                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
                 finished = true
-                isError = true
-                message = smartSyncDiagnosticMessage(null, ar)
+                SmartSyncTaskHost.update(taskKey) {
+                    it.copy(isError = true, message = smartSyncDiagnosticMessage(null, ar))
+                }
             } finally {
-                if (task === owner) {
-                    if (!finished) {
-                        message = interrupted
-                        isError = true
+                if (SmartSyncTaskHost.isOwner(taskKey, owner)) {
+                    SmartSyncTaskHost.update(taskKey) { state ->
+                        if (!finished) state.copy(running = false, isError = true, message = interrupted)
+                        else state.copy(running = false)
                     }
-                    task = null
                 }
             }
         }
-        task = request
-        request.start()
     }
 
     val referencePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && task == null) run(SmartMode.REFERENCE, manual = SmartText(uri.toString()))
+        if (uri != null && !uiState.running) run(SmartMode.REFERENCE, manual = SmartText(uri.toString()))
     }
 
     SubtitleStyleSection(title = tr("المزامنة الذكية", "Smart sync")) {
@@ -324,7 +377,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                 style = MaterialTheme.typography.labelMedium,
             )
         }
-        val canSync = task == null && selected != null && sourceUrl.isNotBlank()
+        val canSync = !uiState.running && selected != null && sourceUrl.isNotBlank()
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -347,7 +400,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             if (selected != null) {
                 SubtitleTextAction(
                     label = tr("تحديد مرجع", "Choose reference"),
-                    enabled = task == null,
+                    enabled = !uiState.running,
                     selected = choosing,
                     onClick = { choosing = !choosing },
                 )
@@ -372,7 +425,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             Text(tr("انتظر تحميل مصدر الفيديو", "Wait for the video source to load"),
                 color = MaterialTheme.nuvio.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         }
-        if (choosing && selected != null && task == null) {
+        if (choosing && selected != null && !uiState.running) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SubtitleTextAction(tr("اختيار ملف مرجعي من الجهاز", "Choose reference file"),
                     onClick = { referencePicker.launch(arrayOf("*/*")) })
@@ -384,17 +437,17 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                 }
             }
         }
-        if (task != null) {
+        if (uiState.running) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             SubtitleTextAction(
                 label = tr("إلغاء", "Cancel"),
-                onClick = { task?.cancel(); task = null; isError = false; message = "" },
+                onClick = { SmartSyncTaskHost.cancel(taskKey) },
             )
         }
-        if (message.isNotBlank()) {
+        if (uiState.message.isNotBlank()) {
             Text(
-                text = message,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.nuvio.colors.textPrimary,
+                text = uiState.message,
+                color = if (uiState.isError) MaterialTheme.colorScheme.error else MaterialTheme.nuvio.colors.textPrimary,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
