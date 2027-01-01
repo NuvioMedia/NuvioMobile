@@ -1807,6 +1807,7 @@
     <string name="player_loading_building">Building player…</string>
     <string name="player_loading_starting">Starting stream…</string>
     <string name="player_loading_buffering">Buffering…</string>
+    <string name="player_report_issue">Report Issue</string>
     <string name="debrid_resolving_stream">Resolving debrid stream</string>
     <string name="youtube_resolving_stream">Loading YouTube video</string>
     <string name="youtube_resolution_failed">Could not load this YouTube video.</string>

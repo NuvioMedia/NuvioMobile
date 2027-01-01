@@ -2496,6 +2496,7 @@ Bu özelliği tamamen kendi sorumluluğunuzda kullanırsınız. P2P istediğiniz
     <string name="player_loading_building">Oynatıcı hazırlanıyor...</string>
     <string name="player_loading_starting">Yayın başlatılıyor...</string>
     <string name="player_loading_buffering">Arabelleğe alınıyor...</string>
+    <string name="player_report_issue">Sorun Bildir</string>
     <string name="debrid_resolving_stream">Debrid yayını çözümleniyor</string>
     <string name="youtube_resolving_stream">YouTube videosu yükleniyor…</string>
     <string name="youtube_resolution_failed">Bu YouTube videosu yüklenemedi.</string>

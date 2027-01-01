@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -140,6 +141,7 @@ internal fun FoldControls(
     onWake: () -> Unit,
     horizontalSafePadding: Dp,
     modifier: Modifier = Modifier,
+    report: PlaybackIssueReportAction? = null,
 ) {
     val currentOnWake by rememberUpdatedState(onWake)
     val contentAlpha by animateFloatAsState(
@@ -162,6 +164,7 @@ internal fun FoldControls(
         onOpenInExternalPlayer = onOpenInExternalPlayer,
         onStreamInfoClick = onStreamInfoClick,
         onSubmitIntroClick = onSubmitIntroClick,
+        report = report,
         onSubtitleLongClick = onSubtitleLongClick,
     ) + listOfNotNull(
         onSwitchEngineClick?.let {
@@ -318,11 +321,13 @@ internal fun FoldControls(
             horizontalArrangement = Arrangement.spacedBy(TileGap),
         ) {
             actions.forEach { action ->
-                ActionTile(
-                    action = action,
-                    onClick = interact(action.onClick),
-                    onLongClick = action.onLongClick?.let { interact(it) },
-                )
+                ReportCodeAnchor(action.report) {
+                    ActionTile(
+                        action = action,
+                        onClick = if (action.enabled) interact(action.onClick) else null,
+                        onLongClick = action.onLongClick?.let { interact(it) },
+                    )
+                }
             }
         }
     }
@@ -421,8 +426,12 @@ private fun NowPlayingTile(
 }
 
 @Composable
-private fun ActionTile(action: PlayerControlAction, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
-    Tile(onClick = onClick, onLongClick = onLongClick, modifier = Modifier.width(92.dp).height(76.dp)) {
+private fun ActionTile(action: PlayerControlAction, onClick: (() -> Unit)?, onLongClick: (() -> Unit)?) {
+    Tile(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.width(92.dp).height(76.dp).alpha(if (action.enabled) 1f else 0.5f),
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (action.painter != null) {
                 Icon(action.painter, null, tint = Color.White, modifier = Modifier.size(NuvioTokens.Icon.md))
