@@ -1,7 +1,11 @@
 package com.nuvio.app.features.autosync
 
 import android.app.Application
+import com.nuvio.app.features.player.SubtitleEpisode
 import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.nio.charset.Charset
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
@@ -16,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -93,7 +98,7 @@ class AutoSyncHttpIndexTest {
     }
 
     @Test
-    fun `subtitle download decodes legacy charset and truncates at the limit`() = runBlocking {
+    fun `subtitle download decodes legacy charset and rejects bodies over the limit`(): Unit = runBlocking {
         val text = "1\n00:00:01,000 --> 00:00:02,000\nZażółć gęślą jaźń\n"
         files["/pl.srt"] = text.toByteArray(Charset.forName("windows-1250"))
         val url = server.url("/pl.srt").toString()
@@ -101,10 +106,41 @@ class AutoSyncHttpIndexTest {
         val full = AutoSyncSubtitleHttp.get(url, mapOf("Accept-Encoding" to "gzip"), 1_000_000, languageHint = "pol")
         assertEquals(200, full.status)
         assertEquals(text, full.body)
+        assertFalse(full.fromArchive)
 
-        val truncated = AutoSyncSubtitleHttp.get(url, emptyMap(), 10, languageHint = "pol")
-        assertTrue(truncated.body.endsWith("\n...[truncated]"))
-        assertEquals(text.take(10), truncated.body.removeSuffix("\n...[truncated]"))
+        // A cut subtitle would sync against the wrong cue list, so it is an error rather than a shorter file.
+        assertFailsWith<IOException> { AutoSyncSubtitleHttp.get(url, emptyMap(), 10, languageHint = "pol") }
+    }
+
+    @Test
+    fun `subtitle download extracts the playing episode from a season pack zip`() = runBlocking {
+        fun srt(text: String) = "1\n00:00:01,000 --> 00:00:02,000\n$text\n"
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            for ((name, text) in listOf("Show.S01E01.srt" to srt("One"), "Show.S01E02.srt" to srt("Dwa, żółw"))) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray(Charset.forName("windows-1250")))
+                zip.closeEntry()
+            }
+        }
+        files["/pack.srt"] = output.toByteArray()
+        val url = server.url("/pack.srt").toString()
+
+        val response = AutoSyncSubtitleHttp.get(url, emptyMap(), 1_000_000, languageHint = "pol", episode = SubtitleEpisode(1, 2))
+
+        assertEquals(srt("Dwa, żółw"), response.body)
+        assertTrue(response.fromArchive)
+        // Another episode of the pack sits behind the same URL and gets its own subtitle.
+        val other = AutomaticSubtitleSync.downloadSubtitle(url, emptyMap(), "pol", SubtitleEpisode(1, 1))
+        assertEquals(srt("One"), other.text)
+    }
+
+    @Test
+    fun `subtitle error pages are not decoded`() = runBlocking {
+        val response = AutoSyncSubtitleHttp.get(server.url("/missing.srt").toString(), emptyMap(), 1_000_000)
+
+        assertEquals(404, response.status)
+        assertEquals("", response.body)
     }
 
     @Test

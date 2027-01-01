@@ -70,7 +70,10 @@ suspend fun prepareExternalPlayerLaunch(
 
             if (subtitles != null) {
                 onOverlayMessage(getString(Res.string.player_external_downloading_subtitles))
-                val cachedSubtitles = SubtitleCacheProvider.cacheForExternalPlayer(subtitles)
+                val episode = request.episode?.let { SubtitleEpisode(season = request.season, episode = it) }
+                val cachedSubtitles = SubtitleCacheProvider.cacheForExternalPlayer(
+                    subtitles.map { it.copy(episode = episode) },
+                )
                 // Fallback: use original URLs if caching fails
                 cachedSubtitles ?: subtitles
             } else {

@@ -85,15 +85,31 @@ object SubtitleFileCache {
                     return@withContext FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 }
                 val request = Request.Builder().url(input.url).build()
-                okHttpClient.newCall(request).execute().use { response ->
+                val cachedFile = okHttpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         Log.w(TAG, "HTTP ${response.code} downloading subtitle: ${input.url.redactedForLogs()}")
                         return@withContext null
                     }
 
                     val body = response.body ?: return@withContext null
-                    file.outputStream().use { output ->
-                        body.byteStream().copyTo(output)
+                    val source = body.source()
+                    if (SubtitleDownloadBody.startsLikeArchive(source)) {
+                        // External players cannot open a subtitle ZIP either: give them the subtitle inside.
+                        val limit = SubtitleDownloadBody.MAX_ARCHIVE_BYTES
+                        val truncated = source.request(limit + 1L)
+                        val bytes = source.readByteArray(minOf(source.buffer.size, limit.toLong()))
+                        val text = SubtitleDownloadBody.decode(bytes, input.lang, input.episode, truncated = truncated).text
+                        val extracted = File(
+                            dir,
+                            sanitizeFilename("${input.lang}_${input.name}.${PlayerSubtitleCueParser.fileExtension(text, "")}"),
+                        )
+                        extracted.writeText(text, Charsets.UTF_8)
+                        extracted
+                    } else {
+                        file.outputStream().use { output ->
+                            source.inputStream().copyTo(output)
+                        }
+                        file
                     }
                 }
 
@@ -101,7 +117,7 @@ object SubtitleFileCache {
                 FileProvider.getUriForFile(
                     context,
                     "${context.packageName}.fileprovider",
-                    file
+                    cachedFile
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to download subtitle file: ${input.url.redactedForLogs()}", e)

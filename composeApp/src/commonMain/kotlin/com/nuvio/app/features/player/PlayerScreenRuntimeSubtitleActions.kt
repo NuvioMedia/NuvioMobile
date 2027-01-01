@@ -2,7 +2,6 @@ package com.nuvio.app.features.player
 
 import com.nuvio.app.core.i18n.localizedNoSubtitleLinesFound
 import com.nuvio.app.core.i18n.localizedSubtitleLinesLoadError
-import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.autosync.AutoSyncPlayerController
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import kotlinx.coroutines.launch
@@ -60,6 +59,10 @@ private fun PlayerScreenRuntime.persistComputedVideoHash(enriched: SubtitleReque
     StreamLinkCacheRepository.updateVideoHash(cacheKey, enriched.videoHash, enriched.videoSize)
 }
 
+/** The playing episode, so a subtitle season pack gives its subtitle; null for movies. */
+internal fun PlayerScreenRuntime.playingSubtitleEpisode(): SubtitleEpisode? =
+    activeEpisodeNumber?.let { SubtitleEpisode(season = activeSeasonNumber, episode = it) }
+
 internal fun PlayerScreenRuntime.setSubtitleDelay(delayMs: Int) {
     (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay() // AutoSync hook
     val clamped = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
@@ -76,9 +79,11 @@ internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false
     subtitleAutoSyncState = subtitleAutoSyncState.copy(isLoading = true, errorMessage = null)
     scope.launch {
         val result = runCatching {
-            val body = httpGetTextWithHeaders(
+            val body = downloadAddonSubtitleText(
                 url = subtitle.url,
                 headers = sanitizePlaybackHeaders(activeSourceHeaders),
+                languageHint = subtitle.language,
+                episode = playingSubtitleEpisode(),
             )
             fixSubtitleSyncCuesForDisplay(PlayerSubtitleCueParser.parse(body, subtitle.url))
         }

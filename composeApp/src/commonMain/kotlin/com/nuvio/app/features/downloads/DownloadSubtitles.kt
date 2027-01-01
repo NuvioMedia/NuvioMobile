@@ -1,7 +1,8 @@
 package com.nuvio.app.features.downloads
 
-import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.player.PlayerSubtitleCueParser
+import com.nuvio.app.features.player.SubtitleEpisode
+import com.nuvio.app.features.player.downloadAddonSubtitleText
 import com.nuvio.app.features.player.loadAddonSubtitles
 import com.nuvio.app.features.streams.StreamSubtitle
 import kotlinx.coroutines.CancellationException
@@ -26,6 +27,8 @@ internal object DownloadSubtitles {
         val saved = manifest.tracks.filter { storage.localFileUri(it.fileName) != null }.toMutableList()
         if (manifest.complete && saved.size == manifest.tracks.size) return@withContext
         var nextFileIndex = (saved.maxOfOrNull { it.fileName.substringBefore('.').toIntOrNull() ?: -1 } ?: -1) + 1
+        // A subtitle can come as a season pack ZIP: keep only the downloaded episode's subtitle.
+        val episode = item.episodeNumber?.let { SubtitleEpisode(season = item.seasonNumber, episode = it) }
         val addonSubtitles = loadAddonSubtitles(item.subtitleRequests).map {
             StreamSubtitle(url = it.url, language = it.language, name = it.display)
         }
@@ -41,7 +44,12 @@ internal object DownloadSubtitles {
                     async {
                         val body = try {
                             withTimeoutOrNull(15_000L) {
-                                httpGetTextWithHeaders(subtitle.url, subtitle.headers.orEmpty())
+                                downloadAddonSubtitleText(
+                                    url = subtitle.url,
+                                    headers = subtitle.headers.orEmpty(),
+                                    languageHint = subtitle.language,
+                                    episode = episode,
+                                )
                             }?.takeIf { it.isNotBlank() && PlayerSubtitleCueParser.parse(it, subtitle.url).isNotEmpty() }
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
