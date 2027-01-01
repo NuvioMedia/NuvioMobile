@@ -304,6 +304,7 @@ internal fun StreamDestination(
 
     var reuseHandled by rememberSaveable(launch.videoId, effectiveVideoId) { mutableStateOf(false) }
     var reuseNavigated by remember { mutableStateOf(false) }
+    var reuseOpeningExternally by remember { mutableStateOf(false) }
     LaunchedEffect(effectiveVideoId, hasResolvedVideoId, playerSettings.streamReuseLastLinkEnabled, launch.manualSelection) {
         if (!hasResolvedVideoId) return@LaunchedEffect
         if (reuseHandled) return@LaunchedEffect
@@ -477,6 +478,8 @@ internal fun StreamDestination(
                 sourceAutoSelected = true,
             )
             if (playerSettings.externalPlayerEnabled && cached.clearKeys == null) {
+                // Opening can take a moment, in which auto-play must not start a second stream.
+                reuseOpeningExternally = true
                 openExternalPlayback(playerLaunch)
                 StreamsRepository.cancelLoading()
                 StreamsRepository.setOverlayVisible(false)
@@ -547,7 +550,7 @@ internal fun StreamDestination(
     ) {
         if (!reuseHandled) return@LaunchedEffect
         if (launch.manualSelection) return@LaunchedEffect
-        if (reuseNavigated) return@LaunchedEffect
+        if (reuseNavigated || reuseOpeningExternally) return@LaunchedEffect
         if (autoPlayHandled) return@LaunchedEffect
         if (streamsUiState.requestToken != expectedStreamsRequestToken) return@LaunchedEffect
         val selectedStream = streamsUiState.autoPlayStream ?: return@LaunchedEffect

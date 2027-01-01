@@ -714,6 +714,7 @@ internal fun MainAppContent(
     var resumePromptItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastExternalPlayerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
     var lastExternalContentEndSeconds by remember { mutableStateOf<Double?>(null) }
+    var openingExternalSourceUrl by remember { mutableStateOf<String?>(null) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
     val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
         // Back from the external player: nothing plays its Usenet session any more.
@@ -830,7 +831,7 @@ internal fun MainAppContent(
             }
         }
 
-        suspend fun openExternalPlayback(launch: PlayerLaunch): Boolean {
+        suspend fun startExternalPlayback(launch: PlayerLaunch): Boolean {
             lastExternalPlayerLaunch = launch
 
             val bingeGroup = launch.bingeGroup
@@ -838,6 +839,7 @@ internal fun MainAppContent(
                 BingeGroupCacheRepository.save(launch.parentMetaId, bingeGroup)
             }
 
+            StreamsRepository.setOverlayVisible(true)
             val baseRequest = launch.toExternalPlayerPlaybackRequest()
             val shouldForwardSubtitles = playerSettingsUiState.externalPlayerForwardSubtitles &&
                 !playerSettingsUiState.preferredSubtitleLanguage.equals(SubtitleLanguageOption.NONE, ignoreCase = true)
@@ -861,6 +863,7 @@ internal fun MainAppContent(
             )
             StreamsRepository.setOverlayVisible(false)
             lastExternalContentEndSeconds = enrichedRequest.contentEndSeconds
+            lastExternalPlayerLaunch = launch.copy(initialPositionMs = enrichedRequest.resumePositionMs)
             return when (
                 val intentResult = ExternalPlayerPlatform.buildIntent(
                     request = enrichedRequest,
@@ -882,7 +885,23 @@ internal fun MainAppContent(
                     NuvioToastController.show(externalPlayerFailedText)
                     false
                 }
-            }.also { launched ->
+            }
+        }
+
+        suspend fun openExternalPlayback(launch: PlayerLaunch): Boolean {
+            // Another tap while one is still being prepared: only the first may launch the player.
+            openingExternalSourceUrl?.let { opening ->
+                if (opening != launch.sourceUrl) UsenetPlayback.release(launch.sourceUrl)
+                return false
+            }
+            openingExternalSourceUrl = launch.sourceUrl
+            var launched = false
+            try {
+                launched = startExternalPlayback(launch)
+                return launched
+            } finally {
+                openingExternalSourceUrl = null
+                StreamsRepository.setOverlayVisible(false)
                 // A Usenet session opened for a player that never started has no owner.
                 if (!launched) UsenetPlayback.release(launch.sourceUrl)
             }
@@ -1006,7 +1025,17 @@ internal fun MainAppContent(
             startFromBeginning: Boolean,
         ) {
             val targetResumePositionMs = if (startFromBeginning) 0L else (resumePositionMs ?: 0L)
-            val targetResumeProgressFraction = if (startFromBeginning) null else resumeProgressFraction
+            val targetResumeProgressFraction = when {
+                startFromBeginning -> null
+                resumeProgressFraction != null || targetResumePositionMs > 0L -> resumeProgressFraction
+                // The details page only passes a position, which progress from Trakt does not have.
+                else -> WatchProgressRepository.progressForVideo(
+                    videoId = videoId,
+                    parentMetaId = parentMetaId,
+                    seasonNumber = seasonNumber,
+                    episodeNumber = episodeNumber,
+                )?.takeIf { it.isResumable }?.progressFraction?.takeIf { it > 0f }
+            }
 
             if (!manualSelection) {
                 val downloadedItem = DownloadsRepository.findPlayableDownload(
@@ -1154,6 +1183,29 @@ internal fun MainAppContent(
                     resumeProgressFraction = null,
                     manualSelection = true,
                     startFromBeginning = false,
+                )
+            }
+
+        val onPlayFromStart: ContentPlayAction =
+            { type, videoId, parentMetaId, parentMetaType, title, logo, poster, background, seasonNumber, episodeNumber, episodeTitle, episodeThumbnail, pauseDescription, _ ->
+                launchPlaybackWithDownloadPreference(
+                    type = type,
+                    videoId = videoId,
+                    parentMetaId = parentMetaId,
+                    parentMetaType = parentMetaType,
+                    title = title,
+                    logo = logo,
+                    poster = poster,
+                    background = background,
+                    seasonNumber = seasonNumber,
+                    episodeNumber = episodeNumber,
+                    episodeTitle = episodeTitle,
+                    episodeThumbnail = episodeThumbnail,
+                    pauseDescription = pauseDescription,
+                    resumePositionMs = null,
+                    resumeProgressFraction = null,
+                    manualSelection = false,
+                    startFromBeginning = true,
                 )
             }
 
@@ -1626,6 +1678,7 @@ internal fun MainAppContent(
                         navController = navController,
                         onPlay = onPlay,
                         onPlayManually = onPlayManually,
+                        onPlayFromStart = onPlayFromStart,
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = LocalNavAnimatedContentScope.current,
                     )

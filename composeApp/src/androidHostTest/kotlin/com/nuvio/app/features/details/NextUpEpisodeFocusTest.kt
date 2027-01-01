@@ -168,6 +168,7 @@ class NextUpEpisodeFocusTest {
                                 navController = navigator,
                                 onPlay = playback,
                                 onPlayManually = playback,
+                                onPlayFromStart = playback,
                                 sharedTransitionScope = this@SharedTransitionLayout,
                                 animatedVisibilityScope = this,
                             )

@@ -7,17 +7,22 @@ import com.nuvio.app.features.collection.CollectionEditorPage
 import com.nuvio.app.features.collection.CollectionEditorRepository
 import com.nuvio.app.features.collection.FolderDetailRepository
 import com.nuvio.app.features.collection.disposeCollectionEditorPage
+import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.player.ExternalPlayerPlaybackRequest
 import com.nuvio.app.features.player.PlayerLaunch
 import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.features.player.externalPlaybackSession
+import com.nuvio.app.features.player.externalPlayerResumePositionMs
+import com.nuvio.app.features.player.playbackRuntimeMs
 import com.nuvio.app.features.streams.StreamLaunchStore
 import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.navigation.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclass
@@ -88,21 +93,45 @@ internal data class PosterActionTarget(
     val libraryListKey: String? = null,
 )
 
-internal fun PlayerLaunch.toExternalPlayerPlaybackRequest(): ExternalPlayerPlaybackRequest =
-    ExternalPlayerPlaybackRequest(
+private const val ExternalPlayerRuntimeLookupTimeoutMs = 3_000L
+
+internal suspend fun PlayerLaunch.toExternalPlayerPlaybackRequest(): ExternalPlayerPlaybackRequest {
+    val durationMs = WatchProgressRepository.progressForVideo(
+        videoId = videoId ?: parentMetaId,
+        parentMetaId = parentMetaId,
+        seasonNumber = seasonNumber,
+        episodeNumber = episodeNumber,
+    )?.durationMs?.takeIf { it > 0L }
+    val hasOnlyFraction = initialPositionMs <= 0L && (initialProgressFraction ?: 0f) > 0f
+    // The runtime from the metadata is only close to the length of the file, so it sets the start
+    // position but is not passed on as the duration, which decides when playback counts as watched.
+    val resumeDurationMs = durationMs ?: if (hasOnlyFraction) {
+        try {
+            withTimeoutOrNull(ExternalPlayerRuntimeLookupTimeoutMs) {
+                MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId)
+            }?.playbackRuntimeMs(seasonNumber, episodeNumber)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    } else {
+        null
+    }
+    return ExternalPlayerPlaybackRequest(
         sourceUrl = sourceUrl,
         title = title,
         streamTitle = streamTitle,
         sourceHeaders = sourceHeaders,
-        resumePositionMs = initialPositionMs,
-        durationMs = WatchProgressRepository.progressForVideo(
-            videoId = videoId ?: parentMetaId,
-            parentMetaId = parentMetaId,
-            seasonNumber = seasonNumber,
-            episodeNumber = episodeNumber,
-        )?.durationMs?.takeIf { it > 0L },
+        resumePositionMs = externalPlayerResumePositionMs(
+            positionMs = initialPositionMs,
+            progressFraction = initialProgressFraction,
+            durationMs = resumeDurationMs,
+        ),
+        durationMs = durationMs,
         playbackSession = externalPlaybackSession(),
         season = seasonNumber,
         episode = episodeNumber,
         episodeTitle = episodeTitle,
     )
+}
