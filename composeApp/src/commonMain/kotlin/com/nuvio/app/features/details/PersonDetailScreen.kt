@@ -1200,7 +1200,6 @@ private fun calculateAge(birthday: String, deathday: String?): Int? {
     val birthDay = birthParts[2]
 
     val endParts = deathday?.split("-")?.mapNotNull { it.toIntOrNull() }
-    // Use a rough current date approximation for KMP compatibility
     val endYear: Int
     val endMonth: Int
     val endDay: Int
@@ -1209,10 +1208,11 @@ private fun calculateAge(birthday: String, deathday: String?): Int? {
         endMonth = endParts[1]
         endDay = endParts[2]
     } else {
-        // Approximate current date — this is good enough for age display
-        endYear = 2026
-        endMonth = 4
-        endDay = 3
+        val todayParts = CurrentDateProvider.todayIsoDate().split("-").mapNotNull { it.toIntOrNull() }
+        if (todayParts.size < 3) return null
+        endYear = todayParts[0]
+        endMonth = todayParts[1]
+        endDay = todayParts[2]
     }
 
     var age = endYear - birthYear
