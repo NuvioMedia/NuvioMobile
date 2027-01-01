@@ -4,7 +4,14 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Subtitle sync references and source handling
+## Next build — Practical SmartSync, live audio fallback, and Arabic fonts
+
+- تستمر المزامنة الذكية في الخلفية عند إغلاق نافذة الترجمة مع إشعار فوري عند اكتمالها، وتعتمد على صوت التشغيل الحي تلقائيًا كبديل في بث HLS/DASH أو الخوادم التي لا تدعم Range.
+- تحسّنت موثوقية المزامنة بتفعيل مفككات ترميز الجهاز، وتوسيع نطاق قراءة الصوت، وقبول المرجع النصي الموثوق في الوضع التلقائي، مع دعم أسطر ASS المتداخلة.
+- يطبّق مشغل ExoPlayer خط الترجمة المختار (مثل NotoSansArabic وCairo والخطوط المخصصة) فعليًا على الفيديو، ويعرض التلفزيون النصوص العربية بخط NotoSansArabic مع بقاء الشعار والساعة بخط JetBrains Sans.
+- Keep SmartSync running after closing the subtitle panel with a completion toast, and fall back to live playback audio when range probing is unavailable.
+- Apply selected subtitle fonts (NotoSansArabic, Cairo, and custom fonts) directly in ExoPlayer and render Arabic TV overlay labels with NotoSansArabic while keeping Latin branding/clocks in JetBrains Sans.
+
 
 - اختر ملف الترجمة المرجعي من الجهاز مباشرة. يقبل وضع «مع ترجمة أخرى» مرجعًا واحدًا عند تحقق المطابقة على امتداد العمل، ويدعم قراءة ملفات الترجمة المحفوظة بترميزات عربية قديمة وUTF-16.
 - تظهر النسخة المصححة على التلفزيون حتى لو كانت الترجمة الأصلية بترميز عربي قديم، ويحمّل المشغل النسخة الجديدة عند تكرار المزامنة.
