@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.IntSize
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +28,43 @@ class PlayerOrientationTest {
         compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
         assertUnlocksAfterThePlayer()
+    }
+
+    @Test
+    fun portraitShortsFollowTheVideoAcrossEpisodeChanges() {
+        val visible = mutableStateOf(true)
+        val size = mutableStateOf(IntSize.Zero)
+        val activity = compose.activity
+        compose.setContent {
+            if (visible.value) {
+                LockPlayerToLandscape()
+                FollowVideoOrientation(activity, size.value)
+            }
+        }
+
+        compose.runOnIdle {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
+            size.value = IntSize(1080, 1920)
+        }
+        compose.runOnIdle {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, activity.requestedOrientation)
+            size.value = IntSize.Zero
+        }
+        compose.runOnIdle {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, activity.requestedOrientation)
+            size.value = IntSize(1920, 1080)
+        }
+        compose.runOnIdle {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
+            size.value = IntSize(720, 1280)
+        }
+        compose.runOnIdle {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, activity.requestedOrientation)
+            visible.value = false
+        }
+        compose.runOnIdle {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        }
     }
 
     private fun assertUnlocksAfterThePlayer() {

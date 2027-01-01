@@ -2975,7 +2975,13 @@ private fun ExoPlayer.snapshot(): PlayerPlaybackSnapshot {
 }
 
 private fun ExoPlayer.videoDimensions(): Pair<Int, Int> {
-    val format = videoFormat ?: return videoSize.width to videoSize.height
+    val format = videoFormat
+    // Media3's rendered size already accounts for rotation. Use it when available
+    // for rotated phone recordings, without applying the rotation a second time.
+    if (format == null || format.rotationDegrees == 90 || format.rotationDegrees == 270) {
+        val rendered = videoSize
+        return (rendered.width * rendered.pixelWidthHeightRatio).roundToInt() to rendered.height
+    }
     val hasCrop = format.decodedWidth != Format.NO_VALUE &&
         format.decodedHeight != Format.NO_VALUE &&
         (format.decodedWidth > format.width || format.decodedHeight > format.height)
