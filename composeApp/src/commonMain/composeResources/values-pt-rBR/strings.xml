@@ -1051,6 +1051,12 @@
     <string name="settings_notifications_episode_release_alerts">Alertas de lançamento de episódios</string>
     <string name="settings_notifications_episode_release_alerts_description">Agende notificações locais quando um novo episódio de uma série salva se tornar disponível.</string>
     <string name="settings_notifications_permission_disabled">Notificações do sistema estão desativadas para o Nuvio. Ative-as para receber alertas e testar notificações.</string>
+    <string name="settings_notifications_profile_scope">Notificar para perfis</string>
+    <string name="settings_notifications_profile_scope_all">Todos os perfis</string>
+    <string name="settings_notifications_profile_scope_all_summary">Todos os perfis neste dispositivo</string>
+    <string name="settings_notifications_profile_scope_current_suffix">%1$s (Atual)</string>
+    <string name="settings_notifications_profile_scope_dialog_description">Escolha qual perfil recebe alertas de lançamento de episódios neste dispositivo.</string>
+    <string name="settings_notifications_profile_scope_inactive_hint">Os alertas do perfil selecionado são atualizados automaticamente quando esse perfil for aberto neste dispositivo.</string>
     <string name="settings_notifications_section_alerts">ALERTAS</string>
     <string name="community_section_title">Comunidade</string>
     <string name="community_section_description">Veja as pessoas que constroem e apoiam o Nuvio em Mobile, TV e Web.</string>

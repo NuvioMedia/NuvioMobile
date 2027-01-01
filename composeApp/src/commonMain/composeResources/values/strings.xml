@@ -1054,6 +1054,12 @@
     <string name="settings_notifications_episode_release_alerts">Episode release alerts</string>
     <string name="settings_notifications_episode_release_alerts_description">Schedule local notifications when a new episode for a saved show becomes available.</string>
     <string name="settings_notifications_permission_disabled">System notifications are disabled for Nuvio. Enable them to receive alerts and test notifications.</string>
+    <string name="settings_notifications_profile_scope">Notify for profiles</string>
+    <string name="settings_notifications_profile_scope_all">All profiles</string>
+    <string name="settings_notifications_profile_scope_all_summary">All profiles on this device</string>
+    <string name="settings_notifications_profile_scope_current_suffix">%1$s (Current)</string>
+    <string name="settings_notifications_profile_scope_dialog_description">Choose which profile receives episode release alerts on this device.</string>
+    <string name="settings_notifications_profile_scope_inactive_hint">Alerts for the selected profile update automatically when that profile is opened on this device.</string>
     <string name="settings_notifications_section_alerts">ALERTS</string>
     <string name="community_section_title">Community</string>
     <string name="community_section_description">See the people building and supporting Nuvio across Mobile, TV, and Web.</string>

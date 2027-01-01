@@ -23,6 +23,7 @@ import androidx.work.Operation
 import androidx.work.WorkManager
 import com.nuvio.app.core.network.NetworkErrorInterceptor
 import com.nuvio.app.core.storage.ProfileScopedKey
+import com.nuvio.app.features.profiles.MAX_PROFILES
 import com.nuvio.app.features.settings.AppIconPlatform
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -135,16 +136,19 @@ internal actual object EpisodeReleaseNotificationPlatform {
         }
     }
 
-    actual suspend fun scheduleEpisodeReleaseNotifications(requests: List<EpisodeReleaseNotificationRequest>) {
+    actual suspend fun scheduleEpisodeReleaseNotificationsForProfile(
+        profileId: Int,
+        requests: List<EpisodeReleaseNotificationRequest>,
+    ) {
         val context = appContext ?: return
         ensureNotificationChannel()
 
         withContext(Dispatchers.IO) {
             val workManager = WorkManager.getInstance(context)
-            cancelTrackedWork(workManager)
+            cancelProfileWorkLocked(context, workManager, profileId)
 
             val nowEpochMs = System.currentTimeMillis()
-            val scheduledIds = mutableListOf<String>()
+            val profileTag = profileWorkTag(profileId)
 
             requests.forEach { request ->
                 val triggerAtEpochMs = triggerAtEpochMs(request.releaseDateIso) ?: return@forEach
@@ -163,6 +167,7 @@ internal actual object EpisodeReleaseNotificationPlatform {
                     .setInputData(inputData)
                     .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
                     .addTag(workTag)
+                    .addTag(profileTag)
                     .build()
 
                 awaitOperation(
@@ -172,26 +177,46 @@ internal actual object EpisodeReleaseNotificationPlatform {
                         workRequest,
                     ),
                 )
-
-                scheduledIds += request.requestId
             }
-
-            preferences(context)
-                .edit()
-                .putStringSet(scopedScheduledIdsKey(), scheduledIds.toSet())
-                .apply()
         }
     }
 
-    actual suspend fun clearScheduledEpisodeReleaseNotifications() {
+    actual suspend fun clearScheduledEpisodeReleaseNotificationsForProfile(profileId: Int) {
         val context = appContext ?: return
         withContext(Dispatchers.IO) {
             val workManager = WorkManager.getInstance(context)
-            cancelTrackedWork(workManager)
-            preferences(context)
-                .edit()
-                .remove(scopedScheduledIdsKey())
-                .apply()
+            cancelProfileWorkLocked(context, workManager, profileId)
+        }
+    }
+
+    actual suspend fun pruneScheduledEpisodeReleaseNotifications(allowedProfileIds: Set<Int>) {
+        val context = appContext ?: return
+        withContext(Dispatchers.IO) {
+            val workManager = WorkManager.getInstance(context)
+            val allowedTags = allowedProfileIds.mapTo(mutableSetOf(), ::profileWorkTag)
+            val workInfos = runCatching { workManager.getWorkInfosByTag(workTag).get() }
+                .getOrDefault(emptyList())
+
+            workInfos.forEach { workInfo ->
+                if (!workInfo.state.isFinished && workInfo.tags.none { it in allowedTags }) {
+                    awaitOperation(workManager.cancelWorkById(workInfo.id))
+                }
+            }
+
+            (1..MAX_PROFILES).forEach { profileId ->
+                if (profileId !in allowedProfileIds) {
+                    cancelLegacyTrackedWork(context, workManager, profileId)
+                }
+            }
+        }
+    }
+
+    actual suspend fun clearAllScheduledEpisodeReleaseNotifications() {
+        val context = appContext ?: return
+        withContext(Dispatchers.IO) {
+            val workManager = WorkManager.getInstance(context)
+            awaitOperation(workManager.cancelAllWorkByTag(workTag))
+            preferences(context).edit().clear().apply()
         }
     }
 
@@ -253,14 +278,29 @@ internal actual object EpisodeReleaseNotificationPlatform {
         )
     }
 
-    private fun cancelTrackedWork(workManager: WorkManager) {
-        val context = appContext ?: return
-        preferences(context)
-            .getStringSet(scopedScheduledIdsKey(), emptySet())
+    private fun cancelProfileWorkLocked(
+        context: Context,
+        workManager: WorkManager,
+        profileId: Int,
+    ) {
+        awaitOperation(workManager.cancelAllWorkByTag(profileWorkTag(profileId)))
+        cancelLegacyTrackedWork(context, workManager, profileId)
+    }
+
+    private fun cancelLegacyTrackedWork(
+        context: Context,
+        workManager: WorkManager,
+        profileId: Int,
+    ) {
+        val key = scopedScheduledIdsKey(profileId)
+        val legacyPrefs = preferences(context)
+        legacyPrefs
+            .getStringSet(key, emptySet())
             .orEmpty()
             .forEach { requestId ->
                 awaitOperation(workManager.cancelUniqueWork(uniqueWorkName(requestId)))
             }
+        legacyPrefs.edit().remove(key).apply()
     }
 
     private fun awaitOperation(operation: Operation) {
@@ -270,7 +310,9 @@ internal actual object EpisodeReleaseNotificationPlatform {
     private fun preferences(context: Context) =
         context.getSharedPreferences(platformPreferencesName, Context.MODE_PRIVATE)
 
-    private fun scopedScheduledIdsKey(): String = ProfileScopedKey.of(scheduledIdsKey)
+    private fun scopedScheduledIdsKey(profileId: Int): String = ProfileScopedKey.of(scheduledIdsKey, profileId)
+
+    private fun profileWorkTag(profileId: Int): String = "${workTag}_profile_$profileId"
 
     private fun triggerAtEpochMs(releaseDateIso: String): Long? = runCatching {
         LocalDate.parse(releaseDateIso)

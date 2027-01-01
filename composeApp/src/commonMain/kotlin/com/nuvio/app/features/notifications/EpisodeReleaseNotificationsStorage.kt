@@ -1,6 +1,7 @@
 package com.nuvio.app.features.notifications
 
 internal expect object EpisodeReleaseNotificationsStorage {
-    fun loadPayload(): String?
-    fun savePayload(payload: String)
+    fun loadDeviceSettingsPayload(): String?
+    fun saveDeviceSettingsPayload(payload: String)
+    fun loadLegacyProfilePayload(profileId: Int): String?
 }
