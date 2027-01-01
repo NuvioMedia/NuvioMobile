@@ -2303,7 +2303,7 @@
     <string name="settings_meta_background_mode_cinematic_description">Εμφάνιση ενός απαλού θολωμένου φόντου πίσω από τη σελίδα.</string>
     <string name="settings_meta_background_mode_description">Επιλέξτε πώς εμφανίζεται το εικαστικό υλικό πίσω από τις σελίδες μεταδεδομένων.</string>
     <string name="settings_meta_background_mode_dominant">Κυρίαρχο χρώμα</string>
-    <string name="settings_meta_background_mode_dominant_description">Αντιστοίχιση του φόντου σελίδας με το κύριο χρώμα από το φόντο.</string>
+    <string name="settings_meta_background_mode_dominant_description">Αντιστοίχιση του φόντου της σελίδας με το κύριο χρώμα της εικόνας φόντου.</string>
     <string name="settings_meta_background_mode_normal">Κανονικό</string>
     <string name="settings_meta_background_mode_normal_description">Χρήση του τυπικού φόντου εφαρμογής.</string>
     <string name="settings_meta_blur_unwatched_episodes">Θόλωμα μη προβληθέντων επεισοδίων</string>
