@@ -12,7 +12,7 @@
     <string name="settings_tracking_ratings_description">Hová mentődjenek az értékeléseid, és honnan jelenjenek meg</string>
     <string name="settings_tracking_ratings_picker_subtitle">A címeket az adatlapjukon értékelheted. Az értékeléseid a kiválasztott szolgáltatásba mentődnek, és onnan jelennek meg.</string>
     <string name="settings_tracking_ratings_off_description">Az értékelés gomb elrejtése.</string>
-    <string name="settings_tracking_ratings_simkl_description">Filmek és sorozatok értékelése. Ha olyan címet értékelsz, amely nincs a Simkl-listáidon, az hozzáadódik azokhoz.</string>
+    <string name="settings_tracking_ratings_simkl_description">Filmek és sorozatok értékelése. Ha olyan címet értékelsz, amely nincs a Simkl-listáidon, az is felkerül rájuk.</string>
     <string name="settings_tracking_ratings_mdblist_description">Filmek, sorozatok és epizódok értékelése.</string>
     <string name="settings_tracking_ratings_trakt_description">Filmek, sorozatok és epizódok értékelése.</string>
 </resources>

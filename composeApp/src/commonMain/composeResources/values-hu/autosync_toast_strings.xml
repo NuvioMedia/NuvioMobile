@@ -3,6 +3,7 @@
     <string name="autosync_label_synced">Automatikusan szinkronizálva</string>
     <string name="autosync_status_title">Automatikus szinkronizálás állapota</string>
     <string name="autosync_status_synced">Szinkronizálva</string>
+    <string name="autosync_status_partial">Részben szinkronizálva</string>
     <string name="autosync_status_not_needed">Nem szükséges</string>
     <string name="autosync_status_in_progress">Folyamatban</string>
     <string name="autosync_status_no_fit">Lehet, hogy nem egyezik</string>

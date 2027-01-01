@@ -21,7 +21,7 @@
     <string name="servers_enabled">Engedélyezve</string>
     <string name="servers_enabled_description">A szerver megjelenítése a Kezdőlapon, a keresésben és a streamtalálatok között.</string>
     <string name="servers_catalog_metadata">Kiegészítők metaadatainak használata</string>
-    <string name="servers_catalog_metadata_description">A címek a kiegészítőid adataival nyílnak meg, és úgy szinkronizálódnak, mint bármely más katalóguscím. A lejátszásokat és a megtekintési jelöléseket a Nuvio továbbra is elküldi ide: %1$s. Egyes címek nem egyezhetnek vagy nem játszhatók le, ha a kiegészítőid eltérően számozzák vagy azonosítják őket.</string>
+    <string name="servers_catalog_metadata_description">A címek a kiegészítőid adataival nyílnak meg, és úgy szinkronizálódnak, mint bármely más katalóguscím. A lejátszásokat és a megtekintési jelöléseket a Nuvio továbbra is elküldi ide: %1$s. Előfordulhat, hogy egyes címek nem egyeznek vagy nem játszhatók le, ha a kiegészítőid eltérően számozzák vagy azonosítják őket.</string>
     <string name="servers_import_watch_state">Megtekintési előrehaladás importálása</string>
     <string name="servers_import_watch_state_description">A(z) %1$s szerveren éppen nézett címek a megtekintési jelöléseikkel együtt bekerülnek a Nézés folytatása sorba. A lejátszás mindenképpen a(z) %1$s szerverről folytatódik.</string>
     <string name="servers_sign_in_again">Újbóli bejelentkezés</string>
@@ -29,7 +29,7 @@
     <string name="servers_remove_confirm_title">Eltávolítod ezt a szervert?</string>
     <string name="servers_remove_confirm_message">Ezzel kijelentkezel a(z) %1$s szerverről ezen az eszközön. Bármikor újra hozzáadhatod.</string>
     <string name="servers_signed_in_as">%1$s · %2$s</string>
-    <string name="servers_status_disabled">Letiltva</string>
+    <string name="servers_status_disabled">Kikapcsolva</string>
     <string name="servers_status_auth">Jelentkezz be újra</string>
     <string name="servers_status_unreachable">A szerver nem érhető el</string>
     <string name="servers_error_auth">Helytelen felhasználónév vagy jelszó.</string>

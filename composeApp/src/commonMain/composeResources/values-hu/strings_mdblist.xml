@@ -47,7 +47,7 @@
     <string name="settings_mdblist_syncing">Megtekintési előzmények és lejátszási előrehaladás szinkronizálása...</string>
     <string name="settings_mdblist_last_synced">Utoljára szinkronizálva: %1$s</string>
     <string name="library_create_list_action">Létrehozás</string>
-    <string name="library_list_privacy">Adatvédelem</string>
+    <string name="library_list_privacy">Láthatóság</string>
     <string name="library_list_delete_failed">Nem sikerült törölni a listát</string>
     <string name="library_list_link">Hivatkozással rendelkező bárki</string>
     <string name="library_list_friends">Ismerősök</string>

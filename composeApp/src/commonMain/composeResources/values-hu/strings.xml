@@ -26,7 +26,7 @@
     <string name="action_play">Lejátszás</string>
     <string name="action_previous">Előző</string>
     <string name="action_remove">Eltávolítás</string>
-    <string name="action_remove_anyway">Eltávolítás mégis</string>
+    <string name="action_remove_anyway">Eltávolítás mindenképp</string>
     <string name="action_reorder">Átrendezés</string>
     <string name="action_reset">Visszaállítás alapértelmezettre</string>
     <string name="action_resume">Folytatás</string>
@@ -386,7 +386,7 @@
     <string name="server_review_verified_label">Felderített backend</string>
     <string name="server_review_key_label">Klienskonfiguráció</string>
     <string name="server_review_key_discovered">Nyilvános kulcs automatikusan felderítve</string>
-    <string name="server_warning_title">Csak olyan szerverhez csatlakozz, amiben megbízol</string>
+    <string name="server_warning_title">Csak olyan szerverhez csatlakozz, amelyben megbízol</string>
     <string name="server_warning_public">Ez a szerver nyilvános gépnevet (hostname) használ. Az alkalmazás nem tudja ellenőrizni a tulajdonosát vagy üzemeltetőjét.</string>
     <string name="server_warning_http">Ez a szerver privát hálózaton van, de a HTTP-forgalom nem titkosított. A hálózaton lévő többi eszköz láthatja az adatokat.</string>
     <string name="server_warning_public_http">Ez a szerver nyilvános gépnevet és nem titkosított HTTP-t használ. A hitelesítési adatok és a szinkronizált adatok kiszivároghatnak átvitel közben.</string>
@@ -593,7 +593,7 @@
     <string name="settings_licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="settings_licenses_attributions_tmdb_body">A Nuvio a TMDB API-t használja a filmek és TV-műsorok metaadataihoz, borítóképeihez, előzeteseihez, stáblistáihoz, gyártási adataihoz, gyűjteményeihez és ajánlásaihoz. Ez a termék a TMDB API-t használja, de a TMDB nem hagyta jóvá és nem tanúsította.</string>
     <string name="settings_licenses_attributions_imdb_title">IMDb nem kereskedelmi adatkészletek</string>
-    <string name="settings_licenses_attributions_imdb_body">A Nuvio az IMDb nem kereskedelmi adatkészleteit használja – beleértve a title.ratings.tsv.gz fájlt – az IMDb értékelésekhez és szavazatszámokhoz. Az információk az IMDb (https://www.imdb.com) jóvoltából állnak rendelkezésre, engedéllyel felhasználva. Az IMDb adatai kizárólag személyes és nem kereskedelmi célra használhatók fel az IMDb feltételei szerint.</string>
+    <string name="settings_licenses_attributions_imdb_body">A Nuvio az IMDb nem kereskedelmi adatkészleteit használja – beleértve a title.ratings.tsv.gz fájlt – az IMDb-értékelésekhez és szavazatszámokhoz. Az információk az IMDb (https://www.imdb.com) jóvoltából állnak rendelkezésre, engedéllyel felhasználva. Az IMDb adatai kizárólag személyes és nem kereskedelmi célra használhatók fel az IMDb feltételei szerint.</string>
     <string name="settings_licenses_attributions_trakt_title">Trakt</string>
     <string name="settings_licenses_attributions_trakt_body">A Nuvio a Trakthoz kapcsolódik a fiókhitelesítés, a megtekintési előzmények, az előrehaladás szinkronizálása, a könyvtáradatok, az értékelések, a listák és a hozzászólások kezeléséhez. A Nuvio nem áll kapcsolatban a Trakttal, és a Trakt nem hagyta jóvá.</string>
     <string name="settings_licenses_attributions_simkl_title">Simkl</string>
@@ -691,7 +691,7 @@
     <string name="settings_account_status">Állapot</string>
     <string name="settings_account_status_anonymous">Névtelen</string>
     <string name="settings_account_status_signed_in">Bejelentkezve</string>
-    <string name="settings_appearance_amoled_black">AMOLED fekete</string>
+    <string name="settings_appearance_amoled_black">AMOLED-fekete</string>
     <string name="settings_appearance_amoled_description">Tiszta fekete háttér használata OLED-képernyőkhöz.</string>
     <string name="settings_appearance_app_icon">Alkalmazásikon</string>
     <string name="settings_appearance_app_icon_arctic_blue">Jégkék</string>
@@ -789,7 +789,7 @@
     <string name="settings_card_depth_sheen_value">Fény</string>
     <string name="settings_card_depth_edge_coverage">Szegély kiterjedése</string>
     <string name="settings_card_depth_coverage_top">Csak felül</string>
-    <string name="settings_card_depth_coverage_half">Fél körvonal</string>
+    <string name="settings_card_depth_coverage_half">Fél</string>
     <string name="settings_card_depth_coverage_full">Teljes körvonal</string>
     <string name="settings_card_depth_coverage_value">Szegély kiterjedése</string>
     <string name="settings_card_depth_preview_title">Epizód címe</string>
@@ -881,7 +881,7 @@
     <string name="settings_continue_watching_style_wide">Széles</string>
     <string name="settings_continue_watching_style_wide_description">Több információt mutató vízszintes kártya</string>
     <string name="settings_continue_watching_up_next_description">A következő epizódot az alapján ajánlja, ameddig a legtovább jutottál a sorozatban. Újranézéshez kapcsold ki, hogy a legutóbb megnézett epizód alapján folytassa.</string>
-    <string name="settings_continue_watching_up_next_title">Folytatás a legtovább jutott résztől</string>
+    <string name="settings_continue_watching_up_next_title">Folytatás a legtávolabbi megnézett résztől</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Az epizódok saját bélyegképeinek előnyben részesítése, ha elérhetők.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Epizód-bélyegképek előnyben részesítése a Nézés folytatásában</string>
     <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Epizód-bélyegképek előnyben részesítése a Naptárban</string>
@@ -942,18 +942,18 @@
     <string name="settings_debrid_name_template_description">A találatok nevének megjelenítését szabályozza. Hagyd üresen az eredeti név használatához.</string>
     <string name="settings_debrid_description_template">Leírássablon</string>
     <string name="settings_debrid_description_template_description">Az egyes találatok alatt megjelenő metaadatokat szabályozza. Hagyd üresen az eredeti részletek használatához.</string>
-    <string name="settings_debrid_formatter_detailed_title">Részletes minta</string>
+    <string name="settings_debrid_formatter_detailed_title">Részletes előbeállítás</string>
     <string name="settings_debrid_formatter_detailed_subtitle">Mindkét sablont kitölti, minden részlettípushoz külön sorral: cím, forrás, hang és nyelvek, méret, szolgáltatás, indexelő és kiadói csoport.</string>
-    <string name="settings_debrid_formatter_detailed_action">Alkalmaz</string>
+    <string name="settings_debrid_formatter_detailed_action">Alkalmazás</string>
     <string name="settings_debrid_format_server_results">Használat a médiakiszolgálóknál</string>
     <string name="settings_debrid_format_server_results_description">A médiakiszolgálók találatai a szokásos részletek helyett ezekkel a sablonokkal jelennek meg.</string>
     <string name="settings_debrid_formatter_reset_title">Formázás visszaállítása</string>
     <string name="settings_debrid_formatter_reset_subtitle">A találatok alapértelmezett formázásának visszaállítása.</string>
-    <string name="settings_stream_badges_section">FUSION STÍLUS</string>
+    <string name="settings_stream_badges_section">FUSION-STÍLUS</string>
     <string name="settings_stream_size_badges_title">Méretjelvények</string>
     <string name="settings_stream_size_badges_description">Fájlméret-jelvények megjelenítése a streamtalálatoknál és a lejátszó forráspaneljein.</string>
     <string name="settings_stream_badges_in_player_title">Megjelenítés a lejátszóban</string>
-    <string name="settings_stream_badges_in_player_description">Kijelzi az épp játszott videó és hang jelvényeit a lejátszó címe alatt. Olyan jelvénycsomag szükséges hozzá, amely egyszerű szövegre illeszkedik, például 2160p vagy Atmos.</string>
+    <string name="settings_stream_badges_in_player_description">A lejátszóban a cím alatt megjeleníti az éppen játszott videó és hang jelvényeit. Olyan jelvénycsomag szükséges hozzá, amely egyszerű szövegre illeszkedik, például 2160p vagy Atmos.</string>
     <string name="settings_stream_player_badges_title">Lejátszó jelvényei</string>
     <string name="settings_stream_player_badges_description">Válaszd ki, melyik jelvénycsomagot használja a lejátszó.</string>
     <string name="settings_stream_player_badges_same">Ugyanaz, mint a streamjelvényeknél</string>
@@ -978,7 +978,7 @@
     <string name="settings_fusion_badges_summary">%1$d/%2$d URL, %3$d aktív Fusion-jelvény</string>
     <string name="settings_fusion_badges_empty">Nincsenek importálva Fusion-jelvény-URL-ek.</string>
     <string name="settings_fusion_badge_url_label">Fusion-jelvény JSON-URL</string>
-    <string name="settings_fusion_badge_urls_imported">%1$d/%2$d Fusion URL importálva</string>
+    <string name="settings_fusion_badge_urls_imported">%1$d/%2$d Fusion-URL importálva</string>
     <string name="settings_fusion_badge_url_active">Aktív</string>
     <string name="settings_fusion_badge_url_inactive">Inaktív</string>
     <string name="settings_fusion_badge_url_status_summary">%1$s, %2$d engedélyezett jelvény, %3$d csoport</string>
@@ -1023,7 +1023,7 @@
     <string name="settings_meta_comments_description">Kritikák a Traktról</string>
     <string name="settings_meta_details">Részletek</string>
     <string name="settings_meta_details_description">Játékidő, állapot, megjelenés, nyelv és kapcsolódó információk.</string>
-    <string name="settings_meta_hero_trailer_playback">Kiemelt előzetes lejátszása</string>
+    <string name="settings_meta_hero_trailer_playback">Előzetes lejátszása a fejlécben</string>
     <string name="settings_meta_hero_trailer_playback_description">Előzetesek automatikus lejátszása a fejlécben, ha elérhető előzetes.</string>
     <string name="settings_meta_hero_trailer_playback_description_direct_only">Előzetesek automatikus lejátszása a fejlécben, ha elérhető előzetes. Olyan metaadat-kiegészítő kell hozzá, amely közvetlen előzetes-streameket ad vissza, a YouTube-előzeteseket ez a verzió nem támogatja.</string>
     <string name="settings_meta_episode_cards">Epizódkártyák</string>
@@ -1113,7 +1113,7 @@
     <string name="settings_playback_anime_skip_client_id">AnimeSkip Client ID</string>
     <string name="settings_playback_anime_skip_client_id_description">Add meg az AnimeSkip API-ügyfélazonosítódat (Client ID). Az anime-skip.com oldalon igényelhetsz egyet.</string>
     <string name="settings_playback_intro_submit_enabled">Intróbeküldés engedélyezése</string>
-    <string name="settings_playback_intro_submit_enabled_description">Gomb megjelenítése az intró/outró időbélyegek közösségi adatbázisba történő beküldéséhez.</string>
+    <string name="settings_playback_intro_submit_enabled_description">Gomb megjelenítése az intró- és outró-időbélyegek közösségi adatbázisba történő beküldéséhez.</string>
     <string name="settings_playback_introdb_api_key">IntroDB API-kulcs</string>
     <string name="settings_playback_introdb_api_key_description">Add meg az IntroDB API-kulcsodat az időbélyegek beküldéséhez. A beküldéshez kötelező.</string>
     <string name="settings_playback_anime_skip_description">Az átugrási időbélyegeket az AnimeSkip adatbázisában is keresi (ügyfélazonosító szükséges).</string>
@@ -1161,7 +1161,7 @@
     <string name="settings_playback_map_dv7_to_hevc">DV7 → HEVC-tartalék</string>
     <string name="settings_playback_map_dv7_to_hevc_description">A Dolby Vision Profile 7 leképezése szabványos HEVC-formátumra a DV-t hardveresen nem támogató eszközökön</string>
     <string name="settings_playback_minutes_before_end">Küszöbérték (perc)</string>
-    <string name="settings_playback_minutes_before_end_description">Tartalék megoldás, ha nincs outró időbélyeg.</string>
+    <string name="settings_playback_minutes_before_end_description">Tartalék megoldás, ha nincs outró-időbélyeg.</string>
     <string name="settings_playback_minutes_value">%1$s perc</string>
     <string name="settings_playback_no_items_available">Nincsenek elérhető elemek</string>
     <string name="settings_playback_not_set">Nincs beállítva</string>
@@ -1181,7 +1181,7 @@
     <string name="settings_playback_prefer_binge_group">Sorozatnézési csoport előnyben részesítése (következő epizód)</string>
     <string name="settings_playback_prefer_binge_group_description">Először ugyanazzal a forrásprofillal (azonos kiegészítő/minőségi csoport) próbálkozik, a szokásos automatikus lejátszási szabályok előtt.</string>
     <string name="settings_playback_reuse_binge_group">Sorozatnézési csoport újrafelhasználása</string>
-    <string name="settings_playback_reuse_binge_group_description">Megjegyzi és újra felhasználja az utolsó sorozatnézési csoportot a munkamenetek között (Nézés folytatása, Részletek stb.).</string>
+    <string name="settings_playback_reuse_binge_group_description">Megjegyzi és újra felhasználja az utolsó sorozatnézési csoportot a munkamenetek között (Nézés folytatása, adatlap stb.).</string>
     <string name="settings_playback_preload_next_episode">Következő epizód forrásainak előtöltése</string>
     <string name="settings_playback_preload_next_episode_description">Források keresése a háttérben még a „Következő epizód” gomb megjelenése előtt.</string>
     <string name="settings_playback_preferred_audio_language">Előnyben részesített hangnyelv</string>
@@ -1257,7 +1257,7 @@
     <string name="settings_playback_subtitle_show_preferred_only_needs_language">Előbb válassz előnyben részesített vagy másodlagos feliratnyelvet.</string>
     <string name="settings_playback_subtitle_size">Felirat mérete</string>
     <string name="settings_playback_subtitle_strip_sdh">SDH-feliratok tisztítása</string>
-    <string name="settings_playback_subtitle_strip_sdh_description">Hangeffektek és beszélőnevek elrejtése a szöveges feliratokból.</string>
+    <string name="settings_playback_subtitle_strip_sdh_description">A hanghatások leírásának és a beszélők nevének elrejtése a szöveges feliratokban.</string>
     <string name="settings_playback_subtitle_text_color">Szöveg színe</string>
     <string name="settings_playback_subtitle_use_forced">Kényszerített feliratok használata</string>
     <string name="settings_playback_subtitle_use_forced_description">Kényszerített (forced) feliratok előnyben részesítése, ha a hang nyelve megegyezik a feliratnyelvvel; ha nincs ilyen, nem választ feliratot.</string>
@@ -1293,7 +1293,7 @@
     <string name="settings_playback_threshold_mode_minutes_before_end">Perccel a vége előtt</string>
     <string name="settings_playback_threshold_mode_percentage">Százalék</string>
     <string name="settings_playback_threshold_percentage">Küszöbérték (%)</string>
-    <string name="settings_playback_threshold_percentage_description">Tartalék megoldás, ha nincs outró időbélyeg.</string>
+    <string name="settings_playback_threshold_percentage_description">Tartalék megoldás, ha nincs outró-időbélyeg.</string>
     <string name="settings_playback_threshold_percentage_value">%1$s%</string>
     <string name="settings_playback_timeout_instant">Azonnali</string>
     <string name="settings_playback_timeout_seconds">%1$ss</string>
@@ -1312,9 +1312,9 @@
     <string name="settings_playback_buffer_initial">Indítási puffer</string>
     <string name="settings_playback_buffer_rebuffer">Puffer akadás után</string>
     <string name="settings_playback_buffer_back">Visszatekerési puffer</string>
-    <string name="settings_playback_buffer_target">Cél pufferméret</string>
+    <string name="settings_playback_buffer_target">Célpufferméret</string>
     <string name="settings_playback_buffer_seconds">%1$ds</string>
-    <string name="settings_playback_buffer_same_as_min">%1$ds (megegyezik a minimummal)</string>
+    <string name="settings_playback_buffer_same_as_min">%1$d mp (megegyezik a minimummal)</string>
     <string name="settings_playback_buffer_target_warning">Meghaladja a biztonságos %1$d MB-os korlátot. A lejátszás közben elfogyhat a memória.</string>
     <string name="settings_playback_vod_cache">VOD-lemezgyorsítótár</string>
     <string name="settings_playback_vod_cache_description">Az aktuális progresszív stream lemezre mentése. A visszatekerés a memóriapufferen túl is azonnali marad, a rövid hálózati kimaradások alatt pedig folytatódik a lejátszás. A HLS- és DASH-streameket nem gyorsítótárazza.</string>
@@ -1407,7 +1407,7 @@
     <string name="settings_tracking_source_fallback">A(z) %1$s nem elérhető. Az újracsatlakozásig a(z) %2$s adatait használjuk.</string>
     <string name="settings_tracking_progress_refresh_failed">A forrás megváltozott, de a legfrissebb megtekintési előrehaladást nem sikerült frissíteni.</string>
     <string name="settings_tracking_nuvio_library_description">A mentett címek megőrzése a Nuvio-könyvtáradban.</string>
-    <string name="settings_tracking_trakt_library_description">A Trakt-megnézendők listájának és a saját listáidnak a használata.</string>
+    <string name="settings_tracking_trakt_library_description">A Trakt megnézendőlistájának és a saját listáidnak a használata.</string>
     <string name="settings_tracking_simkl_library_description">A Simkl megnézendőlistájának (plan-to-watch) és állapotlistáinak használata.</string>
     <string name="settings_tracking_nuvio_progress_description">Folytatás a Nuvio Sync által tárolt előrehaladással.</string>
     <string name="settings_tracking_trakt_progress_description">Folytatás a Traktból származó lejátszási előrehaladással.</string>
@@ -1437,7 +1437,7 @@
     <string name="settings_tracking_rewatch_title">Újranézések követése</string>
     <string name="settings_tracking_rewatch_subtitle">A több mint 2 napja befejezett címek ismételt megtekintéseit külön Simkl-újranézésként naplózza, a folyamatban lévőket pedig a Nézés folytatása sorban követi.</string>
     <string name="settings_tracking_rewatch_dialog_title">Újranézések követése</string>
-    <string name="settings_tracking_rewatch_dialog_subtitle">Az újranézésekhez Simkl PRO vagy VIP előfizetés kell, és csak a már befejezett címekhez jönnek létre.</string>
+    <string name="settings_tracking_rewatch_dialog_subtitle">Az újranézésekhez Simkl PRO- vagy VIP-előfizetés kell, és csak a már befejezett címekhez jönnek létre.</string>
     <string name="settings_tracking_rewatch_off">Ki</string>
     <string name="settings_tracking_rewatch_off_description">Nem naplózza az ismételt megtekintéseket a Simklben, és nem jeleníti meg az aktív újranézéseket a Nézés folytatása sorban.</string>
     <string name="settings_tracking_rewatch_semi_automatic">Félautomatikus</string>
@@ -1447,8 +1447,8 @@
     <string name="settings_tracking_completion_title">Megtekintettnek jelölés határa</string>
     <string name="settings_tracking_completion_subtitle">Ennyi százaléknyi lejátszás után számít megtekintettnek egy cím. Ha ismert a záró stáblista kezdete, az elsőbbséget élvez.</string>
     <string name="settings_tracking_completion_value">%1$s%</string>
-    <string name="settings_tracking_rewatch_pro_title">Az újranézések követéséhez Simkl PRO vagy VIP előfizetés kell.</string>
-    <string name="settings_tracking_rewatch_pro_description">A Simkl csak PRO vagy VIP fiókoknál rögzíti az újranézéseket. A Simkl-fiókodon már meglévő újranézések akkor is megmaradnak, ha előfizetést váltasz.</string>
+    <string name="settings_tracking_rewatch_pro_title">Az újranézések követéséhez Simkl PRO- vagy VIP-előfizetés kell.</string>
+    <string name="settings_tracking_rewatch_pro_description">A Simkl csak PRO- vagy VIP-fiókoknál rögzíti az újranézéseket. A Simkl-fiókodon már meglévő újranézések akkor is megmaradnak, ha előfizetést váltasz.</string>
     <string name="settings_tracking_rewatch_pro_upgrade">Előfizetés</string>
     <string name="settings_tracking_rewatch_pro_not_now">Most nem</string>
     <string name="settings_simkl_connect">Simkl csatlakoztatása</string>
@@ -1501,9 +1501,9 @@
     <string name="trakt_more_like_this_source_trakt">Trakt</string>
     <string name="trakt_more_like_this_source_tmdb">TMDB</string>
     <string name="trakt_more_like_this_source_simkl">Simkl</string>
-    <string name="trakt_continue_watching_window">Nézés folytatása időablak</string>
+    <string name="trakt_continue_watching_window">A Nézés folytatása időablaka</string>
     <string name="trakt_continue_watching_subtitle">A Nézés folytatása sorhoz figyelembe vett Trakt-előzmények</string>
-    <string name="trakt_cw_window_title">Nézés folytatása időablak</string>
+    <string name="trakt_cw_window_title">A Nézés folytatása időablaka</string>
     <string name="trakt_cw_window_subtitle">Válaszd ki, mennyi Trakt-aktivitás jelenjen meg a Nézés folytatása sorban.</string>
     <string name="trakt_all_history">Teljes előzmény</string>
     <string name="trakt_days_format">%1$d nap</string>
@@ -1913,7 +1913,7 @@
     <string name="trakt_authorization_expired_reconnect">A Trakt-engedélyed már nem érvényes. Csatlakoztasd újra a Trakt-fiókodat.</string>
     <string name="trakt_complete_sign_in_browser">Fejezd be a Trakt-bejelentkezést a böngésződben</string>
     <string name="trakt_connected">Csatlakozva a Trakthoz</string>
-    <string name="trakt_disconnected">Leválasztva a Trakttól</string>
+    <string name="trakt_disconnected">Leválasztva a Traktról</string>
     <string name="trakt_invalid_callback">Érvénytelen Trakt-visszahívás (callback)</string>
     <string name="trakt_invalid_callback_state">Érvénytelen Trakt-visszahívási állapot (state)</string>
     <string name="trakt_invalid_token_response">Érvénytelen Trakt-tokenválasz</string>
@@ -1941,7 +1941,7 @@
     <string name="trakt_error_list_limit_reached">Elérted a Trakt-listák maximális számát</string>
     <string name="trakt_error_rate_limit_reached">A Trakt lekérdezési korlátja kimerült</string>
     <string name="trakt_error_request_failed">A Trakt-kérés meghiúsult</string>
-    <string name="trakt_error_add_watchlist_failed">Nem sikerült hozzáadni a Trakt-megnézendők listájához</string>
+    <string name="trakt_error_add_watchlist_failed">Nem sikerült hozzáadni a Trakt megnézendőlistájához</string>
     <string name="trakt_error_add_list_failed">Nem sikerült hozzáadni a Trakt-listához</string>
     <string name="trakt_error_missing_ids">Hiányzó kompatibilis Trakt-azonosítók</string>
     <string name="trakt_error_empty_response">Üres választörzs (body)</string>
@@ -1958,9 +1958,9 @@
     <string name="tmdb_sources_load_failed">Nem sikerült betölteni a TMDB-forrást</string>
     <string name="tmdb_sources_missing_collection_id">Hiányzó TMDB-gyűjtemény-azonosító (ID)</string>
     <string name="tmdb_sources_missing_list_id">Hiányzó TMDB-lista-azonosító (ID)</string>
-    <string name="tmdb_sources_missing_person_id">Hiányzó TMDB-személy-azonosító (ID)</string>
-    <string name="tmdb_sources_network_fallback_title">TMDB-tévéhálózat (%1$d)</string>
-    <string name="tmdb_sources_network_not_found">A TMDB-tévéhálózat nem található</string>
+    <string name="tmdb_sources_missing_person_id">Hiányzó TMDB-személyazonosító (ID)</string>
+    <string name="tmdb_sources_network_fallback_title">TMDB-csatorna (%1$d)</string>
+    <string name="tmdb_sources_network_not_found">A TMDB-csatorna nem található</string>
     <string name="tmdb_sources_person_credits_not_found">A TMDB-személy közreműködései nem találhatók</string>
     <string name="tmdb_sources_person_fallback_title">TMDB-személy (%1$d)</string>
     <string name="tmdb_sources_person_not_found">A TMDB-személy nem található</string>
@@ -2079,8 +2079,8 @@
     <string name="library_trakt_empty_title">A Trakt-könyvtárad üres</string>
     <string name="library_trakt_load_failed">Nem sikerült betölteni a Trakt-könyvtárat</string>
     <string name="library_trakt_title">Trakt-könyvtár</string>
-    <string name="library_simkl_empty_message">Adj hozzá címeket a Simkl-megnézendő (plan-to-watch) listádhoz, hogy itt lásd őket.</string>
-    <string name="library_simkl_empty_title">A Simkl-megnézendőid listája üres</string>
+    <string name="library_simkl_empty_message">Adj hozzá címeket a Simkl megnézendőlistájához (plan-to-watch), hogy itt lásd őket.</string>
+    <string name="library_simkl_empty_title">A Simkl-megnézendőlistád üres</string>
     <string name="library_simkl_load_failed">Nem sikerült betölteni a Simkl-megnézendőket</string>
     <string name="library_simkl_title">Simkl-megnézendők</string>
     <string name="cloud_library_connect_action">Fiók csatlakoztatása</string>
@@ -2093,7 +2093,7 @@
     <string name="cloud_library_empty_title">Még nincs itt semmi</string>
     <string name="cloud_library_file_picker_title">Válassz ki egy fájlt a lejátszáshoz</string>
     <string name="cloud_library_load_failed">Nem sikerült betölteni a(z) %1$s felhőkönyvtárat</string>
-    <string name="cloud_library_no_files_message">Ez az elem nem tartalmaz lejátszható videofájlt.</string>
+    <string name="cloud_library_no_files_message">Ez az elem nem tartalmaz lejátszható videófájlt.</string>
     <string name="cloud_library_no_files_title">Nincsenek lejátszható fájlok</string>
     <string name="cloud_library_no_matches_message">Egyetlen lejátszható felhőfájl sem felel meg a jelenlegi szűrőknek.</string>
     <string name="cloud_library_no_matches_title">Nincs egyező fájl</string>
@@ -2104,13 +2104,13 @@
     <string name="cloud_library_play_not_connected">A felhőszolgáltatás nincs csatlakoztatva.</string>
     <string name="cloud_library_play_provider_not_connected">A(z) %1$s nincs csatlakoztatva.</string>
     <string name="cloud_library_playable_file_count">%1$d lejátszható fájl</string>
-    <string name="cloud_library_provider_all">Mindegyik</string>
+    <string name="cloud_library_provider_all">Összes</string>
     <string name="cloud_library_refresh">Felhőkönyvtár frissítése</string>
     <string name="cloud_library_search_label">Keresés a felhőkönyvtárban</string>
     <string name="cloud_library_select_provider">Szolgáltató kiválasztása</string>
     <string name="cloud_library_select_type">Típus kiválasztása</string>
     <string name="cloud_library_status_ready">Lejátszásra kész</string>
-    <string name="cloud_library_type_all">Mindegyik</string>
+    <string name="cloud_library_type_all">Összes</string>
     <string name="cloud_library_type_torrents">Torrentek</string>
     <string name="cloud_library_type_usenet">Usenet</string>
     <string name="cloud_library_type_web">Web</string>
@@ -2258,12 +2258,12 @@
     <string name="settings_debrid_rule_excluded_channels">Kizárt csatornakiosztások</string>
     <string name="settings_debrid_rule_excluded_channels_desc">Elrejti a kiválasztott csatornakiosztásokat.</string>
     <!-- Debrid rule rows: encodes -->
-    <string name="settings_debrid_rule_preferred_encodes">Preferált kódekek</string>
-    <string name="settings_debrid_rule_preferred_encodes_desc">Előre sorolja az AV1, HEVC, AVC és hasonló kódekeket.</string>
-    <string name="settings_debrid_rule_required_encodes">Kötelező kódekek</string>
-    <string name="settings_debrid_rule_required_encodes_desc">Megköveteli az AV1, HEVC, AVC és hasonló kódekeket.</string>
-    <string name="settings_debrid_rule_excluded_encodes">Kizárt kódekek</string>
-    <string name="settings_debrid_rule_excluded_encodes_desc">Elrejti a kiválasztott kódekeket.</string>
+    <string name="settings_debrid_rule_preferred_encodes">Preferált kodekek</string>
+    <string name="settings_debrid_rule_preferred_encodes_desc">Előre sorolja az AV1, HEVC, AVC és hasonló kodekeket.</string>
+    <string name="settings_debrid_rule_required_encodes">Kötelező kodekek</string>
+    <string name="settings_debrid_rule_required_encodes_desc">Megköveteli az AV1, HEVC, AVC és hasonló kodekeket.</string>
+    <string name="settings_debrid_rule_excluded_encodes">Kizárt kodekek</string>
+    <string name="settings_debrid_rule_excluded_encodes_desc">Elrejti a kiválasztott kodekeket.</string>
     <!-- Debrid rule rows: languages -->
     <string name="settings_debrid_rule_preferred_languages">Preferált nyelvek</string>
     <string name="settings_debrid_rule_preferred_languages_desc">Előre sorolja a preferált hangnyelveket.</string>
@@ -2309,7 +2309,7 @@
     <string name="collections_editor_media_movies_suffix">Filmek</string>
     <string name="collections_editor_media_series_suffix">Sorozatok</string>
     <!-- Cloud library -->
-    <string name="cloud_library_playback_disabled">A Felhőkönyvtár le van tiltva.</string>
+    <string name="cloud_library_playback_disabled">A Felhőkönyvtár ki van kapcsolva.</string>
     <!-- IntroDB settings -->
     <string name="settings_playback_introdb_invalid_api_key">Érvénytelen API-kulcs vagy a kapcsolódás meghiúsult</string>
     <string name="addons_manifest_missing_field">A manifestből hiányzik a(z) „%1$s” mező</string>
@@ -2318,7 +2318,7 @@
     <string name="collections_editor_tmdb_discover_title">TMDB-felfedezés</string>
     <string name="collections_editor_tmdb_invalid_id_or_url">Adj meg egy érvényes TMDB-azonosítót (ID) vagy URL-t.</string>
     <string name="collections_editor_tmdb_list_title_format">TMDB-lista (%1$s)</string>
-    <string name="collections_editor_tmdb_network_title_format">TMDB-tévéhálózat (%1$s)</string>
+    <string name="collections_editor_tmdb_network_title_format">TMDB-csatorna (%1$s)</string>
     <string name="collections_editor_tmdb_person_title_format">TMDB-személy (%1$s)</string>
     <string name="collections_editor_tmdb_production_title_format">TMDB-gyártócég (%1$s)</string>
     <string name="collections_editor_tmdb_source_load_failed">Nem sikerült betölteni a TMDB-forrást</string>
@@ -2329,8 +2329,8 @@
     <string name="collections_tmdb_list_not_found">A TMDB-lista nem található</string>
     <string name="collections_tmdb_missing_collection_id">Hiányzó TMDB-gyűjtemény-azonosító (ID)</string>
     <string name="collections_tmdb_missing_list_id">Hiányzó TMDB-lista-azonosító (ID)</string>
-    <string name="collections_tmdb_missing_person_id">Hiányzó TMDB-személy-azonosító (ID)</string>
-    <string name="collections_tmdb_network_not_found">A TMDB-tévéhálózat nem található</string>
+    <string name="collections_tmdb_missing_person_id">Hiányzó TMDB-személyazonosító (ID)</string>
+    <string name="collections_tmdb_network_not_found">A TMDB-csatorna nem található</string>
     <string name="collections_tmdb_person_credits_not_found">A TMDB-személy közreműködései nem találhatók</string>
     <string name="collections_tmdb_person_not_found">A TMDB-személy nem található</string>
     <string name="collections_trakt_credentials_missing">Hiányzó Trakt-hitelesítési adatok.</string>
@@ -2364,7 +2364,7 @@
     <string name="plugins_badge_enabled">Bővítmények engedélyezve</string>
     <string name="plugins_badge_providers">%1$d szolgáltató</string>
     <string name="plugins_badge_refreshing">Frissítés...</string>
-    <string name="plugins_badge_repos">%1$d repó</string>
+    <string name="plugins_badge_repos">%1$d tároló</string>
     <string name="plugins_button_install_repo">Bővítménytároló telepítése</string>
     <string name="plugins_button_installing">Telepítés...</string>
     <string name="plugins_button_test_provider">Szolgáltató tesztelése</string>
@@ -2393,7 +2393,7 @@
     <string name="plugins_manifest_no_providers">A manifest nem tartalmaz szolgáltatókat.</string>
     <string name="plugins_manifest_version_missing">A manifest verziója hiányzik.</string>
     <string name="plugins_message_installed">%1$s sikeresen telepítve.</string>
-    <string name="plugins_provider_disabled_by_repo">A repó által letiltva</string>
+    <string name="plugins_provider_disabled_by_repo">A tároló által letiltva</string>
     <string name="plugins_provider_no_description">Nincs leírás</string>
     <string name="plugins_provider_version">v%1$s</string>
     <string name="plugins_repo_fallback_label">Bővítménytároló</string>
@@ -2418,7 +2418,7 @@
     <string name="submit_intro_segment_type_label">SZAKASZ TÍPUSA</string>
     <string name="submit_intro_start_time_label">KEZDÉS IDEJE (MM:SS)</string>
     <string name="trakt_connected_status">Csatlakozva a Trakthoz</string>
-    <string name="trakt_disconnected_status">Leválasztva a Trakttól</string>
+    <string name="trakt_disconnected_status">Leválasztva a Traktról</string>
     <string name="unit_bytes_tb">TB</string>
     <string name="updates_apk_asset_missing">Nem található APK-fájl a kiadásban</string>
     <string name="updates_download_failed_http">A letöltés meghiúsult: HTTP %1$d</string>
@@ -2600,7 +2600,7 @@
     <string name="stream_info_section_video">VIDEÓ</string>
     <string name="stream_info_section_audio">HANG</string>
     <string name="stream_info_section_subtitle">FELIRAT</string>
-    <string name="stream_info_codec">Kódek</string>
+    <string name="stream_info_codec">Kodek</string>
     <string name="stream_info_resolution">Felbontás</string>
     <string name="stream_info_frame_rate">Képkockasebesség (FPS)</string>
     <string name="stream_info_bitrate">Bitráta</string>
@@ -2695,6 +2695,6 @@
         <item quantity="one">%1$d epizód</item>
         <item quantity="other">%1$d epizód</item>
     </plurals>
-    <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer jobb minőségű feldolgozással.</string>
-    <string name="player_android_libmpv_output_gpu_desc">Kompatibilitási renderer a GPU next-tel problémázó eszközökhöz.</string>
+    <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv-megjelenítő jobb minőségű feldolgozással.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Kompatibilitási megjelenítő olyan eszközökhöz, amelyeken a GPU next gondot okoz.</string>
 </resources>
