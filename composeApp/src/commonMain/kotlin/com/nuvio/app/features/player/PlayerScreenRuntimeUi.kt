@@ -744,6 +744,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         },
         showVideoSettingsModal = showVideoSettingsModal,
         playerSettings = playerSettingsUiState,
+        videoSettingsPlayerController = playerController,
         onVideoSettingsChanged = {
             playerController?.configureIosVideoOutput(PlayerSettingsRepository.uiState.value)
         },

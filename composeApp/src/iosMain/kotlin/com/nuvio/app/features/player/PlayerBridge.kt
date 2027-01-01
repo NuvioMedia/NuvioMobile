@@ -23,6 +23,10 @@ interface NuvioPlayerBridge {
     fun seekBy(offsetMs: Long)
     fun setSystemControlHandler(handler: PlayerSystemControlHandler?)
     fun getKeepsPlaybackInBackground(): Boolean
+    fun isExternalDisplayActive(): Boolean
+    fun isExternalDisplayVolumeOverrideEnabled(): Boolean
+    fun getExternalDisplayVolumePercent(): Int
+    fun setExternalDisplayVolumeOverride(enabled: Boolean, volumePercent: Int)
     fun retry()
     fun updateNowPlayingMetadata(
         title: String,

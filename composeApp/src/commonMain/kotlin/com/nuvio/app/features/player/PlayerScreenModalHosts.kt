@@ -61,6 +61,7 @@ internal fun PlayerScreenModalHosts(
     onSubtitleModalDismissed: () -> Unit,
     showVideoSettingsModal: Boolean,
     playerSettings: PlayerSettingsUiState,
+    videoSettingsPlayerController: PlayerEngineController? = null,
     onVideoSettingsChanged: () -> Unit,
     onVideoSettingsModalDismissed: () -> Unit,
     showSourcesPanel: Boolean,
@@ -179,6 +180,7 @@ internal fun PlayerScreenModalHosts(
     IosVideoSettingsModal(
         visible = showVideoSettingsModal,
         settings = playerSettings,
+        playerController = videoSettingsPlayerController,
         onSettingsChanged = onVideoSettingsChanged,
         onDismiss = onVideoSettingsModalDismissed,
     )

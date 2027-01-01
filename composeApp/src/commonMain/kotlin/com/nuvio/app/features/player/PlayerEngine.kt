@@ -49,6 +49,10 @@ interface PlayerEngineController {
     /** Lifts dialogue and quiet sounds by the [mode]'s level; [NightMode.OFF] leaves the audio as mixed. */
     fun setNightMode(mode: NightMode) {}
     fun configureIosVideoOutput(settings: PlayerSettingsUiState) {}
+    fun isExternalDisplayActive(): Boolean = false
+    fun isExternalDisplayVolumeOverrideEnabled(): Boolean = false
+    fun getExternalDisplayVolumePercent(): Int = 100
+    fun setExternalDisplayVolumeOverride(enabled: Boolean, volumePercent: Int) {}
     fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {}
     fun clearNowPlayingInfo() {}
     suspend fun getMediaInfo(): PlayerMediaInfo = PlayerMediaInfo()
