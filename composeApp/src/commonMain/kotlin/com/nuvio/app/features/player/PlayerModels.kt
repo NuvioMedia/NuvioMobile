@@ -81,6 +81,7 @@ object PlayerLaunchStore {
 
     private data class LaunchEntry(
         val launch: PlayerLaunch,
+        val startedAt: TimeMark = exitClock.markNow(),
         /** Set once the player screen for this launch is gone. */
         val exitedAt: TimeMark? = null,
     )
@@ -97,10 +98,13 @@ object PlayerLaunchStore {
         val entry = launches[launchId] ?: return null
         if (entry.exitedAt != null) {
             // The player came back (configuration change): reclaim the launch.
-            launches[launchId] = entry.copy(exitedAt = null)
+            launches[launchId] = LaunchEntry(entry.launch)
         }
         return entry.launch
     }
+
+    internal fun launchAgeMs(launchId: Long): Long? =
+        launches[launchId]?.startedAt?.elapsedNow()?.inWholeMilliseconds
 
     fun update(launchId: Long, transform: (PlayerLaunch) -> PlayerLaunch) {
         val entry = launches[launchId] ?: return

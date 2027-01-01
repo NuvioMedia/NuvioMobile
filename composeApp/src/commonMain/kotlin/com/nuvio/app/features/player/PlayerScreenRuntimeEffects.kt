@@ -169,9 +169,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         val startupTimeoutSeconds = playerSettingsUiState.streamAutoPlayFallbackStartupTimeoutSeconds
         delay(startupTimeoutSeconds * 1_000L)
         if (!initialLoadCompleted && errorMessage == null) {
-            tryFallbackToNextSourceAfterError(
-                getString(Res.string.player_error_source_startup_timeout, startupTimeoutSeconds),
-            )
+            val timeout = getString(Res.string.player_error_source_startup_timeout, startupTimeoutSeconds)
+            if (tryFallbackToNextSourceAfterError(timeout)) sourceTimeoutRecoveryAttempts++
         }
     }
 
