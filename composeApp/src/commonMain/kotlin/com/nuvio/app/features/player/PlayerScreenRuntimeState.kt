@@ -164,7 +164,7 @@ internal class PlayerScreenRuntime(
         if (percentOnlyResumeFraction != null) 0L else initialPositionMs,
     )
     var activeInitialProgressFraction by mutableStateOf(percentOnlyResumeFraction ?: initialProgressFraction)
-    var shouldPlay by mutableStateOf(true)
+    var shouldPlay by mutableStateOf(!args.autoLaunchExternal)
     var resizeMode by mutableStateOf(playerSettingsUiState.resizeMode)
     var layoutSize by mutableStateOf(IntSize.Zero)
     var playbackSnapshot by mutableStateOf(PlayerPlaybackSnapshot())

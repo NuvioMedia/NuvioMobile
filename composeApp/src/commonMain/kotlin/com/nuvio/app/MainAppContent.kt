@@ -717,20 +717,28 @@ internal fun MainAppContent(
     var openingExternalSourceUrl by remember { mutableStateOf<String?>(null) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
     val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
+        val externalLaunch = lastExternalPlayerLaunch
+        val contentEndSeconds = lastExternalContentEndSeconds
         // Back from the external player: nothing plays its Usenet session any more.
-        UsenetPlayback.release(lastExternalPlayerLaunch?.sourceUrl)
+        UsenetPlayback.release(externalLaunch?.sourceUrl)
         if (result != null) {
-            val fallbackSession = lastExternalPlayerLaunch?.externalPlaybackSession()
+            val fallbackSession = externalLaunch?.externalPlaybackSession()
             coroutineScope.launch {
                 recordExternalPlaybackProgress(
                     result = result,
                     fallbackSession = fallbackSession,
                     startPositionMs = result.startPositionMs.takeIf { it > 0L }
-                        ?: lastExternalPlayerLaunch?.initialPositionMs
+                        ?: externalLaunch?.initialPositionMs
                         ?: 0L,
-                    contentEndSeconds = result.contentEndSeconds ?: lastExternalContentEndSeconds,
+                    contentEndSeconds = result.contentEndSeconds ?: contentEndSeconds,
                 )
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
+            }
+        }
+        if (externalLaunch?.autoLaunchExternal == true) {
+            lastExternalPlayerLaunch = null
+            if (navController.currentRoute is PlayerRoute) {
+                navController.popBackStack()
             }
         }
     }
