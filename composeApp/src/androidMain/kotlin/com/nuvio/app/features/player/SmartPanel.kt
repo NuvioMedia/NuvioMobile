@@ -128,9 +128,18 @@ internal fun smartSyncDiagnosticMessage(reason: SmartSyncReason?, ar: Boolean): 
     SmartSyncReason.NO_AUDIO_OR_SPEECH ->
         if (ar) "تعذّر استخراج حوار واضح من مسار الصوت."
         else "Could not extract enough speech from the audio track."
+    SmartSyncReason.REFERENCE_NOT_AVAILABLE ->
+        if (ar) "ما فيه ترجمة مرجعية متاحة. حدّد ملفًا لنفس نسخة الفيديو."
+        else "No reference subtitles available. Choose a file for this video cut."
+    SmartSyncReason.REFERENCE_UNREADABLE ->
+        if (ar) "تعذّر فتح ملفات الترجمة المرجعية. اختر ملفًا من الجهاز أو تحقق من الاتصال."
+        else "Could not read the reference subtitles. Choose a local file or check the connection."
+    SmartSyncReason.REFERENCE_DUPLICATE ->
+        if (ar) "المرجع نسخة من الترجمة الحالية. اختر ترجمة مختلفة مضبوطة على الفيديو."
+        else "The reference duplicates the current subtitle. Pick a different file timed to this video."
     SmartSyncReason.NO_REFERENCE_MATCH ->
-        if (ar) "لم تتوفر ترجمة مرجعية متطابقة. جرّب «مع الصوت» أو «تحديد مرجع»."
-        else "No matching reference subtitle found. Try 'With audio' or 'Choose reference'."
+        if (ar) "قُرئ المرجع، لكن توقيته ما طابق الترجمة الحالية بثقة كافية. جرّب ملفًا لنفس نسخة الفيديو."
+        else "The reference was read, but its timing did not match confidently. Try a file for this video cut."
     SmartSyncReason.TIMELINE_INCONSISTENT ->
         if (ar) "النتائج غير متطابقة بدقة كافية؛ بقي التوقيت كما هو."
         else "Detected match was inconsistent. Original timing unchanged."

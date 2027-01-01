@@ -112,6 +112,18 @@ class SmartSyncTest {
                 SmartSource("file:///nonexistent-video.mkv"), SmartText("ar.srt"), raw,
                 listOf(SmartText(reference.toURI().toString())), SmartMode.REFERENCE)
             assertEquals(result, localReferenceOnly)
+            val app = RuntimeEnvironment.getApplication()
+            val missingVideo = SmartSource("file:///nonexistent-video.mkv")
+            val target = SmartText("ar.srt")
+            assertEquals(SmartSyncReason.REFERENCE_NOT_AVAILABLE,
+                SmartSync.runDetailed(app, missingVideo, target, raw, emptyList(), SmartMode.REFERENCE).reason)
+            val missing = SmartText("file:///nonexistent-reference.srt")
+            assertEquals(SmartSyncReason.REFERENCE_UNREADABLE,
+                SmartSync.runDetailed(app, missingVideo, target, raw, listOf(missing), SmartMode.REFERENCE).reason)
+            reference.writeText(raw)
+            assertEquals(SmartSyncReason.REFERENCE_DUPLICATE,
+                SmartSync.runDetailed(app, missingVideo, target, raw, emptyList(), SmartMode.REFERENCE,
+                    SmartText(reference.toURI().toString())).reason)
             assertTrue(result.changed)
             val output = PlayerSubtitleCueParser.parse(result.body, "ar.srt")
             val expected = PlayerSubtitleCueParser.parse(body(0, "مرحباً"), "ar.srt")
