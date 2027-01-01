@@ -764,6 +764,313 @@ class PlayerSubtitleRtlFixTest {
     }
 
     @Test
+    fun arabicDisplacedGuillemets_areDetectedAndRepaired_withoutBreakingBalancedOrMultilineQuotes() {
+        val guillemetOnlyTrack = listOf(
+            "ديان»، خطرت لي مجدداً تلك الفكرة»",
+            "«ماذا حدث حقاً بين «مارلين مونرو",
+            "«العميل الخاص «دايل كوبر",
+            "شيلي»، «نورما» جاءت»",
+            "وعائلة «كيندي»؟",
+            "سطر عادي"
+        )
+        val visualProfile = PlayerSubtitleRtlFix.analyzeLines(guillemetOnlyTrack.asSequence())
+        assertEquals(PlayerSubtitleRtlFix.ReorderMode.BOUNDARY_SWAPPED, visualProfile.reorder)
+
+        assertEquals(
+            wrapped("«ديان»، خطرت لي مجدداً تلك الفكرة"),
+            PlayerSubtitleRtlFix.fixLine("ديان»، خطرت لي مجدداً تلك الفكرة»", visualProfile)
+        )
+        assertEquals(
+            wrapped("ماذا حدث حقاً بين «مارلين مونرو»"),
+            PlayerSubtitleRtlFix.fixLine("«ماذا حدث حقاً بين «مارلين مونرو", visualProfile)
+        )
+        assertEquals(
+            wrapped("العميل الخاص «دايل كوبر»"),
+            PlayerSubtitleRtlFix.fixLine("«العميل الخاص «دايل كوبر", visualProfile)
+        )
+        assertEquals(
+            wrapped("«شيلي»، «نورما» جاءت"),
+            PlayerSubtitleRtlFix.fixLine("شيلي»، «نورما» جاءت»", visualProfile)
+        )
+        assertEquals(
+            wrapped("سيد «كوبر»، أنت لم تعرف «لورا بالمر»"),
+            PlayerSubtitleRtlFix.fixLine("«سيد «كوبر»، أنت لم تعرف «لورا بالمر", visualProfile)
+        )
+        assertEquals(
+            wrapped("طاب صباحك «بيت»،"),
+            PlayerSubtitleRtlFix.fixLine("،«طاب صباحك «بيت", visualProfile)
+        )
+        assertEquals(
+            wrapped("يا إلهي! «لورا»!"),
+            PlayerSubtitleRtlFix.fixLine("!«يا إلهي! «لورا", visualProfile)
+        )
+        assertEquals(
+            wrapped("عن نشاطات «لورا»..."),
+            PlayerSubtitleRtlFix.fixLine("...«عن نشاطات «لورا", visualProfile)
+        )
+        assertEquals(
+            wrapped("\"مركز شرطة «توين بيكس»\""),
+            PlayerSubtitleRtlFix.fixLine("\"«مركز شرطة «توين بيكس\"", visualProfile)
+        )
+        assertEquals(
+            wrapped("«مرحباً»،"),
+            PlayerSubtitleRtlFix.fixLine("،«مرحباً»", visualProfile)
+        )
+        assertEquals(
+            wrapped("وعائلة «كيندي»؟"),
+            PlayerSubtitleRtlFix.fixLine("وعائلة «كيندي»؟", visualProfile)
+        )
+
+        val dashedProfile = visualProfile.copy(dashesIntact = false)
+        assertEquals(
+            wrapped("- هذا العميل الخاص «دايل كوبر»"),
+            PlayerSubtitleRtlFix.fixLine("«هذا العميل الخاص «دايل كوبر -", dashedProfile)
+        )
+        assertEquals(
+            wrapped("- «أندي»، الصور"),
+            PlayerSubtitleRtlFix.fixLine("أندي»، الصور» -", dashedProfile)
+        )
+        assertEquals(
+            wrapped("- «بين»، يا له من كابوس!"),
+            PlayerSubtitleRtlFix.fixLine("!بين»، يا له من كابوس» -", dashedProfile)
+        )
+
+        val numberedProfile = visualProfile.copy(numbersMoved = true)
+        assertEquals(
+            wrapped("أمر» 12"),
+            PlayerSubtitleRtlFix.fixLine("12 «أمر", numberedProfile)
+        )
+        assertEquals(
+            wrapped("«كلمة» 12"),
+            PlayerSubtitleRtlFix.fixLine("12 «كلمة»", numberedProfile)
+        )
+        assertEquals(
+            wrapped("«أمر» و«ثان» 12"),
+            PlayerSubtitleRtlFix.fixLine("12 «أمر» و«ثان»", numberedProfile)
+        )
+        assertEquals(
+            wrapped("أمر «ثان»» 12"),
+            PlayerSubtitleRtlFix.fixLine("12 «أمر «ثان»", numberedProfile)
+        )
+
+        val mixedRunLine = "«أهلاً hello دايل»"
+        val mixedRunFixed = PlayerSubtitleRtlFix.fixLine(mixedRunLine, visualProfile)
+        assertEquals(wrapped("دايل» hello «أهلاً"), mixedRunFixed)
+
+        val unwrappedRepaired = listOf(
+            "«ديان»، خطرت لي مجدداً تلك الفكرة",
+            "ماذا حدث حقاً بين «مارلين مونرو»",
+            "العميل الخاص «دايل كوبر»",
+            "«شيلي»، «نورما» جاءت",
+            "سيد «كوبر»، أنت لم تعرف «لورا بالمر»",
+            "طاب صباحك «بيت»،",
+            "\"مركز شرطة «توين بيكس»\""
+        )
+        for (line in unwrappedRepaired) {
+            assertEquals(wrapped(line), PlayerSubtitleRtlFix.fixLine(line, visualProfile))
+        }
+
+        PlayerSubtitleRtlFix.spannedBuilderFactory = { FakeSpannableBuilder() }
+        val leadingSpanned = FakeSpannableBuilder().apply {
+            append("«العميل الخاص «")
+            appendWithSpan("دايل كوبر", "BOLD")
+        }
+        val fixedLeadingSpanned = PlayerSubtitleRtlFix.fixText(leadingSpanned, visualProfile) as? FakeSpannableBuilder
+        assertNotNull(fixedLeadingSpanned)
+        assertEquals(wrapped("العميل الخاص «دايل كوبر»"), fixedLeadingSpanned!!.toString())
+        assertEquals("دايل كوبر", fixedLeadingSpanned.subSequence(fixedLeadingSpanned.getSpanStart("BOLD"), fixedLeadingSpanned.getSpanEnd("BOLD")).toString())
+
+        val trailingSpanned = FakeSpannableBuilder().apply {
+            appendWithSpan("ديان", "ITALIC")
+            append("»، خطرت لي مجدداً تلك الفكرة»")
+        }
+        val fixedTrailingSpanned = PlayerSubtitleRtlFix.fixText(trailingSpanned, visualProfile) as? FakeSpannableBuilder
+        assertNotNull(fixedTrailingSpanned)
+        assertEquals(wrapped("«ديان»، خطرت لي مجدداً تلك الفكرة"), fixedTrailingSpanned!!.toString())
+        assertEquals("ديان", fixedTrailingSpanned.subSequence(fixedTrailingSpanned.getSpanStart("ITALIC"), fixedTrailingSpanned.getSpanEnd("ITALIC")).toString())
+
+        assertEquals(
+            wrapped("«دونا» كانت معها بالشريط،..."),
+            PlayerSubtitleRtlFix.fixLine("،دونا» كانت معها بالشريط»...", visualProfile)
+        )
+        assertEquals(
+            wrapped("«دونا» كانت معها بالشريط..."),
+            PlayerSubtitleRtlFix.fixLine("دونا» كانت معها بالشريط»...", visualProfile)
+        )
+        assertEquals(
+            wrapped("«دونا»..."),
+            PlayerSubtitleRtlFix.fixLine("«دونا»...", visualProfile)
+        )
+        assertEquals(
+            wrapped("«أودري»، لا--"),
+            PlayerSubtitleRtlFix.fixLine("--أودري»، لا»", visualProfile)
+        )
+        assertEquals(
+            wrapped("- «هانك»، أنا--"),
+            PlayerSubtitleRtlFix.fixLine("--هانك»، أنا» -", dashedProfile)
+        )
+        assertEquals(
+            wrapped("- كلا، ليس «بيت»--"),
+            PlayerSubtitleRtlFix.fixLine("--«كلا، ليس «بيت -", dashedProfile)
+        )
+        assertEquals(
+            wrapped("«ديان»؟"),
+            PlayerSubtitleRtlFix.fixLine("«ديان» ؟", visualProfile)
+        )
+        assertEquals(
+            wrapped("«ديان؟»"),
+            PlayerSubtitleRtlFix.fixLine("«ديان ؟»", visualProfile)
+        )
+        val intactDashProfile = visualProfile.copy(dashesIntact = true)
+        assertEquals(
+            wrapped("- «اقتباس طويل"),
+            PlayerSubtitleRtlFix.fixLine("- «اقتباس طويل", intactDashProfile)
+        )
+        for (line in listOf("«دونا» كانت معها بالشريط،...", "«أودري»، لا--", "- «هانك»، أنا--", "- كلا، ليس «بيت»--")) {
+            assertEquals(wrapped(line), PlayerSubtitleRtlFix.fixLine(line, dashedProfile))
+        }
+        assertEquals(
+            wrapped("-- سلام --"),
+            PlayerSubtitleRtlFix.fixLine("-- سلام --", dashedProfile)
+        )
+        assertEquals(
+            wrapped("بـ\"الضابط «برينان»\""),
+            PlayerSubtitleRtlFix.fixLine("\"«بـ\"الضابط «برينان", visualProfile)
+        )
+        assertEquals(
+            wrapped("بـ\"الضابط «برينان»\""),
+            PlayerSubtitleRtlFix.fixLine("بـ\"الضابط «برينان»\"", visualProfile)
+        )
+        assertEquals(
+            wrapped("قال لي \"(جون)\""),
+            PlayerSubtitleRtlFix.fixLine("\"(قال لي \"(جون", visualProfile)
+        )
+        assertEquals(
+            wrapped("قال لي \"(جون)\""),
+            PlayerSubtitleRtlFix.fixLine("قال لي \"(جون)\"", visualProfile)
+        )
+        assertEquals(
+            wrapped("قال لي \"«جون»\""),
+            PlayerSubtitleRtlFix.fixLine("\"«قال لي \"«جون", visualProfile)
+        )
+        assertEquals(
+            wrapped("قال لي \"«جون»\""),
+            PlayerSubtitleRtlFix.fixLine("قال لي \"«جون»\"", visualProfile)
+        )
+        assertEquals(
+            wrapped("لـ\"دعوة إلى الحب\""),
+            PlayerSubtitleRtlFix.fixLine("\"لـ\"دعوة إلى الحب", visualProfile)
+        )
+        assertEquals(
+            wrapped("لـ\"دعوة إلى الحب\""),
+            PlayerSubtitleRtlFix.fixLine("لـ\"دعوة إلى الحب\"", visualProfile)
+        )
+
+        val padding = (1..60).map { "لقد تسببت بمقتل رجل وهناك عواقب لذلك" }
+        val mixedTrack = listOf(
+            "ديان»، خطرت لي مجدداً تلك الفكرة»",
+            "«ماذا حدث حقاً بين «مارلين مونرو",
+            "\"«مركز شرطة «توين بيكس\"",
+            "«سطر أول من اقتباس طويل"
+        ) + padding
+        val mixedProfile = PlayerSubtitleRtlFix.analyzeLines(mixedTrack.asSequence())
+        assertEquals(PlayerSubtitleRtlFix.ReorderMode.MIXED_BOUNDARY, mixedProfile.reorder)
+        assertEquals(
+            wrapped("«ديان»، خطرت لي مجدداً تلك الفكرة"),
+            PlayerSubtitleRtlFix.fixLine("ديان»، خطرت لي مجدداً تلك الفكرة»", mixedProfile)
+        )
+        assertEquals(
+            wrapped("ماذا حدث حقاً بين «مارلين مونرو»"),
+            PlayerSubtitleRtlFix.fixLine("«ماذا حدث حقاً بين «مارلين مونرو", mixedProfile)
+        )
+        assertEquals(
+            wrapped("\"مركز شرطة «توين بيكس»\""),
+            PlayerSubtitleRtlFix.fixLine("\"«مركز شرطة «توين بيكس\"", mixedProfile)
+        )
+        assertEquals(
+            wrapped("«سطر أول من اقتباس طويل"),
+            PlayerSubtitleRtlFix.fixLine("«سطر أول من اقتباس طويل", mixedProfile)
+        )
+        assertEquals(
+            wrapped("بـ\"الضابط «برينان»\""),
+            PlayerSubtitleRtlFix.fixLine("\"«بـ\"الضابط «برينان", mixedProfile.copy(quotesIntact = false))
+        )
+
+        assertEquals(
+            wrapped("\"قصائد حب لـ«لورد بايرن»\"،"),
+            PlayerSubtitleRtlFix.fixLine("،\"«قصائد حب لـ«لورد بايرن\"", visualProfile)
+        )
+        assertEquals(
+            wrapped("سيد «نايلز»--"),
+            PlayerSubtitleRtlFix.fixLine("--«سيد «نايلز", visualProfile)
+        )
+        assertEquals(
+            wrapped("سيد «نايلز»--"),
+            PlayerSubtitleRtlFix.fixLine("سيد «نايلز»--", visualProfile)
+        )
+        assertEquals(
+            wrapped("\"قصائد حب لـ«لورد بايرن»\"،"),
+            PlayerSubtitleRtlFix.fixLine("\"قصائد حب لـ«لورد بايرن»\"،", visualProfile)
+        )
+        assertEquals(
+            wrapped("\"أمي!\"،"),
+            PlayerSubtitleRtlFix.fixLine("،\"!أمي\"", visualProfile)
+        )
+        assertEquals(
+            wrapped("\"أمي!\"،"),
+            PlayerSubtitleRtlFix.fixLine("،\"!أمي\"", visualProfile)
+        )
+        assertEquals(
+            wrapped("{\\a6}أهلاً، عميل «كوبر»."),
+            PlayerSubtitleRtlFix.fixLine("{\\a6}.«أهلاً، عميل «كوبر", visualProfile)
+        )
+        assertEquals(
+            wrapped("{\\a6}إن منحتني روحك، أبقيت على حياة «آني»."),
+            PlayerSubtitleRtlFix.fixLine("{\\a6}.«إن منحتني روحك، أبقيت على حياة «آني", visualProfile)
+        )
+        assertEquals(
+            wrapped("{\\a6}دعنا نرقص!"),
+            PlayerSubtitleRtlFix.fixLine("{\\a6}!دعنا نرقص", visualProfile)
+        )
+        assertEquals(
+            wrapped("{\\a6}من حيث أتينا،"),
+            PlayerSubtitleRtlFix.fixLine("{\\a6}،من حيث أتينا", visualProfile)
+        )
+        assertEquals(
+            wrapped("{\\a6}ولكن أليست هي تشبه «لورا بالمر» تماماً؟"),
+            PlayerSubtitleRtlFix.fixLine("{\\a6}ولكن أليست هي تشبه «لورا بالمر» تماماً؟", visualProfile)
+        )
+        assertEquals(
+            wrapped("{\\a6}أهلاً، عميل «كوبر»."),
+            PlayerSubtitleRtlFix.fixLine("{\\a6}.«أهلاً، عميل «كوبر", mixedProfile)
+        )
+        val reversedNumProfile = PlayerSubtitleRtlFix.Profile(
+            reorder = PlayerSubtitleRtlFix.ReorderMode.LOGICAL,
+            reverseAsciiNumbers = true
+        )
+        assertEquals(
+            wrapped("{\\a12}في 1960"),
+            PlayerSubtitleRtlFix.fixLine("{\\a12}في 0691", reversedNumProfile)
+        )
+        assertEquals(
+            wrapped("مرحباً}"),
+            PlayerSubtitleRtlFix.fixLine("{مرحباً", visualProfile)
+        )
+        val logicalTrack = listOf(
+            "«ديان»، خطرت لي مجدداً تلك الفكرة",
+            "ماذا حدث حقاً بين «مارلين مونرو»",
+            "«فندق «غريت نورذرن» هنا»",
+            "«سطر أول من اقتباس طويل",
+            "ونهاية الاقتباس»"
+        )
+        val logicalProfile = PlayerSubtitleRtlFix.analyzeLines(logicalTrack.asSequence())
+        assertEquals(PlayerSubtitleRtlFix.ReorderMode.LOGICAL, logicalProfile.reorder)
+        for (line in logicalTrack) {
+            assertEquals(wrapped(line), PlayerSubtitleRtlFix.fixLine(line, logicalProfile))
+        }
+    }
+
+    @Test
     fun fixSyncCues_repairsArabicPreviewList_andReturnsSameInstanceForLtr() {
         val ltr = listOf(SubtitleSyncCue(0L, 2000L, "Hello world"))
         assertSame(ltr, PlayerSubtitleRtlFix.fixSyncCues(ltr))

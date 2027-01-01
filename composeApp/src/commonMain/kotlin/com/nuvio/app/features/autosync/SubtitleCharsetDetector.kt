@@ -100,8 +100,16 @@ internal object SubtitleCharsetDetector {
         return decoded.encodeToByteArray()
     }
 
+    private fun whatwgWin1252Byte(ch: Char): Byte? =
+        win1252Encoding[ch] ?: when (ch.code) {
+            0x81, 0x8D, 0x8F, 0x90, 0x9D -> ch.code.toByte()
+            else -> null
+        }
+
     fun repairDoubleEncodedUtf8IfNeeded(text: String, languageHint: String? = null): String {
-        if (text.isEmpty()) return text
+        if (text.isEmpty() || text.all { it.code < 0x80 }) return text
+
+        repairDoubleEncodedUtf8ToUtf8(text)?.let { return it }
 
         val normalized = languageHint?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')
         val isHebrewHint = normalized == "heb" || normalized == "he" || normalized == "iw" || normalized?.startsWith("hebrew") == true
@@ -139,6 +147,36 @@ internal object SubtitleCharsetDetector {
         }
 
         return text
+    }
+
+    /**
+     * Recovers UTF-8 text that was decoded as WHATWG Windows-1252 (including pass-through
+     * bytes 0x81, 0x8D, 0x8F, 0x90, 0x9D) and re-saved as UTF-8, such as Arabic/UTF-8 mojibake.
+     */
+    private fun repairDoubleEncodedUtf8ToUtf8(text: String): String? {
+        if (win1252Encoding.isEmpty()) return null
+        val bytes = ByteArray(text.length)
+        var nonAscii = 0
+        for (i in text.indices) {
+            val ch = text[i]
+            val mapped = whatwgWin1252Byte(ch) ?: return null
+            bytes[i] = mapped
+            if ((mapped.toInt() and 0xFF) >= 0x80) nonAscii++
+        }
+        if (nonAscii < 8 || !isFastValidUtf8(bytes, 0, bytes.size)) return null
+        val decoded = bytes.decodeToString()
+        var decodedNonAscii = 0
+        var decodedLetters = 0
+        for (ch in decoded) {
+            val code = ch.code
+            if (code == 0xFFFD || code in 0..8 || code in 11..12 || code in 14..31) return null
+            if (code >= 0x80) {
+                decodedNonAscii++
+                if (ch.isLetter()) decodedLetters++
+            }
+        }
+        if (decodedNonAscii < 4 || decodedLetters < 4 || decoded.length + 4 > text.length) return null
+        return decoded
     }
 
     private fun resolveCharsetFromLanguageHint(
