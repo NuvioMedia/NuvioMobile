@@ -361,6 +361,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 displayedPositionMs = displayedPositionMs,
                 currentGestureFeedback = currentGestureFeedback,
                 openingMessage = openingMessage,
+                report = report,
                 showControls = showControls,
                 p2pInitialLoadingProgress = p2pInitialLoadingProgress,
                 showP2pRebufferStats = showP2pRebufferStats,
@@ -433,7 +434,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     }
     AnimatedVisibility(
         visible = (showControls || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
-            !(folded && isPanelOpen),
+            (folded || errorMessage == null) && !(folded && isPanelOpen),
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
@@ -600,6 +601,7 @@ private fun BoxScope.RenderPlaybackOverlays(
     displayedPositionMs: Long,
     currentGestureFeedback: GestureFeedbackState?,
     openingMessage: String?,
+    report: PlaybackIssueReportAction?,
     showControls: Boolean,
     p2pInitialLoadingProgress: Float?,
     showP2pRebufferStats: Boolean,
@@ -627,6 +629,7 @@ private fun BoxScope.RenderPlaybackOverlays(
             args.onBack()
         },
         openingLoadingMessage = openingMessage,
+        report = report,
         p2pInitialLoadingProgress = p2pInitialLoadingProgress,
         showP2pRebufferStats = showP2pRebufferStats,
         p2pRebufferMessage = p2pRebufferMessage,

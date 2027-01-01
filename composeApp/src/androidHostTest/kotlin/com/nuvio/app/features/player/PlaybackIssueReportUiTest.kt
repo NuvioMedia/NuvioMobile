@@ -22,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w640dp-h360dp-land")
@@ -73,6 +74,36 @@ class PlaybackIssueReportUiTest {
             foldLayout = folded,
             report = report,
         )
+    }
+
+    @Test
+    fun loadingReportFinishesAfterPlaybackStartsWithMoreClosed() {
+        val playing = mutableStateOf(false)
+        val report = mutableStateOf(idle.copy(loadingSeconds = 45))
+        compose.setContent {
+            NuvioTheme {
+                if (playing.value) {
+                    TestPlayerControls(report.value)
+                } else {
+                    LoadingIssueReportButton(report.value)
+                }
+            }
+        }
+        compose.onNodeWithText("Report Loading Issue").performClick()
+        compose.runOnIdle {
+            report.value = idle.copy(status = PlaybackIssueReportStatus.Sending)
+            playing.value = true
+        }
+        compose.onNodeWithContentDescription("More controls").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Report Issue").assertDoesNotExist()
+        compose.runOnIdle { report.value = sent }
+        compose.onNodeWithContentDescription("Report Issue").assertIsDisplayed().assertIsNotEnabled()
+        assertCodeOnly()
+        compose.runOnIdle { report.value = sent.copy(reportId = null) }
+        compose.onNodeWithText("AB-123").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Report Issue").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More controls").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, submissions) }
     }
 
     @Test
@@ -142,6 +173,85 @@ class PlaybackIssueReportUiTest {
             report.value = sent
         }
         assertCodeOnly()
+    }
+
+    @Test
+    fun loadingPromptWaitsForTheThresholdAndDisablesWhileSending() {
+        var backClicks = 0
+        val report = mutableStateOf(idle)
+        compose.setContent {
+            NuvioTheme {
+                OpeningOverlay(
+                    artwork = null, logo = null, title = "Movie",
+                    onBack = { backClicks++ }, horizontalSafePadding = 0.dp, report = report.value,
+                )
+            }
+        }
+        val back = compose.onNodeWithContentDescription("Close player")
+        back.assertIsDisplayed()
+        compose.onNodeWithText("Report Loading Issue").assertDoesNotExist()
+        compose.runOnIdle { report.value = idle.copy(loadingSeconds = 45) }
+        back.assertIsDisplayed()
+        compose.onNodeWithText("Still loading after 45 seconds").assertIsDisplayed()
+        compose.onNodeWithText("Report Loading Issue").performClick()
+        compose.runOnIdle {
+            assertEquals(1, submissions)
+            report.value = report.value.copy(status = PlaybackIssueReportStatus.Sending)
+        }
+        back.assertIsDisplayed().performClick()
+        compose.onNodeWithText("Sending...").assertIsNotEnabled()
+        compose.onNodeWithText("Sending playback report...").assertIsDisplayed()
+        compose.runOnIdle { report.value = sent.copy(loadingSeconds = 45) }
+        assertOverlaySuccess()
+        back.assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(2, backClicks)
+            assertEquals(1, submissions)
+        }
+    }
+
+    @Test
+    fun errorModalKeepsBackAvailableAndAllowsRetryAfterFailure() {
+        val report = mutableStateOf<PlaybackIssueReportAction?>(null)
+        compose.setContent {
+            NuvioTheme { ErrorModal(message = "Playback failed", onDismiss = {}, report = report.value) }
+        }
+        compose.onNodeWithText("Report Issue").assertDoesNotExist()
+        compose.runOnIdle { report.value = idle }
+        compose.onNodeWithText("Playback Error").assertIsDisplayed()
+        assertErrorButtonsSideBySide()
+        compose.onNodeWithText("Report Issue").performClick()
+        compose.runOnIdle { report.value = idle.copy(status = PlaybackIssueReportStatus.Sending) }
+        compose.onNodeWithText("Sending...").assertIsNotEnabled()
+        compose.onNodeWithText("Sending playback report...").assertIsDisplayed()
+        compose.onNodeWithText("Go Back").assertIsDisplayed()
+        compose.runOnIdle { report.value = idle.copy(status = PlaybackIssueReportStatus.Failed) }
+        compose.onNodeWithText("Unable to send report").assertIsDisplayed()
+        compose.runOnIdle {
+            report.value = idle.copy(status = PlaybackIssueReportStatus.Failed, reportError = "HTTP 503")
+        }
+        compose.onNodeWithText("HTTP 503").assertIsDisplayed()
+        compose.onNodeWithText("Report Issue").performClick()
+        compose.runOnIdle {
+            assertEquals(2, submissions)
+            report.value = sent
+        }
+        assertErrorButtonsSideBySide("Report Sent")
+        assertOverlaySuccess()
+    }
+
+    private fun assertOverlaySuccess() {
+        val label = compose.onNodeWithText("Report sent: AB-123").assertIsDisplayed().fetchSemanticsNode()
+        val button = compose.onNodeWithText("Report Sent").assertIsDisplayed().assertIsNotEnabled().fetchSemanticsNode()
+        assertTrue(label.boundsInRoot.bottom < button.boundsInRoot.top)
+        compose.onNodeWithText("AB-123").assertDoesNotExist()
+    }
+
+    private fun assertErrorButtonsSideBySide(text: String = "Report Issue") {
+        val report = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val back = compose.onNodeWithText("Go Back").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(report.right < back.left)
+        assertEquals(report.center.y, back.center.y, 1f)
     }
 
     private fun assertCodeOnly() {

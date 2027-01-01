@@ -68,6 +68,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     onExitStillWatching: () -> Unit,
     errorMessage: String?,
     onDismissError: () -> Unit,
+    report: PlaybackIssueReportAction? = null,
 ) {
     AnimatedVisibility(
         visible = playerControlsLocked && lockedOverlayVisible,
@@ -88,8 +89,8 @@ internal fun BoxScope.PlayerPlaybackOverlays(
 
     AnimatedVisibility(
         visible = showOpeningOverlay,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(animationSpec = tween(250)),
+        exit = fadeOut(animationSpec = tween(200)),
     ) {
         OpeningOverlay(
             artwork = backdropArtwork,
@@ -100,6 +101,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
             modifier = Modifier.fillMaxSize(),
             message = openingLoadingMessage,
             progress = p2pInitialLoadingProgress,
+            report = report.takeIf { errorMessage == null },
         )
     }
 
@@ -167,6 +169,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         ErrorModal(
             message = errorMessage,
             onDismiss = onDismissError,
+            report = report,
         )
     }
 }
