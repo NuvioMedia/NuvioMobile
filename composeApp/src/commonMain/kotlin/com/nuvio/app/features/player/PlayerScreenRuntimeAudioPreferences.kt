@@ -5,8 +5,8 @@ internal val PlayerScreenRuntime.contentLanguage: String?
         val metadata = listOfNotNull(metaUiState.meta, playerMeta).filter {
             it.id == parentMetaId && it.type == parentMetaType
         }
-        return metadata.firstNotNullOfOrNull { normalizeLanguageCode(it.language) }
-            ?: normalizeLanguageCode(args.contentLanguage)
+        return metadata.firstNotNullOfOrNull { normalizeContentLanguageCode(it.language) }
+            ?: normalizeContentLanguageCode(args.contentLanguage)
             ?: metadata.firstNotNullOfOrNull { countryToLanguageCode(it.country) }
     }
 
@@ -33,7 +33,7 @@ internal fun PlayerScreenRuntime.applyPreferredAudioTrack(targets: List<String>)
         tracks = audioTracks.map { it.copy(isSelected = false) },
     )
     if (appliedAudioPreferences != preferences) {
-        controller.applyAudioLanguagePreferences(targets)
+        controller.applyAudioLanguagePreferences(withLanguageVarieties(targets))
         appliedAudioPreferences = preferences
         preferredAudioSelectionApplied = false
     } else {
