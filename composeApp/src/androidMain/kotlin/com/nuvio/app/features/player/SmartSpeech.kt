@@ -34,7 +34,7 @@ internal object SmartSpeech {
         val track = SubtitleSpeechTrack.fromCues(cues.map { Triple(it.startTimeMs, it.endTimeMs, it.text) })
         val fit = SubtitleAudioAligner.estimate(
             segments = segments,
-            subtitles = track,
+            track = track,
             scales = doubleArrayOf(1.0),
             minShiftMs = -60000.0,
             maxShiftMs = 60000.0,
