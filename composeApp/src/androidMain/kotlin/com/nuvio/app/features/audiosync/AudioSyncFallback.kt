@@ -724,9 +724,9 @@ internal object AudioSyncTaps {
     private var smartListener: PlaybackPcmListener? = null
 
     @Volatile
-    private var audioSinkAttached: Boolean = false
+    private var attachedSinkRef: java.lang.ref.WeakReference<AudioSink>? = null
 
-    fun hasAttachedSink(): Boolean = audioSinkAttached
+    fun hasAttachedSink(): Boolean = attachedSinkRef?.get() != null
 
     fun attach(controller: AudioSubtitleSyncController) {
         active = controller
@@ -762,7 +762,7 @@ internal object AudioSyncTaps {
 
     /** Hears the player's own decoded audio where the look-ahead copy can't be decoded. */
     fun wrapAudioSink(sink: AudioSink): AudioSink {
-        audioSinkAttached = true
+        attachedSinkRef = java.lang.ref.WeakReference(sink)
         return PlaybackAudioTap(sink, object : PlaybackPcmListener {
             override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
                 active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true ||

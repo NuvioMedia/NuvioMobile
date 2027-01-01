@@ -41,15 +41,25 @@ private data class SmartSyncUiState(
 private object SmartSyncTaskHost {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lock = Any()
-    private val states = mutableMapOf<String, MutableStateFlow<SmartSyncUiState>>()
+    private const val MAX_STATES = 8
+    private val states = LinkedHashMap<String, MutableStateFlow<SmartSyncUiState>>()
     private val jobs = mutableMapOf<String, Job>()
 
+    private fun getOrCreateStateLocked(key: String): MutableStateFlow<SmartSyncUiState> {
+        states[key]?.let { return it }
+        if (states.size >= MAX_STATES) {
+            val evict = states.keys.firstOrNull { k -> k != key && jobs[k]?.isActive != true }
+            if (evict != null) states.remove(evict)
+        }
+        return MutableStateFlow(SmartSyncUiState()).also { states[key] = it }
+    }
+
     fun stateFlow(key: String): StateFlow<SmartSyncUiState> = synchronized(lock) {
-        states.getOrPut(key) { MutableStateFlow(SmartSyncUiState()) }
+        getOrCreateStateLocked(key)
     }
 
     fun update(key: String, transform: (SmartSyncUiState) -> SmartSyncUiState) {
-        val flow = synchronized(lock) { states.getOrPut(key) { MutableStateFlow(SmartSyncUiState()) } }
+        val flow = synchronized(lock) { getOrCreateStateLocked(key) }
         flow.value = transform(flow.value)
     }
 

@@ -28,19 +28,19 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
     private val white = Color.WHITE
     private val regular = uiFont("regular", Typeface.DEFAULT)
     private val boldFace = uiFont("bold", Typeface.DEFAULT_BOLD)
-    private fun uiFont(weight: String, fallback: Typeface): Typeface {
-        if (ar) {
-            val arabic = runCatching { Typeface.createFromAsset(context.assets, "fonts/NotoSansArabic.ttf") }.getOrNull()
-            if (arabic != null) {
-                return if (weight == "bold") {
-                    if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(arabic, 700, false)
-                    else Typeface.create(arabic, Typeface.BOLD)
-                } else arabic
-            }
-        }
-        return runCatching {
-            Typeface.createFromAsset(context.assets, "composeResources/nuvio.composeapp.generated.resources/font/jetbrains_sans_$weight.ttf")
-        }.getOrDefault(fallback)
+    private val arRegular = arabicFont(bold = false, fallback = regular)
+    private val arBoldFace = arabicFont(bold = true, fallback = boldFace)
+    private fun uiFont(weight: String, fallback: Typeface): Typeface = runCatching {
+        Typeface.createFromAsset(context.assets, "composeResources/nuvio.composeapp.generated.resources/font/jetbrains_sans_$weight.ttf")
+    }.getOrDefault(fallback)
+    private fun arabicFont(bold: Boolean, fallback: Typeface): Typeface {
+        if (!ar) return fallback
+        val arabic = runCatching { Typeface.createFromAsset(context.assets, "fonts/NotoSansArabic.ttf") }.getOrNull()
+            ?: return fallback
+        return if (bold) {
+            if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(arabic, 700, false)
+            else Typeface.create(arabic, Typeface.BOLD)
+        } else arabic
     }
     private fun tr(a: String, e: String) = if (ar) a else e
     private data class Bounds(val x: Int, val y: Int, val w: Int, val h: Int, val size: Int, val radius: Int)
@@ -102,7 +102,7 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
             setTextSize(TypedValue.COMPLEX_UNIT_PX, size.toFloat())
             setTextColor(color)
             layoutDirection = if (ar) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
-            typeface = if (bold) boldFace else regular
+            typeface = if (ar && !latin) (if (bold) arBoldFace else arRegular) else (if (bold) boldFace else regular)
             gravity = Gravity.CENTER_VERTICAL or align
             // Anchor Latin names and clocks to the same edge as the adjacent Arabic labels.
             textAlignment = when (align) {

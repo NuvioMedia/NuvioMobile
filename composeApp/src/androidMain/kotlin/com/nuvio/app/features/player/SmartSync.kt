@@ -162,7 +162,7 @@ internal object SmartSync {
         }
         val job = currentCoroutineContext().job
         val online = isRemoteAutoSyncSubtitle(source.video)
-        val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept", "authorization", "cookie") }
+        val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept") }
         val refs = mutableListOf<SubtitleTimeMapping>()
         var referenceAvailable = false
         var referenceRead = false
@@ -179,7 +179,8 @@ internal object SmartSync {
             progress(SyncStage.EMBEDDED)
             val indexed = attempt {
                 if (online) EmbeddedSubtitleTimelineLoader.load(source.video, safeHeaders)?.tracks.orEmpty()
-                    .sortedWith(compareBy({ it.sampled }, { !languageMatchesPreference(it.language, source.original.orEmpty()) }))
+                    .filterNot { it.sampled }
+                    .sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
                     .take(3).map { it.cues }
                 else localReferences(context, source, job)
             }.orEmpty()
@@ -301,7 +302,7 @@ internal object SmartSync {
             while (extractor.sampleTrackIndex >= 0) {
                 job.ensureActive()
                 // Discard a partial scan: aligning only the beginning can corrupt later scenes.
-                if (System.nanoTime() - started > 15_000_000_000L) break
+                if (System.nanoTime() - started > 15_000_000_000L) return emptyList()
                 val times = starts[extractor.sampleTrackIndex] ?: break
                 if (times.size > 9000) return emptyList()
                 times.add(extractor.sampleTime / 1000)
@@ -393,14 +394,21 @@ internal object SmartSync {
         val pcmLock = Any()
         val firstPcmNs = java.util.concurrent.atomic.AtomicLong(0L)
         val capturedSamples = java.util.concurrent.atomic.AtomicLong(0L)
+        val discontinuity = java.util.concurrent.atomic.AtomicBoolean(false)
+        var lastMediaTimeUs = -1L
         val listener = object : PlaybackPcmListener {
             override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
-                job.isActive && capturedSamples.get() < 18L * 48_000L
+                job.isActive && !discontinuity.get() && capturedSamples.get() < 18L * 48_000L
 
             override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
-                if (!job.isActive || frames <= 0 || sampleRate <= 0) return
+                if (!job.isActive || discontinuity.get() || frames <= 0 || sampleRate <= 0) return
                 firstPcmNs.compareAndSet(0L, System.nanoTime())
                 synchronized(pcmLock) {
+                    if (lastMediaTimeUs >= 0L && (mediaTimeUs < lastMediaTimeUs - 500_000L || mediaTimeUs > lastMediaTimeUs + 2_500_000L)) {
+                        discontinuity.set(true)
+                        return
+                    }
+                    lastMediaTimeUs = mediaTimeUs + (frames.toLong() * 1_000_000L) / sampleRate
                     analyzer.accept(mono, frames, sampleRate, mediaTimeUs)
                     capturedSamples.addAndGet((frames.toLong() * 48_000L) / sampleRate)
                 }
@@ -410,8 +418,9 @@ internal object SmartSync {
         try {
             val startedNs = System.nanoTime()
             while (job.isActive) {
+                if (discontinuity.get()) return null
                 val now = System.nanoTime()
-                if (firstPcmNs.get() == 0L && now - startedNs > 2_500_000_000L) return null
+                if (firstPcmNs.get() == 0L && now - startedNs > 1_500_000_000L) return null
                 if (capturedSamples.get() >= 18L * 48_000L) break
                 if (now - startedNs > 22_000_000_000L) break
                 delay(200)
@@ -419,6 +428,7 @@ internal object SmartSync {
         } finally {
             AudioSyncTaps.detachSmart(listener)
         }
+        if (discontinuity.get()) return null
         job.ensureActive()
         return synchronized(pcmLock) { SmartSpeech.fitLive(timeline, cues) }
     }
