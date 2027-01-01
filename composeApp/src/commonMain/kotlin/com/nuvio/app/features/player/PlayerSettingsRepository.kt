@@ -36,6 +36,7 @@ data class PlayerSettingsUiState(
     val useLegacyPlayerLayout: Boolean = false,
     val showLoadingOverlay: Boolean = true,
     val showPlayerLoadingStatus: Boolean = true,
+    val playbackIssueReportsEnabled: Boolean = false,
     val pauseOverlayEnabled: Boolean = true,
     val showParentalGuide: Boolean = true,
     val resizeMode: PlayerResizeMode = PlayerResizeMode.Fit,
@@ -156,6 +157,7 @@ object PlayerSettingsRepository {
     private var useLegacyPlayerLayout = false
     private var showLoadingOverlay = true
     private var showPlayerLoadingStatus = true
+    private var playbackIssueReportsEnabled = false
     private var pauseOverlayEnabled = true
     private var showParentalGuide = true
     private var resizeMode = PlayerResizeMode.Fit
@@ -263,6 +265,7 @@ object PlayerSettingsRepository {
         useLegacyPlayerLayout = false
         showLoadingOverlay = true
         showPlayerLoadingStatus = true
+        playbackIssueReportsEnabled = false
         pauseOverlayEnabled = true
         showParentalGuide = true
         resizeMode = PlayerResizeMode.Fit
@@ -364,6 +367,7 @@ object PlayerSettingsRepository {
         useLegacyPlayerLayout = PlayerSettingsStorage.loadUseLegacyPlayerLayout() ?: false
         showLoadingOverlay = PlayerSettingsStorage.loadShowLoadingOverlay() ?: true
         showPlayerLoadingStatus = PlayerSettingsStorage.loadShowPlayerLoadingStatus() ?: true
+        playbackIssueReportsEnabled = PlayerSettingsStorage.loadPlaybackIssueReportsEnabled() ?: false
         pauseOverlayEnabled = PlayerSettingsStorage.loadPauseOverlayEnabled() ?: true
         showParentalGuide = PlayerSettingsStorage.loadShowParentalGuide() ?: true
         resizeMode = PlayerSettingsStorage.loadResizeMode()
@@ -578,6 +582,14 @@ object PlayerSettingsRepository {
         showPlayerLoadingStatus = enabled
         publish()
         PlayerSettingsStorage.saveShowPlayerLoadingStatus(enabled)
+    }
+
+    fun setPlaybackIssueReportsEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (playbackIssueReportsEnabled == enabled) return
+        playbackIssueReportsEnabled = enabled
+        publish()
+        PlayerSettingsStorage.savePlaybackIssueReportsEnabled(enabled)
     }
 
     fun setPauseOverlayEnabled(enabled: Boolean) {
@@ -1462,6 +1474,7 @@ object PlayerSettingsRepository {
             useLegacyPlayerLayout = useLegacyPlayerLayout,
             showLoadingOverlay = showLoadingOverlay,
             showPlayerLoadingStatus = showPlayerLoadingStatus,
+            playbackIssueReportsEnabled = playbackIssueReportsEnabled,
             pauseOverlayEnabled = pauseOverlayEnabled,
             showParentalGuide = showParentalGuide,
             resizeMode = resizeMode,

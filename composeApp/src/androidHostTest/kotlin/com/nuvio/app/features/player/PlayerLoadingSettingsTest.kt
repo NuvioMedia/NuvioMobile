@@ -71,6 +71,27 @@ class PlayerLoadingSettingsTest {
     }
 
     @Test
+    fun playbackIssueReportsRequireLocalOptInAndSurviveReload() {
+        val key = "playback_issue_reports_enabled"
+        PlayerSettingsStorage.replaceFromSyncPayload(buildJsonObject { put(key, encodeSyncBoolean(true)) })
+        PlayerSettingsRepository.ensureLoaded()
+        assertFalse(PlayerSettingsRepository.uiState.value.playbackIssueReportsEnabled)
+
+        PlayerSettingsRepository.setPlaybackIssueReportsEnabled(true)
+        assertEquals(true, PlayerSettingsRepository.uiState.value.playbackIssueReportsEnabled)
+        assertFalse(PlayerSettingsStorage.exportToSyncPayload().containsKey(key))
+        PlayerSettingsStorage.replaceFromSyncPayload(buildJsonObject {})
+        PlayerSettingsRepository.clearLocalState()
+        assertFalse(PlayerSettingsRepository.uiState.value.playbackIssueReportsEnabled)
+        PlayerSettingsRepository.ensureLoaded()
+        assertEquals(true, PlayerSettingsRepository.uiState.value.playbackIssueReportsEnabled)
+
+        PlayerSettingsRepository.setPlaybackIssueReportsEnabled(false)
+        PlayerSettingsRepository.onProfileChanged()
+        assertFalse(PlayerSettingsRepository.uiState.value.playbackIssueReportsEnabled)
+    }
+
+    @Test
     fun deviceBufferAndCacheSettingsStayLocalAcrossSync() {
         PlayerSettingsStorage.saveExoNativeMemoryEnabled(true)
         PlayerSettingsStorage.saveVodCacheEnabled(true)
