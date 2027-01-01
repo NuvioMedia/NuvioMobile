@@ -2,6 +2,8 @@
     <string name="settings_mdb_ratings_credentials_required">在「追蹤」中連接 MDBList 或輸入 API 金鑰以取得評分。</string>
     <string name="settings_mdb_ratings_key_override_description">API 金鑰會覆蓋已連接的帳戶來取得評分。清除金鑰並儲存，即可再次使用已連接的帳戶。</string>
     <string name="settings_mdb_ratings_connected_account">使用已連接的帳戶</string>
+    <string name="settings_mdb_rating_order_description">首頁主視覺區會顯示前 3 個已啟用且可用的評分。拖曳把手以變更其順序。</string>
+    <string name="settings_mdb_rating_reorder">重新排序評分提供者</string>
     <string name="tracking_source_mdblist">MDBList</string>
     <string name="settings_mdblist_library_description">願望清單以及你的靜態電影與節目清單。</string>
     <string name="settings_mdblist_progress_description">來自 MDBList 的觀看紀錄、續播進度與繼續觀看。</string>
