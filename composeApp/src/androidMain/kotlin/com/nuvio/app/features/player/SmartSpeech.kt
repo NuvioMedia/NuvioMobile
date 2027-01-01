@@ -27,4 +27,20 @@ internal object SmartSpeech {
             (agreed.last().fromFrame - agreed.first().fromFrame) * SpeechTimeline.FRAME_DURATION_MS < cues.last().endTimeMs * 0.25) return null
         return SmartShift(fit.scale, fit.shiftMs)
     }
+
+    fun fitLive(timeline: SpeechTimeline, cues: List<SubtitleSyncCue>): SmartShift? {
+        val segments = timeline.segments(joinGapFrames = 15).filter { it.knownFrames >= 250 }
+        if (segments.isEmpty()) return null
+        val track = SubtitleSpeechTrack.fromCues(cues.map { Triple(it.startTimeMs, it.endTimeMs, it.text) })
+        val fit = SubtitleAudioAligner.estimate(
+            segments = segments,
+            subtitles = track,
+            scales = doubleArrayOf(1.0),
+            minShiftMs = -60000.0,
+            maxShiftMs = 60000.0,
+        ) ?: return null
+        if (fit.atSearchEdge || fit.analysedSeconds < 12 || fit.speechSeconds < 4 || fit.cueCount < 5 ||
+            fit.peak < 0.38 || fit.separation < 0.06) return null
+        return SmartShift(1.0, fit.shiftMs)
+    }
 }

@@ -66,7 +66,7 @@ class SmartSyncTest {
         val b = SmartShift(25.0 / 23.976, 600.0)
         assertFalse(SmartSync.needsCorrection(cues, SmartShift(1.0, -169.0)))
         assertTrue(SmartSync.needsCorrection(cues, a))
-        assertNull(SmartSync.choose(cues, listOf(a), null, false, SmartMode.AUTO))
+        assertSame(a, SmartSync.choose(cues, listOf(a), null, false, SmartMode.AUTO))
         assertNull(SmartSync.choose(cues, listOf(a), b, false, SmartMode.AUTO))
         assertNull(SmartSync.choose(cues, emptyList(), a, false, SmartMode.REFERENCE))
         assertSame(a, SmartSync.choose(cues, listOf(a), null, false, SmartMode.REFERENCE))

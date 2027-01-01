@@ -162,7 +162,7 @@ internal object SmartSync {
         }
         val job = currentCoroutineContext().job
         val online = isRemoteAutoSyncSubtitle(source.video)
-        val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept") }
+        val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept", "authorization", "cookie") }
         val refs = mutableListOf<SubtitleTimeMapping>()
         var referenceAvailable = false
         var referenceRead = false
@@ -220,7 +220,7 @@ internal object SmartSync {
         var rangeBlocked = false
         val speech = if (mode == SmartMode.AUDIO || (mode == SmartMode.AUTO && !anchored)) {
             progress(SyncStage.AUDIO)
-            try {
+            val direct = try {
                 audioMap(context, source, cues, job)
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -235,6 +235,7 @@ internal object SmartSync {
                 }
                 null
             }
+            direct ?: attempt { livePlaybackAudioMap(cues, job) }
         } else null
         job.ensureActive()
         if (refs.isEmpty() && speech == null) {
@@ -274,9 +275,8 @@ internal object SmartSync {
         trusted: Boolean, mode: SmartMode): SubtitleTimeMapping? {
         if (mode == SmartMode.AUDIO) return audio
         val first = refs.firstOrNull() ?: return if (mode == SmartMode.AUTO) audio else null
-        // Explicit subtitle mode already required a confident, full-timeline text match.
-        // AUTO still requires corroboration for a non-embedded, automatically chosen reference.
-        if (!trusted && mode == SmartMode.AUTO && refs.size < 2 && audio == null) return null
+        // Explicit subtitle mode and confident full-timeline text references can be used when audio is unavailable.
+        // When both a reference and audio (or multiple references) exist, they must still agree within tolerance.
         val checks = refs.drop(1) + listOfNotNull(audio)
         for (other in checks) {
             val errors = cues.count { abs(first.mapStartMs(it.startTimeMs) - other.mapStartMs(it.startTimeMs)) > 550 }
@@ -384,5 +384,42 @@ internal object SmartSync {
             extractor.release()
         }
         return SmartSpeech.fit(timeline, cues)
+    }
+
+    private suspend fun livePlaybackAudioMap(cues: List<SubtitleSyncCue>, job: Job): SmartShift? {
+        if (!AudioSyncTaps.hasAttachedSink()) return null
+        val timeline = SpeechTimeline()
+        val analyzer = SpeechAnalyzer(SileroVad(SileroVadBundle.load()), timeline)
+        val pcmLock = Any()
+        val firstPcmNs = java.util.concurrent.atomic.AtomicLong(0L)
+        val capturedSamples = java.util.concurrent.atomic.AtomicLong(0L)
+        val listener = object : PlaybackPcmListener {
+            override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
+                job.isActive && capturedSamples.get() < 18L * 48_000L
+
+            override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
+                if (!job.isActive || frames <= 0 || sampleRate <= 0) return
+                firstPcmNs.compareAndSet(0L, System.nanoTime())
+                synchronized(pcmLock) {
+                    analyzer.accept(mono, frames, sampleRate, mediaTimeUs)
+                    capturedSamples.addAndGet((frames.toLong() * 48_000L) / sampleRate)
+                }
+            }
+        }
+        AudioSyncTaps.attachSmart(listener)
+        try {
+            val startedNs = System.nanoTime()
+            while (job.isActive) {
+                val now = System.nanoTime()
+                if (firstPcmNs.get() == 0L && now - startedNs > 2_500_000_000L) return null
+                if (capturedSamples.get() >= 18L * 48_000L) break
+                if (now - startedNs > 22_000_000_000L) break
+                delay(200)
+            }
+        } finally {
+            AudioSyncTaps.detachSmart(listener)
+        }
+        job.ensureActive()
+        return synchronized(pcmLock) { SmartSpeech.fitLive(timeline, cues) }
     }
 }

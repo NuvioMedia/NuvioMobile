@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal actual object SubtitleFontStorage {
     private val fontCache = ConcurrentHashMap<String, FontFamily>()
+    private val typefaceCache = ConcurrentHashMap<String, Typeface>()
 
     actual fun defaultFamily(): FontFamily = FontFamily.SansSerif
 
@@ -38,11 +39,15 @@ internal actual object SubtitleFontStorage {
         temporary.writeBytes(bytes)
         check(temporary.renameTo(target))
         fontCache.remove(name)
+        typefaceCache.remove("$name|false")
+        typefaceCache.remove("$name|true")
     }
 
     actual fun remove(name: String) {
         file(name).delete()
         fontCache.remove(name)
+        typefaceCache.remove("$name|false")
+        typefaceCache.remove("$name|true")
     }
 
     actual fun fontFamily(id: String): FontFamily? {
@@ -62,6 +67,33 @@ internal actual object SubtitleFontStorage {
         }
         if (loaded != null) fontCache[id] = loaded
         return loaded
+    }
+
+    internal fun typeface(id: String, bold: Boolean): Typeface {
+        val cacheKey = "$id|$bold"
+        typefaceCache[cacheKey]?.let { return it }
+        val base: Typeface? = when (id) {
+            "noto_arabic" -> runCatching {
+                val context = requireNotNull(PlayerSettingsStorage.applicationContext())
+                Typeface.createFromAsset(context.assets, "fonts/NotoSansArabic.ttf")
+            }.getOrNull()
+            "cairo" -> runCatching {
+                val context = requireNotNull(PlayerSettingsStorage.applicationContext())
+                Typeface.createFromAsset(context.assets, "fonts/Cairo.ttf")
+            }.getOrNull()
+            "default", "" -> null
+            else -> file(id).takeIf { it.isFile }?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
+        }
+        val resolved = if (base == null) {
+            if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        } else if (bold) {
+            if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(base, 700, false)
+            else Typeface.create(base, Typeface.BOLD)
+        } else {
+            base
+        }
+        typefaceCache[cacheKey] = resolved
+        return resolved
     }
 }
 
