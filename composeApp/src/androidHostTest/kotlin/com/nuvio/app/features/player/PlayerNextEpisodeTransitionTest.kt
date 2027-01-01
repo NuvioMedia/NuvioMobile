@@ -105,7 +105,7 @@ class PlayerNextEpisodeTransitionTest {
                         nextEpisodeInfo = NextEpisodeInfo(
                             videoId = "series:1:2", season = 1, episode = 2,
                             title = "Next episode", thumbnail = null, overview = null,
-                            released = null, hasAired = true, isWatched = false, unairedMessage = null,
+                            released = null, hasAired = true, isWatched = false,
                         ),
                         showNextEpisodeCard = false,
                         nextEpisodeAutoPlaySearching = searching.value,

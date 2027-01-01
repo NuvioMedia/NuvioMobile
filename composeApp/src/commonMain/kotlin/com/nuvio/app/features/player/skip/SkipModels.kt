@@ -20,7 +20,6 @@ data class NextEpisodeInfo(
     val released: String?,
     val hasAired: Boolean,
     val isWatched: Boolean,
-    val unairedMessage: String?,
 )
 
 enum class NextEpisodeThresholdMode {

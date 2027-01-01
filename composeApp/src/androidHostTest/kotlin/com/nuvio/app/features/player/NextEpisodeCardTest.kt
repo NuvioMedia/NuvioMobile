@@ -9,9 +9,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.format.formatShortReleaseDate
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.player.skip.NextEpisodeCard
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
@@ -26,6 +29,10 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -174,6 +181,38 @@ class NextEpisodeCardTest {
         }
     }
 
+    @Test
+    fun unairedEpisodeTomorrowUsesContinueWatchingText() {
+        showCard(hasAired = false, released = releasedInDays(1))
+        compose.onNodeWithText("Airs Tomorrow").assertIsDisplayed()
+    }
+
+    @Test
+    fun unairedEpisodeThisWeekUsesContinueWatchingText() {
+        showCard(hasAired = false, released = releasedInDays(3))
+        compose.onNodeWithText("Airs in 3 Days").assertIsDisplayed()
+    }
+
+    @Test
+    fun laterUnairedEpisodeShowsAFormattedDate() {
+        val released = releasedInDays(30)
+        showCard(hasAired = false, released = released)
+        val date = formatShortReleaseDate(released, LocalDate.now().toString())
+        compose.onNodeWithText("Airs $date").assertIsDisplayed()
+        compose.onAllNodesWithText(released, substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun releaseTimeAlreadyPassedShowsOnlyTheUnairedBadge() {
+        showCard(hasAired = false, released = Instant.now().minus(1, ChronoUnit.HOURS).toString())
+        compose.onAllNodesWithText("Airs", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Unaired").assertCountEquals(1)
+    }
+
+    /** A timestamp at local noon, so the local calendar date does not depend on the time zone. */
+    private fun releasedInDays(days: Long): String =
+        LocalDate.now().plusDays(days).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toString()
+
     private fun card() = compose.onNodeWithText("Next Episode")
 
     private fun assertDismissed() {
@@ -185,7 +224,7 @@ class NextEpisodeCardTest {
         }
     }
 
-    private fun showCard(hasAired: Boolean = true) {
+    private fun showCard(hasAired: Boolean = true, released: String? = null) {
         compose.setContent {
             NuvioTheme {
                 val unlocked = rememberUpdatedState(false)
@@ -219,10 +258,9 @@ class NextEpisodeCardTest {
                             title = "Next episode",
                             thumbnail = null,
                             overview = null,
-                            released = null,
+                            released = released,
                             hasAired = hasAired,
                             isWatched = false,
-                            unairedMessage = null,
                         ),
                         visible = visible.value,
                         isAutoPlaySearching = false,
