@@ -13,7 +13,19 @@ final class OrientationLockAppDelegate: NSObject, UIApplicationDelegate, UNUserN
         OrientationLockCoordinator.shared.start()
         DownloadsLiveActivityManager.shared.start()
         UNUserNotificationCenter.current().delegate = self
+        observeDownloadsLifecycle()
         return true
+    }
+
+    // iOS does not call applicationDidEnterBackground in a SwiftUI app, only the notifications arrive.
+    private func observeDownloadsLifecycle() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            DownloadsPlatformDownloader_iosKt.pauseDownloadsForAppBackground()
+        }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in
+            DownloadsPlatformDownloader_iosKt.resumeDownloadsForAppForeground()
+        }
     }
 
     func application(
@@ -32,14 +44,6 @@ final class OrientationLockAppDelegate: NSObject, UIApplicationDelegate, UNUserN
             identifier: identifier,
             completionHandler: completionHandler
         )
-    }
-
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        DownloadsPlatformDownloader_iosKt.pauseDownloadsForAppBackground()
-    }
-
-    func applicationWillEnterForeground(_ application: UIApplication) {
-        DownloadsPlatformDownloader_iosKt.resumeDownloadsForAppForeground()
     }
 
     func userNotificationCenter(
