@@ -51,6 +51,9 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
     @get:Input
     abstract val tmdbApiKey: Property<String>
 
+    @get:Input
+    abstract val playbackReportsBaseUrl: Property<String>
+
     @TaskAction
     fun generate() {
         val props = Properties()
@@ -137,6 +140,22 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
                 |
                 |object MdbListConfig {
                 |    const val CLIENT_ID = "${props.getProperty("MDBLIST_CLIENT_ID", "")}"
+                |}
+                """.trimMargin()
+            )
+        }
+
+        outDir.resolve("com/nuvio/app/features/player").apply {
+            mkdirs()
+            val baseUrl = playbackReportsBaseUrl.get()
+                .replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")
+                .replace("\n", "\\n").replace("\r", "\\r")
+            resolve("PlaybackReportConfig.kt").writeText(
+                """
+                |package com.nuvio.app.features.player
+                |
+                |internal object PlaybackReportConfig {
+                |    const val BASE_URL = "$baseUrl"
                 |}
                 """.trimMargin()
             )
@@ -329,6 +348,7 @@ val generateRuntimeConfigs = tasks.register<GenerateRuntimeConfigsTask>("generat
     supabaseFallbackUrl.set(runtimeConfigValue("NUVIO_SUPABASE_FALLBACK_URL"))
     sentryDsn.set(runtimeConfigValue("SENTRY_DSN"))
     tmdbApiKey.set(runtimeConfigValue("TMDB_API_KEY"))
+    playbackReportsBaseUrl.set(runtimeConfigValue("PLAYBACK_REPORTS_BASE_URL"))
     sentryEnvironment.set(
         when {
             requestedGradleTasks.any { "benchmark" in it } -> "benchmark"

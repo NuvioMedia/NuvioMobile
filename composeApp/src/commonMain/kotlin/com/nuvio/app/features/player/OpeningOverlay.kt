@@ -66,6 +66,7 @@ internal fun OpeningOverlay(
     modifier: Modifier = Modifier,
     message: String? = null,
     progress: Float? = null,
+    report: PlaybackIssueReportAction? = null,
 ) {
     val contentAlpha by animateFloatAsState(
         targetValue = 1f,
@@ -90,8 +91,9 @@ internal fun OpeningOverlay(
             .fillMaxSize()
             .background(Color.Black),
     ) {
+        val showReport = report?.loadingSeconds != null
         val logoWidth = minOf(320.dp, maxWidth - 48.dp)
-        val logoHeight = minOf(180.dp, maxHeight * 0.4f)
+        val logoHeight = if (showReport) 180.dp else minOf(180.dp, maxHeight * 0.4f)
         val titleFontSize = if (maxWidth < 600.dp) 30.sp else 42.sp
         if (artwork != null) {
             AsyncImage(
@@ -99,7 +101,7 @@ internal fun OpeningOverlay(
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
+                alignment = if (showReport) Alignment.TopEnd else Alignment.TopCenter,
             )
             Box(
                 modifier = Modifier
@@ -189,7 +191,7 @@ internal fun OpeningOverlay(
                             color = Color.White,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
-                            style = MaterialTheme.nuvioTypeScale.displayMd.copy(
+                            style = if (showReport) playbackOverlayTitleStyle else MaterialTheme.nuvioTypeScale.displayMd.copy(
                                 fontSize = titleFontSize,
                                 fontWeight = FontWeight.ExtraBold,
                             ),
@@ -203,13 +205,13 @@ internal fun OpeningOverlay(
                         )
                     } else {
                         NuvioLoadingIndicator(
-                            modifier = Modifier.size(54.dp),
+                            modifier = Modifier.size(if (showReport) 48.dp else 54.dp),
                         )
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val showHorizontalProgress = progressActive && (logoUrl == null || logoLoadError)
-                    Spacer(modifier = Modifier.height(16.dp))
+                    if (!showReport) Spacer(modifier = Modifier.height(16.dp))
                     Crossfade(
                         targetState = message?.takeIf { it.isNotBlank() },
                         animationSpec = tween(260),
@@ -225,7 +227,14 @@ internal fun OpeningOverlay(
                                     color = Color.White.copy(alpha = 0.72f),
                                     textAlign = TextAlign.Center,
                                     maxLines = 2,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = if (showReport) {
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            letterSpacing = 0.5.sp,
+                                        )
+                                    } else MaterialTheme.typography.labelMedium,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 24.dp),
@@ -256,18 +265,38 @@ internal fun OpeningOverlay(
                         }
                     }
                 }
+                if (report?.loadingSeconds != null) {
+                    LoadingIssueReportButton(report)
+                }
             },
         ) { measurables, constraints ->
             val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-            val artworkContent = measurables[0].measure(looseConstraints)
-            val artworkTop = (constraints.maxHeight - artworkContent.height) / 2
-            val statusTop = artworkTop + artworkContent.height
-            val statusContent = measurables[1].measure(
+            // Reserve the bottom of short landscape windows for the TV report prompt.
+            val prompt = measurables.getOrNull(2)?.measure(looseConstraints)
+            val promptInset = if (prompt == null) 0 else minOf(
+                72.dp.roundToPx(),
+                (constraints.maxHeight - prompt.height - 104.dp.roundToPx()).coerceAtLeast(0),
+            )
+            val promptTop = (constraints.maxHeight - promptInset - (prompt?.height ?: 0)).coerceAtLeast(0)
+            val promptStatus = prompt?.let { measurables[1].measure(looseConstraints.copy(maxHeight = promptTop)) }
+            val artworkSpace = promptTop - (promptStatus?.height ?: 0)
+            val artworkContent = measurables[0].measure(looseConstraints.copy(maxHeight = artworkSpace))
+            val centeredTop = (constraints.maxHeight - artworkContent.height) / 2
+            val statusTop = if (promptStatus == null) {
+                centeredTop + artworkContent.height
+            } else {
+                // The TV offset is relative to the window center. Clamp it above the prompt on a phone.
+                val offset = if (!logoUrl.isNullOrBlank() || !title.isNullOrBlank()) 120.dp else 86.dp
+                minOf(artworkSpace, constraints.maxHeight / 2 + offset.roundToPx() - promptStatus.height / 2)
+            }
+            val artworkTop = minOf(centeredTop, statusTop - artworkContent.height).coerceAtLeast(0)
+            val statusContent = promptStatus ?: measurables[1].measure(
                 looseConstraints.copy(maxHeight = constraints.maxHeight - statusTop),
             )
             layout(constraints.maxWidth, constraints.maxHeight) {
                 artworkContent.placeRelative((constraints.maxWidth - artworkContent.width) / 2, artworkTop)
                 statusContent.placeRelative((constraints.maxWidth - statusContent.width) / 2, statusTop)
+                prompt?.placeRelative((constraints.maxWidth - prompt.width) / 2, promptTop)
             }
         }
     }

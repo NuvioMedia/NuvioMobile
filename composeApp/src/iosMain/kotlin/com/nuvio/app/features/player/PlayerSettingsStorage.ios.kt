@@ -22,6 +22,7 @@ actual object PlayerSettingsStorage {
     private const val useLegacyPlayerLayoutKey = "use_legacy_player_layout"
     private const val showLoadingOverlayKey = "show_loading_overlay"
     private const val showPlayerLoadingStatusKey = "show_player_loading_status"
+    private const val playbackIssueReportsEnabledKey = "playback_issue_reports_enabled"
     private const val pauseOverlayEnabledKey = "pause_overlay_enabled"
     private const val showParentalGuideKey = "show_parental_guide"
     private const val resizeModeKey = "resize_mode"
@@ -278,6 +279,12 @@ actual object PlayerSettingsStorage {
 
     actual fun saveShowPlayerLoadingStatus(enabled: Boolean) {
         saveBoolean(showPlayerLoadingStatusKey, enabled)
+    }
+
+    actual fun loadPlaybackIssueReportsEnabled(): Boolean? = loadBoolean(playbackIssueReportsEnabledKey)
+
+    actual fun savePlaybackIssueReportsEnabled(enabled: Boolean) {
+        saveBoolean(playbackIssueReportsEnabledKey, enabled)
     }
 
     actual fun loadPauseOverlayEnabled(): Boolean? {

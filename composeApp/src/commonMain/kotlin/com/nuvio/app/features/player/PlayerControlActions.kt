@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Toc
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
@@ -126,6 +127,7 @@ internal fun PlayerControlActions(
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
     onInteraction: () -> Unit,
+    report: PlaybackIssueReportAction? = null,
 ) {
     val actions = playerControlActions(
         playbackSnapshot = playbackSnapshot,
@@ -143,12 +145,15 @@ internal fun PlayerControlActions(
         onOpenInExternalPlayer = onOpenInExternalPlayer,
         onStreamInfoClick = onStreamInfoClick,
         onSubmitIntroClick = onSubmitIntroClick,
+        report = report,
     )
     val hasOverflow = actions.size > 5
     var expanded by remember(hasOverflow) { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val startOffset = if (onNextEpisodeClick != null) (-13).dp else (-12).dp
-    LaunchedEffect(expanded, scrollState.maxValue) {
+    val visibleCode = report?.visibleCode
+    LaunchedEffect(expanded, scrollState.maxValue, visibleCode) {
+        if (visibleCode != null) return@LaunchedEffect // ReportCodeAnchor scrolls to its own button.
         if (expanded) scrollState.animateScrollTo(scrollState.maxValue) else scrollState.scrollTo(0)
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -161,23 +166,29 @@ internal fun PlayerControlActions(
                 modifier = Modifier.weight(1f).offset(x = startOffset).horizontalScroll(scrollState),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                actions.take(if (expanded) actions.size else 5).forEach { action ->
-                    PlayerAction(
-                        description = action.description,
-                        onClick = {
-                            onInteraction()
-                            action.onClick()
-                        },
-                        icon = action.icon,
-                        painter = action.painter,
-                        iconSize = action.iconSize,
-                        onLongClick = action.onLongClick?.let { longClick ->
-                            {
+                actions.forEachIndexed { index, action ->
+                    // Keep the receipt beside its button even if More was closed during the upload.
+                    if (!expanded && index >= 5 && action.report?.visibleCode == null) return@forEachIndexed
+                    // The seek bar sits directly above this row.
+                    ReportCodeAnchor(action.report, spacing = 22.dp) {
+                        PlayerAction(
+                            description = action.description,
+                            onClick = {
                                 onInteraction()
-                                longClick()
-                            }
-                        },
-                    )
+                                action.onClick()
+                            },
+                            icon = action.icon,
+                            painter = action.painter,
+                            iconSize = action.iconSize,
+                            enabled = action.enabled,
+                            onLongClick = action.onLongClick?.let { longClick ->
+                                {
+                                    onInteraction()
+                                    longClick()
+                                }
+                            },
+                        )
+                    }
                 }
                 if (hasOverflow) {
                     PlayerAction(
@@ -225,25 +236,28 @@ private fun PlayerAction(
     iconSize: Dp = 24.dp,
     tint: Color = Color.White,
     onLongClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
+    val iconTint = if (enabled) tint else tint.copy(alpha = 0.5f)
     if (onLongClick != null) {
         Box(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
                 .combinedClickable(
+                    enabled = enabled,
                     role = Role.Button,
                     onClick = onClick,
                     onLongClick = onLongClick,
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            PlayerActionIcon(description, icon, painter, iconSize, tint)
+            PlayerActionIcon(description, icon, painter, iconSize, iconTint)
         }
         return
     }
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        PlayerActionIcon(description, icon, painter, iconSize, tint)
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+        PlayerActionIcon(description, icon, painter, iconSize, iconTint)
     }
 }
 
@@ -279,6 +293,7 @@ internal fun playerControlActions(
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
     onSubtitleLongClick: (() -> Unit)? = null,
+    report: PlaybackIssueReportAction? = null,
 ): List<PlayerControlAction> =
     listOfNotNull(
         onNextEpisodeClick?.let {
@@ -332,6 +347,15 @@ internal fun playerControlActions(
             stringResource(Res.string.cd_stream_info), onStreamInfoClick,
             icon = Icons.Rounded.Info,
         ),
+        report?.let {
+            PlayerControlAction(
+                description = stringResource(Res.string.player_report_issue),
+                onClick = it.onSubmit,
+                icon = Icons.Default.BugReport,
+                enabled = it.canSubmit,
+                report = it,
+            )
+        },
         onVideoSettingsClick?.let {
             PlayerControlAction(
                 stringResource(Res.string.player_action_video_settings), it,
@@ -353,4 +377,6 @@ internal data class PlayerControlAction(
     val painter: Painter? = null,
     val iconSize: Dp = 24.dp,
     val onLongClick: (() -> Unit)? = null,
+    val enabled: Boolean = true,
+    val report: PlaybackIssueReportAction? = null,
 )

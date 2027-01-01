@@ -458,9 +458,9 @@
     <string name="compose_player_chapter_number">Chapter %1$d</string>
     <string name="compose_player_chapter_remaining">%1$s left</string>
     <string name="compose_player_panel_streams">Streams</string>
-    <string name="compose_player_playback_error">Playback error</string>
+    <string name="compose_player_playback_error">Playback Error</string>
     <string name="compose_player_playing">Playing</string>
-    <string name="compose_player_go_back">Go back</string>
+    <string name="compose_player_go_back">Go Back</string>
     <string name="compose_player_reload">Reload</string>
     <string name="compose_player_reset">Reset</string>
     <string name="compose_player_reset_defaults">Reset Defaults</string>
@@ -564,6 +564,8 @@
     <string name="settings_advanced_remember_last_profile_description">Open the last selected profile at startup. A locked profile still asks for its PIN.</string>
     <string name="settings_advanced_sentry_reports">Sentry Crash Reports</string>
     <string name="settings_advanced_sentry_reports_subtitle">Send crash and ANR reports with safe context. On by default.</string>
+    <string name="settings_advanced_playback_issue_reports">Playback issue reports</string>
+    <string name="settings_advanced_playback_issue_reports_subtitle">Show report buttons during playback, long loading, and playback errors</string>
     <string name="sentry_enable_dialog_title">Turn on crash reports?</string>
     <string name="sentry_enable_dialog_subtitle">Crash reports help identify device-specific failures without asking you to reproduce the issue with ADB logs.</string>
     <string name="sentry_disable_dialog_title">Turn off crash reports?</string>
@@ -1805,6 +1807,17 @@
     <string name="player_loading_building">Building player…</string>
     <string name="player_loading_starting">Starting stream…</string>
     <string name="player_loading_buffering">Buffering…</string>
+    <string name="player_report_issue">Report Issue</string>
+    <string name="player_report_issue_sending">Sending playback report...</string>
+    <string name="player_report_issue_sending_button">Sending...</string>
+    <string name="player_report_issue_sent">Report sent: %1$s</string>
+    <string name="player_report_issue_sent_button">Report Sent</string>
+    <string name="player_report_issue_failed">Unable to send report</string>
+    <string name="player_report_loading_issue">Report Loading Issue</string>
+    <plurals name="player_report_loading_issue_prompt">
+        <item quantity="one">Still loading after %1$d second</item>
+        <item quantity="other">Still loading after %1$d seconds</item>
+    </plurals>
     <string name="debrid_resolving_stream">Resolving debrid stream</string>
     <string name="youtube_resolving_stream">Loading YouTube video</string>
     <string name="youtube_resolution_failed">Could not load this YouTube video.</string>

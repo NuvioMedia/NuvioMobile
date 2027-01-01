@@ -442,6 +442,15 @@ internal fun settingsSearchEntries(
     }
     addRow(
         page = SettingsPage.Advanced,
+        key = "playback-issue-reports",
+        title = stringResource(Res.string.settings_advanced_playback_issue_reports),
+        description = stringResource(Res.string.settings_advanced_playback_issue_reports_subtitle),
+        pageLabel = advancedPage,
+        section = stringResource(Res.string.settings_advanced_section_diagnostics),
+        category = advancedCategory,
+    )
+    addRow(
+        page = SettingsPage.Advanced,
         key = "clear-cw-cache",
         title = stringResource(Res.string.settings_advanced_clear_cw_cache),
         description = stringResource(Res.string.settings_advanced_clear_cw_cache_subtitle),

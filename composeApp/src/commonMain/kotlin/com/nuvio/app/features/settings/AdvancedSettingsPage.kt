@@ -22,6 +22,7 @@ import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.calendar.CalendarRepository
+import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -31,6 +32,8 @@ import nuvio.composeapp.generated.resources.action_cancel
 import nuvio.composeapp.generated.resources.settings_advanced_clear_cw_cache
 import nuvio.composeapp.generated.resources.settings_advanced_clear_cw_cache_done
 import nuvio.composeapp.generated.resources.settings_advanced_clear_cw_cache_subtitle
+import nuvio.composeapp.generated.resources.settings_advanced_playback_issue_reports
+import nuvio.composeapp.generated.resources.settings_advanced_playback_issue_reports_subtitle
 import nuvio.composeapp.generated.resources.settings_advanced_remember_last_profile
 import nuvio.composeapp.generated.resources.settings_advanced_remember_last_profile_description
 import nuvio.composeapp.generated.resources.settings_advanced_section_cache
@@ -73,39 +76,26 @@ internal fun LazyListScope.advancedSettingsContent(
             }
         }
     }
-    if (SentrySettingsRepository.isSupported) {
-        item {
-            val sentryEnabledFlow = remember {
-                SentrySettingsRepository.ensureLoaded()
-                SentrySettingsRepository.enabled
-            }
-            val sentryEnabled by sentryEnabledFlow.collectAsStateWithLifecycle()
-            var showSentryDialog by rememberSaveable { mutableStateOf(false) }
-
-            SettingsSection(
-                title = stringResource(Res.string.settings_advanced_section_diagnostics),
-                isTablet = isTablet,
-            ) {
-                SettingsGroup(isTablet = isTablet) {
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.settings_advanced_sentry_reports),
-                        description = stringResource(Res.string.settings_advanced_sentry_reports_subtitle),
-                        checked = sentryEnabled,
-                        isTablet = isTablet,
-                        onCheckedChange = { showSentryDialog = true },
-                    )
+    item {
+        val playerSettings by remember {
+            PlayerSettingsRepository.ensureLoaded()
+            PlayerSettingsRepository.uiState
+        }.collectAsStateWithLifecycle()
+        SettingsSection(
+            title = stringResource(Res.string.settings_advanced_section_diagnostics),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                if (SentrySettingsRepository.isSupported) {
+                    SentryReportsSwitch(isTablet)
+                    SettingsGroupDivider(isTablet)
                 }
-            }
-
-            if (showSentryDialog) {
-                SentrySettingsDialog(
-                    enabled = sentryEnabled,
-                    onConfirm = {
-                        SentrySettingsRepository.setEnabled(!sentryEnabled)
-                    },
-                    onDismiss = {
-                        showSentryDialog = false
-                    },
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_advanced_playback_issue_reports),
+                    description = stringResource(Res.string.settings_advanced_playback_issue_reports_subtitle),
+                    checked = playerSettings.playbackIssueReportsEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = PlayerSettingsRepository::setPlaybackIssueReportsEnabled,
                 )
             }
         }
@@ -143,6 +133,29 @@ internal fun LazyListScope.advancedSettingsContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SentryReportsSwitch(isTablet: Boolean) {
+    val sentryEnabled by remember {
+        SentrySettingsRepository.ensureLoaded()
+        SentrySettingsRepository.enabled
+    }.collectAsStateWithLifecycle()
+    var showSentryDialog by rememberSaveable { mutableStateOf(false) }
+    SettingsSwitchRow(
+        title = stringResource(Res.string.settings_advanced_sentry_reports),
+        description = stringResource(Res.string.settings_advanced_sentry_reports_subtitle),
+        checked = sentryEnabled,
+        isTablet = isTablet,
+        onCheckedChange = { showSentryDialog = true },
+    )
+    if (showSentryDialog) {
+        SentrySettingsDialog(
+            enabled = sentryEnabled,
+            onConfirm = { SentrySettingsRepository.setEnabled(!sentryEnabled) },
+            onDismiss = { showSentryDialog = false },
+        )
     }
 }
 

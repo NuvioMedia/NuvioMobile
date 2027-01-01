@@ -64,6 +64,7 @@ actual fun PlatformPlayerSurface(
     resizeMode: PlayerResizeMode,
     playbackEngine: AndroidPlaybackEngine?,
     useNativeController: Boolean,
+    playbackIssueReportsEnabled: Boolean,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -92,7 +93,9 @@ actual fun PlatformPlayerSurface(
     }
 
     val controller = remember(bridge) {
-        object : PlayerEngineController, PlayerSystemControlSource {
+        object : PlayerEngineController, PlayerSystemControlSource, PlaybackIssueAnalyticsSource {
+            override val reportMpvStats get() = playbackIssueMpvStats(bridge::getProperty)
+
             override val keepsPlaybackInBackground: Boolean
                 get() = bridge.getKeepsPlaybackInBackground()
 

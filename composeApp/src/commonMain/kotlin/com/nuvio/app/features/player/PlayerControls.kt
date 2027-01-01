@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,9 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.rounded.Build
@@ -137,6 +140,7 @@ internal fun PlayerControlsShell(
     foldLayout: Boolean = false,
     gestureController: PlayerGestureController? = null,
     onWake: () -> Unit = {},
+    report: PlaybackIssueReportAction? = null,
 ) {
     if (foldLayout) {
         FoldControls(
@@ -178,6 +182,7 @@ internal fun PlayerControlsShell(
             gestureController = gestureController,
             dimmed = !showPlaybackControls,
             onWake = onWake,
+            report = report,
             horizontalSafePadding = horizontalSafePadding,
             modifier = modifier,
         )
@@ -237,6 +242,7 @@ internal fun PlayerControlsShell(
                     metrics = metrics,
                     isLocked = isLocked,
                     showActions = showPlaybackControls,
+                    report = report,
                     onSubmitIntroClick = onSubmitIntroClick,
                     parentalWarnings = parentalWarnings,
                     showParentalGuide = showParentalGuide,
@@ -383,6 +389,7 @@ internal fun PlayerControlsShell(
                         onStreamInfoClick = onStreamInfoClick,
                         onSubmitIntroClick = onSubmitIntroClick,
                         onInteraction = onInteraction,
+                        report = report,
                     )
                 }
             }
@@ -401,6 +408,7 @@ private fun PlayerHeader(
     metrics: PlayerLayoutMetrics,
     isLocked: Boolean,
     showActions: Boolean,
+    report: PlaybackIssueReportAction?,
     onSubmitIntroClick: (() -> Unit)?,
     parentalWarnings: List<ParentalWarning>,
     showParentalGuide: Boolean,
@@ -498,6 +506,9 @@ private fun PlayerHeader(
 
             if (showActions) {
                 Row(
+                    modifier = if (report == null) Modifier else {
+                        Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true)
+                    },
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -528,6 +539,18 @@ private fun PlayerHeader(
                             onClick = onPartyClick,
                             tint = if (partyActive) MaterialTheme.colorScheme.primary else Color.White,
                         )
+                    }
+                    if (report != null) {
+                        ReportCodeAnchor(report, below = true) {
+                            PlayerHeaderIconButton(
+                                icon = Icons.Default.BugReport,
+                                contentDescription = stringResource(Res.string.player_report_issue),
+                                buttonSize = metrics.headerIconSize + 16.dp,
+                                iconSize = metrics.headerIconSize,
+                                enabled = report.canSubmit,
+                                onClick = report.onSubmit,
+                            )
+                        }
                     }
                     PlayerHeaderIconButton(
                         icon = if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
@@ -571,19 +594,20 @@ internal fun PlayerHeaderIconButton(
     iconSize: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
     tint: Color = Color.White,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = Modifier
             .size(buttonSize)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint,
+            tint = if (enabled) tint else tint.copy(alpha = 0.5f),
             modifier = Modifier.size(iconSize),
         )
     }

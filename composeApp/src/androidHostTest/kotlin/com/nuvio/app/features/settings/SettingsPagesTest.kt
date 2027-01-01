@@ -212,6 +212,23 @@ class SettingsPagesTest {
     }
 
     @Test
+    fun advancedSettingsEnablePlaybackReportsIndependentlyOfCrashReports() {
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    advancedSettingsContent(isTablet = false, rememberLastProfileEnabled = false)
+                }
+            }
+        }
+        val sentryEnabled = SentrySettingsRepository.enabled.value
+        assertFalse(PlayerSettingsRepository.uiState.value.playbackIssueReportsEnabled)
+        compose.onNodeWithText("Playback issue reports").performScrollTo().performClick()
+        assertTrue(PlayerSettingsRepository.uiState.value.playbackIssueReportsEnabled)
+        assertEquals(true, PlayerSettingsStorage.loadPlaybackIssueReportsEnabled())
+        assertEquals(sentryEnabled, SentrySettingsRepository.enabled.value)
+    }
+
+    @Test
     fun searchOpensTheMovedControlsAndFiltersUnsupportedBufferOptions() {
         var entries = emptyList<SettingsSearchEntry>()
         compose.setContent {
@@ -231,6 +248,7 @@ class SettingsPagesTest {
         compose.runOnIdle {
             assertEquals(entries.size, entries.map { it.key }.distinct().size)
             mapOf(
+                "playback-issue-reports" to SettingsPage.Advanced,
                 "playback-touch-gestures" to SettingsPage.PlaybackInterface,
                 "playback-remember-brightness" to SettingsPage.PlaybackInterface,
                 "playback-preferred-audio" to SettingsPage.PlaybackAudio,

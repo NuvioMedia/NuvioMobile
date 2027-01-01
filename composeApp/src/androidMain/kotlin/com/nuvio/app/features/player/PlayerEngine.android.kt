@@ -136,6 +136,7 @@ actual fun PlatformPlayerSurface(
     resizeMode: PlayerResizeMode,
     playbackEngine: AndroidPlaybackEngine?,
     useNativeController: Boolean,
+    playbackIssueReportsEnabled: Boolean,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -187,6 +188,7 @@ actual fun PlatformPlayerSurface(
             initialPositionRequestKey = initialPositionRequestKey,
             resizeMode = resizeMode,
             useNativeController = useNativeController,
+            playbackIssueReportsEnabled = playbackIssueReportsEnabled,
             onInitialPositionHandled = onInitialPositionHandled,
             onControllerReady = onControllerReady,
             onSnapshot = onSnapshot,
@@ -202,6 +204,9 @@ actual fun PlatformPlayerSurface(
             }
             LibmpvPlayerSurface(
                 sourceUrl = sourceUrl,
+                issueAnalytics = remember(playerSourceKey, playbackIssueReportsEnabled) {
+                    if (playbackIssueReportsEnabled) MpvPlaybackIssueAnalytics() else null
+                },
                 sourceAudioUrl = sourceAudioUrl,
                 sourceHeaders = sourceHeaders,
                 clearKeys = clearKeys,
@@ -253,6 +258,7 @@ private fun ExoPlayerSurface(
     initialPositionRequestKey: String?,
     resizeMode: PlayerResizeMode,
     useNativeController: Boolean,
+    playbackIssueReportsEnabled: Boolean,
     onInitialPositionHandled: (key: String, handled: Boolean) -> Unit,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -303,6 +309,12 @@ private fun ExoPlayerSurface(
     // When this flips to true, the player remember key changes and player rebuilds with effects.
     var videoEffectsNeeded by remember(playerSourceKey) { mutableStateOf(false) }
     val playbackDiagnostics = remember(playerSourceKey) { PlaybackDiagnostics() }
+    // Keep diagnostics across decoder/renderer rebuilds, but never across source changes.
+    val issueAnalytics = remember(playerSourceKey, playbackIssueReportsEnabled) {
+        if (playbackIssueReportsEnabled) {
+            ExoPlaybackIssueAnalytics(Uri.parse(sourceUrl).host, initialPositionMs)
+        } else null
+    }
     var subtitleDelayMs by remember(playerSourceKey) { mutableStateOf(0) }
     var selectedExternalSubtitleMimeType by remember(playerSourceKey) { mutableStateOf<String?>(null) }
     // Addon subtitle attached by media reload. A player rebuild (libass VIDEO_EFFECT) prepares
@@ -385,6 +397,7 @@ private fun ExoPlayerSurface(
         sanitizedSourceHeaders,
         sanitizedSourceResponseHeaders,
         useYoutubeChunkedPlayback,
+        issueAnalytics,
         externalSubtitles,
         normalizedStreamType,
         playerSettings.vodCacheEnabled,
@@ -399,6 +412,7 @@ private fun ExoPlayerSurface(
             useYoutubeChunkedPlayback = useYoutubeChunkedPlayback,
             useLongReadTimeout = loopbackSource,
             externalSubtitles = externalSubtitles,
+            connectionEvents = issueAnalytics?.connectionEvents,
         )
         val mimeType = playbackMediaItemFromUrl(
             url = sourceUrl,
@@ -653,6 +667,7 @@ private fun ExoPlayerSurface(
 
     fun dispatchExoPlayerSnapshot() {
         val snapshot = exoPlayer.snapshot().withFractionResumeHold(fractionResume)
+        issueAnalytics?.recordProgress(exoPlayer, snapshot)
         latestOnSnapshot.value(snapshot)
         nowPlayingController.syncPlayback(snapshot)
     }
@@ -688,6 +703,7 @@ private fun ExoPlayerSurface(
         val requestedStartPositionMs = stallSession.prepareStartPositionMs(fallbackStartPositionMs)
         playbackDiagnostics.attempt += 1
         playbackDiagnostics.prepareStartedAtMs = SystemClock.elapsedRealtime()
+        issueAnalytics?.onPrepare(playbackDiagnostics.attempt, requestedStartPositionMs)
         Log.i(
             PLAYER_DIAGNOSTIC_TAG,
             "prepare begin attempt=${playbackDiagnostics.attempt} " +
@@ -773,7 +789,7 @@ private fun ExoPlayerSurface(
         pendingSubtitleTrackIndex.add(selectedIndex)
     }
 
-    DisposableEffect(exoPlayer) {
+    DisposableEffect(exoPlayer, issueAnalytics) {
         PlayerPictureInPictureManager.registerPausePlaybackCallback {
             exoPlayer.pause()
         }
@@ -931,7 +947,9 @@ private fun ExoPlayerSurface(
                 if (durationMs <= 0L) return
                 if (exoPlayer.isCurrentMediaItemSeekable) {
                     fractionResume.seekIssued = true
-                    exoPlayer.seekTo((durationMs.toDouble() * fraction.toDouble()).toLong())
+                    val targetMs = (durationMs.toDouble() * fraction.toDouble()).toLong()
+                    issueAnalytics?.onFractionResume(targetMs)
+                    exoPlayer.seekTo(targetMs)
                 } else {
                     releaseFractionResumeHold()
                 }
@@ -1063,11 +1081,13 @@ private fun ExoPlayerSurface(
             }
         }
         exoPlayer.addAnalyticsListener(usenetStartupListener)
+        issueAnalytics?.let(exoPlayer::addAnalyticsListener)
         onDispose {
             PlayerPictureInPictureManager.registerPausePlaybackCallback(null)
             PlayerPictureInPictureManager.registerTogglePlaybackCallback(null)
             exoPlayer.removeListener(listener)
             exoPlayer.removeAnalyticsListener(usenetStartupListener)
+            issueAnalytics?.let(exoPlayer::removeAnalyticsListener)
             playerViewRef?.keepScreenOn = false
             subtitleSelectionJob?.cancel()
             sidecarController.stopSidecarAddonSubtitle(clearView = true)
@@ -1134,10 +1154,16 @@ private fun ExoPlayerSurface(
 
     val latestChapterSourceUrl = rememberUpdatedState(sourceUrl)
     val latestChapterSourceHeaders = rememberUpdatedState(sanitizedSourceHeaders)
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(exoPlayer, issueAnalytics) {
         onControllerReady(
-            autoSyncCoordinator.wrap(object : PlayerEngineController { // AutoSync hook
+            autoSyncCoordinator.wrap(object : PlayerEngineController, PlaybackIssueAnalyticsSource { // AutoSync hook
                 override val playbackEngine = AndroidPlaybackEngine.ExoPlayer
+                override val reportDecoderPriority = effectiveDecoderPriority
+                override val reportTunneling get() = issueAnalytics?.tunnelingEnabled
+                override val reportFirstFrameRendered get() = issueAnalytics?.firstFrameRendered
+                override val reportRetryCount get() = (playbackDiagnostics.attempt - 1).coerceAtLeast(0)
+                override fun playbackIssueAnalytics() = issueAnalytics?.snapshot()
+                override fun playbackIssueError() = issueAnalytics?.lastPlayerError
 
                 private val audioTrackCache = AudioTrackCache()
 
@@ -1479,7 +1505,7 @@ private fun ExoPlayerSurface(
         )
     }
 
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(exoPlayer, issueAnalytics) {
         while (isActive) {
             dispatchExoPlayerSnapshot()
             delay(250L)
@@ -1544,6 +1570,7 @@ private fun ExoPlayerSurface(
 @Composable
 private fun LibmpvPlayerSurface(
     sourceUrl: String,
+    issueAnalytics: MpvPlaybackIssueAnalytics?,
     sourceAudioUrl: String?,
     sourceHeaders: Map<String, String>,
     clearKeys: String?,
@@ -1645,7 +1672,7 @@ private fun LibmpvPlayerSurface(
         }
     }
 
-    DisposableEffect(playerViewRef, nowPlayingController) {
+    DisposableEffect(playerViewRef, nowPlayingController, issueAnalytics) {
         val view = playerViewRef ?: return@DisposableEffect onDispose {}
         fun dispatchSnapshot(updateKeepScreenOn: Boolean = false) {
             coroutineScope.launch(Dispatchers.Main.immediate) {
@@ -1710,6 +1737,7 @@ private fun LibmpvPlayerSurface(
                                 "elapsedMs=${diagnosticElapsedSince(playbackDiagnostics.prepareStartedAtMs)}",
                         )
                         coroutineScope.launch(Dispatchers.Main.immediate) {
+                            issueAnalytics?.started()
                             latestOnError.value(null)
                             val snapshot = PlayerPlaybackSnapshot()
                             latestOnSnapshot.value(snapshot)
@@ -1724,7 +1752,8 @@ private fun LibmpvPlayerSurface(
                         }
                         coroutineScope.launch(Dispatchers.Main.immediate) {
                             latestOnError.value(null)
-                            val snapshot = view.snapshot()
+                            val snapshot = view.snapshot(issueAnalytics)
+                            issueAnalytics?.loaded(snapshot, restart = eventId == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART)
                             Log.i(
                                 PLAYER_DIAGNOSTIC_TAG,
                                 "mpv_event=${if (eventId == MPV.mpvEvent.MPV_EVENT_FILE_LOADED) "FILE_LOADED" else "PLAYBACK_RESTART"} " +
@@ -1762,11 +1791,13 @@ private fun LibmpvPlayerSurface(
                                     )
                                 ) {
                                     startupErrorReported.set(false)
+                                    issueAnalytics?.retry(httpCode)
                                     return@launch
                                 }
                                 if (!startupErrorReported.compareAndSet(false, true)) {
                                     return@launch
                                 }
+                                issueAnalytics?.failed("MPV_END_FILE", httpCode, fileError)
                                 latestOnSnapshot.value(snapshot)
                                 nowPlayingController?.syncPlayback(snapshot)
                                 view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
@@ -1795,6 +1826,7 @@ private fun LibmpvPlayerSurface(
                                     ),
                                 )
                             } else {
+                                issueAnalytics?.ended(snapshot)
                                 latestOnSnapshot.value(snapshot)
                                 nowPlayingController?.syncPlayback(snapshot)
                                 view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
@@ -1885,22 +1917,23 @@ private fun LibmpvPlayerSurface(
         playerViewRef?.applyResizeMode(resizeMode)
     }
 
-    LaunchedEffect(playerViewRef, sourceUrl, sourceAudioUrl, sanitizedSourceHeaders, externalSubtitles) {
+    LaunchedEffect(playerViewRef, sourceUrl, sourceAudioUrl, sanitizedSourceHeaders, externalSubtitles, issueAnalytics) {
         val view = playerViewRef ?: return@LaunchedEffect
         onControllerReady(
             autoSyncCoordinator.wrap( // AutoSync hook
-                view.controller(context, nowPlayingController) {
+                view.controller(context, nowPlayingController, issueAnalytics) {
                     startupErrorReported.set(false)
+                    issueAnalytics?.retry()
                 },
                 view::replaceExternalSubtitle,
             ),
         )
     }
 
-    LaunchedEffect(playerViewRef) {
+    LaunchedEffect(playerViewRef, issueAnalytics) {
         val view = playerViewRef ?: return@LaunchedEffect
         while (isActive) {
-            val snapshot = view.snapshot()
+            val snapshot = view.snapshot(issueAnalytics)
             latestOnSnapshot.value(snapshot)
             nowPlayingController?.syncPlayback(snapshot)
             view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
@@ -1908,7 +1941,7 @@ private fun LibmpvPlayerSurface(
         }
     }
 
-    LaunchedEffect(playerViewRef) {
+    LaunchedEffect(playerViewRef, issueAnalytics) {
         val view = playerViewRef ?: return@LaunchedEffect
         var trackedAttemptId = view.currentStartupAttemptId()
         var counters = MpvStartupWatchdogPolicy.Counters()
@@ -1966,6 +1999,7 @@ private fun LibmpvPlayerSurface(
                 view.abortStartupLoad()
                 val logLine = errorLog.logLine()
                 val httpCode = mpvHttpStatusCode(logLine)
+                issueAnalytics?.failed("MPV_${step.action.name}", httpCode)
                 val message = when (step.action) {
                     MpvStartupWatchdogPolicy.Action.SurfaceTimeout ->
                         getString(Res.string.player_error_mpv_unavailable)
@@ -2032,6 +2066,7 @@ private fun LibmpvPlayerSurface(
                         initialize(viewContext.filesDir.path, viewContext.cacheDir.path)
                     }.onFailure { error ->
                         Log.e(TAG, "Failed to initialize libmpv", error)
+                        issueAnalytics?.failed("MPV_INIT", cause = error.javaClass.simpleName)
                         latestOnError.value(error.localizedMessage ?: "libmpv unavailable")
                     }
                     playerViewRef = this
@@ -2372,12 +2407,13 @@ private class NuvioLibmpvView(
         }.getOrDefault(emptyList())
     }
 
-    suspend fun snapshot(): PlayerPlaybackSnapshot {
+    suspend fun snapshot(issueAnalytics: MpvPlaybackIssueAnalytics? = null): PlayerPlaybackSnapshot {
         if (released.get()) return latestSnapshot
         return withContext(mpvDispatcher) {
             if (released.get()) {
                 latestSnapshot
             } else {
+                if (fileLoaded && issueAnalytics != null) issueAnalytics.sampleStats(mpv::getPropertyString)
                 runCatching { readSnapshotNow() }
                     .onSuccess { latestSnapshot = it }
                     .getOrDefault(latestSnapshot)
@@ -2467,9 +2503,10 @@ private class NuvioLibmpvView(
     fun controller(
         context: Context,
         nowPlayingController: AndroidPlayerNowPlayingController?,
+        issueAnalytics: MpvPlaybackIssueAnalytics?,
         onRetry: () -> Unit = {},
     ): PlayerEngineController =
-        object : PlayerEngineController {
+        object : PlayerEngineController, PlaybackIssueAnalyticsSource by (issueAnalytics ?: PlaybackIssueAnalyticsSource.None) {
             override val playbackEngine = AndroidPlaybackEngine.Libmpv
 
             override fun play() = setPaused(false)

@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.media3.exoplayer.ExoPlayer
+import com.nuvio.app.features.player.PlaybackIssueAnalyticsSource
 import com.nuvio.app.features.player.PlayerEngineController
 import com.nuvio.app.features.player.SidecarSubtitleController
 import com.nuvio.app.features.streams.StreamSubtitle
@@ -66,7 +67,8 @@ internal fun rememberAutoSyncCoordinator(
 internal class AutoSyncPlayerEngineController(
     private val base: PlayerEngineController,
     private val coordinator: AutoSyncPlayerCoordinator,
-) : PlayerEngineController by base, AutoSyncPlayerController {
+) : PlayerEngineController by base, AutoSyncPlayerController,
+    PlaybackIssueAnalyticsSource by (base as? PlaybackIssueAnalyticsSource ?: PlaybackIssueAnalyticsSource.None) {
 
     override fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String?) =
         coordinator.setContent(contentType, videoId, filename)

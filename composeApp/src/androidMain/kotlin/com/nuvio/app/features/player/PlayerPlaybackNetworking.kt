@@ -101,9 +101,11 @@ internal object PlayerPlaybackNetworking {
     fun createHttpDataSourceFactory(
         defaultHeaders: Map<String, String> = emptyMap(),
         useLongReadTimeout: Boolean = false,
+        connectionEvents: PlaybackConnectionEvents? = null,
     ): DataSource.Factory {
         val requestHeaders = sanitizeHeaders(defaultHeaders)
-        val baseClient = if (useLongReadTimeout) loopbackPlaybackHttpClient else playbackHttpClient
+        val shared = if (useLongReadTimeout) loopbackPlaybackHttpClient else playbackHttpClient
+        val baseClient = connectionEvents?.let { shared.newBuilder().eventListenerFactory(it).build() } ?: shared
         val client = requestHeaders.headerValue("Authorization")?.let { authorization ->
             baseClient.newBuilder()
                 .addNetworkInterceptor { chain ->

@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -223,6 +224,17 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
         val resolvedAutoEngine = resolvedAutoEngineState.value
+        val resolvedEngine = playbackEngineOverride ?: resolvedAutoEngine
+        val openingMessage = if (!initialLoadCompleted && playerSettingsUiState.showPlayerLoadingStatus) {
+            p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
+                showStatus = true,
+                controllerReady = playerController != null,
+                snapshot = playbackSnapshot,
+            )
+        } else null
+        val reportEngine = resolvedEngine ?: playerSettingsUiState.androidPlaybackEngine
+        val reportSession = rememberPlaybackIssueSession(reportEngine, openingMessage, p2pInitialLoadingProgress)
+        val report = reportSession?.takeUnless { isInPip }?.let { reportAction(it, reportEngine) }
 
         var trackersPrepared by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
@@ -256,7 +268,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     initialProgressFraction = activeInitialProgressFraction,
                     initialPositionRequestKey = initialPositionRequestKey,
                     resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
-                    playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
+                    playbackEngine = resolvedEngine,
+                    playbackIssueReportsEnabled = reportSession != null,
                     onInitialPositionHandled = { key, handled ->
                         if (active.value && playbackKey == activePlaybackKey && key == currentInitialPositionRequestKey()) {
                             initialSeekApplied = handled
@@ -270,6 +283,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     },
                     onSnapshot = { snapshot ->
                         if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@PlatformPlayerSurface
+                        reportSession?.diagnostics?.observe(
+                            snapshot, playerController as? PlaybackIssueAnalyticsSource, shouldPlay,
+                        )
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
@@ -305,8 +321,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             }
         }
 
+        val playbackReport = report.takeIf { initialLoadCompleted && errorMessage == null }
+        val controlsUnavailable = playerControlsLocked || (fold != null && isPanelOpen)
+        val toolbarReport = playbackReport.takeUnless { controlsUnavailable }
+        val showControls = controlsVisible || toolbarReport?.status == PlaybackIssueReportStatus.Sending ||
+            toolbarReport?.visibleCode != null
+
         AnimatedVisibility(
-            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
+            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !showControls && !playerControlsLocked && fold == null,
             enter = fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = fadeOut(animationSpec = tween(durationMillis = 180)),
         ) {
@@ -326,6 +348,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
 
         RenderPlayerControls(
+            report = toolbarReport,
+            showControls = showControls,
             displayedPositionMs = displayedPositionMs,
             isEpisode = isEpisode,
             folded = fold != null,
@@ -336,13 +360,20 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 runtime = runtime,
                 displayedPositionMs = displayedPositionMs,
                 currentGestureFeedback = currentGestureFeedback,
-                p2pInitialLoadingMessage = p2pInitialLoadingMessage,
+                openingMessage = openingMessage,
+                report = report,
+                showControls = showControls,
                 p2pInitialLoadingProgress = p2pInitialLoadingProgress,
                 showP2pRebufferStats = showP2pRebufferStats,
                 p2pRebufferMessage = p2pRebufferMessage,
                 p2pRebufferProgress = p2pRebufferProgress,
                 folded = fold != null,
             )
+            if (controlsUnavailable) {
+                playbackReport?.visibleCode?.let { code ->
+                    ReportCode(code, Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp))
+                }
+            }
         }
     }
     Box(modifier = panelModifier) {
@@ -384,6 +415,8 @@ private fun PlayerScreenRuntime.currentInitialPositionRequestKey(): String? {
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerControls(
+    report: PlaybackIssueReportAction?,
+    showControls: Boolean,
     displayedPositionMs: Long,
     isEpisode: Boolean,
     folded: Boolean,
@@ -400,12 +433,13 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         }
     }
     AnimatedVisibility(
-        visible = (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
-            !(folded && isPanelOpen),
+        visible = (showControls || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
+            (folded || errorMessage == null) && !(folded && isPanelOpen),
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
         PlayerControlsShell(
+            report = report,
             title = title,
             streamTitle = activeStreamTitle,
             providerName = activeProviderName,
@@ -429,7 +463,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 }
             } else null,
             onInteraction = { controlsActivityTick += 1 },
-            showPlaybackControls = controlsVisible,
+            showPlaybackControls = showControls,
             onLockToggle = {
                 if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
             },
@@ -566,7 +600,9 @@ private fun BoxScope.RenderPlaybackOverlays(
     runtime: PlayerScreenRuntime,
     displayedPositionMs: Long,
     currentGestureFeedback: GestureFeedbackState?,
-    p2pInitialLoadingMessage: String?,
+    openingMessage: String?,
+    report: PlaybackIssueReportAction?,
+    showControls: Boolean,
     p2pInitialLoadingProgress: Float?,
     showP2pRebufferStats: Boolean,
     p2pRebufferMessage: String?,
@@ -592,13 +628,8 @@ private fun BoxScope.RenderPlaybackOverlays(
             flushWatchProgress()
             args.onBack()
         },
-        openingLoadingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
-            p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
-                showStatus = true,
-                controllerReady = playerController != null,
-                snapshot = playbackSnapshot,
-            )
-        } else null,
+        openingLoadingMessage = openingMessage,
+        report = report,
         p2pInitialLoadingProgress = p2pInitialLoadingProgress,
         showP2pRebufferStats = showP2pRebufferStats,
         p2pRebufferMessage = p2pRebufferMessage,
@@ -610,7 +641,7 @@ private fun BoxScope.RenderPlaybackOverlays(
         activeSkipInterval = activeSkipInterval,
         skipsToPostCredits = activeSkipInterval?.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.skipsToPostCredits == true,
         skipIntervalDismissed = skipIntervalDismissed,
-        controlsVisible = controlsVisible,
+        controlsVisible = showControls,
         onSkipInterval = { interval ->
             interval.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.let { action ->
                 val durationMs = playbackSnapshot.durationMs
