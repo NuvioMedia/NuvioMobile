@@ -74,12 +74,14 @@ object CollectionRepository {
         hasLoaded = false
         _collections.value = emptyList()
         rawCollectionsJson = JsonArray(emptyList())
+        FolderDetailRepository.clearCache()
     }
 
     fun clearLocalState() {
         hasLoaded = false
         _collections.value = emptyList()
         rawCollectionsJson = JsonArray(emptyList())
+        FolderDetailRepository.clearCache()
     }
 
     fun getCollection(id: String): Collection? =
@@ -89,6 +91,7 @@ object CollectionRepository {
         ensureLoaded()
         val decorated = CollectionMobileSettingsRepository.applyToCollection(collection)
         _collections.value = _collections.value.upsertCollectionById(decorated)
+        FolderDetailRepository.invalidateCollection(collection.id)
         persist()
     }
 
@@ -98,12 +101,14 @@ object CollectionRepository {
         _collections.value = _collections.value.deduplicatedById().map {
             if (it.id == collection.id) decorated else it
         }
+        FolderDetailRepository.invalidateCollection(collection.id)
         persist()
     }
 
     fun removeCollection(collectionId: String) {
         ensureLoaded()
         _collections.value = _collections.value.filter { it.id != collectionId }
+        FolderDetailRepository.invalidateCollection(collectionId)
         persist()
     }
 
@@ -111,6 +116,7 @@ object CollectionRepository {
         ensureLoaded()
         val normalized = normalizeCollections(collections, source = "setCollections")
         _collections.value = CollectionMobileSettingsRepository.applyToCollections(normalized)
+        FolderDetailRepository.clearCache()
         persist()
     }
 
@@ -147,6 +153,7 @@ object CollectionRepository {
             rawCollectionsJson = json.parseToJsonElement(jsonString)
             val imported = json.decodeFromString<List<Collection>>(jsonString).deduplicatedById()
             _collections.value = CollectionMobileSettingsRepository.applyToCollections(imported)
+            FolderDetailRepository.clearCache()
             persist()
             imported
         }
@@ -214,6 +221,7 @@ object CollectionRepository {
         rawCollectionsJson = rawJson
         val normalized = normalizeCollections(collections, source = "remote sync")
         _collections.value = CollectionMobileSettingsRepository.applyToCollections(normalized)
+        FolderDetailRepository.clearCache()
         persist(sync = false)
     }
 
