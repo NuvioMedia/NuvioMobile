@@ -688,9 +688,8 @@ internal class TvSession(
                     } else {
                         val (raw, outcome) = SmartSync.analyzeFile(
                             app, SmartSource(entry.videoUri, entry.sourceHeaders, original = language),
-                            SmartText(selected.url, selected.headers), entry.sources.map { SmartText(it.url, it.headers, it.language) },
+                            SmartText(selected.url, selected.headers, selected.language), entry.sources.map { SmartText(it.url, it.headers, it.language) },
                             SmartMode.entries[mode],
-                            read = { readLocalSubtitleText(selected.url, app) ?: readRemoteSubtitleText(selected.url, selected.headers) },
                         )
                         val output = outcome.output
                         ensureActive()

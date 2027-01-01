@@ -3,6 +3,8 @@ package com.nuvio.app.features.player
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.NuvioMediaDialog
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.net.Uri
@@ -205,7 +207,8 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             player.subtitleDelayMs == previousDelay &&
             (!isAddonSelected || player.useCustomSubtitles)
         val headers = player.activeSourceHeaders
-        val audio = player.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: sourceUrl
+        val mediaUrl = player.p2pResolvedSourceUrl?.takeIf { player.activeTorrentInfoHash != null && it.isNotBlank() } ?: sourceUrl
+        val audio = player.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: mediaUrl
         val live = player.smartTrack(selected)
         val candidates = references.map { player.smartTrack(it) }
         val original = MetaDetailsRepository.peek(player.parentMetaType, target.parentMetaId)?.language
@@ -236,7 +239,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                     return@launch
                 }
                 val (raw, outcome) = SmartSync.analyzeFile(
-                    context, SmartSource(sourceUrl, headers, original, audio), live, candidates, mode, manual,
+                    context, SmartSource(mediaUrl, headers, original, audio), live, candidates, mode, manual,
                     progress = { stage ->
                         withContext(Dispatchers.Main.immediate) {
                             if (task === owner && owner.isActive) message = when (stage) {
@@ -297,10 +300,14 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         request.start()
     }
 
+    val referencePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && task == null) run(SmartMode.REFERENCE, manual = SmartText(uri.toString()))
+    }
+
     SubtitleStyleSection(title = tr("المزامنة الذكية", "Smart sync")) {
         if (hasSyncedCopy) {
             Text(
-                text = tr("✓  نسخة متزامنة مفعّلة", "✓  Synced copy active"),
+                text = tr("✓  توجد نسخة متزامنة محفوظة", "✓  Synced copy saved"),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -325,7 +332,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                 enabled = canSync,
                 onClick = { run(SmartMode.REFERENCE) },
             )
-            if (selected != null && references.isNotEmpty()) {
+            if (selected != null) {
                 SubtitleTextAction(
                     label = tr("تحديد مرجع", "Choose reference"),
                     enabled = task == null,
@@ -355,6 +362,8 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         }
         if (choosing && selected != null && task == null) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SubtitleTextAction(tr("اختيار ملف مرجعي من الجهاز", "Choose reference file"),
+                    onClick = { referencePicker.launch(arrayOf("*/*")) })
                 references.take(16).forEach { ref ->
                     SubtitleTextAction(
                         label = listOf(ref.display, ref.language).filter { it.isNotBlank() }.joinToString(" · "),
@@ -435,7 +444,8 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                 controller === player.playerController && player.resolveActiveSyncTarget()?.url == selected?.url &&
                 player.subtitleDelayMs == previousDelay && (!isAddonSelected || player.useCustomSubtitles)))
         val headers = player?.activeSourceHeaders.orEmpty()
-        val audio = player?.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: sourceUrl
+        val mediaUrl = player?.takeIf { it.activeTorrentInfoHash != null }?.p2pResolvedSourceUrl?.takeIf { it.isNotBlank() } ?: sourceUrl
+        val audio = player?.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: mediaUrl
         val live = if (player != null && selected != null) player.smartTrack(selected) else null
         val candidates = player?.let { p -> references.map { p.smartTrack(it) } }.orEmpty()
         val chosen = manual
@@ -472,7 +482,7 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                     return@launch
                 }
                 val alternatives = entry?.sources?.map { SmartText(it.url, language = it.language) } ?: candidates
-                val (raw, outcome) = SmartSync.analyzeFile(context, SmartSource(sourceUrl, headers, original, audio), track, alternatives, mode, chosen)
+                val (raw, outcome) = SmartSync.analyzeFile(context, SmartSource(mediaUrl, headers, original, audio), track, alternatives, mode, chosen)
                 ensureActive()
                 val result = outcome.output
                 if (result == null || !current()) {

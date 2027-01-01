@@ -4,7 +4,12 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Smart sync and TV connection
+## Next build — Subtitle sync references and source handling
+
+- اختر ملف الترجمة المرجعي من الجهاز مباشرة. يقبل وضع «مع ترجمة أخرى» مرجعًا واحدًا عند تحقق المطابقة على امتداد العمل، ويدعم قراءة ملفات الترجمة المحفوظة بترميزات عربية قديمة وUTF-16.
+- Subtitle sync can use a reference file picked from storage, a single confidently matched reference in explicit reference mode, and the resolved playback URL for peer-to-peer sources.
+
+## Build 40 — Smart sync and TV connection
 
 - تعرض المزامنة مراحل التحليل في المشغل، وتحدّ الانتظار عند تعطل قراءة الملف أو الصوت. يمكن اختيار مرجع نصي دون انتظار تحليل الفيديو.
 - جرّب الاتصال المباشر بعنوان التلفزيون من شاشة الاستقبال إذا تعذّر البحث التلقائي. طابق الرمز على الجهازين قبل البث.

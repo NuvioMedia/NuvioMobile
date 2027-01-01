@@ -69,6 +69,7 @@ class SmartSyncTest {
         assertNull(SmartSync.choose(cues, listOf(a), null, false, SmartMode.AUTO))
         assertNull(SmartSync.choose(cues, listOf(a), b, false, SmartMode.AUTO))
         assertNull(SmartSync.choose(cues, emptyList(), a, false, SmartMode.REFERENCE))
+        assertSame(a, SmartSync.choose(cues, listOf(a), null, false, SmartMode.REFERENCE))
         assertSame(a, SmartSync.choose(cues, listOf(a), SmartShift(1.0, 650.0), false, SmartMode.AUTO))
         assertSame(b, SmartSync.choose(cues, emptyList(), b, false, SmartMode.AUDIO))
     }
@@ -107,12 +108,28 @@ class SmartSyncTest {
             val result = SmartSync.run(RuntimeEnvironment.getApplication(), SmartSource("https://example.invalid/no-fetch"),
                 SmartText("ar.srt"), raw, emptyList(), SmartMode.REFERENCE, SmartText(reference.toURI().toString()))
             assertNotNull(result)
+            val localReferenceOnly = SmartSync.run(RuntimeEnvironment.getApplication(),
+                SmartSource("file:///nonexistent-video.mkv"), SmartText("ar.srt"), raw,
+                listOf(SmartText(reference.toURI().toString())), SmartMode.REFERENCE)
+            assertEquals(result, localReferenceOnly)
             assertTrue(result.changed)
             val output = PlayerSubtitleCueParser.parse(result.body, "ar.srt")
             val expected = PlayerSubtitleCueParser.parse(body(0, "مرحباً"), "ar.srt")
             assertEquals(expected.map { it.text }, output.map { it.text })
             assertTrue(expected.indices.all { abs(expected[it].startTimeMs - output[it].startTimeMs) < 160 })
         } finally { reference.delete() }
+    }
+
+    @Test fun readsUtf16AndLegacyArabicSubtitleFiles() = runBlocking {
+        val file = File.createTempFile("legacy-subtitle", ".srt")
+        try {
+            val raw = "1\n00:00:01,000 --> 00:00:03,000\nمرحبًا بالعالم\n"
+            for (charset in listOf(Charsets.UTF_16, charset("windows-1256"))) {
+                file.writeBytes(raw.toByteArray(charset))
+                assertEquals(raw, SmartSync.body(RuntimeEnvironment.getApplication(),
+                    SmartText(file.toURI().toString(), language = "ar")))
+            }
+        } finally { file.delete() }
     }
 
     @Test fun readsOnlineSubtitleAndRejectsFailures() = runBlocking {

@@ -105,7 +105,25 @@ internal object SmartSync {
     private const val LIMIT = 3 * 1024 * 1024
 
     suspend fun body(context: Context, track: SmartText): String? {
-        if (!isRemoteAutoSyncSubtitle(track.url)) return readLocalSubtitleText(track.url, context)?.takeIf { it.length <= LIMIT }
+        if (!isRemoteAutoSyncSubtitle(track.url)) {
+            return attempt {
+                val uri = Uri.parse(track.url)
+                val stream = if (uri.scheme == null) java.io.File(track.url).inputStream()
+                else context.contentResolver.openInputStream(uri)
+                stream?.use { input ->
+                    val buffer = ByteArray(8192)
+                    val output = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > LIMIT) return@use null
+                        output.write(buffer, 0, count)
+                    }
+                    SubtitleCharsetDetector.decode(output.toByteArray(), languageHint = track.language)
+                }
+            }
+        }
         val response = AutoSyncSubtitleHttp.get(track.url, track.headers, LIMIT, track.language)
         return response.body.takeIf { response.status in 200..299 && !it.endsWith("...[truncated]") }
     }
@@ -195,8 +213,7 @@ internal object SmartSync {
             }
         }
         var rangeBlocked = false
-        val speech = if (mode == SmartMode.AUDIO || (mode == SmartMode.AUTO && !anchored) ||
-            (mode == SmartMode.REFERENCE && !anchored && manual == null && refs.size == 1)) {
+        val speech = if (mode == SmartMode.AUDIO || (mode == SmartMode.AUTO && !anchored)) {
             progress(SyncStage.AUDIO)
             try {
                 audioMap(context, source, cues, job)
@@ -249,7 +266,9 @@ internal object SmartSync {
         trusted: Boolean, mode: SmartMode): SubtitleTimeMapping? {
         if (mode == SmartMode.AUDIO) return audio
         val first = refs.firstOrNull() ?: return if (mode == SmartMode.AUTO) audio else null
-        if (!trusted && refs.size < 2 && audio == null) return null
+        // Explicit subtitle mode already required a confident, full-timeline text match.
+        // AUTO still requires corroboration for a non-embedded, automatically chosen reference.
+        if (!trusted && mode == SmartMode.AUTO && refs.size < 2 && audio == null) return null
         val checks = refs.drop(1) + listOfNotNull(audio)
         for (other in checks) {
             val errors = cues.count { abs(first.mapStartMs(it.startTimeMs) - other.mapStartMs(it.startTimeMs)) > 550 }
