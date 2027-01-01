@@ -705,7 +705,11 @@ private fun HeroSection(
         val infoItems = buildList {
             person.birthday?.let { bday ->
                 val age = calculateAge(bday, person.deathday)
-                val ageStr = if (age != null) stringResource(Res.string.person_age, age) else ""
+                val ageStr = if (age != null) {
+                    stringResource(Res.string.person_age, age).let { if (it.startsWith("(")) " $it" else it }
+                } else {
+                    ""
+                }
                 val bdayDisplay = formatDateForDisplay(bday) ?: bday
                 val deathDisplay = person.deathday?.let { formatDateForDisplay(it) ?: it }
                 val line = if (deathDisplay != null) {
