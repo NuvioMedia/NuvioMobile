@@ -48,6 +48,7 @@ internal class AudioSyncDecoder(
     private val lock = Object()
     private val queue = ArrayDeque<Item>()
     private var queuedBytes = 0
+    private var processing = false
     private var dropping = false
     private var released = false
     private var thread: Thread? = null
@@ -99,13 +100,16 @@ internal class AudioSyncDecoder(
     }
 
     /** Called from the extractor (loading) thread. Returns false when the sample was dropped. */
-    fun offer(format: Format, timeUs: Long, data: ByteArray, offset: Int, size: Int): Boolean {
+    fun offer(
+        format: Format, timeUs: Long, data: ByteArray, offset: Int, size: Int,
+        dropOnOverflow: Boolean = true,
+    ): Boolean {
         val mime = format.sampleMimeType ?: return false
         synchronized(lock) {
             if (released) return false
             if (mime in unsupportedMimesSnapshot) return false
-            encodedSamples.incrementAndGet()
             if (queuedBytes + size > MAX_QUEUED_BYTES) {
+                if (!dropOnOverflow) return false
                 droppedSamples.incrementAndGet()
                 if (!dropping) {
                     dropping = true
@@ -113,6 +117,7 @@ internal class AudioSyncDecoder(
                 }
                 return false
             }
+            encodedSamples.incrementAndGet()
             dropping = false
             queue.addLast(Item.Sample(format, timeUs, data.copyOfRange(offset, offset + size)))
             queuedBytes += size
@@ -142,15 +147,16 @@ internal class AudioSyncDecoder(
     fun accepts(format: Format): Boolean =
         !released && format.sampleMimeType.let { it != null && it !in unsupportedMimesSnapshot }
 
-    /** Waits up to [timeoutMs] until everything offered so far has been taken for decoding. */
-    fun awaitDrained(timeoutMs: Long) {
-        val deadline = System.currentTimeMillis() + timeoutMs
+    /** Waits for both the queued items and the sample currently being decoded. */
+    fun awaitDrained(timeoutMs: Long): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
         synchronized(lock) {
-            while (queue.isNotEmpty() && !released) {
-                val left = deadline - System.currentTimeMillis()
-                if (left <= 0) return
+            while ((queue.isNotEmpty() || processing) && !released && thread != null) {
+                val left = deadline - SystemClock.elapsedRealtime()
+                if (left <= 0) return false
                 lock.wait(left)
             }
+            return !released && queue.isEmpty() && !processing
         }
     }
 
@@ -198,6 +204,7 @@ internal class AudioSyncDecoder(
                     workerState = "waiting for input"
                     while (queue.isEmpty() && !released) lock.wait()
                     if (released) return
+                    processing = true
                     lock.notifyAll()
                     queue.removeFirst().also { item ->
                         when (item) {
@@ -225,6 +232,10 @@ internal class AudioSyncDecoder(
                         liveAnalyzer.accept(item.samples, item.samples.size, item.sampleRate, item.timeUs)
                     }
                 }
+                synchronized(lock) {
+                    processing = false
+                    lock.notifyAll()
+                }
                 stayInBackground()
             }
         } catch (_: InterruptedException) {
@@ -232,6 +243,13 @@ internal class AudioSyncDecoder(
             lastError = error.javaClass.simpleName
             SyncLog.w("decoder loop stopped: ${error.message}")
         } finally {
+            synchronized(lock) {
+                processing = false
+                released = true
+                queue.clear()
+                queuedBytes = 0
+                lock.notifyAll()
+            }
             workerState = "stopped"
             releaseCodec()
         }

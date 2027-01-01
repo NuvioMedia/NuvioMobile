@@ -79,7 +79,13 @@ class SmartSyncTest {
         try {
             val a = SmartFiles(dir, "media-a", "ar")
             a.save("source", SyncOutput("fixed", "srt", true), -800)
-            assertEquals("fixed", a.find("source")?.readText())
+            val first = assertNotNull(a.find("source"))
+            assertEquals("fixed", first.readText())
+            val second = a.save("source", SyncOutput("corrected again", "srt", true), 0)
+            assertNotEquals(first, second)
+            assertFalse(first.exists())
+            assertEquals(second, a.find("source"))
+            assertEquals(-800, second.savedSmartDelay())
             assertNull(a.find("changed"))
             assertNull(SmartFiles(dir, "media-b", "ar").find("source"))
             assertNull(SmartFiles(dir, "media-a", "en").find("source"))
@@ -138,8 +144,16 @@ class SmartSyncTest {
             val raw = "1\n00:00:01,000 --> 00:00:03,000\nمرحبًا بالعالم\n"
             for (charset in listOf(Charsets.UTF_16, charset("windows-1256"))) {
                 file.writeBytes(raw.toByteArray(charset))
-                assertEquals(raw, SmartSync.body(RuntimeEnvironment.getApplication(),
-                    SmartText(file.toURI().toString(), language = "ar")))
+                val app = RuntimeEnvironment.getApplication()
+                val source = file.toURI().toString()
+                val analyzed = SmartSync.body(app, SmartText(source, language = "ar"))
+                assertEquals(raw, analyzed)
+                val relay = readLocalSubtitleText(source, app, "ar")
+                val cache = SmartFiles(file.parentFile.resolve(file.nameWithoutExtension), "video", source)
+                try {
+                    val corrected = cache.save(requireNotNull(analyzed), SyncOutput("corrected", "srt", true))
+                    assertEquals(corrected, cache.find(requireNotNull(relay)))
+                } finally { cache.dir.deleteRecursively() }
             }
         } finally { file.delete() }
     }

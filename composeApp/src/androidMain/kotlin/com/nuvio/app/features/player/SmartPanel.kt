@@ -122,6 +122,9 @@ internal fun smartSyncDiagnosticMessage(reason: SmartSyncReason?, ar: Boolean): 
     SmartSyncReason.INVALID_SUBTITLE ->
         if (ar) "ملف الترجمة قصير جدًا أو لا يحتوي سطورًا كافية للتحليل."
         else "Subtitle file has too few lines or invalid duration to analyze."
+    SmartSyncReason.UNSUPPORTED_OUTPUT_FORMAT ->
+        if (ar) "لا يمكن حفظ توقيت جديد بهذه الصيغة. اختر ملف SRT أو VTT أو ASS للمزامنة."
+        else "This format cannot be retimed. Choose an SRT, VTT or ASS subtitle."
     SmartSyncReason.STREAM_NO_RANGE ->
         if (ar) "خادم البث لا يدعم قراءة الصوت (Range). جرّب «مع ترجمة أخرى» أو «تحديد مرجع»."
         else "Stream server does not support Range requests. Try 'With subtitles' or 'Choose reference'."

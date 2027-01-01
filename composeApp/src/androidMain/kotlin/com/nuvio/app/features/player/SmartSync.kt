@@ -29,6 +29,7 @@ internal enum class SmartSyncReason {
     NOT_NEEDED,
     UNREADABLE_SUBTITLE,
     INVALID_SUBTITLE,
+    UNSUPPORTED_OUTPUT_FORMAT,
     STREAM_NO_RANGE,
     NO_AUDIO_OR_SPEECH,
     REFERENCE_NOT_AVAILABLE,
@@ -109,23 +110,8 @@ internal object SmartSync {
 
     suspend fun body(context: Context, track: SmartText): String? {
         if (!isRemoteAutoSyncSubtitle(track.url)) {
-            return attempt {
-                val uri = Uri.parse(track.url)
-                val stream = if (uri.scheme == null) java.io.File(track.url).inputStream()
-                else context.contentResolver.openInputStream(uri)
-                stream?.use { input ->
-                    val buffer = ByteArray(8192)
-                    val output = java.io.ByteArrayOutputStream()
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (output.size() + count > LIMIT) return@use null
-                        output.write(buffer, 0, count)
-                    }
-                    SubtitleCharsetDetector.decode(output.toByteArray(), languageHint = track.language)
-                }
-            }
+            val job = currentCoroutineContext().job
+            return readLocalSubtitleText(track.url, context, track.language, LIMIT, job::ensureActive)
         }
         val response = AutoSyncSubtitleHttp.get(track.url, track.headers, LIMIT, track.language)
         return response.body.takeIf { response.status in 200..299 && !it.endsWith("...[truncated]") }
@@ -166,6 +152,10 @@ internal object SmartSync {
         alternatives: List<SmartText>, mode: SmartMode, manual: SmartText?,
         progress: suspend (SyncStage) -> Unit): SmartSyncOutcome {
         if (raw.length !in 1..LIMIT) return SmartSyncOutcome(reason = SmartSyncReason.INVALID_SUBTITLE)
+        val extension = PlayerSubtitleCueParser.fileExtension(raw, target.url)
+        if (extension !in setOf("srt", "vtt", "ass")) {
+            return SmartSyncOutcome(reason = SmartSyncReason.UNSUPPORTED_OUTPUT_FORMAT)
+        }
         val cues = PlayerSubtitleCueParser.parse(raw, target.url)
         if (cues.size !in 18..9000 || cues.last().endTimeMs !in 45_000L..21_600_000L) {
             return SmartSyncOutcome(reason = SmartSyncReason.INVALID_SUBTITLE)
@@ -207,10 +197,11 @@ internal object SmartSync {
         val anchored = refs.isNotEmpty()
         if (mode != SmartMode.AUDIO && !anchored) {
             progress(SyncStage.REFERENCES)
-            val tried = mutableSetOf<Int>()
+            val tried = mutableSetOf<List<Pair<Long, Long>>>()
             val options = if (manual != null) listOf(manual) else alternatives
                 .filter { it.url != target.url }.distinctBy { it.url }
-                .sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
+                .sortedWith(compareByDescending<SmartText> { !isRemoteAutoSyncSubtitle(it.url) }
+                    .thenByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) })
             referenceAvailable = referenceAvailable || options.isNotEmpty()
             for (option in options.take(4)) {
                 job.ensureActive()
@@ -221,7 +212,7 @@ internal object SmartSync {
                 if (text == raw) continue
                 distinctReferenceRead = true
                 val other = PlayerSubtitleCueParser.parse(text, option.url)
-                if (!tried.add(other.map { it.startTimeMs }.hashCode())) continue
+                if (!tried.add(other.map { it.startTimeMs to it.endTimeMs })) continue
                 compare(other)?.let { refs += it }
                 if (refs.size >= 2) break
             }
@@ -261,8 +252,7 @@ internal object SmartSync {
         val map = choose(cues, refs, speech, anchored || manual != null, mode)
             ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         val changed = needsCorrection(cues, map)
-        val ext = PlayerSubtitleCueParser.fileExtension(raw, target.url)
-        if (!changed) return SmartSyncOutcome(SyncOutput(raw, ext, false), SmartSyncReason.NOT_NEEDED)
+        if (!changed) return SmartSyncOutcome(SyncOutput(raw, extension, false), SmartSyncReason.NOT_NEEDED)
         val result = AutoSyncSubtitleTextRetimer.retime(raw, map)
             ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         val parsed = PlayerSubtitleCueParser.parse(result, target.url)
@@ -270,7 +260,7 @@ internal object SmartSync {
             parsed.indices.any { parsed[it].text != cues[it].text || parsed[it].endTimeMs <= parsed[it].startTimeMs }) {
             return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         }
-        return SmartSyncOutcome(SyncOutput(result, ext, true))
+        return SmartSyncOutcome(SyncOutput(result, extension, true))
     }
 
     internal fun needsCorrection(cues: List<SubtitleSyncCue>, map: SubtitleTimeMapping): Boolean {
@@ -376,15 +366,15 @@ internal object SmartSync {
                     val size = extractor.readSampleData(buf, 0)
                     if (size <= 0) break
                     val enqueueStart = System.nanoTime()
-                    while (!sink.offer(formats[index], extractor.sampleTime, buf.array(), 0, size)) {
+                    while (!sink.offer(formats[index], extractor.sampleTime, buf.array(), 0, size, dropOnOverflow = false)) {
                         job.ensureActive()
                         if (!sink.accepts(formats[index]) || System.nanoTime() - enqueueStart > 2_000_000_000L) return null
                         Thread.sleep(6)
                     }
                     if (!extractor.advance()) break
                 }
-                sink.awaitDrained(3500)
-                sink.discontinuity()
+                if (!sink.awaitDrained(3500)) return null
+                if (n != points.lastIndex) sink.discontinuity()
             }
         } finally {
             decoder?.release()

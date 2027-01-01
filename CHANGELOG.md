@@ -7,6 +7,7 @@ Newest first.
 ## Next build — Subtitle sync references and source handling
 
 - اختر ملف الترجمة المرجعي من الجهاز مباشرة. يقبل وضع «مع ترجمة أخرى» مرجعًا واحدًا عند تحقق المطابقة على امتداد العمل، ويدعم قراءة ملفات الترجمة المحفوظة بترميزات عربية قديمة وUTF-16.
+- تظهر النسخة المصححة على التلفزيون حتى لو كانت الترجمة الأصلية بترميز عربي قديم، ويحمّل المشغل النسخة الجديدة عند تكرار المزامنة.
 - Subtitle sync can use a reference file picked from storage, a single confidently matched reference in explicit reference mode, and the resolved playback URL for peer-to-peer sources.
 
 ## Build 40 — Smart sync and TV connection

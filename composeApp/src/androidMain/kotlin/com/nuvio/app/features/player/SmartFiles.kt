@@ -35,7 +35,9 @@ internal class SmartFiles(val dir: File, video: String, track: String) {
     fun hasCopy() = entries().isNotEmpty()
     fun find(raw: String): File? {
         val name = prefix + syncHash(raw)
-        return entries().firstOrNull { it.nameWithoutExtension.substringBefore("_") == name && it.length() in 1..MaxLocalSubtitleBytes.toLong() }
+        return entries()
+            .filter { it.nameWithoutExtension.substringBefore("_") == name && it.length() in 1..MaxLocalSubtitleBytes.toLong() }
+            .maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
     }
     private fun prior(files: List<File>) = files.firstOrNull()?.savedSmartDelay()
     fun undo(): Int? = synchronized(guard) {
@@ -51,7 +53,9 @@ internal class SmartFiles(val dir: File, video: String, track: String) {
         require(bytes.size in 1..MaxLocalSubtitleBytes)
         check(dir.isDirectory || dir.mkdirs())
         val backup = prior(entries()) ?: previousDelay
-        val file = File(dir, prefix + syncHash(raw) + "_" + backup + "." + result.extension)
+        // MPV and subtitle caches use the file path as the attachment identity.
+        val contentId = syncHash(result.body).take(24)
+        val file = File(dir, prefix + syncHash(raw) + "_" + contentId + "_" + backup + "." + result.extension)
         val atomic = AtomicFile(file)
         val stream = atomic.startWrite()
         try { stream.write(bytes); atomic.finishWrite(stream) }
@@ -103,7 +107,7 @@ class SmartSubtitleWorker(context: Context, params: WorkerParameters) : Coroutin
                 val target = LocalSubtitleTarget(profile, item.parentMetaId, item.videoId)
                 val entry = prepareTvServedEntries(app, listOf(item)).single()
                 val source = entry.sources.getOrNull(entry.tracks.selected) ?: return@withLock Result.success()
-                val raw = readLocalSubtitleText(source.url, app) ?: return@withLock Result.success()
+                val raw = readLocalSubtitleText(source.url, app, source.language) ?: return@withLock Result.success()
                 val cache = timingFiles(target, entry.videoUri, source.url)
                 if (cache.find(raw) != null || entry.tracks.delayMs != 0) return@withLock Result.success()
                 val language = com.nuvio.app.features.details.MetaDetailsRepository.peek(item.parentMetaType, item.parentMetaId)?.language
