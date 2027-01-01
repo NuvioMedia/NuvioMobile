@@ -32,9 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import com.nuvio.app.core.ui.plainTextClipEntry
+import com.nuvio.app.core.ui.readPlainText
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -184,7 +188,8 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
         var samples by remember { mutableStateOf(StreamRankingEditing.defaultSamples) }
         var preview by remember { mutableStateOf<RankingPreview?>(null) }
         var previewError by remember { mutableStateOf<String?>(null) }
-        val clipboard = LocalClipboardManager.current
+        val clipboard = LocalClipboard.current
+        val clipboardScope = rememberCoroutineScope()
         val savedText = stringResource(Res.string.usenet_ranking_saved)
         val copiedText = stringResource(Res.string.usenet_ranking_copied)
         val importedText = stringResource(Res.string.usenet_ranking_imported)
@@ -437,21 +442,25 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
                     Hint(stringResource(Res.string.usenet_ranking_import_hint))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = {
-                            clipboard.setText(AnnotatedString(StreamRankingEditing.exportJson(draft)))
-                            NuvioToastController.show(copiedText)
+                            clipboardScope.launch {
+                                clipboard.setClipEntry(plainTextClipEntry(StreamRankingEditing.exportJson(draft)))
+                                NuvioToastController.show(copiedText)
+                            }
                         }) { Text(stringResource(Res.string.usenet_ranking_export)) }
                         TextButton(onClick = {
-                            val text = clipboard.getText()?.text
-                            if (text.isNullOrBlank()) {
-                                error = clipboardEmptyText
-                            } else {
-                                runCatching { StreamRankingEditing.importJson(text) }
-                                    .onSuccess { imported ->
-                                        edit { imported }
-                                        expandedRule = null
-                                        NuvioToastController.show(importedText)
-                                    }
-                                    .onFailure { error = it.message ?: invalidText }
+                            clipboardScope.launch {
+                                val text = clipboard.getClipEntry()?.readPlainText()
+                                if (text.isNullOrBlank()) {
+                                    error = clipboardEmptyText
+                                } else {
+                                    runCatching { StreamRankingEditing.importJson(text) }
+                                        .onSuccess { imported ->
+                                            edit { imported }
+                                            expandedRule = null
+                                            NuvioToastController.show(importedText)
+                                        }
+                                        .onFailure { error = it.message ?: invalidText }
+                                }
                             }
                         }) { Text(stringResource(Res.string.usenet_ranking_import)) }
                     }

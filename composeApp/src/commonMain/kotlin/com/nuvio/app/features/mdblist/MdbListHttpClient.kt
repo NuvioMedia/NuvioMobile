@@ -1,10 +1,10 @@
 package com.nuvio.app.features.mdblist
 
-import io.ktor.utils.io.errors.IOException
 import io.ktor.http.fromHttpToGmtDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.io.IOException
 
 class MdbListHttpClient(
     private val engine: MdbListHttpEngine,

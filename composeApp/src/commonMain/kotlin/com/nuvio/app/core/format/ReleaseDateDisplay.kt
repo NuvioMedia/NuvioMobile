@@ -1,6 +1,5 @@
 package com.nuvio.app.core.format
 
-import androidx.compose.ui.text.intl.Locale
 import com.nuvio.app.core.time.parseEpisodeReleaseLocalDate
 
 fun formatReleaseDateForDisplay(raw: String): String = formatReleaseDate(raw, includeYear = true)
@@ -8,7 +7,7 @@ fun formatReleaseDateForDisplay(raw: String): String = formatReleaseDate(raw, in
 fun formatReleaseDateWithoutYear(raw: String): String = formatReleaseDate(raw, includeYear = false)
 
 fun formatCompactReleaseDate(raw: String): String =
-    formatCompactReleaseDate(raw, Locale.current.toLanguageTag())
+    formatCompactReleaseDate(raw, currentLocaleTag())
 
 internal fun formatCompactReleaseDate(raw: String, localeTag: String): String {
     val date = parseEpisodeReleaseLocalDate(raw) ?: return raw
@@ -16,7 +15,7 @@ internal fun formatCompactReleaseDate(raw: String, localeTag: String): String {
 }
 
 fun formatShortReleaseDate(raw: String, todayIsoDate: String): String =
-    formatShortReleaseDate(raw, todayIsoDate, Locale.current.toLanguageTag())
+    formatShortReleaseDate(raw, todayIsoDate, currentLocaleTag())
 
 internal fun formatShortReleaseDate(raw: String, todayIsoDate: String, localeTag: String): String {
     val date = parseEpisodeReleaseLocalDate(raw) ?: return raw
@@ -27,11 +26,13 @@ internal fun formatShortReleaseDate(raw: String, todayIsoDate: String, localeTag
 internal fun formatReleaseDate(
     raw: String,
     includeYear: Boolean,
-    localeTag: String = Locale.current.toLanguageTag(),
+    localeTag: String = currentLocaleTag(),
 ): String {
     val date = parseEpisodeReleaseLocalDate(raw) ?: return raw
     return formatCalendarDate(date, localeTag, includeYear)
 }
+
+internal expect fun currentLocaleTag(): String
 
 internal expect fun formatCalendarDate(
     isoDate: String,

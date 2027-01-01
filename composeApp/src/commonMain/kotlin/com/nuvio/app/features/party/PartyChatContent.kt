@@ -43,6 +43,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -351,15 +357,21 @@ private fun NewMessagesButton(
 private fun Composer() {
     val tokens = MaterialTheme.nuvio
     val haptic = LocalHapticFeedback.current
-    var text by remember { mutableStateOf(PartyChat.draft.value) }
+    val textState = rememberTextFieldState(PartyChat.draft.value)
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val canSend = text.isNotBlank()
+    val canSend = textState.text.isNotBlank()
     val send = {
-        if (text.isNotBlank()) {
-            PartyChat.send(text)
-            text = ""
+        val current = textState.text.toString()
+        if (current.isNotBlank()) {
+            PartyChat.send(current)
+            textState.clearText()
             PartyChat.draft.value = ""
             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+    }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.collect { current ->
+            PartyChat.draft.value = current
         }
     }
     Row(
@@ -370,13 +382,15 @@ private fun Composer() {
         verticalAlignment = Alignment.Bottom,
     ) {
         BasicTextField(
-            value = text,
-            onValueChange = { value ->
-                if (value.length == text.length + 1 && value.count { it == '\n' } > text.count { it == '\n' }) {
+            state = textState,
+            inputTransformation = InputTransformation {
+                val previous = originalText
+                val current = asCharSequence()
+                if (current.length == previous.length + 1 && current.count { it == '\n' } > previous.count { it == '\n' }) {
+                    revertAllChanges()
                     send()
-                } else {
-                    text = value.take(PartyChat.MAX_LENGTH)
-                    PartyChat.draft.value = text
+                } else if (length > PartyChat.MAX_LENGTH) {
+                    replace(PartyChat.MAX_LENGTH, length, "")
                 }
             },
             modifier = Modifier.weight(1f),
@@ -389,9 +403,9 @@ private fun Composer() {
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Send,
             ),
-            keyboardActions = KeyboardActions(onSend = { send() }),
-            maxLines = 4,
-            decorationBox = { field ->
+            onKeyboardAction = { send() },
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+            decorator = { field ->
                 Box(
                     modifier = Modifier
                         .heightIn(min = CONTROL_SIZE)
@@ -400,7 +414,7 @@ private fun Composer() {
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (text.isEmpty()) {
+                    if (textState.text.isEmpty()) {
                         Text(
                             text = stringResource(Res.string.party_chat_placeholder),
                             style = MaterialTheme.typography.bodyMedium,

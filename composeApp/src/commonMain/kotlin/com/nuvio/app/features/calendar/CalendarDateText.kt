@@ -2,7 +2,7 @@ package com.nuvio.app.features.calendar
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.platform.LocalLocale
 import com.nuvio.app.core.format.formatDateSkeleton
 import com.nuvio.app.core.time.isoDateFromEpochDay
 import nuvio.composeapp.generated.resources.Res
@@ -13,7 +13,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun rememberDateText(epochDay: Long, skeleton: String): String {
-    val localeTag = Locale.current.toLanguageTag()
+    val localeTag = LocalLocale.current.toLanguageTag()
     return remember(epochDay, skeleton, localeTag) {
         formatDateSkeleton(isoDateFromEpochDay(epochDay), localeTag, skeleton)
     }

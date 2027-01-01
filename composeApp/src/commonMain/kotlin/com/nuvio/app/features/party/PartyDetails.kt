@@ -51,7 +51,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalClipboardManager
+import com.nuvio.app.core.ui.rememberCopyTextToClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -101,7 +101,7 @@ internal fun PartyOverview(
     selfBehindMs: Long? = null,
 ) {
     val haptic = LocalHapticFeedback.current
-    val clipboard = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyTextToClipboard()
     val invite = stringResource(Res.string.party_invite_message, formatPartyCode(party.code), partyInviteLink(party.code))
     val copiedLabel = stringResource(Res.string.party_invite_copied)
     var copied by remember { mutableStateOf(false) }
@@ -113,7 +113,7 @@ internal fun PartyOverview(
         }
     }
     val copyInvite = {
-        clipboard.setText(AnnotatedString(invite))
+        copyToClipboard(invite)
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         copied = true
         NuvioToastController.show(copiedLabel)

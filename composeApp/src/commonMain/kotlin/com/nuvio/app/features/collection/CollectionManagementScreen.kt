@@ -41,7 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalClipboardManager
+import com.nuvio.app.core.ui.rememberCopyTextToClipboard
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -72,7 +72,7 @@ fun CollectionManagementScreen(
     onNavigateToEditor: (String?) -> Unit,
 ) {
     val collections by CollectionRepository.collections.collectAsState()
-    val clipboardManager = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyTextToClipboard()
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
@@ -88,7 +88,7 @@ fun CollectionManagementScreen(
                 IconButton(onClick = {
                     val json = CollectionRepository.exportToJson()
                     showCopyError = runCatching {
-                        clipboardManager.setText(AnnotatedString(json))
+                        copyToClipboard(json)
                     }.isFailure
                 }) {
                     Icon(
