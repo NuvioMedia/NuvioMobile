@@ -33,9 +33,26 @@ internal fun preservingLocalProfileCredentials(
     localPayload: JsonObject,
 ): JsonObject {
     if (feature == PROFILE_TMDB_SETTINGS_FEATURE) return withoutProfileCredentials(feature, remotePayload)
-    val keys = profileCredentialKeys[feature].orEmpty()
-    if (keys.isEmpty()) return remotePayload
-    val merged = remotePayload.toMutableMap()
+    return remotePayload.withLocalValues(profileCredentialKeys[feature].orEmpty(), localPayload)
+}
+
+// Subtitle size and position depend on the screen (a phone and a tablet need different values),
+// so a remote blob never overwrites them. They are still exported so older app versions keep syncing.
+private val deviceLocalPlayerSettingKeys = setOf(
+    "subtitle_font_size_sp",
+    "subtitle_bottom_offset",
+)
+
+// Used when applying a remote player settings blob: keeps this device's subtitle size and position.
+internal fun preservingDeviceLocalPlayerSettings(
+    remotePayload: JsonObject,
+    localPayload: JsonObject,
+): JsonObject = remotePayload.withLocalValues(deviceLocalPlayerSettingKeys, localPayload)
+
+// Replaces [keys] with their local values, dropping any the local payload does not have.
+private fun JsonObject.withLocalValues(keys: Set<String>, localPayload: JsonObject): JsonObject {
+    if (keys.isEmpty()) return this
+    val merged = toMutableMap()
     keys.forEach { key ->
         val localValue = localPayload[key]
         if (localValue == null) {

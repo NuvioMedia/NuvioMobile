@@ -56,4 +56,37 @@ class ProfileSettingsCredentialPolicyTest {
         assertFalse("tmdb_api_key" in sanitized)
         assertEquals(JsonPrimitive(true), merged["tmdb_enabled"])
     }
+
+    @Test
+    fun `remote subtitle size and bottom offset do not overwrite this device`() {
+        val remote = buildJsonObject {
+            put("subtitle_text_color", JsonPrimitive("#FFFF00"))
+            put("subtitle_font_size_sp", JsonPrimitive(18))
+            put("subtitle_bottom_offset", JsonPrimitive(20))
+        }
+        val local = buildJsonObject {
+            put("subtitle_text_color", JsonPrimitive("#FFFFFF"))
+            put("subtitle_font_size_sp", JsonPrimitive(32))
+            put("subtitle_bottom_offset", JsonPrimitive(60))
+        }
+
+        val merged = preservingDeviceLocalPlayerSettings(remote, local)
+
+        assertEquals(JsonPrimitive(32), merged["subtitle_font_size_sp"])
+        assertEquals(JsonPrimitive(60), merged["subtitle_bottom_offset"])
+        assertEquals(JsonPrimitive("#FFFF00"), merged["subtitle_text_color"])
+    }
+
+    @Test
+    fun `a device without its own subtitle size ignores the remote one`() {
+        val remote = buildJsonObject {
+            put("subtitle_font_size_sp", JsonPrimitive(18))
+            put("subtitle_bottom_offset", JsonPrimitive(20))
+        }
+
+        val merged = preservingDeviceLocalPlayerSettings(remote, buildJsonObject {})
+
+        assertFalse("subtitle_font_size_sp" in merged)
+        assertFalse("subtitle_bottom_offset" in merged)
+    }
 }
