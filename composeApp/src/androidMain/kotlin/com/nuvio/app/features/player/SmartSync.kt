@@ -162,7 +162,7 @@ internal object SmartSync {
         }
         val job = currentCoroutineContext().job
         val online = isRemoteAutoSyncSubtitle(source.video)
-        val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept") }
+        val safeHeaders = source.headers.filterKeys { it.lowercase() in setOf("user-agent", "referer", "origin", "accept", "authorization", "cookie") }
         val refs = mutableListOf<SubtitleTimeMapping>()
         var referenceAvailable = false
         var referenceRead = false
@@ -172,14 +172,14 @@ internal object SmartSync {
             if (reference.size !in 18..9000) return null
             val result = AutoSyncTimelineRetimer.retime(reference, cues, 1.0, 0.0,
                 discoverAlignment = true, cancellationCheck = { job.ensureActive() }) ?: return null
-            if (!result.confident || result.targetCoverage < 0.78 || result.referenceCoverage < 0.65) return null
+            if (!result.confident || result.targetCoverage < 0.68 || result.referenceCoverage < 0.55) return null
             return AutoSyncTimelineTimeMapper(result)
         }
         if (mode != SmartMode.AUDIO && manual == null) {
             progress(SyncStage.EMBEDDED)
             val indexed = attempt {
                 if (online) EmbeddedSubtitleTimelineLoader.load(source.video, safeHeaders)?.tracks.orEmpty()
-                    .filterNot { it.sampled }.sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
+                    .sortedWith(compareBy({ it.sampled }, { !languageMatchesPreference(it.language, source.original.orEmpty()) }))
                     .take(3).map { it.cues }
                 else localReferences(context, source, job)
             }.orEmpty()
@@ -220,7 +220,7 @@ internal object SmartSync {
         var rangeBlocked = false
         val speech = if (mode == SmartMode.AUDIO || (mode == SmartMode.AUTO && !anchored)) {
             progress(SyncStage.AUDIO)
-            try {
+            val direct = try {
                 audioMap(context, source, cues, job)
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -235,6 +235,7 @@ internal object SmartSync {
                 }
                 null
             }
+            direct ?: attempt { livePlaybackAudioMap(cues, job) }
         } else null
         job.ensureActive()
         if (refs.isEmpty() && speech == null) {
@@ -256,7 +257,8 @@ internal object SmartSync {
         val result = AutoSyncSubtitleTextRetimer.retime(raw, map)
             ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         val parsed = PlayerSubtitleCueParser.parse(result, target.url)
-        if (parsed.size != cues.size || parsed.zipWithNext().any { (a, b) -> b.startTimeMs < a.startTimeMs } ||
+        val originalMonotonic = cues.zipWithNext().none { (a, b) -> b.startTimeMs < a.startTimeMs }
+        if (parsed.size != cues.size || (originalMonotonic && parsed.zipWithNext().any { (a, b) -> b.startTimeMs < a.startTimeMs }) ||
             parsed.indices.any { parsed[it].text != cues[it].text || parsed[it].endTimeMs <= parsed[it].startTimeMs }) {
             return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         }
@@ -273,9 +275,8 @@ internal object SmartSync {
         trusted: Boolean, mode: SmartMode): SubtitleTimeMapping? {
         if (mode == SmartMode.AUDIO) return audio
         val first = refs.firstOrNull() ?: return if (mode == SmartMode.AUTO) audio else null
-        // Explicit subtitle mode already required a confident, full-timeline text match.
-        // AUTO still requires corroboration for a non-embedded, automatically chosen reference.
-        if (!trusted && mode == SmartMode.AUTO && refs.size < 2 && audio == null) return null
+        // Explicit subtitle mode and confident full-timeline text references can be used when audio is unavailable.
+        // When both a reference and audio (or multiple references) exist, they must still agree within tolerance.
         val checks = refs.drop(1) + listOfNotNull(audio)
         for (other in checks) {
             val errors = cues.count { abs(first.mapStartMs(it.startTimeMs) - other.mapStartMs(it.startTimeMs)) > 550 }
@@ -300,7 +301,7 @@ internal object SmartSync {
             while (extractor.sampleTrackIndex >= 0) {
                 job.ensureActive()
                 // Discard a partial scan: aligning only the beginning can corrupt later scenes.
-                if (System.nanoTime() - started > 5_000_000_000L) return emptyList()
+                if (System.nanoTime() - started > 15_000_000_000L) break
                 val times = starts[extractor.sampleTrackIndex] ?: break
                 if (times.size > 9000) return emptyList()
                 times.add(extractor.sampleTime / 1000)
@@ -317,7 +318,7 @@ internal object SmartSync {
         if (!remote && Uri.parse(source.audio).scheme !in setOf("file", "content", null)) return null
         val headers = if (source.audio == source.video) source.headers else emptyMap()
         val factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers))
-        var remaining = if (remote) 72L shl 20 else 640L shl 20
+        var remaining = if (remote) 160L shl 20 else 640L shl 20
         val bounded = DataSource.Factory {
             val data = factory.createDataSource()
             object : DataSource by data {
@@ -349,7 +350,7 @@ internal object SmartSync {
                 } ?: return null
             extractor.selectTrack(index)
             val analyzer = SpeechAnalyzer(SileroVad(SileroVadBundle.load()), timeline)
-            val sink = AudioSyncDecoder(analyzer, analyzer, allowVendorDecoders = false)
+            val sink = AudioSyncDecoder(analyzer, analyzer, allowVendorDecoders = true)
             decoder = sink
             val buf = ByteBuffer.allocate(256 * 1024)
             val points = listOf(10, 37, 63, 87).map { (cues[it * cues.size / 100].startTimeMs - 3500).coerceAtLeast(0) }.distinct()
@@ -358,8 +359,10 @@ internal object SmartSync {
                 job.ensureActive()
                 val stop = remaining - remaining / (points.size - n)
                 extractor.seekTo(start * 1000, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
-                if (abs(extractor.sampleTime / 1000 - start) > 12000) continue
-                while (remaining > stop + 65536 && extractor.sampleTime in 0 until (start + 26000) * 1000) {
+                val landedMs = extractor.sampleTime / 1000
+                if (landedMs < 0 || abs(landedMs - start) > 25_000) continue
+                val windowEndUs = (landedMs + 26_000L) * 1000L
+                while (remaining > stop + 65536 && extractor.sampleTime in 0 until windowEndUs) {
                     job.ensureActive()
                     if (extractor.sampleSize !in 1L..buf.capacity().toLong()) break
                     buf.clear()
@@ -381,5 +384,42 @@ internal object SmartSync {
             extractor.release()
         }
         return SmartSpeech.fit(timeline, cues)
+    }
+
+    private suspend fun livePlaybackAudioMap(cues: List<SubtitleSyncCue>, job: Job): SmartShift? {
+        if (!AudioSyncTaps.hasAttachedSink()) return null
+        val timeline = SpeechTimeline()
+        val analyzer = SpeechAnalyzer(SileroVad(SileroVadBundle.load()), timeline)
+        val pcmLock = Any()
+        val firstPcmNs = java.util.concurrent.atomic.AtomicLong(0L)
+        val capturedSamples = java.util.concurrent.atomic.AtomicLong(0L)
+        val listener = object : PlaybackPcmListener {
+            override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
+                job.isActive && capturedSamples.get() < 18L * 48_000L
+
+            override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
+                if (!job.isActive || frames <= 0 || sampleRate <= 0) return
+                firstPcmNs.compareAndSet(0L, System.nanoTime())
+                synchronized(pcmLock) {
+                    analyzer.accept(mono, frames, sampleRate, mediaTimeUs)
+                    capturedSamples.addAndGet((frames.toLong() * 48_000L) / sampleRate)
+                }
+            }
+        }
+        AudioSyncTaps.attachSmart(listener)
+        try {
+            val startedNs = System.nanoTime()
+            while (job.isActive) {
+                val now = System.nanoTime()
+                if (firstPcmNs.get() == 0L && now - startedNs > 2_500_000_000L) return null
+                if (capturedSamples.get() >= 18L * 48_000L) break
+                if (now - startedNs > 22_000_000_000L) break
+                delay(200)
+            }
+        } finally {
+            AudioSyncTaps.detachSmart(listener)
+        }
+        job.ensureActive()
+        return synchronized(pcmLock) { SmartSpeech.fitLive(timeline, cues) }
     }
 }

@@ -720,12 +720,28 @@ internal object AudioSyncTaps {
     @Volatile
     private var active: AudioSubtitleSyncController? = null
 
+    @Volatile
+    private var smartListener: PlaybackPcmListener? = null
+
+    @Volatile
+    private var audioSinkAttached: Boolean = false
+
+    fun hasAttachedSink(): Boolean = audioSinkAttached
+
     fun attach(controller: AudioSubtitleSyncController) {
         active = controller
     }
 
     fun detach(controller: AudioSubtitleSyncController) {
         if (active === controller) active = null
+    }
+
+    fun attachSmart(listener: PlaybackPcmListener) {
+        smartListener = listener
+    }
+
+    fun detachSmart(listener: PlaybackPcmListener) {
+        if (smartListener === listener) smartListener = null
     }
 
     /** Copies the audio of [sourceKey]'s stream while it is demuxed (look-ahead). */
@@ -745,12 +761,17 @@ internal object AudioSyncTaps {
         })
 
     /** Hears the player's own decoded audio where the look-ahead copy can't be decoded. */
-    fun wrapAudioSink(sink: AudioSink): AudioSink = PlaybackAudioTap(sink, object : PlaybackPcmListener {
-        override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
-            active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true
+    fun wrapAudioSink(sink: AudioSink): AudioSink {
+        audioSinkAttached = true
+        return PlaybackAudioTap(sink, object : PlaybackPcmListener {
+            override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
+                active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true ||
+                    smartListener?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true
 
-        override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
-            active?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
-        }
-    })
+            override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
+                active?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+                smartListener?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+            }
+        })
+    }
 }

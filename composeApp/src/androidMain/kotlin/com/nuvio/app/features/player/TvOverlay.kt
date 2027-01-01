@@ -28,9 +28,20 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
     private val white = Color.WHITE
     private val regular = uiFont("regular", Typeface.DEFAULT)
     private val boldFace = uiFont("bold", Typeface.DEFAULT_BOLD)
-    private fun uiFont(weight: String, fallback: Typeface): Typeface = runCatching {
-        Typeface.createFromAsset(context.assets, "composeResources/nuvio.composeapp.generated.resources/font/jetbrains_sans_$weight.ttf")
-    }.getOrDefault(fallback)
+    private fun uiFont(weight: String, fallback: Typeface): Typeface {
+        if (ar) {
+            val arabic = runCatching { Typeface.createFromAsset(context.assets, "fonts/NotoSansArabic.ttf") }.getOrNull()
+            if (arabic != null) {
+                return if (weight == "bold") {
+                    if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(arabic, 700, false)
+                    else Typeface.create(arabic, Typeface.BOLD)
+                } else arabic
+            }
+        }
+        return runCatching {
+            Typeface.createFromAsset(context.assets, "composeResources/nuvio.composeapp.generated.resources/font/jetbrains_sans_$weight.ttf")
+        }.getOrDefault(fallback)
+    }
     private fun tr(a: String, e: String) = if (ar) a else e
     private data class Bounds(val x: Int, val y: Int, val w: Int, val h: Int, val size: Int, val radius: Int)
 
