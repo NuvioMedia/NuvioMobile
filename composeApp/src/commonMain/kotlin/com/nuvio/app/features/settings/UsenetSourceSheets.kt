@@ -92,7 +92,16 @@ import nuvio.composeapp.generated.resources.usenet_search_mode
 import nuvio.composeapp.generated.resources.usenet_search_mode_hint
 import nuvio.composeapp.generated.resources.usenet_strict_title_matching
 import nuvio.composeapp.generated.resources.usenet_strict_title_matching_hint
-import nuvio.composeapp.generated.resources.usenet_title_search_filters
+import nuvio.composeapp.generated.resources.usenet_indexer_advanced_description
+import nuvio.composeapp.generated.resources.usenet_indexer_categories_hint
+import nuvio.composeapp.generated.resources.usenet_indexer_categories_invalid
+import nuvio.composeapp.generated.resources.usenet_indexer_download_user_agent_description
+import nuvio.composeapp.generated.resources.usenet_indexer_movie_categories
+import nuvio.composeapp.generated.resources.usenet_indexer_search_user_agent_description
+import nuvio.composeapp.generated.resources.usenet_indexer_timeout
+import nuvio.composeapp.generated.resources.usenet_indexer_timeout_default
+import nuvio.composeapp.generated.resources.usenet_indexer_timeout_description
+import nuvio.composeapp.generated.resources.usenet_indexer_tv_categories
 import nuvio.composeapp.generated.resources.usenet_indexer_hint
 import nuvio.composeapp.generated.resources.usenet_indexer_invalid
 import nuvio.composeapp.generated.resources.usenet_indexer_key
@@ -127,6 +136,10 @@ import nuvio.composeapp.generated.resources.usenet_search_user_agent_description
 import nuvio.composeapp.generated.resources.usenet_user_agent
 import nuvio.composeapp.generated.resources.usenet_user_agent_invalid
 import nuvio.composeapp.generated.resources.usenet_user_agent_reset
+import nuvio.composeapp.generated.resources.usenet_user_agent_global
+import nuvio.composeapp.generated.resources.usenet_seconds
+import nuvio.composeapp.generated.resources.usenet_search_user_agent
+import nuvio.composeapp.generated.resources.usenet_download_user_agent
 import nuvio.composeapp.generated.resources.usenet_source_delete
 import nuvio.composeapp.generated.resources.usenet_source_enabled
 import nuvio.composeapp.generated.resources.usenet_source_name
@@ -134,6 +147,7 @@ import nuvio.composeapp.generated.resources.usenet_test_failed
 import nuvio.composeapp.generated.resources.usenet_test_indexer
 import nuvio.composeapp.generated.resources.usenet_test_running
 import nuvio.composeapp.generated.resources.usenet_test_success
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Which source an editor sheet shows: a new one, or the saved one with this id. */
@@ -367,8 +381,17 @@ internal fun UsenetIndexerSheet(
     var advancedExpanded by remember { mutableStateOf(false) }
     var rejectConflictingIds by remember { mutableStateOf(initial.rejectConflictingIds) }
     var strictTitleMatching by remember { mutableStateOf(initial.strictTitleMatching) }
+    var movieCategories by remember { mutableStateOf(initial.movieCategories) }
+    var tvCategories by remember { mutableStateOf(initial.tvCategories) }
+    var timeout by remember { mutableStateOf(initial.timeoutSeconds) }
+    var searchAgent by remember { mutableStateOf(initial.searchUserAgent) }
+    var downloadAgent by remember { mutableStateOf(initial.downloadUserAgent) }
+    // The User-Agents an indexer without its own sends, shown in its empty fields.
+    val engine = remember { UsenetRepository.engineSettings() }
     var enabled by remember { mutableStateOf(initial.enabled) }
     var invalid by remember { mutableStateOf(false) }
+    // What an Advanced field gets wrong, shown in place of the general message.
+    var advancedProblem by remember { mutableStateOf<StringResource?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testPassed by remember { mutableStateOf<Boolean?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -377,12 +400,28 @@ internal fun UsenetIndexerSheet(
         name = name.trim(), apiUrl = url.trim(), apiPath = apiPath.trim(), apiKey = apiKey.trim(),
         priority = priority, fetchResultsLimit = fetchLimit, enabled = enabled, searchMode = searchMode,
         rejectConflictingIds = rejectConflictingIds, strictTitleMatching = strictTitleMatching,
+        movieCategories = UsenetIndexer.normalizedCategories(movieCategories),
+        tvCategories = UsenetIndexer.normalizedCategories(tvCategories), timeoutSeconds = timeout,
+        searchUserAgent = searchAgent.trim(), downloadUserAgent = downloadAgent.trim(),
     )
 
     fun close() = scope.launch { dismissNuvioBottomSheet(sheetState) { onDismiss() } }
 
     fun save() {
         val indexer = entered()
+        advancedProblem = when {
+            !UsenetIndexer.isValidCategories(indexer.movieCategories) || !UsenetIndexer.isValidCategories(indexer.tvCategories) ->
+                Res.string.usenet_indexer_categories_invalid
+            !isValidUserAgent(indexer.searchUserAgent) || !isValidUserAgent(indexer.downloadUserAgent) ->
+                Res.string.usenet_user_agent_invalid
+            else -> null
+        }
+        // These fields are under Advanced: open it so the one at fault shows.
+        if (advancedProblem != null) {
+            advancedExpanded = true
+            invalid = true
+            return
+        }
         val saved = UsenetRepository.updateSources { config ->
             config.copy(indexers = config.indexers.replaceOrAdd(indexer) { it.id })
         }.isSuccess
@@ -455,7 +494,7 @@ internal fun UsenetIndexerSheet(
             UsenetSwitchLine(stringResource(Res.string.usenet_source_enabled), enabled) { enabled = it }
             UsenetExpandableHeader(
                 title = stringResource(Res.string.usenet_indexer_advanced),
-                description = stringResource(Res.string.usenet_title_search_filters),
+                description = stringResource(Res.string.usenet_indexer_advanced_description),
                 expanded = advancedExpanded,
             ) { advancedExpanded = !advancedExpanded }
             if (advancedExpanded) {
@@ -463,6 +502,44 @@ internal fun UsenetIndexerSheet(
                     stringResource(Res.string.usenet_reject_conflicting_ids_hint)) { rejectConflictingIds = it }
                 UsenetSwitchLine(stringResource(Res.string.usenet_strict_title_matching), strictTitleMatching,
                     stringResource(Res.string.usenet_strict_title_matching_hint)) { strictTitleMatching = it }
+                UsenetTextField(movieCategories, { movieCategories = it; invalid = false },
+                    stringResource(Res.string.usenet_indexer_movie_categories), keyboardType = KeyboardType.Ascii,
+                    placeholder = UsenetIndexer.DEFAULT_MOVIE_CATEGORIES)
+                UsenetTextField(tvCategories, { tvCategories = it; invalid = false },
+                    stringResource(Res.string.usenet_indexer_tv_categories), keyboardType = KeyboardType.Ascii,
+                    placeholder = UsenetIndexer.DEFAULT_TV_CATEGORIES)
+                Text(
+                    stringResource(Res.string.usenet_indexer_categories_hint, UsenetIndexer.DEFAULT_MOVIE_CATEGORIES,
+                        UsenetIndexer.DEFAULT_TV_CATEGORIES),
+                    style = MaterialTheme.typography.bodySmall, color = tokens.colors.textMuted,
+                )
+                Text(stringResource(Res.string.usenet_indexer_timeout), style = MaterialTheme.typography.bodyLarge, color = tokens.colors.textPrimary)
+                Text(stringResource(Res.string.usenet_indexer_timeout_description), style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
+                    // A timeout saved elsewhere outside the choices keeps its own chip.
+                    val choices = listOf<Int?>(null) + (UsenetIndexer.TIMEOUT_CHOICES + listOfNotNull(initial.timeoutSeconds)).distinct().sorted()
+                    choices.forEach { choice ->
+                        UsenetChip(
+                            label = if (choice == null) {
+                                stringResource(Res.string.usenet_indexer_timeout_default, UsenetIndexer.DEFAULT_TIMEOUT_SECONDS)
+                            } else {
+                                stringResource(Res.string.usenet_seconds, choice)
+                            },
+                            selected = timeout == choice,
+                        ) { timeout = choice }
+                    }
+                }
+                UsenetTextField(searchAgent, { searchAgent = it; invalid = false; testPassed = null },
+                    stringResource(Res.string.usenet_search_user_agent), keyboardType = KeyboardType.Ascii,
+                    placeholder = stringResource(Res.string.usenet_user_agent_global, engine.searchAgent))
+                Text(stringResource(Res.string.usenet_indexer_search_user_agent_description), style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted)
+                UsenetTextField(downloadAgent, { downloadAgent = it; invalid = false },
+                    stringResource(Res.string.usenet_download_user_agent), keyboardType = KeyboardType.Ascii,
+                    placeholder = stringResource(Res.string.usenet_user_agent_global, engine.downloadAgent))
+                Text(stringResource(Res.string.usenet_indexer_download_user_agent_description), style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted)
             }
 
             OutlinedButton(
@@ -498,7 +575,8 @@ internal fun UsenetIndexerSheet(
                 )
             }
             if (invalid) {
-                Text(stringResource(Res.string.usenet_indexer_invalid), style = MaterialTheme.typography.bodySmall, color = tokens.colors.danger)
+                Text(stringResource(advancedProblem ?: Res.string.usenet_indexer_invalid), style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.danger)
             }
             SheetActions(
                 existing = existing != null,
@@ -649,6 +727,7 @@ private fun UsenetTextField(
     modifier: Modifier = Modifier.fillMaxWidth(),
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    placeholder: String? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -656,6 +735,7 @@ private fun UsenetTextField(
         modifier = modifier,
         singleLine = true,
         label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(
             capitalization = capitalization,
             autoCorrectEnabled = false,

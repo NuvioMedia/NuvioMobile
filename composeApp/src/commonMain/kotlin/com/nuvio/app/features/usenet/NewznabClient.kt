@@ -2,6 +2,7 @@ package com.nuvio.app.features.usenet
 
 import com.nuvio.app.features.streams.epochMs
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.HttpResponse
@@ -49,11 +50,11 @@ internal class NewznabClient(
     storage: NewznabStateStorage,
     /** Counts every request; null in unit tests that do not look. */
     private val stats: UsenetSourceStats? = null,
-    /** The User-Agent of the next request; settings can change it at any time. */
+    /** The global User-Agent of the next request; settings can change it at any time. An indexer's own comes first. */
     private val agent: () -> String = { NUVIO_USER_AGENT },
 ) {
 
-    private val client = createUsenetHttpClient()
+    private val client = createUsenetHttpClient(requestTimeoutMillis = UsenetIndexer.DEFAULT_TIMEOUT_SECONDS * 1000L)
     private val states = NewznabIndexerStates(storage, ::now)
     private val seasonsLock = SynchronizedObject()
     /** Least recently used first. */
@@ -197,7 +198,7 @@ internal class NewznabClient(
         if (!ignoreCooldown && blockedUntil > now()) throw IndexerCooldownException(blockedUntil)
         fun count(outcome: RequestOutcome, elapsedMs: Long = 0) = stats?.indexerRequest(indexer.id, kind, outcome, elapsedMs)
         val started = TimeSource.Monotonic.markNow()
-        val response = try { get(url) }
+        val response = try { get(indexer, url) }
             catch (e: CancellationException) { throw e }
             catch (e: IOException) { count(RequestOutcome.FAILED); note(indexer, UsenetIndexerProblem.UNREACHABLE); throw e }
             catch (e: Exception) { count(RequestOutcome.FAILED); note(indexer, UsenetIndexerProblem.RESPONSE); throw e }
@@ -269,12 +270,22 @@ internal class NewznabClient(
 
     private class IndexerResponse(val code: Int, val headers: Headers, val body: String)
 
-    /** Errors never carry the URL, which holds the API key. */
-    private suspend fun get(url: Url): IndexerResponse {
+    /**
+     * Errors never carry the URL, which holds the API key. An indexer's own timeout bounds the whole
+     * request; reading may wait as long, so a slow first byte is not cut short by the default.
+     */
+    private suspend fun get(indexer: UsenetIndexer, url: Url): IndexerResponse {
         val response = try {
             client.get(url) {
-                header(USER_AGENT, agent())
+                header(USER_AGENT, indexer.searchAgent(agent()))
                 header("Cache-Control", "no-store")
+                indexer.timeoutSeconds?.let { seconds ->
+                    timeout {
+                        connectTimeoutMillis = minOf(10, seconds) * 1000L
+                        socketTimeoutMillis = seconds * 1000L
+                        requestTimeoutMillis = seconds * 1000L
+                    }
+                }
             }
         } catch (e: CancellationException) { throw e }
         catch (_: IOException) { throw IOException("Could not reach indexer") }

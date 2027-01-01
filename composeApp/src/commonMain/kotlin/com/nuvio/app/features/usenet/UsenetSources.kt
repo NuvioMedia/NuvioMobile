@@ -71,8 +71,53 @@ data class UsenetIndexer(
     val strictTitleMatching: Boolean = false,
     /** On: a title search drops a release whose reported IMDb, TMDB or TVDB ID differs from the title's. */
     val rejectConflictingIds: Boolean = true,
+    /** Sent with searches, capability checks and tests of this indexer; blank uses the global Search/API User-Agent. */
+    val searchUserAgent: String = "",
+    /**
+     * Sent when the engine downloads this indexer's NZBs; blank uses the global NZB download
+     * User-Agent. An addon's own User-Agent still comes first for the addon's results.
+     */
+    val downloadUserAgent: String = "",
+    /** Newznab categories searched for movies, comma-separated; blank searches [DEFAULT_MOVIE_CATEGORIES]. */
+    val movieCategories: String = "",
+    /** Newznab categories searched for series, comma-separated; blank searches [DEFAULT_TV_CATEGORIES]. */
+    val tvCategories: String = "",
+    /** Seconds a request to this indexer may take; null keeps [DEFAULT_TIMEOUT_SECONDS]. */
+    val timeoutSeconds: Int? = null,
 ) {
+    /**
+     * The categories searched for series or movies. Indexers that file regional releases under their
+     * own top-level categories, outside 2000 and 5000, are only searched there when listed here.
+     */
+    fun categories(series: Boolean): String =
+        normalizedCategories(if (series) tvCategories else movieCategories)
+            .ifEmpty { if (series) DEFAULT_TV_CATEGORIES else DEFAULT_MOVIE_CATEGORIES }
+
+    /** The User-Agent of a search request, from [searchUserAgent] or else [global]. */
+    fun searchAgent(global: String): String = searchUserAgent.trim().ifEmpty { global }
+
     override fun toString() = "UsenetIndexer(id=$id, enabled=$enabled)"
+
+    companion object {
+        const val DEFAULT_MOVIE_CATEGORIES = "2000"
+        const val DEFAULT_TV_CATEGORIES = "5000"
+        /** The whole time a request may take when the indexer sets none. */
+        const val DEFAULT_TIMEOUT_SECONDS = 25
+        val TIMEOUT_CHOICES = listOf(5, 10, 15, 20, 30, 45, 60, 90)
+        val TIMEOUT_RANGE = 1..120
+        private const val MAX_CATEGORIES = 32
+        private val CATEGORY = Regex("\\d{1,7}")
+
+        /** "2000, 2100," as "2000,2100"; blank when nothing is listed. */
+        fun normalizedCategories(value: String): String =
+            value.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+
+        /** Blank, or up to [MAX_CATEGORIES] category numbers separated by commas. */
+        fun isValidCategories(value: String): Boolean {
+            val categories = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            return categories.size <= MAX_CATEGORIES && categories.all { CATEGORY.matches(it) }
+        }
+    }
 }
 
 @Serializable

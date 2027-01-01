@@ -67,6 +67,15 @@ class UsenetReuseTest {
     }
 
     @Test
+    fun aKeptReleaseTakesItsIndexersDownloadAgentAsItIsToday() {
+        val stored = UsenetKeptLinks.withoutApiKeys("https://indexer.test/getnzb/1.nzb?r=secretkey1234", config)
+        assertNull(assertNotNull(BuiltInUsenetService.restoredStream(stored, "n", "t", null, null, config, true)).behaviorHints.proxyHeaders)
+        val changed = config.copy(indexers = config.indexers.map { it.copy(downloadUserAgent = "OtherClient/3.0") })
+        assertEquals(mapOf("User-Agent" to "OtherClient/3.0"),
+            assertNotNull(BuiltInUsenetService.restoredStream(stored, "n", "t", null, null, changed, true)).behaviorHints.proxyHeaders?.request)
+    }
+
+    @Test
     fun aKeptReleaseDoesNotOpenWhenItsSourcesAreGone() {
         val stored = "https://indexer.test/getnzb/1.nzb?r={indexer-key:idx-a}"
         assertNull(BuiltInUsenetService.restoredStream(stored, "n", "t", null, null, config.copy(indexers = emptyList()), true))
