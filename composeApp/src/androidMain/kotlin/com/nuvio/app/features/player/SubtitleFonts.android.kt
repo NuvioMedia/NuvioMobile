@@ -9,7 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,8 +42,17 @@ internal actual object SubtitleFontStorage {
 
     actual fun remove(name: String) { file(name).delete() }
 
-    actual fun fontFamily(id: String): FontFamily? = file(id).takeIf { it.isFile }?.let {
-        FontFamily(Typeface.createFromFile(it))
+    actual fun fontFamily(id: String, members: List<SubtitleFontMember>): FontFamily? {
+        val entries = members.ifEmpty { listOf(SubtitleFontMember(id, 400, false)) }
+        val fonts = entries.mapNotNull { member ->
+            val fontFile = file(member.id).takeIf { it.isFile } ?: return@mapNotNull null
+            Font(
+                fontFile,
+                FontWeight(member.weight),
+                if (member.italic) FontStyle.Italic else FontStyle.Normal
+            )
+        }
+        return if (fonts.isEmpty()) null else FontFamily(fonts)
     }
 
     actual fun lineHeightEm(id: String): Float? = when (id) {
