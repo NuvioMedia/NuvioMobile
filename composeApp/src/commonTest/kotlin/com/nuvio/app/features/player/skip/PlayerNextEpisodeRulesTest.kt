@@ -7,6 +7,43 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerNextEpisodeRulesTest {
+    private fun shortEpisodeCard(
+        position: Long,
+        portrait: Boolean = true,
+        minutes: Float? = null,
+        percent: Float = 99f,
+    ) = PlayerNextEpisodeRules.shouldShowNextEpisodeCard(
+        positionMs = position,
+        durationMs = 60_000L,
+        skipIntervals = emptyList(),
+        thresholdMode = if (minutes == null) NextEpisodeThresholdMode.PERCENTAGE else NextEpisodeThresholdMode.MINUTES_BEFORE_END,
+        thresholdPercent = percent,
+        thresholdMinutesBeforeEnd = minutes ?: 2f,
+        portraitEpisode = portrait,
+    )
+
+    @Test
+    fun portraitEpisodesRespectPercentageAndEndThresholds() {
+        assertFalse(shortEpisodeCard(59_399L))
+        assertTrue(shortEpisodeCard(59_400L))
+        assertFalse(shortEpisodeCard(59_999L, percent = 100f))
+        assertTrue(shortEpisodeCard(60_000L, percent = 100f))
+    }
+
+    @Test
+    fun minuteThresholdDoesNotSkipAnEntirePortraitEpisode() {
+        assertFalse(shortEpisodeCard(0, minutes = 2f))
+        assertFalse(shortEpisodeCard(59_999, minutes = 1f))
+        assertTrue(shortEpisodeCard(60_000, minutes = 1f))
+        assertFalse(shortEpisodeCard(44_999, minutes = 0.25f))
+        assertTrue(shortEpisodeCard(45_000, minutes = 0.25f))
+    }
+
+    @Test
+    fun ordinaryShortPlaceholdersRemainSuppressed() {
+        assertFalse(shortEpisodeCard(60_000, portrait = false))
+    }
+
     private fun outro(startSec: Double, endSec: Double) =
         SkipInterval(startTime = startSec, endTime = endSec, type = "outro", provider = "introdb")
 

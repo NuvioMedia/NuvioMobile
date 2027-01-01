@@ -28,9 +28,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun PlayerScreenRuntime.isAtNextEpisodeThreshold(): Boolean {
-    if (playbackSnapshotKey != activePlaybackKey || playbackSnapshot.isLoading ||
+    val portraitEpisode = isSeries && nextEpisodeInfo != null &&
+        playbackSnapshot.videoWidth > 0 && playbackSnapshot.videoHeight > playbackSnapshot.videoWidth
+    if (playbackSnapshotKey != activePlaybackKey || playbackSnapshot.isLoading || playbackSnapshot.endedEarly ||
         !initialSeekApplied || isScrubbingTimeline || errorMessage != null ||
-        isShortPlaceholderDuration(playbackSnapshot.durationMs)
+        (!portraitEpisode && isShortPlaceholderDuration(playbackSnapshot.durationMs))
     ) return false
     // Preload: trigger source fetch before the button appears
     if (playerSettingsUiState.preloadNextEpisodeSources && !nextEpisodePreloadTriggered && nextEpisodeInfo != null && !isNetworkOffline()) {
@@ -41,6 +43,7 @@ internal fun PlayerScreenRuntime.isAtNextEpisodeThreshold(): Boolean {
             durationMs = playbackSnapshot.durationMs,
             skipIntervals = skipIntervals,
             thresholdMode = playerSettingsUiState.nextEpisodeThresholdMode,
+            portraitEpisode = portraitEpisode,
             thresholdPercent = playerSettingsUiState.nextEpisodeThresholdPercent,
             thresholdMinutesBeforeEnd = playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
         )
@@ -61,6 +64,7 @@ internal fun PlayerScreenRuntime.isAtNextEpisodeThreshold(): Boolean {
         durationMs = playbackSnapshot.durationMs,
         skipIntervals = skipIntervals,
         thresholdMode = playerSettingsUiState.nextEpisodeThresholdMode,
+        portraitEpisode = portraitEpisode,
         thresholdPercent = playerSettingsUiState.nextEpisodeThresholdPercent,
         thresholdMinutesBeforeEnd = playerSettingsUiState.nextEpisodeThresholdMinutesBeforeEnd,
     )

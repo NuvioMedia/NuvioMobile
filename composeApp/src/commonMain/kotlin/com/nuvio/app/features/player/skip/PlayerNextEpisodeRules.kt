@@ -32,8 +32,13 @@ object PlayerNextEpisodeRules {
         thresholdMode: NextEpisodeThresholdMode,
         thresholdPercent: Float,
         thresholdMinutesBeforeEnd: Float,
+        portraitEpisode: Boolean = false,
     ): Boolean {
-        if (isShortPlaceholderDuration(durationMs)) return false
+        if (!portraitEpisode && isShortPlaceholderDuration(durationMs)) return false
+        // A lead time longer than a short episode would skip it as soon as it opens.
+        if (portraitEpisode && thresholdMode == NextEpisodeThresholdMode.MINUTES_BEFORE_END &&
+            thresholdMinutesBeforeEnd.coerceIn(0f, 3.5f) * 60_000f >= durationMs
+        ) return durationMs > 0 && positionMs >= durationMs
         val outroSegments = skipIntervals.filter {
             it.type in OUTRO_SEGMENT_TYPES &&
                 (durationMs <= 0L || it.startTime * 1_000.0 < durationMs)
