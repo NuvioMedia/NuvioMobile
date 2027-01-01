@@ -193,8 +193,8 @@ internal class TvLanServer(
                     decodedName in trackLookup && onlyPeer == socket.inetAddress -> {
                         val (entry, track) = trackLookup.getValue(decodedName)
                         val raw = if (entry.owner == ProfileRepository.activeProfileId) {
-                            readLocalSubtitleText(track.url, context)
-                                ?: readRemoteSubtitleText(track.url, track.headers, relayClient)
+                            readLocalSubtitleText(track.url, context, track.language)
+                                ?: readRemoteSubtitleText(track.url, track.headers, relayClient, track.language)
                         } else null
                         var effectiveDelay = 0
                         val bytes = raw?.let {
@@ -643,7 +643,7 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             ?: if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null
         val effectiveDelay = if (delay != null && delay != 0 && best != null && selected >= 0) {
             val cache = timingFiles(target, rawUri, best.url)
-            val copy = if (cache.hasCopy()) readLocalSubtitleText(best.url, context)?.let(cache::find) else null
+            val copy = if (cache.hasCopy()) readLocalSubtitleText(best.url, context, best.language)?.let(cache::find) else null
             resolvePostSmartDelayMs(copy, delay)
         } else 0
         val tracks = TvSubtitles(ordered.mapIndexed { n, t ->
@@ -654,7 +654,7 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             if (internal) saved?.subtitleName.orEmpty().take(96) else "")
         check(ProfileRepository.activeProfileId == profileId)
         val subSourceName = best?.name
-        val subText = best?.let { readLocalSubtitleText(it.url, context) }
+        val subText = best?.let { readLocalSubtitleText(it.url, context, it.language) }
         val displayTitle = if (item.isEpisode) {
             val code = "S${item.seasonNumber.toString().padStart(2, '0')}E${item.episodeNumber.toString().padStart(2, '0')}"
             listOfNotNull(item.title, code, item.episodeTitle?.takeIf { it.isNotBlank() }).joinToString(" - ")
@@ -697,29 +697,38 @@ internal fun exportImprovedSidecarsIfDownloaded(
     }
 }
 
-internal fun readLocalSubtitleText(url: String, context: Context? = null): String? = runCatching {
-    if (url.startsWith("content:", ignoreCase = true)) {
-        return context?.contentResolver?.openInputStream(Uri.parse(url))?.bufferedReader()?.use { reader ->
-            val result = StringBuilder()
-            val block = CharArray(8192)
-            while (true) {
-                val n = reader.read(block)
-                if (n < 0) break
-                require(result.length + n <= MaxLocalSubtitleBytes)
-                result.append(block, 0, n)
-            }
-            result.toString()
+internal fun readLocalSubtitleText(
+    url: String,
+    context: Context? = null,
+    languageHint: String? = null,
+    limit: Int = MaxLocalSubtitleBytes,
+    checkActive: () -> Unit = {},
+): String? = try {
+    val stream = when {
+        url.startsWith("content:", ignoreCase = true) -> context?.contentResolver?.openInputStream(Uri.parse(url))
+        url.startsWith("/") -> File(url).inputStream()
+        url.startsWith("file:", ignoreCase = true) -> File(URI(url)).inputStream()
+        else -> null
+    }
+    stream?.use { input ->
+        val bytes = java.io.ByteArrayOutputStream()
+        val block = ByteArray(8192)
+        while (true) {
+            checkActive()
+            val count = input.read(block, 0, minOf(block.size, limit - bytes.size() + 1))
+            if (count < 0) break
+            if (bytes.size() + count > limit) return@use null
+            bytes.write(block, 0, count)
+        }
+        bytes.toByteArray().takeIf { it.isNotEmpty() }?.let {
+            com.nuvio.app.features.autosync.SubtitleCharsetDetector.decode(it, languageHint = languageHint)
         }
     }
-    if (url.startsWith("/")) {
-        val file = File(url)
-        return if (file.isFile && file.length() in 1L..MaxLocalSubtitleBytes) file.readText() else null
-    }
-    if (!url.startsWith("file:", ignoreCase = true)) return null
-    val file = File(URI(url))
-    if (!file.isFile || file.length() !in 1L..MaxLocalSubtitleBytes) return null
-    file.readText()
-}.getOrNull()
+} catch (cancel: kotlinx.coroutines.CancellationException) {
+    throw cancel
+} catch (_: Exception) {
+    null
+}
 
 internal fun findPreferredLanHost(): String? = findLocalLanIpv4Address()
 
@@ -850,6 +859,7 @@ internal fun readRemoteSubtitleText(
     url: String,
     headers: Map<String, String> = emptyMap(),
     client: okhttp3.OkHttpClient? = null,
+    languageHint: String? = null,
 ): String? = runCatching {
     if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return null
     val http = client ?: okhttp3.OkHttpClient.Builder()
@@ -868,7 +878,7 @@ internal fun readRemoteSubtitleText(
         if (source.request(MaxLocalSubtitleBytes.toLong() + 1)) return null
         val bytes = source.readByteArray()
         if (bytes.isEmpty()) return null
-        bytes.decodeToString()
+        com.nuvio.app.features.autosync.SubtitleCharsetDetector.decode(bytes, languageHint = languageHint)
     }
 }.getOrNull()
 
@@ -929,7 +939,7 @@ internal suspend fun prepareTvServedEntryForStream(
             PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
         }
     } else null
-    val rawBestText = best?.let { readLocalSubtitleText(it.url, context) ?: readRemoteSubtitleText(it.url, it.headers) }
+    val rawBestText = best?.let { readLocalSubtitleText(it.url, context, it.language) ?: readRemoteSubtitleText(it.url, it.headers, languageHint = it.language) }
     val effectiveDelay = if (target != null && delay != null && delay != 0 && best != null && selected >= 0) {
         val cache = timingFiles(target, request.sourceUrl, best.url)
         val copy = if (cache.hasCopy()) rawBestText?.let(cache::find) else null

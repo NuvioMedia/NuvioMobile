@@ -69,6 +69,7 @@ class SmartSyncTest {
         assertNull(SmartSync.choose(cues, listOf(a), null, false, SmartMode.AUTO))
         assertNull(SmartSync.choose(cues, listOf(a), b, false, SmartMode.AUTO))
         assertNull(SmartSync.choose(cues, emptyList(), a, false, SmartMode.REFERENCE))
+        assertSame(a, SmartSync.choose(cues, listOf(a), null, false, SmartMode.REFERENCE))
         assertSame(a, SmartSync.choose(cues, listOf(a), SmartShift(1.0, 650.0), false, SmartMode.AUTO))
         assertSame(b, SmartSync.choose(cues, emptyList(), b, false, SmartMode.AUDIO))
     }
@@ -78,7 +79,13 @@ class SmartSyncTest {
         try {
             val a = SmartFiles(dir, "media-a", "ar")
             a.save("source", SyncOutput("fixed", "srt", true), -800)
-            assertEquals("fixed", a.find("source")?.readText())
+            val first = assertNotNull(a.find("source"))
+            assertEquals("fixed", first.readText())
+            val second = a.save("source", SyncOutput("corrected again", "srt", true), 0)
+            assertNotEquals(first, second)
+            assertFalse(first.exists())
+            assertEquals(second, a.find("source"))
+            assertEquals(-800, second.savedSmartDelay())
             assertNull(a.find("changed"))
             assertNull(SmartFiles(dir, "media-b", "ar").find("source"))
             assertNull(SmartFiles(dir, "media-a", "en").find("source"))
@@ -107,12 +114,48 @@ class SmartSyncTest {
             val result = SmartSync.run(RuntimeEnvironment.getApplication(), SmartSource("https://example.invalid/no-fetch"),
                 SmartText("ar.srt"), raw, emptyList(), SmartMode.REFERENCE, SmartText(reference.toURI().toString()))
             assertNotNull(result)
+            val localReferenceOnly = SmartSync.run(RuntimeEnvironment.getApplication(),
+                SmartSource("file:///nonexistent-video.mkv"), SmartText("ar.srt"), raw,
+                listOf(SmartText(reference.toURI().toString())), SmartMode.REFERENCE)
+            assertEquals(result, localReferenceOnly)
+            val app = RuntimeEnvironment.getApplication()
+            val missingVideo = SmartSource("file:///nonexistent-video.mkv")
+            val target = SmartText("ar.srt")
+            assertEquals(SmartSyncReason.REFERENCE_NOT_AVAILABLE,
+                SmartSync.runDetailed(app, missingVideo, target, raw, emptyList(), SmartMode.REFERENCE).reason)
+            val missing = SmartText("file:///nonexistent-reference.srt")
+            assertEquals(SmartSyncReason.REFERENCE_UNREADABLE,
+                SmartSync.runDetailed(app, missingVideo, target, raw, listOf(missing), SmartMode.REFERENCE).reason)
+            reference.writeText(raw)
+            assertEquals(SmartSyncReason.REFERENCE_DUPLICATE,
+                SmartSync.runDetailed(app, missingVideo, target, raw, emptyList(), SmartMode.REFERENCE,
+                    SmartText(reference.toURI().toString())).reason)
             assertTrue(result.changed)
             val output = PlayerSubtitleCueParser.parse(result.body, "ar.srt")
             val expected = PlayerSubtitleCueParser.parse(body(0, "مرحباً"), "ar.srt")
             assertEquals(expected.map { it.text }, output.map { it.text })
             assertTrue(expected.indices.all { abs(expected[it].startTimeMs - output[it].startTimeMs) < 160 })
         } finally { reference.delete() }
+    }
+
+    @Test fun readsUtf16AndLegacyArabicSubtitleFiles() = runBlocking {
+        val file = File.createTempFile("legacy-subtitle", ".srt")
+        try {
+            val raw = "1\n00:00:01,000 --> 00:00:03,000\nمرحبًا بالعالم\n"
+            for (charset in listOf(Charsets.UTF_16, charset("windows-1256"))) {
+                file.writeBytes(raw.toByteArray(charset))
+                val app = RuntimeEnvironment.getApplication()
+                val source = file.toURI().toString()
+                val analyzed = SmartSync.body(app, SmartText(source, language = "ar"))
+                assertEquals(raw, analyzed)
+                val relay = readLocalSubtitleText(source, app, "ar")
+                val cache = SmartFiles(file.parentFile.resolve(file.nameWithoutExtension), "video", source)
+                try {
+                    val corrected = cache.save(requireNotNull(analyzed), SyncOutput("corrected", "srt", true))
+                    assertEquals(corrected, cache.find(requireNotNull(relay)))
+                } finally { cache.dir.deleteRecursively() }
+            }
+        } finally { file.delete() }
     }
 
     @Test fun readsOnlineSubtitleAndRejectsFailures() = runBlocking {
