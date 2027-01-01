@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.app.MultiWindowModeChangedInfo
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
@@ -33,14 +34,19 @@ import kotlin.math.roundToInt
 @Composable
 actual fun LockPlayerToLandscape() {
     val activity = LocalContext.current.findActivity() ?: return
-    if (!activity.shouldForceLandscapePlayer()) return
-
+    // Keep ownership of the lock across navigation and initial stream loading.
     DisposableEffect(activity) {
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (activity.canSetPlayerOrientation()) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
 
         onDispose {
             // Not the previous value: if Android killed the app during playback, that is this lock itself.
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            if (activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE ||
+                activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            ) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
     }
 }
@@ -94,6 +100,8 @@ actual fun ManagePlayerPictureInPicture(
     videoSize: IntSize,
 ) {
     val activity = LocalContext.current.findActivity() ?: return
+
+    FollowVideoOrientation(activity, videoSize)
 
     DisposableEffect(activity) {
         onDispose {
@@ -159,9 +167,43 @@ private tailrec fun Context.findActivity(): Activity? =
         else -> null
     }
 
-private fun Activity.shouldForceLandscapePlayer(): Boolean {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode) return false
-    return true
+private fun Activity.canSetPlayerOrientation(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.N || (!isInMultiWindowMode && !isInPictureInPictureMode)
+
+@Composable
+internal fun FollowVideoOrientation(activity: Activity, videoSize: IntSize) {
+    // ExoPlayer and MPV can temporarily report 0x0 during a seek or episode change.
+    // Keep the last valid orientation until the next video reports its dimensions.
+    var target by remember(activity) { mutableStateOf<Int?>(null) }
+
+    fun applyOrientation() {
+        val requested = target ?: return
+        if (activity.canSetPlayerOrientation() && activity.requestedOrientation != requested) {
+            activity.requestedOrientation = requested
+        }
+    }
+
+    SideEffect {
+        if (videoSize.width > 0 && videoSize.height > 0) {
+            target = if (videoSize.height > videoSize.width) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+            applyOrientation()
+        }
+    }
+
+    // A video may start in split screen or change shape while in PiP.
+    if (activity is ComponentActivity && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        DisposableEffect(activity) {
+            val listener = Consumer<MultiWindowModeChangedInfo> { info ->
+                if (!info.isInMultiWindowMode) applyOrientation()
+            }
+            activity.addOnMultiWindowModeChangedListener(listener)
+            onDispose { activity.removeOnMultiWindowModeChangedListener(listener) }
+        }
+    }
 }
 
 private class AndroidPlayerGestureController(
