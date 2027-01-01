@@ -169,6 +169,10 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
         guard let t = playerVC?.subtitleTracks, Int(at) < t.count else { return "" }
         return t[Int(at)].codec
     }
+    func isSubtitleTrackForced(at: Int32) -> Bool {
+        guard let t = playerVC?.subtitleTracks, Int(at) < t.count else { return false }
+        return t[Int(at)].forced
+    }
 
     func selectAudioTrack(trackId: Int32) { playerVC?.selectAudio(Int(trackId)) }
     func applyAudioLanguagePreferences(languages: [String]) {
@@ -269,6 +273,7 @@ struct TrackInfo {
     let lang: String
     let codec: String
     let selected: Bool
+    var forced = false
 }
 
 private struct PendingLoadRequest {
@@ -1194,7 +1199,7 @@ final class MPVPlayerViewController: UIViewController {
                 audio.append(TrackInfo(index: audioIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: selected))
                 audioIdx += 1
             } else if type == "sub" {
-                subs.append(TrackInfo(index: subIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: selected))
+                subs.append(TrackInfo(index: subIdx, id: id, type: type, title: displayTitle, lang: lang, codec: codec, selected: selected, forced: getFlag("track-list/\(i)/forced")))
                 subIdx += 1
             }
         }

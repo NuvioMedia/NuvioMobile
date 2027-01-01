@@ -596,6 +596,13 @@ internal expect object DeviceLanguagePreferences {
     fun preferredLanguageCodes(): List<String>
 }
 
+// "FRC"/"FORC" only count as whole words; "forcé" is covered because é ends the word.
+private val forcedSubtitleNamePattern =
+    Regex("""forced|forzat|forzad|forçad|erzwungen|(?:^|[^a-z0-9])(?:frc|forc)(?:[^a-z0-9]|$)""")
+
+internal fun nameIndicatesForcedSubtitle(name: String): Boolean =
+    forcedSubtitleNamePattern.containsMatchIn(name.lowercase())
+
 fun inferForcedSubtitleTrack(
     label: String?,
     language: String?,
@@ -612,6 +619,8 @@ fun inferForcedSubtitleTrack(
         .lowercase()
 
     if ("forced" in text) return true
+    // Players fall back to the language code as label, and "frc" is also Cajun French.
+    if (label != null && !label.equals(language, ignoreCase = true) && nameIndicatesForcedSubtitle(label)) return true
     return text.contains("songs") && text.contains("sign")
 }
 
