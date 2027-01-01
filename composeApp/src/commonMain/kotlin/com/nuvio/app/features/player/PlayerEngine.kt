@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 interface PlayerEngineController {
+    val onCast: (() -> Unit)? get() = null
     val playbackEngine: AndroidPlaybackEngine? get() = null
     fun play()
     fun pause()

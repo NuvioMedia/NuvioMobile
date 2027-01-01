@@ -469,6 +469,9 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onEpisodesClick = if (isSeries) { { openEpisodesPanel() } } else null,
             chapters = chapters,
             onChaptersClick = if (chapters.isNotEmpty()) { { openChaptersPanel() } } else null,
+            onCast = playerController?.onCast?.takeUnless {
+                ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null
+            },
             onOpenInExternalPlayer = args.onOpenInExternalPlayer
                 // External players cannot be handed ClearKey keys.
                 ?.takeUnless { ServerStreams.isServerSourceId(activeProviderAddonId) || activeStream?.behaviorHints?.clearKeys != null }
