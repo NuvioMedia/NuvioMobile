@@ -251,8 +251,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         subtitleAutoSyncState = SubtitleAutoSyncUiState()
     }
 
-    LaunchedEffect(playerController, subtitleDelayMs) {
-        playerController?.setSubtitleDelayMs(subtitleDelayMs)
+    LaunchedEffect(playerController, subtitleDelayMs, streamSubtitleOffsetMs) {
+        playerController?.setSubtitleDelayMs(subtitleDelayMs + streamSubtitleOffsetMs)
     }
 
     BindAudioDelayEffects()

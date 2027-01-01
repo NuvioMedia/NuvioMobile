@@ -244,6 +244,8 @@ internal fun PlayerScreenRuntime.saveP2pStreamForReuse(
         bingeGroup = stream.behaviorHints.bingeGroup,
         addonLogo = stream.addonLogo,
         streamDescription = stream.streamSubtitle,
+        audioDelayMs = stream.behaviorHints.audioDelayMs,
+        audioDelayLanguage = stream.behaviorHints.audioDelayLanguage,
     )
 }
 
@@ -746,5 +748,7 @@ internal fun PlayerScreenRuntime.saveDirectStreamForReuse(
         addonLogo = stream.addonLogo,
         streamDescription = stream.streamSubtitle,
         clearKeys = stream.behaviorHints.clearKeys,
+        audioDelayMs = stream.behaviorHints.audioDelayMs,
+        audioDelayLanguage = stream.behaviorHints.audioDelayLanguage,
     )
 }

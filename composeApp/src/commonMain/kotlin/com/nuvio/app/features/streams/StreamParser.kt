@@ -67,6 +67,8 @@ object StreamParser {
                     filename = hintsObj?.string("filename"),
                     proxyHeaders = proxyHeaders,
                     clearKeys = hintsObj?.get("clearKeys").toStreamClearKeys(),
+                    audioDelayMs = hintsObj?.get("audioDelayMs").toStreamAudioDelayMs(),
+                    audioDelayLanguage = hintsObj?.get("audioDelayLanguage").toStreamAudioDelayLanguage(),
                 ),
             )
         }

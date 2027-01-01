@@ -64,6 +64,19 @@ class PartyStreamTest {
     }
 
     @Test
+    fun guestsGetTheStreamAudioDelay() {
+        val payload = PartyApi.json.encodeToString(
+            PartyStream.serializer(),
+            stream.copy(audioDelayMs = -1_250, audioDelayLanguage = "it"),
+        )
+        assertTrue(payload.contains("\"audio_delay_ms\""))
+        assertTrue(payload.contains("\"audio_delay_language\""))
+        val hints = PartyApi.json.decodeFromString(PartyStream.serializer(), payload).toStreamItem().behaviorHints
+        assertEquals(-1_250, hints.audioDelayMs)
+        assertEquals("it", hints.audioDelayLanguage)
+    }
+
+    @Test
     fun sharedStreamSurvivesTheWire() {
         val encoded = PartyApi.json.encodeToString(PartyStream.serializer(), stream)
         assertEquals(stream, PartyApi.json.decodeFromString(PartyStream.serializer(), encoded))

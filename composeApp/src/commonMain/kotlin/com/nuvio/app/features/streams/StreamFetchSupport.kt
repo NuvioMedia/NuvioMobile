@@ -120,12 +120,18 @@ internal fun PluginRuntimeResult.toStreamItem(
         addonId = addonId,
         streamType = normalizeStreamType(type),
         behaviorHints = if (requestHeaders.isEmpty()) {
-            StreamBehaviorHints(clearKeys = clearKeys)
+            StreamBehaviorHints(
+                clearKeys = clearKeys,
+                audioDelayMs = audioDelayMs,
+                audioDelayLanguage = audioDelayLanguage,
+            )
         } else {
             StreamBehaviorHints(
                 notWebReady = true,
                 proxyHeaders = StreamProxyHeaders(request = requestHeaders),
                 clearKeys = clearKeys,
+                audioDelayMs = audioDelayMs,
+                audioDelayLanguage = audioDelayLanguage,
             )
         },
         externalSubtitles = subtitles?.map {
