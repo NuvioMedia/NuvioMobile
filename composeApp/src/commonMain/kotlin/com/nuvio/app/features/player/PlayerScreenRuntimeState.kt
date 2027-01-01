@@ -285,6 +285,8 @@ internal class PlayerScreenRuntime(
     var partyAppInBackground = false
     var playbackSnapshotMark: TimeMark? = null
     val reachedPosition = ReachedPlaybackPosition()
+    /** Video ID and position this player last saved with sync, or opened the video at. */
+    var savedPosition: Pair<String, Long>? = null
     var pendingSeekTarget: Pair<Long, TimeMark>? = null
     var streamMediaInfo by mutableStateOf(PlayerMediaInfo())
     var playbackEngineOverride by mutableStateOf<AndroidPlaybackEngine?>(null)

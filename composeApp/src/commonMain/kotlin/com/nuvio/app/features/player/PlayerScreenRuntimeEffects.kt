@@ -440,6 +440,8 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
 
         controller.seekTo(targetPositionMs)
         initialSeekApplied = true
+        // A resume by percent has no position until the duration is known.
+        if (activeInitialPositionMs <= 0L) savedPosition = playbackSession.videoId to targetPositionMs
     }
 
     BindPlayerUiVisibilityEffects()
