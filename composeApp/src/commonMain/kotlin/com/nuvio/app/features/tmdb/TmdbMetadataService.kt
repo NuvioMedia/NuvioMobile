@@ -470,7 +470,8 @@ object TmdbMetadataService {
             ),
             rails = rails,
         )
-        entityBrowseCache[cacheKey] = data
+        // Failed title requests also come back empty, so an empty page is requested again next time.
+        if (rails.isNotEmpty()) entityBrowseCache[cacheKey] = data
         data
     }
 
@@ -622,16 +623,6 @@ object TmdbMetadataService {
         } catch (e: Exception) {
             log.w(e) { "Failed to fetch ${entityKind.routeValue} header for $entityId" }
             null
-        } ?: fallbackName?.takeIf { it.isNotBlank() }?.let {
-            TmdbEntityHeader(
-                id = entityId,
-                kind = entityKind,
-                name = it,
-                logo = null,
-                originCountry = null,
-                secondaryLabel = null,
-                description = null,
-            )
         }
 
         if (header != null) {
