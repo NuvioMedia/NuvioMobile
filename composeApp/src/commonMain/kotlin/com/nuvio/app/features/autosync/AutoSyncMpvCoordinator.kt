@@ -1,6 +1,7 @@
 package com.nuvio.app.features.autosync
 
 import com.nuvio.app.features.audiosync.AudioSyncSettings
+import com.nuvio.app.features.player.PlaybackIssueAnalyticsSource
 import com.nuvio.app.features.player.PlayerEngineController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -335,7 +336,8 @@ internal open class AutoSyncMpvEngineController(
     private val base: PlayerEngineController,
     private val coordinator: AutoSyncMpvCoordinator,
     private val replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
-) : PlayerEngineController by base, AutoSyncPlayerController {
+) : PlayerEngineController by base, AutoSyncPlayerController,
+    PlaybackIssueAnalyticsSource by (base as? PlaybackIssueAnalyticsSource ?: PlaybackIssueAnalyticsSource.None) {
 
     override fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String?) =
         coordinator.setContent(contentType, videoId, filename)
