@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.i18n.localizedGenreLabel
 import com.nuvio.app.core.i18n.localizedMediaTypeLabel
 import com.nuvio.app.core.poster.withCustomPosterUrl
 import com.nuvio.app.core.ui.NuvioDropdownChip
@@ -134,12 +135,19 @@ internal fun LibrarySavedControls(
             LibraryFilterRow {
                 if (verticalProjection.availableGenres.isNotEmpty()) {
                     val genreTitle = stringResource(Res.string.library_filter_genre)
+                    val selectedGenreLabel = verticalProjection.selectedGenre
+                        ?.let(::localizedGenreLabel)
+                        ?: allLabel
                     Box(propagateMinConstraints = true) {
                         NuvioDropdownChip(
                             title = genreTitle,
-                            label = "$genreTitle: ${verticalProjection.selectedGenre ?: allLabel}",
+                            label = "$genreTitle: $selectedGenreLabel",
                             selectedKey = verticalProjection.selectedGenre.orEmpty(),
-                            options = libraryFacetOptions(allLabel, verticalProjection.availableGenres),
+                            options = libraryFacetOptions(
+                                allLabel,
+                                verticalProjection.availableGenres,
+                                labelForKey = ::localizedGenreLabel,
+                            ),
                             onSelected = { option -> onGenreSelected(option.key.ifBlank { null }) },
                             fillWidth = true,
                         )
@@ -259,9 +267,12 @@ private fun librarySortOptionLabel(option: LibrarySortOption): String =
 private fun libraryFacetOptions(
     allLabel: String,
     options: List<LibraryFilterOption>,
+    labelForKey: (String) -> String = { it },
 ): List<NuvioDropdownOption> =
     listOf(NuvioDropdownOption(key = "", label = allLabel)) +
-        options.map { option -> NuvioDropdownOption(key = option.key, label = "${option.key} (${option.count})") }
+        options.map { option ->
+            NuvioDropdownOption(key = option.key, label = "${labelForKey(option.key)} (${option.count})")
+        }
 
 @Composable
 private fun LibraryFilterRow(

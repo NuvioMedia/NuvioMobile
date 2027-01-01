@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animateDpAsState
+import com.nuvio.app.core.i18n.localizedGenreLabel
 import com.nuvio.app.core.ui.NuvioInputField
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioPrimaryButton
@@ -2108,7 +2109,7 @@ private fun GenrePickerSheet(
 
             itemsIndexed(genreOptions) { _, genre ->
                 GenrePickerOptionRow(
-                    title = genre,
+                    title = localizedGenreLabel(genre),
                     selected = selectedGenre == genre,
                     onClick = { onSelect(genre) },
                 )
@@ -2304,7 +2305,7 @@ private fun FolderCatalogSourceCard(
         append(" · ${source.catalogId}")
     }
     val genreOptions = matchingCatalog?.genreOptions.orEmpty()
-    val selectedGenreLabel = source.genre ?: if (matchingCatalog?.genreRequired == true) {
+    val selectedGenreLabel = source.genre?.let(::localizedGenreLabel) ?: if (matchingCatalog?.genreRequired == true) {
         stringResource(Res.string.collections_editor_select_genre)
     } else {
         stringResource(Res.string.collections_editor_all_genres)

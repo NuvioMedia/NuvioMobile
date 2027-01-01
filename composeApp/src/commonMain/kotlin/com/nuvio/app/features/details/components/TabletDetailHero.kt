@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.format.extractReleaseYearForDisplay
+import com.nuvio.app.core.i18n.localizedGenreLabel
 import com.nuvio.app.core.ui.ArtworkBackdrop
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.featherArtwork
@@ -357,7 +358,7 @@ fun TabletDetailHero(
             if (meta.genres.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(space.s12))
                 Text(
-                    text = meta.genres.take(4).joinToString(" • "),
+                    text = meta.genres.take(4).joinToString(" • ") { localizedGenreLabel(it) },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = NuvioTokens.Type.bodyMd,
                         fontWeight = FontWeight.SemiBold,
