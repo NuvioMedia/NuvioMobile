@@ -18,6 +18,7 @@ internal fun readEditorResults(stream: InputStream, name: String): Map<String, S
     var budget = 16_000_000
 
     fun validateAndStore(raw: String, file: String) {
+        require(file.isNotBlank() && '/' !in file && '\\' !in file && ".." !in file && file.none { it.isISOControl() })
         require(file.endsWith(".srt", true) && file !in results && results.size < 100)
         val text = raw.removePrefix("\uFEFF").replace("\r\n", "\n").trim()
         require(text.any { it in 'ء'..'ي' } && text.none { it.isISOControl() && it != '\n' })
@@ -70,7 +71,7 @@ internal fun readEditorResults(stream: InputStream, name: String): Map<String, S
             var currentFile: String? = null
             val currentBody = mutableListOf<String>()
             fun flush() {
-                val target = currentFile?.trim()?.substringAfterLast('/') ?: return
+                val target = currentFile?.trim()?.substringAfterLast('/')?.substringAfterLast('\\') ?: return
                 currentFile = null
                 val cleaned = currentBody.joinToString("\n").trim()
                     .removePrefix("```srt").removePrefix("```SRT").removePrefix("```")
@@ -108,10 +109,13 @@ internal fun readEditorResults(stream: InputStream, name: String): Map<String, S
                     if (entry.isDirectory) {
                         require(zip.read() == -1)
                     } else {
-                        val baseName = entry.name.substringAfterLast('/')
-                        if (entry.name.startsWith("__MACOSX/") || baseName.isEmpty() || baseName == ".DS_Store" || baseName == "Thumbs.db") {
+                        val normalized = entry.name.replace('\\', '/')
+                        require(!normalized.startsWith("/") && !normalized.split('/').any { it == ".." })
+                        val baseName = normalized.substringAfterLast('/')
+                        if (normalized.startsWith("__MACOSX/") || baseName.isEmpty() || baseName == ".DS_Store" || baseName == "Thumbs.db") {
                             continue
                         }
+                        if (entry.size > 1_000_000L) throw IllegalArgumentException("Zip entry too large")
                         validateAndStore(readRaw(zip), baseName)
                     }
                 }

@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +96,7 @@ fun NextEpisodeCard(
         label = "next_episode_swipe",
     )
     val dismissThreshold = with(LocalDensity.current) { 60.dp.toPx() }
+    val dismissDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     LaunchedEffect(nextEpisode.videoId, visible) {
@@ -105,9 +108,9 @@ fun NextEpisodeCard(
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInHorizontally(animationSpec = tween(260), initialOffsetX = { it / 2 }) +
+        enter = slideInHorizontally(animationSpec = tween(260), initialOffsetX = { (it / 2 * dismissDirection).toInt() }) +
             fadeIn(animationSpec = tween(220)),
-        exit = slideOutHorizontally(animationSpec = tween(200), targetOffsetX = { it / 2 }) +
+        exit = slideOutHorizontally(animationSpec = tween(200), targetOffsetX = { (it / 2 * dismissDirection).toInt() }) +
             fadeOut(animationSpec = tween(160)),
         modifier = modifier,
     ) {
@@ -119,7 +122,7 @@ fun NextEpisodeCard(
                 .clip(shape)
                 .background(Color(0xFF191919).copy(alpha = 0.89f))
                 .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-                .pointerInput(nextEpisode.videoId, visible, dismissThreshold) {
+                .pointerInput(nextEpisode.videoId, visible, dismissThreshold, dismissDirection) {
                     if (!visible) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragStart = {
@@ -128,11 +131,12 @@ fun NextEpisodeCard(
                         },
                         onHorizontalDrag = { change, amount ->
                             change.consume()
-                            dragOffsetX = (dragOffsetX + amount).coerceAtLeast(0f)
+                            val next = dragOffsetX + amount
+                            dragOffsetX = if (dismissDirection > 0f) next.coerceAtLeast(0f) else next.coerceAtMost(0f)
                         },
                         onDragEnd = {
                             dragging = false
-                            if (dragOffsetX >= dismissThreshold) {
+                            if (dragOffsetX * dismissDirection >= dismissThreshold) {
                                 currentOnDismiss()
                             } else {
                                 dragOffsetX = 0f
