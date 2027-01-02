@@ -451,7 +451,6 @@ private fun DownloadPosterTile(
                 // the state, not only the badge's icon or colour.
                 .semantics { contentDescription = "${entry.title}, $detail" },
         ) {
-            com.nuvio.app.core.poster.CustomPosterUrlRepository.ensureLoaded()
             val posterPattern by com.nuvio.app.core.poster.CustomPosterUrlRepository.pattern.collectAsStateWithLifecycle()
             val posterScreens by com.nuvio.app.core.poster.CustomPosterUrlRepository.enabledScreens.collectAsStateWithLifecycle()
             val resolvedPoster = androidx.compose.runtime.remember(entry.metaId, entry.metaType, entry.poster, posterPattern, posterScreens) {
