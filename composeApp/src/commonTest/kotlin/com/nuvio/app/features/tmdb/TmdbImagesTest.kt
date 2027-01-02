@@ -63,4 +63,24 @@ class TmdbImagesTest {
         assertEquals("es,es-MX,en,null", tmdbImageLanguages("es-419"))
         assertEquals("en,null", tmdbImageLanguages("en"))
     }
+
+    @Test
+    fun higherVotedAndHigherResolutionImageWinsWithinSameLanguage() {
+        val images = listOf(
+            TmdbImage("/low.jpg", "ar", voteAverage = 4.0, voteCount = 2, width = 500, height = 750),
+            TmdbImage("/high.jpg", "ar", voteAverage = 8.5, voteCount = 40, width = 2000, height = 3000),
+            TmdbImage("/mid.jpg", "ar", voteAverage = 8.5, voteCount = 10, width = 1000, height = 1500),
+        )
+        assertEquals("/high.jpg", images.selectBestLocalizedImagePath("ar"))
+    }
+
+    @Test
+    fun backdropsCanPreferTextlessBeforeEnglishWhenRequested() {
+        val images = listOf(
+            TmdbImage("/english.jpg", "en", voteAverage = 9.0),
+            TmdbImage("/textless.jpg", null, voteAverage = 7.0),
+        )
+        assertEquals("/textless.jpg", images.selectBestLocalizedImagePath("ar", preferTextlessBeforeEnglish = true))
+        assertEquals("/english.jpg", images.selectBestLocalizedImagePath("ar", preferTextlessBeforeEnglish = false))
+    }
 }

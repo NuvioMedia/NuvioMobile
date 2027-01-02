@@ -13,6 +13,7 @@ import com.nuvio.app.features.details.PersonDetail
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -49,9 +50,22 @@ object TmdbMetadataService {
     private val entityBrowseCache = BoundedCache<String, TmdbEntityBrowseData>(30)
     private val entityHeaderCache = BoundedCache<String, TmdbEntityHeader>(50)
     private val entityRailCache = BoundedCache<String, List<MetaPreview>>(100)
-    private val backdropCache = linkedMapOf<String, String?>()
-    private val backdropCacheMutex = Mutex()
+    private val backdropCache = BoundedCache<String, String?>(256)
     private val backdropRequests = Semaphore(4)
+
+    fun clearCaches() {
+        enrichmentCache.clear()
+        episodeCache.clear()
+        moreLikeThisCache.clear()
+        collectionCache.clear()
+        trailerCache.clear()
+        personCache.clear()
+        entityBrowseCache.clear()
+        entityHeaderCache.clear()
+        entityRailCache.clear()
+        backdropCache.clear()
+        genreNameCache.clear()
+    }
 
     suspend fun fetchLocalizedBackdrop(id: String, type: String, language: String): String? =
         withContext(Dispatchers.Default) {
@@ -61,21 +75,19 @@ object TmdbMetadataService {
             backdropRequests.withPermit {
                 val tmdbId = TmdbService.ensureTmdbId(id, mediaType) ?: return@withPermit null
                 val cacheKey = "$tmdbId:$mediaType:$normalizedLanguage"
-                backdropCacheMutex.withLock {
-                    if (backdropCache.containsKey(cacheKey)) return@withPermit backdropCache[cacheKey]
-                }
+                if (backdropCache.containsKey(cacheKey)) return@withPermit backdropCache[cacheKey]
                 val images = fetch<TmdbImagesResponse>(
                     endpoint = "$mediaType/$tmdbId/images",
                     query = mapOf("include_image_language" to tmdbImageLanguages(normalizedLanguage)),
                 ) ?: return@withPermit null
                 val backdrop = buildImageUrl(
-                    images.backdrops.selectBestLocalizedImagePath(normalizedLanguage),
+                    images.backdrops.selectBestLocalizedImagePath(
+                        normalizedLanguage = normalizedLanguage,
+                        preferTextlessBeforeEnglish = true,
+                    ),
                     "w1280",
                 )
-                backdropCacheMutex.withLock {
-                    backdropCache[cacheKey] = backdrop
-                    if (backdropCache.size > 256) backdropCache.remove(backdropCache.keys.first())
-                }
+                backdropCache[cacheKey] = backdrop
                 backdrop
             }
         }
@@ -231,6 +243,8 @@ object TmdbMetadataService {
             )
             personCache[cacheKey] = detail
             detail
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log.w(e) { "Failed to fetch person detail for $personId" }
             null
@@ -562,6 +576,8 @@ object TmdbMetadataService {
                 items = mappedItems,
                 hasMore = page < totalPages && mappedItems.isNotEmpty(),
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log.w(e) { "Failed to fetch entity rail ${railType.value}/${mediaType.value} for $entityId" }
             TmdbEntityRailPageResult(items = emptyList(), hasMore = false)
@@ -617,6 +633,8 @@ object TmdbMetadataService {
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log.w(e) { "Failed to fetch ${entityKind.routeValue} header for $entityId" }
             null
@@ -1104,8 +1122,8 @@ object TmdbMetadataService {
         } else {
             detailsGenres
         }
-        val posterLanguages = languageOrder(prefs.posters, prefs, normalizedLanguage, originalLanguage)
-        val artLanguages = languageOrder(prefs.backdropsAndLogos, prefs, normalizedLanguage, originalLanguage)
+        val posterLanguages = languageTagOrder(prefs.posters, prefs, normalizedLanguage, originalLanguage)
+        val artLanguages = languageTagOrder(prefs.backdropsAndLogos, prefs, normalizedLanguage, originalLanguage)
         val people = buildPeople(
             details = details,
             credits = credits,
@@ -1136,7 +1154,7 @@ object TmdbMetadataService {
             genres = genres,
             backdrop = buildImageUrl(
                 if (split && prefs.backdropsAndLogos != ContentLanguage.Auto) {
-                    images?.backdrops.orEmpty().selectByLanguages(artLanguages) ?: details.backdropPath
+                    images?.backdrops.orEmpty().selectByLanguages(artLanguages, originalLanguage = originalLanguage) ?: details.backdropPath
                 } else {
                     details.backdropPath
                 },
@@ -1144,7 +1162,7 @@ object TmdbMetadataService {
             ),
             logo = buildImageUrl(
                 if (split) {
-                    images?.logos.orEmpty().selectByLanguages(artLanguages)
+                    images?.logos.orEmpty().selectByLanguages(artLanguages, originalLanguage = originalLanguage)
                 } else {
                     images?.logos.orEmpty().selectBestLocalizedImagePath(normalizedLanguage)
                 },
@@ -1152,7 +1170,7 @@ object TmdbMetadataService {
             ),
             poster = buildImageUrl(
                 if (split && prefs.posters != ContentLanguage.Auto) {
-                    images?.posters.orEmpty().selectByLanguages(posterLanguages) ?: details.posterPath
+                    images?.posters.orEmpty().selectByLanguages(posterLanguages, originalLanguage = originalLanguage) ?: details.posterPath
                 } else {
                     details.posterPath
                 },
@@ -1246,6 +1264,7 @@ object TmdbMetadataService {
                 }
             }
         }.getOrElse { error ->
+            if (error is CancellationException) throw error
             log.w(error) { "Failed to fetch English credits fallback for $numericId" }
             emptyMap()
         }
@@ -1350,11 +1369,14 @@ object TmdbMetadataService {
     ): T? {
         val apiKey = TmdbSettingsRepository.effectiveApiKey().takeIf(String::isNotBlank) ?: return null
         val url = buildTmdbUrl(endpoint = endpoint, apiKey = apiKey, query = query)
-        return runCatching {
+        return try {
             json.decodeFromString<T>(httpGetText(url))
-        }.onFailure { error ->
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
             log.w { "TMDB request failed for $endpoint: ${error.message}" }
-        }.getOrNull()
+            null
+        }
     }
 
     private suspend fun fetchMoreLikeThis(
@@ -1516,13 +1538,11 @@ object TmdbMetadataService {
                     allVideos += videos.map { video ->
                         video.toMetaTrailer(
                             seasonNumber = seasonNumber,
-                            displayName = runBlocking {
-                                getString(
-                                    Res.string.trailer_season_label,
-                                    seasonNumber,
-                                    video.name.orEmpty(),
-                                )
-                            },
+                            displayName = getString(
+                                Res.string.trailer_season_label,
+                                seasonNumber,
+                                video.name.orEmpty(),
+                            ),
                         )
                     }
                 }
@@ -1531,6 +1551,7 @@ object TmdbMetadataService {
 
         val preferredLang = language.substringBefore('-').lowercase()
 
+        val genericTrailerLabel = getString(Res.string.generic_trailer)
         val byCategory = linkedMapOf<String, MutableList<MetaTrailer>>()
         allVideos
             .asSequence()
@@ -1540,7 +1561,7 @@ object TmdbMetadataService {
             .distinctBy { it.key }
             .forEach { trailer ->
                 byCategory.getOrPut(
-                    trailer.type.ifBlank { runBlocking { getString(Res.string.generic_trailer) } },
+                    trailer.type.ifBlank { genericTrailerLabel },
                 ) { mutableListOf() }
                     .add(trailer)
             }
@@ -1571,7 +1592,7 @@ object TmdbMetadataService {
             compareBy<String> { category ->
                 when {
                     category.equals(
-                        runBlocking { getString(Res.string.generic_trailer) },
+                        genericTrailerLabel,
                         ignoreCase = true,
                     ) -> 0
                     byCategory[category].orEmpty().any { it.official } -> 1

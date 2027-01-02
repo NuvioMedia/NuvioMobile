@@ -810,7 +810,8 @@
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/SettingsNavigationTest.kt",
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt",
-        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt"
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/tmdb/TmdbImagesTest.kt"
       ]
     }
   ]
