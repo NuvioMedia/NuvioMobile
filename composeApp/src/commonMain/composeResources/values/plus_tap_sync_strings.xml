@@ -1,0 +1,8 @@
+<resources>
+    <string name="subtitle_tap_sync_hear_voice">I hear voice</string>
+    <string name="subtitle_tap_sync_see_text">I see text</string>
+    <string name="subtitle_tap_sync_wait_text">Voice marked — tap \"I see text\" when it appears</string>
+    <string name="subtitle_tap_sync_wait_voice">Text marked — tap \"I hear voice\" when it is spoken</string>
+    <string name="subtitle_tap_sync_applied">Synced (%1$s)</string>
+    <string name="subtitle_tap_sync_undo">Undo</string>
+</resources>

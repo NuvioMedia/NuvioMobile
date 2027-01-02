@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -359,17 +360,133 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         )
         RenderPlayerModals(displayedPositionMs = displayedPositionMs)
         if (showQuickSubtitleDelay && !playerControlsLocked && !isPanelOpen && !isInPip) {
+            var tapSyncState by remember(selectedSubtitleIndex, useCustomSubtitles) {
+                mutableStateOf(SubtitleTapSyncState())
+            }
+            val voicePending = tapSyncState.pendingMark == SubtitleTapMark.VOICE
+            val textPending = tapSyncState.pendingMark == SubtitleTapMark.TEXT
+            val statusText = when {
+                voicePending -> stringResource(Res.string.subtitle_tap_sync_wait_text)
+                textPending -> stringResource(Res.string.subtitle_tap_sync_wait_voice)
+                tapSyncState.lastAppliedDeltaMs != null -> stringResource(
+                    Res.string.subtitle_tap_sync_applied,
+                    formatSubtitleDelay(tapSyncState.lastAppliedDeltaMs ?: 0),
+                )
+                else -> null
+            }
             androidx.compose.material3.Surface(
-                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top)).padding(8.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.8f),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top))
+                    .padding(8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.86f),
             ) {
-                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    SubtitleStyleStepper(formatSubtitleDelay(subtitleDelayMs),
-                        onDecrease = { setSubtitleDelay(subtitleDelayMs - 100) },
-                        onIncrease = { setSubtitleDelay(subtitleDelayMs + 100) })
-                    SubtitleTextAction(stringResource(Res.string.compose_player_reset), onClick = { setSubtitleDelay(0) })
-                    SubtitleTextAction(stringResource(Res.string.action_close), onClick = { showQuickSubtitleDelay = false })
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                val res = tapSyncState.tapVoice(playbackSnapshot.positionMs, subtitleDelayMs)
+                                tapSyncState = res.state
+                                res.appliedDelayMs?.let { setSubtitleDelay(it) }
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = if (voicePending) {
+                                    androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                } else {
+                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f)
+                                },
+                                contentColor = androidx.compose.ui.graphics.Color.White,
+                            ),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            androidx.compose.material3.Text(
+                                text = stringResource(Res.string.subtitle_tap_sync_hear_voice),
+                                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                val res = tapSyncState.tapText(playbackSnapshot.positionMs, subtitleDelayMs)
+                                tapSyncState = res.state
+                                res.appliedDelayMs?.let { setSubtitleDelay(it) }
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = if (textPending) {
+                                    androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                } else {
+                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f)
+                                },
+                                contentColor = androidx.compose.ui.graphics.Color.White,
+                            ),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            androidx.compose.material3.Text(
+                                text = stringResource(Res.string.subtitle_tap_sync_see_text),
+                                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                    if (statusText != null) {
+                        androidx.compose.material3.Text(
+                            text = statusText,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        SubtitleStyleStepper(
+                            value = formatSubtitleDelay(subtitleDelayMs),
+                            onDecrease = {
+                                tapSyncState = tapSyncState.clearPending()
+                                setSubtitleDelay(subtitleDelayMs - 100)
+                            },
+                            onIncrease = {
+                                tapSyncState = tapSyncState.clearPending()
+                                setSubtitleDelay(subtitleDelayMs + 100)
+                            },
+                            onDecreaseHold = { heldMs ->
+                                tapSyncState = tapSyncState.clearPending()
+                                val step = if (heldMs > 1200L) 500 else 100
+                                setSubtitleDelay(subtitleDelayMs - step)
+                            },
+                            onIncreaseHold = { heldMs ->
+                                tapSyncState = tapSyncState.clearPending()
+                                val step = if (heldMs > 1200L) 500 else 100
+                                setSubtitleDelay(subtitleDelayMs + step)
+                            },
+                        )
+                        if (tapSyncState.previousDelayMs != null) {
+                            SubtitleTextAction(
+                                text = stringResource(Res.string.subtitle_tap_sync_undo),
+                                onClick = {
+                                    val res = tapSyncState.undo()
+                                    tapSyncState = res.state
+                                    res.appliedDelayMs?.let { setSubtitleDelay(it) }
+                                },
+                            )
+                        }
+                        SubtitleTextAction(
+                            text = stringResource(Res.string.compose_player_reset),
+                            onClick = {
+                                tapSyncState = SubtitleTapSyncState()
+                                setSubtitleDelay(0)
+                            },
+                        )
+                        SubtitleTextAction(
+                            text = stringResource(Res.string.action_close),
+                            onClick = {
+                                tapSyncState = SubtitleTapSyncState()
+                                showQuickSubtitleDelay = false
+                            },
+                        )
+                    }
                 }
             }
         }

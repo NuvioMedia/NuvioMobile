@@ -1,0 +1,8 @@
+<resources>
+    <string name="subtitle_tap_sync_hear_voice">سمعت الصوت</string>
+    <string name="subtitle_tap_sync_see_text">رأيت الترجمة</string>
+    <string name="subtitle_tap_sync_wait_text">تم تسجيل الصوت — اضغط «رأيت الترجمة» عند ظهورها</string>
+    <string name="subtitle_tap_sync_wait_voice">تم تسجيل النص — اضغط «سمعت الصوت» عند سماع الجملة</string>
+    <string name="subtitle_tap_sync_applied">تمت المزامنة (%1$s)</string>
+    <string name="subtitle_tap_sync_undo">تراجع</string>
+</resources>
