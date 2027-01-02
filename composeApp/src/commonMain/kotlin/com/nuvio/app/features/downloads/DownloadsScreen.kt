@@ -218,7 +218,7 @@ fun DownloadsScreen(
             downloadsRootContent(
                 cast = openTvCast,
                 items = uiState.items,
-                allPaused = queueHolds.allPausedProfiles.isNotEmpty(),
+                allPaused = queueHolds.allPaused(profile),
                 speeds = speeds,
                 watchStatusOf = watchStatusOf,
                 onPlay = onOpenDownload,
@@ -483,13 +483,13 @@ internal fun DownloadSettingsCard(
                     Text(
                         text = stringResource(Res.string.downloads_settings_location),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.nuvio.colors.textPrimary,
                     )
                     Text(
                         text = preferences.folderLabel?.takeIf { preferences.folderUri != null }
                             ?: stringResource(Res.string.downloads_settings_location_internal),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.nuvio.colors.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -527,12 +527,12 @@ internal fun DownloadSettingsCard(
                     Text(
                         text = stringResource(Res.string.downloads_settings_wifi_only),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.nuvio.colors.textPrimary,
                     )
                     Text(
                         text = stringResource(Res.string.downloads_settings_wifi_only_description),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.nuvio.colors.textSecondary,
                     )
                 }
                 Switch(
@@ -551,14 +551,30 @@ internal fun DownloadSettingsCard(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(Res.string.downloads_settings_subtitles_all), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        stringResource(Res.string.downloads_settings_subtitles_all_description),
+                        text = stringResource(Res.string.downloads_settings_subtitles_all),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.nuvio.colors.textPrimary,
+                    )
+                    Text(
+                        text = stringResource(Res.string.downloads_settings_subtitles_all_description),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.nuvio.colors.textSecondary,
                     )
                 }
                 Switch(checked = preferences.allSubtitleLanguages, onCheckedChange = null)
+            }
+            val openSubtitleLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
+            if (openSubtitleLibrary != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = openSubtitleLibrary) {
+                        Text(stringResource(Res.string.plus_library))
+                    }
+                }
             }
         }
     }
@@ -583,14 +599,15 @@ internal fun LazyListScope.seasonQueueContent(
     if (pending.isEmpty()) return
     item(key = "season-queue-title") {
         // On a narrow screen the buttons go under the title instead of squeezing it.
+        val activeProfile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             NuvioSectionLabel(text = stringResource(Res.string.downloads_section_queue))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (showPauseAll) PauseAllButton(holds.allPausedProfiles.isNotEmpty())
+                if (showPauseAll) PauseAllButton(holds.allPaused(activeProfile))
                 TextButton(onClick = { SeasonDownloadQueue.clear() }) {
                     Text(stringResource(Res.string.downloads_queue_clear))
                 }
@@ -655,7 +672,7 @@ private fun LazyListScope.seasonQueueEntries(pending: List<SeasonQueueEntry>) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.nuvio.colors.surfaceCard,
         ) {
@@ -785,13 +802,14 @@ private fun LazyListScope.downloadsShowContent(
             }
         }
     }
-    item("season_$visibleSeason") {
+    val effectiveSeason = visibleSeason ?: seasons.firstOrNull() ?: 0
+    item("season_$effectiveSeason") {
         val watched = seasonEpisodes.count { watchStatusOf(it).isWatched }
         SectionHeader(
             actionText = stringResource(Res.string.plus_manage),
-            onAction = { manageSeason(visibleSeason ?: 0) },
-            title = if (visibleSeason == 0) stringResource(Res.string.episodes_specials)
-                else stringResource(Res.string.episodes_season, visibleSeason ?: 0),
+            onAction = { manageSeason(effectiveSeason) },
+            title = if (effectiveSeason == 0) stringResource(Res.string.episodes_specials)
+                else stringResource(Res.string.episodes_season, effectiveSeason),
             detail = listOf(
                 pluralStringResource(Res.plurals.downloads_episodes, seasonEpisodes.size, seasonEpisodes.size),
                 stringResource(Res.string.downloads_watched_count, watched),
@@ -804,8 +822,12 @@ private fun LazyListScope.downloadsShowContent(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onPlay(next) }) {
                 Icon(Icons.Rounded.PlayArrow, null)
-                Text(stringResource(if (status.progress > 0f) Res.string.action_resume else Res.string.action_play) +
-                    "  S${next.seasonNumber} · E${next.episodeNumber}")
+                Text(
+                    listOfNotNull(
+                        stringResource(if (status.progress > 0f) Res.string.action_resume else Res.string.action_play),
+                        next.episodeCode(),
+                    ).joinToString(" · "),
+                )
             }
             if (cast != null) IconButton(onClick = { cast(playableEpisodes, indices.getValue(next.id)) }) {
                 Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action), tint = MaterialTheme.nuvio.colors.textPrimary)
@@ -952,7 +974,7 @@ private sealed interface DownloadedEntry {
 
     data class Movie(val item: DownloadItem) : DownloadedEntry {
         override val key: String get() = item.id
-        override val addedAtEpochMs: Long get() = item.createdAtEpochMs
+        override val addedAtEpochMs: Long get() = maxOf(item.updatedAtEpochMs, item.createdAtEpochMs)
     }
 
     data class Show(
@@ -960,7 +982,7 @@ private sealed interface DownloadedEntry {
         val downloadingCount: Int,
     ) : DownloadedEntry {
         override val key: String get() = "show:${episodes.first().parentMetaId}"
-        override val addedAtEpochMs: Long get() = episodes.maxOf { it.createdAtEpochMs }
+        override val addedAtEpochMs: Long get() = episodes.maxOf { maxOf(it.updatedAtEpochMs, it.createdAtEpochMs) }
     }
 }
 
@@ -1003,7 +1025,7 @@ private fun ManageEpisodes(
     onClose: () -> Unit,
 ) {
     val visible = episodes.filter { season == null || it.seasonNumber == season }
-    var ids by remember { mutableStateOf(visible.filter { season != null }.map { it.id }.toSet()) }
+    var ids by remember { mutableStateOf(emptySet<String>()) }
     val chosen = visible.filter { it.id in ids }
     val waiting = pending.filter { season != null && it.seasonNumber == season }
     var cancelWaiting by remember { mutableStateOf(false) }
@@ -1148,7 +1170,7 @@ private fun ManageEpisodes(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = "S${episode.seasonNumber ?: 0} · ${episode.episodeDisplayTitle()}",
+                                        text = episode.episodeLabel() ?: episode.episodeDisplayTitle(),
                                         color = MaterialTheme.nuvio.colors.textPrimary,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         maxLines = 2,
@@ -1181,7 +1203,11 @@ private fun ManageEpisodes(
                 },
             ) {
                 Text(
-                    text = "${stringResource(Res.string.action_delete)} (${chosen.size}) · ${formatBytes(chosen.sumOf { it.sizeOnDiskBytes })}",
+                    text = if (chosen.isEmpty() && cancelWaiting && waiting.isNotEmpty()) {
+                        stringResource(Res.string.plus_stop_waiting, waiting.size)
+                    } else {
+                        "${stringResource(Res.string.action_delete)} (${chosen.size}) · ${formatBytes(chosen.sumOf { it.sizeOnDiskBytes })}"
+                    },
                     color = MaterialTheme.colorScheme.error,
                 )
             }

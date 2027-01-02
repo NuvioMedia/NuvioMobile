@@ -121,7 +121,7 @@ internal fun DownloadedMovieRow(
             stringResource(Res.string.media_movie),
             formatBytes(item.sizeOnDiskBytes),
         ).joinToString(DownloadTextSeparator),
-        onClick = onOpenActions,
+        onClick = if (item.isPlayable) onPlay else onOpenActions,
         onLongClick = onOpenActions,
         footer = {
             watchStatusText(watchStatus)?.let { StatusText(text = it) }
@@ -195,7 +195,10 @@ internal fun DownloadedEpisodeRow(
             .background(if (highlighted) colors.focusBackground else colors.surfaceCard)
             .nuvioCardDepth(shape = shape, surface = NuvioCardDepthSurface.EpisodeCards, fallbackBorderAlpha = 0.12f)
             .then(if (highlighted) Modifier.border(1.dp, colors.borderSelected, shape) else Modifier)
-            .combinedClickable(onClick = onOpenActions, onLongClick = onOpenActions)
+            .combinedClickable(
+                onClick = if (item.isPlayable) onPlay else onOpenActions,
+                onLongClick = onOpenActions,
+            )
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -213,7 +216,7 @@ internal fun DownloadedEpisodeRow(
             Text(formatBytes(item.sizeOnDiskBytes), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.nuvio.colors.textMuted)
         }
-        Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (item.isPlayable) IconButton(onClick = onPlay) {
                 Icon(Icons.Rounded.PlayArrow,
                     stringResource(if (watchStatus.progress > 0f) Res.string.action_resume else Res.string.action_play),
@@ -221,6 +224,7 @@ internal fun DownloadedEpisodeRow(
                 )
             }
             CastButton(item, cast, castPlaylist, castIndex)
+            MoreActionsButton(onClick = onOpenActions)
         }
     }
 }
@@ -350,7 +354,7 @@ private fun CastButton(
 ) {
     if (cast != null && item.isPlayable) {
         IconButton(onClick = { cast(playlist, index) }) {
-            Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Rounded.Tv, stringResource(Res.string.tv_cast_action), tint = MaterialTheme.nuvio.colors.textPrimary)
         }
     }
 }
