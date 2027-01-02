@@ -23,8 +23,8 @@ internal object SmartSpeech {
                 fit.shiftMs - 4000, fit.shiftMs + 4000)
             test != null && test.peak >= 0.28 && abs(test.shiftMs - fit.shiftMs) <= 650
         }
-        if (agreed.size < 2 || agreed.size * 3 < segments.size * 2 ||
-            (agreed.last().fromFrame - agreed.first().fromFrame) * SpeechTimeline.FRAME_DURATION_MS < cues.last().endTimeMs * 0.25) return null
+        if (agreed.size < 2 || agreed.size * 2 < segments.size ||
+            (agreed.last().fromFrame - agreed.first().fromFrame) * SpeechTimeline.FRAME_DURATION_MS < cues.last().endTimeMs * 0.20) return null
         return SmartShift(fit.scale, fit.shiftMs)
     }
 

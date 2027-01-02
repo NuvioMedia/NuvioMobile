@@ -167,12 +167,14 @@ internal object SmartSync {
         var referenceAvailable = false
         var referenceRead = false
         var distinctReferenceRead = false
+        val dialogueTargetCues = AutoSyncSdhCueFilter.dialogueCues(cues)
         fun compare(reference: List<SubtitleSyncCue>): SubtitleTimeMapping? {
             job.ensureActive()
             if (reference.size !in 18..9000) return null
-            val result = AutoSyncTimelineRetimer.retime(reference, cues, 1.0, 0.0,
+            val dialogueReference = AutoSyncSdhCueFilter.dialogueCues(reference)
+            val result = AutoSyncTimelineRetimer.retime(dialogueReference, dialogueTargetCues, 1.0, 0.0,
                 discoverAlignment = true, cancellationCheck = { job.ensureActive() }) ?: return null
-            if (!result.confident || result.targetCoverage < 0.68 || result.referenceCoverage < 0.55) return null
+            if (!result.confident || result.targetCoverage < 0.65 || result.referenceCoverage < 0.50) return null
             return AutoSyncTimelineTimeMapper(result)
         }
         if (mode != SmartMode.AUDIO && manual == null) {
@@ -199,14 +201,11 @@ internal object SmartSync {
         if (mode != SmartMode.AUDIO && !anchored) {
             progress(SyncStage.REFERENCES)
             val tried = mutableSetOf<List<Pair<Long, Long>>>()
-            val options = if (manual != null) listOf(manual) else alternatives
-                .filter { it.url != target.url }.distinctBy { it.url }
-                .sortedWith(compareByDescending<SmartText> { !isRemoteAutoSyncSubtitle(it.url) }
-                    .thenByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) })
+            val options = selectReferenceCandidates(target, alternatives, source.original, manual)
             referenceAvailable = referenceAvailable || options.isNotEmpty()
-            for (option in options.take(4)) {
+            for (option in options) {
                 job.ensureActive()
-                val text = withTimeoutOrNull(if (manual == null) 5_000L else 15_000L) {
+                val text = withTimeoutOrNull(if (manual == null) 6_000L else 15_000L) {
                     attempt { body(context, option) }
                 } ?: continue
                 referenceRead = true
@@ -215,7 +214,7 @@ internal object SmartSync {
                 val other = PlayerSubtitleCueParser.parse(text, option.url)
                 if (!tried.add(other.map { it.startTimeMs to it.endTimeMs })) continue
                 compare(other)?.let { refs += it }
-                if (refs.size >= 2) break
+                if (refs.size >= 3) break
             }
         }
         var rangeBlocked = false
@@ -257,13 +256,93 @@ internal object SmartSync {
         if (!changed) return SmartSyncOutcome(SyncOutput(raw, extension, false), SmartSyncReason.NOT_NEEDED)
         val result = AutoSyncSubtitleTextRetimer.retime(raw, map)
             ?: return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
-        val parsed = PlayerSubtitleCueParser.parse(result, target.url)
-        val originalMonotonic = cues.zipWithNext().none { (a, b) -> b.startTimeMs < a.startTimeMs }
-        if (parsed.size != cues.size || (originalMonotonic && parsed.zipWithNext().any { (a, b) -> b.startTimeMs < a.startTimeMs }) ||
-            parsed.indices.any { parsed[it].text != cues[it].text || parsed[it].endTimeMs <= parsed[it].startTimeMs }) {
+        if (!isRetimedSubtitleConsistent(cues, result, target.url, map)) {
             return SmartSyncOutcome(reason = SmartSyncReason.TIMELINE_INCONSISTENT)
         }
         return SmartSyncOutcome(SyncOutput(result, extension, true))
+    }
+
+    internal fun selectReferenceCandidates(
+        target: SmartText,
+        alternatives: List<SmartText>,
+        originalLanguage: String?,
+        manual: SmartText? = null,
+        maxCandidates: Int = 8,
+    ): List<SmartText> {
+        if (manual != null) return listOf(manual)
+        val orig = originalLanguage?.trim().orEmpty()
+        val targetLang = target.language?.trim().orEmpty()
+        val unique = alternatives.filter { it.url != target.url }.distinctBy { it.url }
+        fun tier(track: SmartText): Int {
+            val lang = track.language?.trim().orEmpty()
+            return when {
+                orig.isNotBlank() && languageMatchesPreference(lang, orig) -> 0
+                languageMatchesPreference(lang, "en") -> 1
+                lang.isNotBlank() && (targetLang.isBlank() || !languageMatchesPreference(lang, targetLang)) -> 2
+                else -> 3
+            }
+        }
+        val sorted = unique.sortedWith(
+            compareBy<SmartText> { tier(it) }
+                .thenBy { isRemoteAutoSyncSubtitle(it.url) }
+        )
+        // Reserve diversity across languages so a batch of same-language downloaded files cannot
+        // crowd out original-language or English references.
+        val hasMultipleLanguages = sorted.map { it.language?.trim()?.lowercase().orEmpty() }.distinct().size > 1
+        if (!hasMultipleLanguages) return sorted.take(maxCandidates)
+        val perLangCount = mutableMapOf<String, Int>()
+        val selected = mutableListOf<SmartText>()
+        val deferred = mutableListOf<SmartText>()
+        for (candidate in sorted) {
+            val key = candidate.language?.trim()?.lowercase().orEmpty()
+            val count = perLangCount[key] ?: 0
+            if (count < 2) {
+                selected += candidate
+                perLangCount[key] = count + 1
+                if (selected.size >= maxCandidates) break
+            } else {
+                deferred += candidate
+            }
+        }
+        if (selected.size < maxCandidates) {
+            selected += deferred.take(maxCandidates - selected.size)
+        }
+        return selected
+    }
+
+    internal fun isRetimedSubtitleConsistent(
+        originalCues: List<SubtitleSyncCue>,
+        retimedText: String,
+        targetUrl: String,
+        map: SubtitleTimeMapping,
+    ): Boolean {
+        val parsed = PlayerSubtitleCueParser.parse(retimedText, targetUrl)
+        if (parsed.isEmpty()) return false
+        val clampedAtZeroCount = originalCues.count { map.mapStartMs(it.startTimeMs) == 0L }
+        val maxAllowedDelta = maxOf(2, clampedAtZeroCount)
+        if (parsed.size > originalCues.size || originalCues.size - parsed.size > maxAllowedDelta) return false
+        val originalMonotonic = originalCues.zipWithNext().none { (a, b) -> b.startTimeMs < a.startTimeMs }
+        if (originalMonotonic && parsed.zipWithNext().any { (a, b) -> b.startTimeMs < a.startTimeMs }) return false
+        if (parsed.size == originalCues.size) {
+            for (i in parsed.indices) {
+                val orig = originalCues[i]
+                val next = parsed[i]
+                if (next.text.trim() != orig.text.trim()) return false
+                val origHadValidDuration = orig.endTimeMs > orig.startTimeMs
+                val clampedEarly = next.startTimeMs == 0L && map.mapStartMs(orig.startTimeMs) == 0L
+                if (origHadValidDuration && !clampedEarly && next.endTimeMs <= next.startTimeMs) return false
+            }
+        } else {
+            // When early cues clamped to 0ms were dropped by the parser, verify the remaining suffix aligns in order.
+            var origIdx = 0
+            for (cue in parsed) {
+                val needle = cue.text.trim()
+                while (origIdx < originalCues.size && originalCues[origIdx].text.trim() != needle) origIdx++
+                if (origIdx >= originalCues.size) return false
+                origIdx++
+            }
+        }
+        return true
     }
 
     internal fun needsCorrection(cues: List<SubtitleSyncCue>, map: SubtitleTimeMapping): Boolean {
@@ -275,15 +354,31 @@ internal object SmartSync {
     internal fun choose(cues: List<SubtitleSyncCue>, refs: List<SubtitleTimeMapping>, audio: SubtitleTimeMapping?,
         trusted: Boolean, mode: SmartMode): SubtitleTimeMapping? {
         if (mode == SmartMode.AUDIO) return audio
-        val first = refs.firstOrNull() ?: return if (mode == SmartMode.AUTO) audio else null
-        // Explicit subtitle mode and confident full-timeline text references can be used when audio is unavailable.
-        // When both a reference and audio (or multiple references) exist, they must still agree within tolerance.
-        val checks = refs.drop(1) + listOfNotNull(audio)
-        for (other in checks) {
-            val errors = cues.count { abs(first.mapStartMs(it.startTimeMs) - other.mapStartMs(it.startTimeMs)) > 550 }
-            if (errors * 10 > cues.size) return null
+        if (refs.isEmpty()) return if (mode == SmartMode.AUTO) audio else null
+        if (trusted) return refs.first()
+        fun agrees(a: SubtitleTimeMapping, b: SubtitleTimeMapping): Boolean {
+            val errors = cues.count { abs(a.mapStartMs(it.startTimeMs) - b.mapStartMs(it.startTimeMs)) > 650 }
+            return errors * 10 <= cues.size
         }
-        return first
+        // If audio is available, prefer any reference that agrees with the actual audio track.
+        if (audio != null) {
+            refs.firstOrNull { agrees(it, audio) }?.let { return it }
+            // Single unanchored reference disagreeing with audio remains rejected for safety.
+            if (refs.size == 1) return null
+        }
+        // Single reference with no conflicting audio: accept directly.
+        if (refs.size == 1) return refs.first()
+        // Multiple references: pick the first candidate confirmed by at least one peer (outlier filtering).
+        var best: SubtitleTimeMapping? = null
+        var bestSupport = 0
+        for (i in refs.indices) {
+            val support = refs.indices.count { j -> j != i && agrees(refs[i], refs[j]) }
+            if (support > bestSupport) {
+                bestSupport = support
+                best = refs[i]
+            }
+        }
+        return if (bestSupport >= 1) best else null
     }
 
     private fun localReferences(context: Context, source: SmartSource, job: Job): List<List<SubtitleSyncCue>> {
@@ -354,7 +449,11 @@ internal object SmartSync {
             val sink = AudioSyncDecoder(analyzer, analyzer, allowVendorDecoders = true)
             decoder = sink
             val buf = ByteBuffer.allocate(256 * 1024)
-            val points = listOf(10, 37, 63, 87).map { (cues[it * cues.size / 100].startTimeMs - 3500).coerceAtLeast(0) }.distinct()
+            val dialogueCues = AutoSyncSdhCueFilter.dialogueCues(cues)
+            val points = listOf(8, 22, 38, 54, 72, 88).map { pct ->
+                val idx = (pct * dialogueCues.size / 100).coerceIn(0, dialogueCues.lastIndex)
+                (dialogueCues[idx].startTimeMs - 3500).coerceAtLeast(0)
+            }.distinct()
             for ((n, start) in points.withIndex()) {
                 if (remaining < 1024 * 1024) break
                 job.ensureActive()
@@ -362,7 +461,7 @@ internal object SmartSync {
                 extractor.seekTo(start * 1000, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
                 val landedMs = extractor.sampleTime / 1000
                 if (landedMs < 0 || abs(landedMs - start) > 25_000) continue
-                val windowEndUs = (landedMs + 26_000L) * 1000L
+                val windowEndUs = (landedMs + 28_000L) * 1000L
                 while (remaining > stop + 65536 && extractor.sampleTime in 0 until windowEndUs) {
                     job.ensureActive()
                     if (extractor.sampleSize !in 1L..buf.capacity().toLong()) break

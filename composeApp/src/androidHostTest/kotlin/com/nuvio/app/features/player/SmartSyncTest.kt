@@ -268,4 +268,48 @@ class SmartSyncTest {
         assertFalse(isSmartSyncedCachePath("/storage/emulated/0/Movies/timing/Movie.ar.srt"))
         assertFalse(isSmartSyncedCachePath("/storage/emulated/0/Movies/Movie.ar.srt"))
     }
+
+    @Test fun referenceSelectionPrioritizesOriginalAndEnglishOverSameLanguageLocalCopies() {
+        val target = SmartText("file:///downloads/movie.ar.0.srt", language = "ar")
+        val locals = (1..5).map { SmartText("file:///downloads/movie.ar.$it.srt", language = "ar") }
+        val onlineEn = SmartText("https://subs.example/en.srt", language = "en")
+        val onlineJa = SmartText("https://subs.example/ja.srt", language = "ja")
+        val onlineEs = SmartText("https://subs.example/es.srt", language = "es")
+        val chosen = SmartSync.selectReferenceCandidates(
+            target = target,
+            alternatives = locals + listOf(onlineEs, onlineEn, onlineJa),
+            originalLanguage = "ja",
+        )
+        assertEquals(onlineJa.url, chosen[0].url)
+        assertEquals(onlineEn.url, chosen[1].url)
+        assertEquals(onlineEs.url, chosen[2].url)
+        assertTrue(chosen.size <= 8)
+    }
+
+    @Test fun negativeShiftClampingEarlyCueToZeroRemainsConsistent() {
+        val raw = buildString {
+            append("1\n00:00:00,800 --> 00:00:02,000\nترجمة تجريبية\n\n")
+            var t = 10_000L
+            repeat(24) { i ->
+                val s = String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", t / 3600000, t / 60000 % 60, t / 1000 % 60, t % 1000)
+                val e = String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", (t + 2000) / 3600000, (t + 2000) / 60000 % 60, (t + 2000) / 1000 % 60, (t + 2000) % 1000)
+                append("${i + 2}\n$s --> $e\nسطر $i\n\n")
+                t += 4_000L
+            }
+        }
+        val cues = PlayerSubtitleCueParser.parse(raw, "ar.srt")
+        val map = SmartShift(1.0, -3_000.0)
+        val retimed = assertNotNull(com.nuvio.app.features.autosync.AutoSyncSubtitleTextRetimer.retime(raw, map))
+        assertTrue(SmartSync.isRetimedSubtitleConsistent(cues, retimed, "ar.srt", map))
+    }
+
+    @Test fun chooseResolvesOutliersUsingAudioOrPeerConsensus() {
+        val cues = List(60) { SubtitleSyncCue(60_000L * it, text = "Line $it") }
+        val wrongCut = SmartShift(1.0, 5_000.0)
+        val rightCutA = SmartShift(1.0, -1_200.0)
+        val rightCutB = SmartShift(1.0, -1_100.0)
+        assertSame(rightCutA, SmartSync.choose(cues, listOf(wrongCut, rightCutA), rightCutB, trusted = false, mode = SmartMode.AUTO))
+        assertSame(rightCutA, SmartSync.choose(cues, listOf(wrongCut, rightCutA, rightCutB), null, trusted = false, mode = SmartMode.REFERENCE))
+        assertSame(wrongCut, SmartSync.choose(cues, listOf(wrongCut), rightCutA, trusted = true, mode = SmartMode.AUTO))
+    }
 }
