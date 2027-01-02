@@ -80,7 +80,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .build()
                 val operation = WorkManager.getInstance(context).enqueueUniqueWork(
-                    workName(transfer), if (existing) ExistingWorkPolicy.UPDATE else ExistingWorkPolicy.REPLACE, work,
+                    workName(transfer), if (existing && previous?.item?.wifiOnly == item.wifiOnly) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, work,
                 )
                 operation.result.addListener({
                     try {
