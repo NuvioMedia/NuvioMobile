@@ -61,9 +61,15 @@ internal actual object SubtitleFontStorage {
                 val context = requireNotNull(PlayerSettingsStorage.applicationContext())
                 FontFamily(Typeface.createFromAsset(context.assets, "fonts/Cairo.ttf"))
             }.getOrNull()
-            else -> file(id).takeIf { it.isFile }?.let {
-                FontFamily(Typeface.createFromFile(it))
-            }
+            "sans" -> FontFamily.SansSerif
+            "serif" -> FontFamily.Serif
+            "mono" -> FontFamily.Monospace
+            "default", "" -> defaultFamily()
+            else -> runCatching {
+                file(id).takeIf { it.isFile }?.let {
+                    FontFamily(Typeface.createFromFile(it))
+                }
+            }.getOrNull()
         }
         if (loaded != null) fontCache[id] = loaded
         return loaded
@@ -81,8 +87,13 @@ internal actual object SubtitleFontStorage {
                 val context = requireNotNull(PlayerSettingsStorage.applicationContext())
                 Typeface.createFromAsset(context.assets, "fonts/Cairo.ttf")
             }.getOrNull()
+            "sans" -> Typeface.SANS_SERIF
+            "serif" -> Typeface.SERIF
+            "mono" -> Typeface.MONOSPACE
             "default", "" -> null
-            else -> file(id).takeIf { it.isFile }?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
+            else -> runCatching {
+                file(id).takeIf { it.isFile }?.let { Typeface.createFromFile(it) }
+            }.getOrNull()
         }
         val resolved = if (base == null) {
             if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT

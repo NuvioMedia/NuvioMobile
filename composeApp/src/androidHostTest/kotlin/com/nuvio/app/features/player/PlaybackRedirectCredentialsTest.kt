@@ -151,10 +151,10 @@ class PlaybackRedirectCredentialsTest {
     }
 
     @Test
-    fun aTokenInTheUrlSelectsTheVerifyingClient() {
+    fun bothPlainAndTokenUrlsUseTheVerifyingClient() {
         val withToken = PlayerPlaybackNetworking.httpClientFor(emptyMap(), false, "https://h/v?token=x".toHttpUrl())
         val plain = PlayerPlaybackNetworking.httpClientFor(emptyMap(), false, "https://h/v.mkv".toHttpUrl())
         assertTrue(withToken.x509TrustManager is PlayerPlaybackNetworking.TokenSafeTrustManager)
-        assertFalse(plain.x509TrustManager is PlayerPlaybackNetworking.TokenSafeTrustManager)
+        assertTrue(plain.x509TrustManager is PlayerPlaybackNetworking.TokenSafeTrustManager)
     }
 }

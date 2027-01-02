@@ -4,6 +4,7 @@ import com.nuvio.app.core.i18n.localizedNoSubtitleLinesFound
 import com.nuvio.app.core.i18n.localizedSubtitleLinesLoadError
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.autosync.AutoSyncPlayerController
+import com.nuvio.app.features.autosync.AutoSyncSubtitleHttp
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import kotlinx.coroutines.launch
@@ -105,14 +106,24 @@ internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false
     val request = ++subtitleCueRequestGeneration
     val target = localSubtitleTarget
     val identity = activePlaybackIdentity
-    val headers = sanitizePlaybackHeaders(activeSourceHeaders)
     subtitleAutoSyncState = subtitleAutoSyncState.copy(isLoading = true, errorMessage = null)
     scope.launch {
         val result = runCatching {
-            val body = httpGetTextWithHeaders(
-                url = subtitle.url,
-                headers = headers,
-            )
+            val body = if (subtitleCuesNeedNetwork(subtitle.url)) {
+                val response = AutoSyncSubtitleHttp.get(
+                    url = subtitle.url,
+                    headers = emptyMap(),
+                    maxResponseBodyBytes = 4 * 1024 * 1024,
+                    languageHint = subtitle.lang.takeIf { it.isNotBlank() },
+                )
+                if (response.status !in 200..299) error("HTTP ${response.status}")
+                response.body
+            } else {
+                httpGetTextWithHeaders(
+                    url = subtitle.url,
+                    headers = emptyMap(),
+                )
+            }
             PlayerSubtitleCueParser.parse(body, subtitle.url)
         }
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it }

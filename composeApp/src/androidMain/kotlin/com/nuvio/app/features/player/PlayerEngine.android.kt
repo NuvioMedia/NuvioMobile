@@ -306,6 +306,7 @@ private fun ExoPlayerSurface(
     var attachedAddonSubtitleConfig by remember(playerSourceKey) {
         mutableStateOf<MediaItem.SubtitleConfiguration?>(null)
     }
+    val latestSourceUrl = rememberUpdatedState(sourceUrl)
     val latestSubtitleDelayMs = rememberUpdatedState(subtitleDelayMs)
     // Read by the loading and playback threads; outlives player rebuilds of the same surface.
     val audioDelayUs = remember { AtomicLong(0L) }
@@ -517,6 +518,7 @@ private fun ExoPlayerSurface(
                 playerViewRef?.videoBoundsFraction(latestVideoAspectRatio.value)
             },
             dropDolbyVisionVideoDecoders = forceDolbyVisionToHevcFallback,
+            activeSourceUrlProvider = { latestSourceUrl.value },
         )
             .setExtensionRendererMode(effectiveDecoderPriority)
             .setEnableDecoderFallback(true)
@@ -3734,6 +3736,7 @@ private class SubtitleOffsetRenderersFactory(
     private val presentCues: (List<Cue>) -> List<Cue>,
     private val videoBoundsFractionProvider: () -> RectF?,
     private val dropDolbyVisionVideoDecoders: Boolean = false,
+    private val activeSourceUrlProvider: () -> String = { "" },
 ) : DefaultRenderersFactory(context) {
     override fun buildVideoRenderers(
         context: Context,
@@ -3772,7 +3775,7 @@ private class SubtitleOffsetRenderersFactory(
                 ),
             )
             .build()
-        return AudioSyncTaps.wrapAudioSink(baseAudioSink)
+        return AudioSyncTaps.wrapAudioSink(baseAudioSink, activeSourceUrlProvider)
     }
 
     override fun buildAudioRenderers(

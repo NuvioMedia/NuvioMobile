@@ -35,4 +35,13 @@ class SubtitleFontImportTest {
             SubtitleFonts.remove(font.id)
         }
     }
+
+    @Test
+    fun builtInAndUnknownTypefacesDoNotCrash() {
+        PlayerSettingsStorage.initialize(RuntimeEnvironment.getApplication())
+        for (id in listOf("sans", "serif", "mono", "default", "", "unknown_font")) {
+            assertNotNull(SubtitleFontStorage.typeface(id, bold = false), "regular $id")
+            assertNotNull(SubtitleFontStorage.typeface(id, bold = true), "bold $id")
+        }
+    }
 }

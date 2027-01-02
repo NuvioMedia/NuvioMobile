@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.downloads.DownloadsStorage
 import com.nuvio.app.features.profiles.ProfileRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -101,6 +102,12 @@ internal actual fun EditorReturnHost(profile: Int) {
     val uri = offered ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    LaunchedEffect(context, profile) {
+        withContext(Dispatchers.IO) {
+            DownloadsStorage.initialize(context.applicationContext)
+            DownloadsRepository.ensureLoaded()
+        }
+    }
     val items = DownloadsRepository.uiState.collectAsState().value.items.filter { it.isPlayable }
     var status by remember(profile, uri) { mutableStateOf("") }
     var busy by remember(profile, uri) { mutableStateOf(false) }
@@ -119,11 +126,16 @@ internal actual fun EditorReturnHost(profile: Int) {
                 busy = true
                 scope.launch {
                     try {
+                        val loadedItems = withContext(Dispatchers.IO) {
+                            DownloadsStorage.initialize(context.applicationContext)
+                            DownloadsRepository.ensureLoaded()
+                            DownloadsRepository.uiState.value.items.filter { it.isPlayable }
+                        }.ifEmpty { items }
                         val saved = importEditorResultUri(
                             context = context,
                             uri = uri,
                             profile = profile,
-                            items = items,
+                            items = loadedItems,
                             isStillCurrent = { offered == uri },
                         )
                         status = "$done $saved"
