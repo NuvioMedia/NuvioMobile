@@ -37,7 +37,13 @@ object DownloadsRepository {
         get() = synchronized(stateLock) { hasLoaded }
 
     fun ensureLoaded() {
-        if (hasLoaded) return
+        val shouldLoad = synchronized(stateLock) {
+            if (hasLoaded) false else {
+                hasLoaded = true
+                true
+            }
+        }
+        if (!shouldLoad) return
         loadFromDisk()
         SeasonDownloadQueue.ensureStarted()
     }
@@ -193,17 +199,6 @@ object DownloadsRepository {
             episodeNumber = episodeNumber,
         )
 
-        var replacedExisting = false
-        val currentItems = _uiState.value.items.toMutableList()
-        val existing = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
-        if (existing != null) {
-            replacedExisting = true
-            synchronized(stateLock) { activeHandles.remove(existing.id) }?.cancel()
-            DownloadsPlatformDownloader.removeFile(playableLocalFileUri(existing) ?: existing.localFileUri)
-            DownloadsPlatformDownloader.removePartialFile(existing.fileName)
-            currentItems.removeAll { it.id == existing.id }
-        }
-
         // "Pause all" holds this profile: the download is added paused and starts with "resume all".
         val held = SeasonDownloadQueue.holdsNewDownloads()
         val downloadId = nextDownloadId(now)
@@ -259,8 +254,24 @@ object DownloadsRepository {
             profileId = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId,
         )
 
-        currentItems.add(0, item)
-        publish(currentItems)
+        val (existing, existingHandle) = synchronized(stateLock) {
+            val currentItems = _uiState.value.items.toMutableList()
+            val found = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
+            val handle = found?.let { activeHandles.remove(it.id) }
+            if (found != null) {
+                currentItems.removeAll { it.id == found.id }
+            }
+            currentItems.add(0, item)
+            publishLocked(currentItems)
+            found to handle
+        }
+        val replacedExisting = existing != null
+        if (existing != null) {
+            existingHandle?.cancel()
+            DownloadsPlatformDownloader.removeFile(playableLocalFileUri(existing) ?: existing.localFileUri)
+            DownloadsPlatformDownloader.removePartialFile(existing.fileName)
+        }
+        notifyLiveStatusPlatform()
         persist()
         if (held) {
             SeasonDownloadQueue.holdUntilResumeAll(item.id)
@@ -369,10 +380,10 @@ object DownloadsRepository {
                     } catch (_: Exception) { false }
                     if (profile != com.nuvio.app.features.profiles.ProfileRepository.activeProfileId) break
                     if (deleted) {
-                        val remaining = synchronized(stateLock) {
-                            _uiState.value.items.filterNot { it.id == item.id && it.fileName == item.fileName }
+                        synchronized(stateLock) {
+                            publishLocked(_uiState.value.items.filterNot { it.id == item.id && it.fileName == item.fileName })
                         }
-                        publish(remaining)
+                        notifyLiveStatusPlatform()
                         persist()
                     } else failed++
                 }
@@ -494,44 +505,51 @@ object DownloadsRepository {
         persistNow: Boolean = true,
         transform: (DownloadItem) -> DownloadItem,
     ) {
-        val updated = synchronized(stateLock) {
-            var changed = false
+        val changed = synchronized(stateLock) {
+            var mutated = false
             val next = _uiState.value.items.map { item ->
                 if (item.id == downloadId) {
-                    transform(item).also { if (it != item) changed = true }
+                    transform(item).also { if (it != item) mutated = true }
                 } else {
                     item
                 }
             }
-            if (changed) next else null
+            if (mutated) {
+                publishLocked(next)
+            }
+            mutated
         }
 
-        if (updated != null) {
-            publish(updated)
+        if (changed) {
+            notifyLiveStatusPlatform()
             if (persistNow) persist()
         }
     }
 
     private fun replaceItem(item: DownloadItem) {
-        val updated = synchronized(stateLock) {
-            _uiState.value.items.map { existing ->
+        synchronized(stateLock) {
+            publishLocked(_uiState.value.items.map { existing ->
                 if (existing.id == item.id) item else existing
-            }
+            })
         }
-        publish(updated)
+        notifyLiveStatusPlatform()
     }
 
     private fun publish(items: List<DownloadItem>) {
         synchronized(stateLock) {
-            val previousStatuses = _uiState.value.items.associate { it.id to it.status }
-            if (items.any { it.status == DownloadStatus.Completed && previousStatuses[it.id].let { status -> status != null && status != DownloadStatus.Completed } }) {
-                _hasUnseenCompleted.value = true
-            }
-            _uiState.value = DownloadsUiState(
-                items = items,
-            )
+            publishLocked(items)
         }
         notifyLiveStatusPlatform()
+    }
+
+    private fun publishLocked(items: List<DownloadItem>) {
+        val previousStatuses = _uiState.value.items.associate { it.id to it.status }
+        if (items.any { it.status == DownloadStatus.Completed && previousStatuses[it.id].let { status -> status != null && status != DownloadStatus.Completed } }) {
+            _hasUnseenCompleted.value = true
+        }
+        _uiState.value = DownloadsUiState(
+            items = items,
+        )
     }
 
     private fun notifyLiveStatusPlatform() {
