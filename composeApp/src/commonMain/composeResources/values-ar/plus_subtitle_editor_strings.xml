@@ -14,7 +14,7 @@
     <string name="editor_return">هل تريد فحص الملفات مقابل طلبات هذا الملف الشخصي وتفعيل الترجمات المطابقة؟ تبقى النسخ السابقة ضمن حدود المكتبة.</string>
     <string name="editor_import">فحص وتطبيق</string>
     <string name="editor_mismatch">تحقّق من الملف الشخصي والاسم والتوقيت والمحتوى. يجب أن يحتوي ZIP على ملفات SRT المطابقة فقط.</string>
-    <string name="editor_done">تم حفظ</string>
+    <string name="editor_done">تم الحفظ:</string>
     <string name="editor_ready">جُهّز للمشاركة</string>
     <string name="editor_terms">قاموس العمل · اختياري، يُحفظ ويُشارك</string>
     <string name="editor_import_file">استيراد النتيجة (.srt / .zip / .txt)</string>
