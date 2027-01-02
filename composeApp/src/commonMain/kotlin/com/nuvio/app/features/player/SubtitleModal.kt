@@ -245,15 +245,16 @@ fun SubtitleModal(
                     )
                     if (onSubtitleLibrary != null) {
                         SubtitleTextAction(stringResource(Res.string.plus_library), onClick = onSubtitleLibrary)
-                    }
-                    if (onLoadFromDevice != null) {
-                        LoadSubtitleFromDeviceButton(onClick = onLoadFromDevice)
-                    }
-                    if (onImportSeasonSubtitles != null) {
-                        SubtitleTextAction(stringResource(Res.string.personal_subtitle_import), onClick = onImportSeasonSubtitles)
-                    }
-                    if (onImproveSubtitles != null) {
-                        SubtitleTextAction(stringResource(Res.string.subtitle_improve), onClick = onImproveSubtitles)
+                    } else {
+                        if (onLoadFromDevice != null) {
+                            LoadSubtitleFromDeviceButton(onClick = onLoadFromDevice)
+                        }
+                        if (onImportSeasonSubtitles != null) {
+                            SubtitleTextAction(stringResource(Res.string.personal_subtitle_import), onClick = onImportSeasonSubtitles)
+                        }
+                        if (onImproveSubtitles != null) {
+                            SubtitleTextAction(stringResource(Res.string.subtitle_improve), onClick = onImproveSubtitles)
+                        }
                     }
                 }
 

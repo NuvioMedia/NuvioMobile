@@ -1,12 +1,9 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.core.ui.NuvioMediaDialog
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -517,12 +514,20 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
     val isAddonSelected = player?.selectedAddonSubtitle != null
     val builtInIndex = player?.selectedSubtitleIndex ?: -1
     val sourceUrl = player?.activeSourceUrl ?: download?.localFileUri
-    var expanded by remember(target) { mutableStateOf(false) }
+    var showAdvanced by remember(target) { mutableStateOf(false) }
     var message by remember(target, selected?.url, sourceUrl) { mutableStateOf("") }
     var task by remember(target, selected?.url, sourceUrl) { mutableStateOf<Job?>(null) }
+    var copyRevision by remember(target, selected?.url, sourceUrl) { mutableIntStateOf(0) }
     var auto by remember(target.profileId) { mutableStateOf(autoSmart(context, target.profileId)) }
-    val downloadedRefs by produceState<List<TvLocalTrack>>(emptyList(), expanded, download) {
-        if (expanded && player == null && download != null) value = withContext(Dispatchers.IO) {
+    val hasSyncedCopy by produceState(false, target, selected?.url, sourceUrl, copyRevision) {
+        value = if (selected != null && !sourceUrl.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching { timingFiles(target, sourceUrl, selected.url).hasCopy() }.getOrDefault(false)
+            }
+        } else false
+    }
+    val downloadedRefs by produceState<List<TvLocalTrack>>(emptyList(), showAdvanced, download) {
+        if (showAdvanced && player == null && download != null) value = withContext(Dispatchers.IO) {
             runCatching {
                 val entry = prepareTvServedEntries(context, listOf(download)).single()
                 entry.sources.filterIndexed { i, _ -> i != entry.tracks.selected }
@@ -543,14 +548,14 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
             embeddedBadge = tr("مدمجة", "Built-in"),
         )
     } else emptyList()
-    var choosing by remember(target) { mutableStateOf(false) }
+    val groupedReferences = UnifiedSyncCoordinator.groupReferences(referenceChoices)
     DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
     fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {
         if (sourceUrl == null || (player != null && selected == null)) {
             message = tr("اختر ملف ترجمة أولًا", "Select an external subtitle first")
             return
         }
-        expanded = false
+        showAdvanced = false
         val store = DeviceSubtitleStorage.requireStore()
         val epoch = store.generation(target.profileId)
         val controller = player?.playerController
@@ -594,6 +599,7 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                             }
                         }
                         player?.restoreSmartOriginal(track.url, builtInIndex)
+                        copyRevision++
                         message = tr("استُعيد الملف الأصلي", "Original restored")
                     }
                     return@launch
@@ -623,6 +629,7 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                         } else target.preferenceKey
                         PlayerTrackPreferenceStorage.saveSubtitleDelayMs(delayKey, 0)
                     }
+                    copyRevision++
                     message = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained.")
                 }
             } catch (cancel: CancellationException) { throw cancel }
@@ -631,57 +638,86 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
         }
     }
     if (sourceUrl != null) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             FilledTonalButton(enabled = task == null, onClick = { run(SmartMode.AUTO) }) {
-                Text(tr("مزامنة ذكية", "Smart sync"))
+                Text(tr("مزامنة تلقائية", "Auto sync"))
             }
-            TextButton(onClick = { expanded = !expanded }) { Text(tr("خيارات المزامنة", "Sync options")) }
+            if (hasSyncedCopy) {
+                OutlinedButton(enabled = task == null, onClick = { run(SmartMode.AUTO, undo = true) }) {
+                    Text(tr("استعادة الأصل", "Restore original"))
+                }
+            }
+            TextButton(enabled = task == null, onClick = { showAdvanced = !showAdvanced }) {
+                Text(if (showAdvanced) tr("خيارات متقدمة ▴", "Advanced ▴") else tr("خيارات متقدمة ▾", "Advanced ▾"))
+            }
         }
         if (task != null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             TextButton(onClick = { task?.cancel(); message = "" }) { Text(tr("إلغاء", "Cancel")) }
         }
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
-    }
-    if (expanded && task == null) NuvioMediaDialog(
-        onDismissRequest = { expanded = false },
-        title = { Text(tr("خيارات المزامنة", "Sync options")) },
-        confirmButton = { TextButton(onClick = { expanded = false }) { Text(tr("إغلاق", "Close")) } },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
-                if (isRemoteAutoSyncSubtitle(sourceUrl.orEmpty())) {
-                    Text(tr("يقرأ التحليل عينات من المصدر وقد يستهلك بيانات.", "Analysis samples the stream and may use data."),
-                        style = MaterialTheme.typography.bodySmall)
+        if (showAdvanced && task == null) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isRemoteAutoSyncSubtitle(sourceUrl)) {
+                    Text(
+                        tr("يقرأ التحليل عينات من المصدر وقد يستهلك بيانات.", "Analysis samples the stream and may use data."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.nuvio.colors.textSecondary,
+                    )
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { run(SmartMode.AUDIO) }) { Text(tr("مع الصوت", "With audio")) }
-                    TextButton(onClick = { run(SmartMode.REFERENCE) }) { Text(tr("مع ترجمة أخرى", "With subtitles")) }
-                    if (referenceChoices.isNotEmpty() || downloadedRefs.isNotEmpty()) TextButton(onClick = { choosing = !choosing }) {
-                        Text(tr("تحديد مرجع", "Choose reference"))
-                    }
-                    TextButton(onClick = { run(SmartMode.AUTO, undo = true) }) { Text(tr("استعادة الأصل", "Restore original")) }
-                }
-                if (choosing) referenceChoices.take(24).forEach { ref ->
-                    TextButton(onClick = { choosing = false; run(SmartMode.REFERENCE, manual = ref.track) }) {
-                        Text(ref.display, maxLines = 2)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(onClick = { run(SmartMode.AUDIO) }) { Text(tr("الصوت فقط", "Audio only")) }
+                    TextButton(onClick = { run(SmartMode.REFERENCE) }) { Text(tr("المراجع فقط", "References only")) }
+                    if (!hasSyncedCopy) {
+                        TextButton(onClick = { run(SmartMode.AUTO, undo = true) }) { Text(tr("استعادة الأصل", "Restore original")) }
                     }
                 }
-                if (choosing) downloadedRefs.forEach { ref ->
-                    TextButton(onClick = {
-                        choosing = false
-                        run(SmartMode.REFERENCE, manual = SmartText(ref.url, language = ref.language))
-                    }) { Text(ref.name + " · " + ref.language, maxLines = 2) }
+                if (groupedReferences.builtIn.isNotEmpty()) {
+                    Text(
+                        tr("الترجمات المدمجة في الفيديو", "Built-in video subtitles"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.nuvio.colors.textSecondary,
+                    )
+                    groupedReferences.builtIn.forEach { ref ->
+                        TextButton(onClick = { run(SmartMode.REFERENCE, manual = ref.track) }) {
+                            Text(ref.display, maxLines = 2)
+                        }
+                    }
+                }
+                if (groupedReferences.external.isNotEmpty() || downloadedRefs.isNotEmpty()) {
+                    Text(
+                        tr("ترجمات خارجية / الجهاز", "External / device subtitles"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.nuvio.colors.textSecondary,
+                    )
+                    groupedReferences.external.forEach { ref ->
+                        TextButton(onClick = { run(SmartMode.REFERENCE, manual = ref.track) }) {
+                            Text(ref.display, maxLines = 2)
+                        }
+                    }
+                    downloadedRefs.forEach { ref ->
+                        TextButton(onClick = { run(SmartMode.REFERENCE, manual = SmartText(ref.url, language = ref.language)) }) {
+                            Text(ref.name + " · " + ref.language, maxLines = 2)
+                        }
+                    }
                 }
                 val episodes = items.filter { it.isPlayable && video.season != null && it.seasonNumber == video.season &&
                     it.parentMetaId == target.parentMetaId && it.isEpisode }
-                if (episodes.isNotEmpty()) OutlinedButton(onClick = {
-                    episodes.forEach { scheduleSmart(context, it, false, target.profileId) }
-                    expanded = false
-                    message = tr("أُضيفت ${episodes.size} حلقة للتحليل في الخلفية", "Queued ${episodes.size} downloaded episodes")
-                }) { Text(tr("مزامنة الموسم المحمّل", "Sync downloaded season")) }
+                if (episodes.isNotEmpty()) {
+                    OutlinedButton(onClick = {
+                        episodes.forEach { scheduleSmart(context, it, false, target.profileId) }
+                        showAdvanced = false
+                        message = tr("أُضيفت ${episodes.size} حلقة للتحليل في الخلفية", "Queued ${episodes.size} downloaded episodes")
+                    }) { Text(tr("مزامنة الموسم المحمّل", "Sync downloaded season")) }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("مزامنة بعد التنزيل", "Sync after download"), Modifier.weight(1f))
+                    Text(tr("مزامنة بعد التنزيل", "Sync after download"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(checked = auto, onCheckedChange = {
                         context.getSharedPreferences("smart-subtitles", Context.MODE_PRIVATE).edit()
                             .putBoolean("auto-${target.profileId}", it).apply()
@@ -690,5 +726,5 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                 }
             }
         }
-    )
+    }
 }
