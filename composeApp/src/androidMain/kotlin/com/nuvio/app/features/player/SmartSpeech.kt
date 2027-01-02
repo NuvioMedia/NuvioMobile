@@ -15,7 +15,7 @@ internal object SmartSpeech {
         val segments = timeline.segments(joinGapFrames = 15).filter { it.knownFrames >= 120 }
         if (segments.size < 2) return null
         val track = SubtitleSpeechTrack.fromCues(cues.map { Triple(it.startTimeMs, it.endTimeMs, it.text) })
-        val fit = SubtitleAudioAligner.estimate(segments, track, minShiftMs = -60000.0, maxShiftMs = 60000.0) ?: return null
+        val fit = SubtitleAudioAligner.estimate(segments, track, minShiftMs = -120000.0, maxShiftMs = 120000.0) ?: return null
         if (fit.atSearchEdge || fit.analysedSeconds < 18 || fit.speechSeconds < 5 || fit.cueCount < 8 ||
             fit.peak < 0.36 || fit.separation < 0.05) return null
         val agreed = segments.filter {
@@ -36,8 +36,8 @@ internal object SmartSpeech {
             segments = segments,
             track = track,
             scales = doubleArrayOf(1.0),
-            minShiftMs = -60000.0,
-            maxShiftMs = 60000.0,
+            minShiftMs = -120000.0,
+            maxShiftMs = 120000.0,
         ) ?: return null
         if (fit.atSearchEdge || fit.analysedSeconds < 12 || fit.speechSeconds < 4 || fit.cueCount < 5 ||
             fit.peak < 0.38 || fit.separation < 0.06) return null

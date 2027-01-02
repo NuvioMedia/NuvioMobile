@@ -110,7 +110,12 @@ internal class PersonalSubtitleStore(filesDir: File) {
         return index.keys().asSequence().mapNotNull { id ->
             val episode = id.toIntOrNull() ?: return@mapNotNull null
             val row = index.optJSONObject(id) ?: return@mapNotNull null
-            episode to PersonalSubtitleRecord(row.optString("url"), row.optString("name"), row.optString("language"))
+            val url = row.optString("url")
+            if (url.startsWith("file:", ignoreCase = true)) {
+                val path = runCatching { java.net.URI(url).path }.getOrNull()
+                if (path.isNullOrBlank() || !File(path).isFile) return@mapNotNull null
+            }
+            episode to PersonalSubtitleRecord(url, row.optString("name"), row.optString("language"))
         }.toMap().toSortedMap()
     }
 
