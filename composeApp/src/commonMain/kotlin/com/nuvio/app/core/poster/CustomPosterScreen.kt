@@ -18,9 +18,9 @@ enum class CustomPosterScreen(val key: String) {
         /** All screens enabled — the default state. */
         val ALL: Set<CustomPosterScreen> = entries.toSet()
 
-        /** Deserialize from stored key strings. Returns [ALL] if the set is null or empty. */
+        /** Deserialize from stored key strings. Returns [ALL] only when unset (`null`); an empty set means all screens disabled. */
         fun fromKeys(keys: Set<String>?): Set<CustomPosterScreen> {
-            if (keys.isNullOrEmpty()) return ALL
+            if (keys == null) return ALL
             return keys.mapNotNull { key -> entries.find { it.key == key } }.toSet()
         }
 

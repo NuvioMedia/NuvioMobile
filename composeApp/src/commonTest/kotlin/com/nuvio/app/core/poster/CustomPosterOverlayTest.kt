@@ -182,4 +182,43 @@ class CustomPosterOverlayTest {
         assertEquals(item.background, item.playbackBackground())
         assertNull(item.copy(background = null).withCustomPosterUrl(shapePattern).playbackBackground())
     }
+
+    @Test
+    fun withCustomPosterUrl_preserves_rawLandscapePosterUrl_even_when_rawPosterUrl_already_set() {
+        val item = MetaPreview(
+            id = "tt0137523",
+            type = "movie",
+            name = "Fight Club",
+            poster = "https://tmdb.org/localized.jpg",
+            rawPosterUrl = "https://tmdb.org/localized.jpg",
+            landscapePoster = "https://addon.com/landscape.jpg",
+        )
+        val result = item.withCustomPosterUrl(shapePattern)
+        assertEquals("https://addon.com/landscape.jpg", result.rawLandscapePosterUrl)
+    }
+
+    @Test
+    fun continueWatching_updates_imageUrl_when_matching_background() {
+        val item = ContinueWatchingItem(
+            parentMetaId = "tt0137523",
+            parentMetaType = "movie",
+            videoId = "tt0137523",
+            title = "Fight Club",
+            subtitle = "",
+            imageUrl = "https://original.com/bg.jpg",
+            poster = "https://original.com/poster.jpg",
+            background = "https://original.com/bg.jpg",
+            resumePositionMs = 0,
+            durationMs = 0,
+            progressFraction = 0.5f,
+        )
+        val result = item.withCustomPosterUrl(shapePattern)
+        assertEquals("https://example.com/imdb/landscape/tt0137523.jpg", result.imageUrl)
+    }
+
+    @Test
+    fun customPosterScreen_fromKeys_respects_empty_set_as_all_disabled() {
+        assertEquals(CustomPosterScreen.ALL, CustomPosterScreen.fromKeys(null))
+        assertEquals(emptySet(), CustomPosterScreen.fromKeys(emptySet()))
+    }
 }

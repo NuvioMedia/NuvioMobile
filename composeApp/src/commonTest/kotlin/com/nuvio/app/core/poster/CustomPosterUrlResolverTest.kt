@@ -439,4 +439,45 @@ class CustomPosterUrlResolverTest {
         )
         assertEquals("https://opdb.example.com/key123/tmdb/backdrop-default/movie-550.jpg", url)
     }
+
+    @Test
+    fun extractIds_strips_season_episode_suffix_and_whitespace() {
+        val imdb = CustomPosterUrlResolver.extractIds(" tt0944947:1:2 ")
+        assertEquals("tt0944947", imdb.imdbId)
+        val tmdb = CustomPosterUrlResolver.extractIds("tmdb:1396:1:1")
+        assertEquals("1396", tmdb.tmdbId)
+    }
+
+    @Test
+    fun optional_pipe_token_resolves_to_empty_instead_of_failing() {
+        val ids = CustomPosterUrlResolver.extractIds("kitsu:7442")
+        val url = CustomPosterUrlResolver.resolve(
+            "https://example.com/poster?kitsu={kitsu_id}&alt={imdb_id|tmdb_id?}",
+            ids,
+            "series",
+        )
+        assertEquals("https://example.com/poster?kitsu=7442&alt=", url)
+    }
+
+    @Test
+    fun rpdb_type_tmdb_pattern_falls_back_cleanly_to_imdb_without_type_prefix() {
+        val ids = CustomPosterUrlResolver.extractIds("tt0137523")
+        val url = CustomPosterUrlResolver.resolve(
+            "https://api.ratingposterdb.com/t1-key/tmdb/poster-default/{type}-{tmdb_id}.jpg",
+            ids,
+            "movie",
+        )
+        assertEquals("https://api.ratingposterdb.com/t1-key/imdb/poster-default/tt0137523.jpg", url)
+    }
+
+    @Test
+    fun rpdb_detection_checks_host_not_query_substring() {
+        val ids = CustomPosterUrlResolver.extractIds("tmdb:1396")
+        val url = CustomPosterUrlResolver.resolve(
+            "https://myproxy.example.com/poster/{imdb_id}.jpg?ref=ratingposterdb.com",
+            ids,
+            "series",
+        )
+        assertNull(url)
+    }
 }

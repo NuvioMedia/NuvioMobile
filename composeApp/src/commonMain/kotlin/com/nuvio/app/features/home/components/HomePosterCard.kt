@@ -30,8 +30,8 @@ fun HomePosterCard(
         effectiveLandscapePoster ?: item.banner ?: item.poster
     } else item.poster
     val fallbackImageUrl = if (isLandscapeMode && !effectiveLandscapePoster.isNullOrBlank()) {
-        // Landscape custom poster -> fall back to original backdrop, then portrait
-        item.banner ?: item.rawPosterUrl
+        // Landscape custom poster -> fall back to original landscape poster, backdrop, then portrait
+        item.rawLandscapePosterUrl ?: item.banner ?: item.rawPosterUrl
     } else {
         item.rawPosterUrl
     }

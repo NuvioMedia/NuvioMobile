@@ -782,6 +782,11 @@
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfaces.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeContinueWatchingSection.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDownloadsContent.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterFallbackInterceptor.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterOverlay.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterScreen.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterUrlRepository.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterUrlResolver.kt",
         "commonMain/kotlin/com/nuvio/app/features/settings/PosterCustomizationSettingsPage.kt"
       ],
       "depends": [
@@ -816,6 +821,8 @@
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/SettingsNavigationTest.kt",
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt",
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt",
+        "commonTest/kotlin/com/nuvio/app/core/poster/CustomPosterOverlayTest.kt",
+        "commonTest/kotlin/com/nuvio/app/core/poster/CustomPosterUrlResolverTest.kt",
         "commonTest/kotlin/com/nuvio/app/features/tmdb/TmdbImagesTest.kt"
       ]
     }

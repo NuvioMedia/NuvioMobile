@@ -8,10 +8,13 @@ import kotlin.jvm.JvmName
  * Applies a custom poster URL pattern to a [MetaPreview].
  * The original poster is preserved in [MetaPreview.rawPosterUrl] for fallback on load error.
  */
-fun MetaPreview.withCustomPosterUrl(pattern: String): MetaPreview {
+fun MetaPreview.withCustomPosterUrl(
+    pattern: String,
+    explicitImdbId: String? = null,
+): MetaPreview {
     if (pattern.isBlank()) return this
 
-    val ids = CustomPosterUrlResolver.extractIds(id)
+    val ids = CustomPosterUrlResolver.extractIds(id, explicitImdbId = explicitImdbId)
     val contentType = if (type.equals("movie", ignoreCase = true)) "movie" else "series"
     val supportsShape = "{shape}" in pattern
 
@@ -41,7 +44,11 @@ fun MetaPreview.withCustomPosterUrl(pattern: String): MetaPreview {
         poster = resolvedPoster ?: poster,
         rawPosterUrl = rawPosterUrl ?: poster,
         landscapePoster = resolvedLandscape ?: landscapePoster,
-        rawLandscapePosterUrl = if (rawPosterUrl == null) landscapePoster else rawLandscapePosterUrl,
+        rawLandscapePosterUrl = when {
+            rawPosterUrl == null -> landscapePoster
+            resolvedLandscape != null -> rawLandscapePosterUrl ?: landscapePoster
+            else -> rawLandscapePosterUrl
+        },
     )
 }
 
@@ -139,7 +146,11 @@ fun com.nuvio.app.features.watchprogress.ContinueWatchingItem.withCustomPosterUr
     return copy(
         poster = resolvedPoster ?: poster,
         background = resolvedLandscape ?: background,
-        imageUrl = if (imageUrl == originalPoster && resolvedPoster != null) resolvedPoster else imageUrl,
+        imageUrl = when {
+            imageUrl == originalPoster && resolvedPoster != null -> resolvedPoster
+            imageUrl == originalBackground && resolvedLandscape != null -> resolvedLandscape
+            else -> imageUrl
+        },
         rawPosterUrl = rawPosterUrl ?: originalPoster,
         // A blank raw value records that there was no backdrop before the overlay.
         rawBackgroundUrl = if (resolvedLandscape != null) (rawBackgroundUrl ?: originalBackground.orEmpty()) else rawBackgroundUrl,

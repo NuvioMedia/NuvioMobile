@@ -249,7 +249,7 @@ object HomeRepository {
         }
         lastPublishedCatalogHeroEmpty = snapshot.heroEnabled && catalogHeroItems.isEmpty()
         val heroItems = if (snapshot.heroEnabled) {
-            catalogHeroItems.ifEmpty { cachedCollectionHeroItems }
+            catalogHeroItems.ifEmpty { cachedCollectionHeroItems.reapplyCustomPosterUrls(posterPattern) }
         } else {
             emptyList()
         }
