@@ -208,9 +208,9 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     val trimmedPattern = editingPattern.trim()
+                    val scheme = trimmedPattern.substringBefore("://", "").lowercase()
                     val isPatternValid = trimmedPattern.isEmpty() || (
-                        (trimmedPattern.startsWith("https://", ignoreCase = true) ||
-                            trimmedPattern.startsWith("http://", ignoreCase = true)) &&
+                        (scheme == "https" || scheme == "http") &&
                             ('{' in trimmedPattern || "%7B" in trimmedPattern.uppercase())
                         )
                     OutlinedTextField(
