@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.nuvio.app.features.autosync.AutoSyncPlayerController
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -130,7 +129,7 @@ private fun PlayerScreenRuntime.applySmart(
             fallbackBuiltInIndex = fallbackBuiltInIndex,
         )
     }
-    (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay()
+    UnifiedSyncCoordinator.takeOwnershipFromUpstream(playerController)
     playerController?.setSubtitleUri(url)
     applySubtitleDelayToController(force = true)
 }
@@ -138,7 +137,7 @@ private fun PlayerScreenRuntime.applySmart(
 private fun PlayerScreenRuntime.restoreSmartOriginal(originalUrl: String, fallbackBuiltInIndex: Int) {
     val recorded = activeSyncedRefs.remove(syncRefKey(localSubtitleTarget, activeSourceUrl))
     val targetIndex = recorded?.fallbackBuiltInIndex ?: fallbackBuiltInIndex
-    (playerController as? AutoSyncPlayerController)?.cancelForManualSubtitleDelay()
+    UnifiedSyncCoordinator.takeOwnershipFromUpstream(playerController)
     if (selectedAddonSubtitle == null && targetIndex >= 0) {
         playerController?.clearExternalSubtitleAndSelect(targetIndex)
     } else {
@@ -245,7 +244,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         onDispose { SmartSyncTaskHost.onPanelHidden() }
     }
     val uiState by remember(taskKey) { SmartSyncTaskHost.stateFlow(taskKey) }.collectAsState()
-    var choosing by remember(target, selected?.url) { mutableStateOf(false) }
+    var showAdvanced by remember(target, selected?.url) { mutableStateOf(false) }
     val hasSyncedCopy by produceState(false, target, selected?.url, sourceUrl, uiState.copyRevision) {
         value = if (selected != null && sourceUrl.isNotBlank()) {
             withContext(Dispatchers.IO) {
@@ -265,6 +264,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         smartTrackOf = { player.smartTrack(it) },
         embeddedBadge = tr("مدمجة", "Built-in"),
     )
+    val groupedReferences = UnifiedSyncCoordinator.groupReferences(referenceChoices)
     val externalReferenceTracks = referenceChoices.filterNot { it.isEmbedded }.map { it.track }
 
     fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {
@@ -274,7 +274,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             }
             return
         }
-        choosing = false
+        showAdvanced = false
         val store = DeviceSubtitleStorage.requireStore()
         val epoch = store.generation(target.profileId)
         val controller = player.playerController
@@ -391,7 +391,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         if (uri != null && !uiState.running) run(SmartMode.REFERENCE, manual = SmartText(uri.toString()))
     }
 
-    SubtitleStyleSection(title = tr("المزامنة الذكية", "Smart sync")) {
+    SubtitleStyleSection(title = tr("مزامنة الترجمة", "Subtitle sync")) {
         if (hasSyncedCopy) {
             Text(
                 text = tr("✓  توجد نسخة متزامنة محفوظة", "✓  Synced copy saved"),
@@ -405,33 +405,25 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SubtitleTextAction(
-                label = tr("مزامنة ذكية", "Smart sync"),
+                label = tr("مزامنة تلقائية", "Auto sync"),
                 enabled = canSync,
                 onClick = { run(SmartMode.AUTO) },
             )
-            SubtitleTextAction(
-                label = tr("مع الصوت", "With audio"),
-                enabled = canSync,
-                onClick = { run(SmartMode.AUDIO) },
-            )
-            SubtitleTextAction(
-                label = tr("مع ترجمة أخرى", "With subtitles"),
-                enabled = canSync,
-                onClick = { run(SmartMode.REFERENCE) },
-            )
-            if (selected != null) {
+            if (hasSyncedCopy) {
                 SubtitleTextAction(
-                    label = tr("تحديد مرجع", "Choose reference"),
-                    enabled = !uiState.running,
-                    selected = choosing,
-                    onClick = { choosing = !choosing },
+                    label = tr("استعادة الأصل", "Restore original"),
+                    enabled = canSync,
+                    onClick = { run(SmartMode.AUTO, undo = true) },
                 )
             }
-            SubtitleTextAction(
-                label = tr("استعادة الأصل", "Restore original"),
-                enabled = canSync && hasSyncedCopy,
-                onClick = { run(SmartMode.AUTO, undo = true) },
-            )
+            if (selected != null) {
+                SubtitleTextAction(
+                    label = if (showAdvanced) tr("خيارات متقدمة ▴", "Advanced ▴") else tr("خيارات متقدمة ▾", "Advanced ▾"),
+                    enabled = !uiState.running,
+                    selected = showAdvanced,
+                    onClick = { showAdvanced = !showAdvanced },
+                )
+            }
         }
         if (selected == null) {
             Text(
@@ -447,15 +439,52 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             Text(tr("انتظر تحميل مصدر الفيديو", "Wait for the video source to load"),
                 color = MaterialTheme.nuvio.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         }
-        if (choosing && selected != null && !uiState.running) {
+        if (showAdvanced && selected != null && !uiState.running) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SubtitleTextAction(tr("اختيار ملف مرجعي من الجهاز", "Choose reference file"),
-                    onClick = { referencePicker.launch(arrayOf("*/*")) })
-                referenceChoices.take(24).forEach { ref ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     SubtitleTextAction(
-                        label = ref.display,
-                        onClick = { run(SmartMode.REFERENCE, manual = ref.track) },
+                        label = tr("الصوت فقط", "Audio only"),
+                        enabled = canSync,
+                        onClick = { run(SmartMode.AUDIO) },
                     )
+                    SubtitleTextAction(
+                        label = tr("المراجع فقط", "References only"),
+                        enabled = canSync,
+                        onClick = { run(SmartMode.REFERENCE) },
+                    )
+                    SubtitleTextAction(
+                        label = tr("ملف مرجعي من الجهاز", "Reference file"),
+                        onClick = { referencePicker.launch(arrayOf("*/*")) },
+                    )
+                }
+                if (groupedReferences.builtIn.isNotEmpty()) {
+                    Text(
+                        text = tr("الترجمات المدمجة في الفيديو", "Built-in video subtitles"),
+                        color = MaterialTheme.nuvio.colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    groupedReferences.builtIn.forEach { ref ->
+                        SubtitleTextAction(
+                            label = ref.display,
+                            onClick = { run(SmartMode.REFERENCE, manual = ref.track) },
+                        )
+                    }
+                }
+                if (groupedReferences.external.isNotEmpty()) {
+                    Text(
+                        text = tr("ترجمات خارجية / الجهاز", "External / device subtitles"),
+                        color = MaterialTheme.nuvio.colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    groupedReferences.external.forEach { ref ->
+                        SubtitleTextAction(
+                            label = ref.display,
+                            onClick = { run(SmartMode.REFERENCE, manual = ref.track) },
+                        )
+                    }
                 }
             }
         }
