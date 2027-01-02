@@ -44,7 +44,11 @@ fun MetaPreview.withCustomPosterUrl(
         poster = resolvedPoster ?: poster,
         rawPosterUrl = rawPosterUrl ?: poster,
         landscapePoster = resolvedLandscape ?: landscapePoster,
-        rawLandscapePosterUrl = if (rawPosterUrl == null) landscapePoster else rawLandscapePosterUrl,
+        rawLandscapePosterUrl = when {
+            rawPosterUrl == null -> landscapePoster
+            resolvedLandscape != null -> rawLandscapePosterUrl ?: landscapePoster
+            else -> rawLandscapePosterUrl
+        },
     )
 }
 
