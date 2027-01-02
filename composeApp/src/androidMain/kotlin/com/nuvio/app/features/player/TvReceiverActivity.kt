@@ -1242,6 +1242,7 @@ class TvReceiverActivity : Activity() {
             isPlaying = activeEngine?.isPlaying == true,
             isBuffering = activeEngine?.isBuffering == true,
             hasError = activeEngine?.errorCodeName != null,
+            waitingForPlay = waitingForPlay,
             episode = episode,
             positionMs = activeEngine?.currentPositionMs ?: 0L,
             durationMs = activeEngine?.durationMs ?: 0L,
@@ -1261,7 +1262,7 @@ class TvReceiverActivity : Activity() {
         extended: Boolean,
         uxPeer: Boolean,
     ) = coroutineScope {
-        socket.soTimeout = 0
+        socket.soTimeout = TvWsReadTimeoutMs
         val ws = TvWebSocketChannel(input, output, isClient = false)
         val pusher = launch {
             while (isActive) {
@@ -1270,10 +1271,16 @@ class TvReceiverActivity : Activity() {
                 withTimeoutOrNull(800L) { wsStateWake.receive() }
             }
         }
+        val pinger = launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(TvWsPingIntervalMs)
+                ws.sendPing()
+            }
+        }
         try {
             while (isActive) {
                 val frame = withContext(Dispatchers.IO) { ws.readTextMessage() } ?: break
-                val cmd = TvWsCommand.fromJson(frame)
+                val cmd = TvWsCommand.fromJson(frame) ?: continue
                 val action = cmd.action
                 when (action.type) {
                     TvCommand.SYNCED, TvCommand.NO_FIT, TvCommand.ALIGNED -> {
@@ -1414,6 +1421,7 @@ class TvReceiverActivity : Activity() {
             }
         } finally {
             pusher.cancel()
+            pinger.cancel()
         }
     }
 

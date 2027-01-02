@@ -19,11 +19,19 @@ class DownloadsTransferWorker(context: Context, parameters: WorkerParameters) : 
         DownloadsLiveStatusPlatform.initialize(applicationContext)
         try {
             if (AppFeaturePolicy.downloadForegroundServiceEnabled) {
-                setForeground(ForegroundInfo(
-                    DownloadsLiveStatusPlatform.notificationId(transfer.item.id),
-                    DownloadsLiveStatusPlatform.buildNotification(applicationContext, transfer.item),
-                    if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
-                ))
+                try {
+                    setForeground(ForegroundInfo(
+                        DownloadsLiveStatusPlatform.notificationId(transfer.item.id),
+                        DownloadsLiveStatusPlatform.buildNotification(applicationContext, transfer.item),
+                        if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
+                    ))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    val fgsBlocked = (Build.VERSION.SDK_INT >= 31 && error is android.app.ForegroundServiceStartNotAllowedException) ||
+                        error is IllegalStateException
+                    if (!fgsBlocked) throw error
+                }
             }
             val retry = scheduler.execute(transfer) { DownloadsLiveStatusPlatform.notifyTransfer(it.item) }
             scheduler.notifyCurrent(fileName)

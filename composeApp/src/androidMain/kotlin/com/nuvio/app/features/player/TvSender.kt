@@ -497,8 +497,12 @@ internal class TvSession(
         private set
     var structuredError by mutableStateOf(false)
         private set
+    var structuredWaitingForPlay by mutableStateOf<Boolean?>(null)
+        private set
     val isPlayingNow: Boolean
         get() = structuredPlaying ?: status.startsWith("▶")
+    val isWaitingForPlay: Boolean
+        get() = structuredWaitingForPlay ?: status.startsWith("OK ")
 
     private fun playlist(
         source: TvLanServer,
@@ -888,7 +892,7 @@ internal class TvSession(
                         }
                     }
                     if (ws1) {
-                        phone.soTimeout = 0
+                        phone.soTimeout = TvWsReadTimeoutMs
                         val ws = TvWebSocketChannel(input, output, isClient = true)
                         var lastIndex = -1
                         var lastPosition = 0L
@@ -897,6 +901,12 @@ internal class TvSession(
                         var lastObservedDelay = Int.MIN_VALUE
                         var lastSentType = TvCommand.POLL
                         coroutineScope {
+                            val pinger = launch(Dispatchers.IO) {
+                                while (isActive) {
+                                    delay(TvWsPingIntervalMs)
+                                    ws.sendPing()
+                                }
+                            }
                             val writer = launch(Dispatchers.IO) {
                                 var seq = 0L
                                 for (next in commands) {
@@ -976,6 +986,7 @@ internal class TvSession(
                                         structuredPlaying = state.isPlaying
                                         structuredBuffering = state.isBuffering
                                         structuredError = state.hasError
+                                        structuredWaitingForPlay = state.waitingForPlay
                                         if (subState?.playbackReady == true && !changing) {
                                             val resume = TvHandoff.confirm(server.entries[index].videoUri)
                                             if (resume != null && duration > 0 && kotlin.math.abs(resume - position) > 1200L) {
@@ -1036,6 +1047,7 @@ internal class TvSession(
                                     }
                                 }
                             } finally {
+                                pinger.cancel()
                                 writer.cancel()
                             }
                         }
@@ -1597,7 +1609,7 @@ private fun TvRemote(session: TvSession) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (page != 0) TextButton(onClick = { page = if (page == 3) 4 else 0 }) { Text(tr("رجوع", "Back")) }
                     if (page == 0) {
-                        if (session.status.startsWith("OK ")) {
+                        if (session.isWaitingForPlay) {
                             Text(
                                 tr("تم الاقتران. اضغط OK بالريموت أو تشغيل هنا.", "Paired. Press OK on the TV or Play here."),
                                 color = MaterialTheme.colorScheme.primary,
@@ -1634,14 +1646,21 @@ private fun TvRemote(session: TvSession) {
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("${tvTime(shownPos)}  /  ${tvTime(duration)}", style = MaterialTheme.typography.bodySmall)
-                                    if (session.ux1 && sub.bufferedMs >= 1000L) {
+                                    val stateLabel = when {
+                                        session.structuredError -> tr("خطأ في التشغيل", "Playback error")
+                                        session.structuredBuffering -> tr("جارٍ التحميل…", "Buffering…")
+                                        session.ux1 && sub.bufferedMs >= 1000L ->
+                                            if (ar) "مخزّن ${sub.bufferedMs / 1000} ث" else "${sub.bufferedMs / 1000}s buf"
+                                        else -> null
+                                    }
+                                    if (stateLabel != null) {
                                         CompositionLocalProvider(
                                             LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr,
                                         ) {
                                             Text(
-                                                text = if (ar) "مخزّن ${sub.bufferedMs / 1000} ث" else "${sub.bufferedMs / 1000}s buf",
+                                                text = stateLabel,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = if (session.structuredError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                             )
                                         }
                                     }
@@ -1797,7 +1816,7 @@ private fun TvRemote(session: TvSession) {
                             if (session.status.isBlank()) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(tr("بانتظار رد التلفزيون…", "Waiting for TV…"))
-                            } else if (session.status.startsWith("OK ")) {
+                            } else if (session.isWaitingForPlay) {
                                 Button(onClick = { session.send(TvCommand.TOGGLE) }, modifier = Modifier.fillMaxWidth()) {
                                     Text(tr("بدء العرض", "Start playback"))
                                 }

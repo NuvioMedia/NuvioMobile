@@ -11,6 +11,8 @@ import java.io.IOException
 import java.security.SecureRandom
 
 internal const val TvWsMaxPayloadBytes = 4 * 1024 * 1024
+internal const val TvWsReadTimeoutMs = 15_000
+internal const val TvWsPingIntervalMs = 4_500L
 
 /**
  * Full-duplex RFC 6455 WebSocket frame channel layered over the already-authenticated TV control
@@ -90,13 +92,15 @@ internal class TvWebSocketChannel(
                 OP_PONG -> Unit
                 OP_CLOSE -> return null
                 OP_TEXT -> {
-                    if (fin && fragmentBuffer == null) {
+                    if (fragmentBuffer != null) {
+                        throw IOException("Unexpected WebSocket text frame during fragmentation")
+                    }
+                    if (fin) {
                         return payload.decodeToString(throwOnInvalidSequence = true)
                     }
                     val buf = ByteArrayOutputStream(payload.size)
                     buf.write(payload)
                     fragmentBuffer = buf
-                    if (fin) return buf.toByteArray().decodeToString(throwOnInvalidSequence = true)
                 }
                 OP_CONT -> {
                     val buf = fragmentBuffer ?: throw IOException("Unexpected WebSocket continuation frame")
@@ -162,6 +166,7 @@ internal data class TvWsState(
     val isPlaying: Boolean,
     val isBuffering: Boolean,
     val hasError: Boolean,
+    val waitingForPlay: Boolean = false,
     val episode: Int,
     val positionMs: Long,
     val durationMs: Long,
@@ -177,6 +182,7 @@ internal data class TvWsState(
         put("playing", isPlaying)
         put("buffering", isBuffering)
         put("error", hasError)
+        put("waitingForPlay", waitingForPlay)
         put("episode", episode)
         put("positionMs", positionMs)
         put("durationMs", durationMs)
@@ -204,6 +210,7 @@ internal data class TvWsState(
                 isPlaying = obj.optBoolean("playing", false),
                 isBuffering = obj.optBoolean("buffering", false),
                 hasError = obj.optBoolean("error", false),
+                waitingForPlay = obj.optBoolean("waitingForPlay", false),
                 episode = obj.optInt("episode", 0),
                 positionMs = obj.optLong("positionMs", 0L).coerceAtLeast(0L),
                 durationMs = obj.optLong("durationMs", 0L).coerceAtLeast(0L),
@@ -242,12 +249,11 @@ internal data class TvWsCommand(
     }.toString()
 
     companion object {
-        fun fromJson(text: String): TvWsCommand {
+        fun fromJson(text: String): TvWsCommand? {
             val obj = JSONObject(text)
             require(obj.optString("kind") == "cmd") { "Unexpected WebSocket message kind" }
             val rawType = obj.optString("type")
-            val type = TvCommand.entries.firstOrNull { it.name == rawType }
-                ?: throw IOException("Unknown TvCommand: $rawType")
+            val type = TvCommand.entries.firstOrNull { it.name == rawType } ?: return null
             val action = TvAction(
                 type = type,
                 index = obj.optInt("index", -1),
