@@ -184,8 +184,7 @@ class LibraryDownloadsJourneyTest {
         // The paused transfer counts as running on the tab's label.
         compose.onNode(hasText("Downloads · 1") and hasClickAction()).assertIsDisplayed()
         compose.onNodeWithText("Paused Film").assertIsDisplayed()
-        compose.onNodeWithText("Paused", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("70%", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Paused • 70 B / 100 B").assertIsDisplayed()
         compose.onNodeWithText("Broken Film").assertIsDisplayed()
         compose.onNodeWithText("Server closed the connection").assertIsDisplayed()
 
@@ -220,8 +219,7 @@ class LibraryDownloadsJourneyTest {
         openDownloadsTab()
 
         compose.onNodeWithText("Cut Film").assertIsDisplayed()
-        compose.onNodeWithText("Paused", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("40%", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Paused • 40 B / 100 B").assertIsDisplayed()
         assertEquals(DownloadStatus.Paused, storedItems().single { it.id == "cut-film" }.status)
 
         compose.onNodeWithText("Cut Film").performClick()
