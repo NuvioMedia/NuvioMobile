@@ -60,10 +60,10 @@ internal expect object UsenetPlatform {
     val providerToolsSupported: Boolean
 
     /** Decrypts the profile's sources; throws when the device keystore cannot read them. */
-    fun loadSources(profileId: Int): UsenetSourceConfiguration
+    fun loadSources(profileId: Int): StoredUsenetSources
 
     /** Validates and stores the profile's sources; throws [IllegalArgumentException] with the reason. */
-    fun saveSources(profileId: Int, value: UsenetSourceConfiguration)
+    fun saveSources(profileId: Int, value: StoredUsenetSources)
 
     fun removeProfile(profileId: Int)
 

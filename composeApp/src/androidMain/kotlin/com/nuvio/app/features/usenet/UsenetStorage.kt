@@ -14,33 +14,32 @@ import kotlinx.serialization.json.Json
 /** Profile-local sources. Keystore ciphertext is never part of profile or cloud sync. */
 internal class UsenetSourceStorage(context: Context) {
     private val preferences = context.getSharedPreferences("usenet_sources", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     // Decrypting takes a keystore round trip and screens read the sources on the main thread:
     // each profile is decrypted once, and every later read is this copy.
-    private val decrypted = HashMap<Int, UsenetSourceConfiguration>()
+    private val decrypted = HashMap<Int, StoredUsenetSources>()
 
     @Synchronized
-    fun read(profileId: Int): UsenetSourceConfiguration {
+    fun read(profileId: Int): StoredUsenetSources {
         decrypted[profileId]?.let { return it }
-        val encrypted = preferences.getString(key(profileId), null) ?: return UsenetSourceConfiguration()
+        val encrypted = preferences.getString(key(profileId), null) ?: return StoredUsenetSources()
         // Do not silently overwrite credentials if the device keystore becomes unavailable.
         val bytes = Base64.decode(encrypted, Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         cipher.updateAAD(key(profileId).toByteArray())
-        return json.decodeFromString<UsenetSourceConfiguration>(
+        return StoredUsenetSources.decode(
             cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8),
         ).also { decrypted[profileId] = it }
     }
 
     @Synchronized
-    fun update(profileId: Int, value: UsenetSourceConfiguration) {
-        value.validate()
+    fun update(profileId: Int, value: StoredUsenetSources) {
+        value.sources.validate()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         cipher.updateAAD(key(profileId).toByteArray())
-        val bytes = cipher.iv + cipher.doFinal(json.encodeToString(UsenetSourceConfiguration.serializer(), value).toByteArray())
+        val bytes = cipher.iv + cipher.doFinal(value.encode().toByteArray())
         check(preferences.edit().putString(key(profileId), Base64.encodeToString(bytes, Base64.NO_WRAP)).commit()) {
             "Could not save Usenet sources"
         }

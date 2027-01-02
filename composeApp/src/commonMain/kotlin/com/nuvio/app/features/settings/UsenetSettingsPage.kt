@@ -190,9 +190,9 @@ internal fun LazyListScope.usenetSettingsContent(
             UsenetRepository.uiState
         }.collectAsStateWithLifecycle()
         val statusRevision by UsenetPlatform.indexerStatusChanges.collectAsStateWithLifecycle()
-        var editor by remember { mutableStateOf<UsenetSourceEditor?>(null) }
-        var showNotice by remember { mutableStateOf(false) }
-        var choice by remember { mutableStateOf<UsenetChoice?>(null) }
+        var editor by remember(uiState.profileId) { mutableStateOf<UsenetSourceEditor?>(null) }
+        var showNotice by remember(uiState.profileId) { mutableStateOf(false) }
+        var choice by remember(uiState.profileId) { mutableStateOf<UsenetChoice?>(null) }
         val sources = uiState.sources
         val engine = uiState.engine
 
@@ -221,6 +221,7 @@ internal fun LazyListScope.usenetSettingsContent(
                         }
                     },
                 )
+                UsenetSyncRows(uiState.profileId, uiState.loaded, isTablet)
                 SettingsGroupDivider(isTablet = isTablet)
                 SourcesLabel(stringResource(Res.string.usenet_section_providers), isTablet)
                 if (sources.providers.isEmpty()) EmptyLine(isTablet)
@@ -273,7 +274,7 @@ internal fun LazyListScope.usenetSettingsContent(
         Spacer(modifier = Modifier.height(NuvioTokens.Space.s16))
         SettingsSection(title = stringResource(Res.string.usenet_section_search), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
-                UsenetNamingRows(sources, isTablet)
+                UsenetNamingRows(sources, uiState.profileId, isTablet)
                 ChoiceRow(stringResource(Res.string.usenet_filters), stringResource(Res.string.usenet_filters_hint), isTablet,
                     onClick = onFiltersClick)
                 ChoiceRow(stringResource(Res.string.usenet_sort_priority), stringResource(Res.string.usenet_sort_priority_hint), isTablet,

@@ -61,12 +61,12 @@ internal actual object UsenetPlatform {
     actual val providerToolsSupported: Boolean = true
 
     // The statistics learn the providers' server URLs, so engine reports, which name servers by URL, count for them.
-    actual fun loadSources(profileId: Int): UsenetSourceConfiguration =
-        sourceStorage.read(profileId).also { sourceStats.knowProviders(it.providers) }
+    actual fun loadSources(profileId: Int): StoredUsenetSources =
+        sourceStorage.read(profileId).also { sourceStats.knowProviders(it.sources.providers) }
 
-    actual fun saveSources(profileId: Int, value: UsenetSourceConfiguration) {
+    actual fun saveSources(profileId: Int, value: StoredUsenetSources) {
         sourceStorage.update(profileId, value)
-        sourceStats.knowProviders(value.providers)
+        sourceStats.knowProviders(value.sources.providers)
     }
 
     actual fun removeProfile(profileId: Int) = sourceStorage.removeProfile(profileId)

@@ -53,6 +53,7 @@ import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogSurface
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
+import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
@@ -127,6 +128,7 @@ import nuvio.composeapp.generated.resources.usenet_search_user_agent_description
 import nuvio.composeapp.generated.resources.usenet_user_agent
 import nuvio.composeapp.generated.resources.usenet_user_agent_invalid
 import nuvio.composeapp.generated.resources.usenet_user_agent_reset
+import nuvio.composeapp.generated.resources.usenet_source_changed
 import nuvio.composeapp.generated.resources.usenet_source_delete
 import nuvio.composeapp.generated.resources.usenet_source_enabled
 import nuvio.composeapp.generated.resources.usenet_source_name
@@ -150,6 +152,29 @@ internal fun <T> List<T>.moveWithinPriority(id: String, direction: Int, idOf: (T
     return toMutableList().apply { add(to, removeAt(from)) }
 }
 
+@Composable
+private fun <T> sourceUpdate(
+    original: T?,
+    sources: (UsenetSourceConfiguration) -> List<T>,
+    onDismiss: () -> Unit,
+): ((UsenetSourceConfiguration) -> UsenetSourceConfiguration) -> Boolean {
+    val profileId = remember { UsenetRepository.uiState.value.profileId }
+    val changed = stringResource(Res.string.usenet_source_changed)
+    return { change ->
+        var stale = false
+        val saved = UsenetRepository.updateSources { config ->
+            stale = profileId != UsenetRepository.uiState.value.profileId || (original != null && original !in sources(config))
+            check(!stale)
+            change(config)
+        }.isSuccess
+        if (stale) {
+            onDismiss()
+            NuvioToastController.show(changed)
+        }
+        saved
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun UsenetProviderSheet(
@@ -160,7 +185,9 @@ internal fun UsenetProviderSheet(
     val tokens = MaterialTheme.nuvio
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val initial = existing ?: UsenetProvider()
+    var original by remember { mutableStateOf(existing) }
+    val update = sourceUpdate(original, { it.providers }, onDismiss)
+    val initial = remember { existing ?: UsenetProvider() }
     var name by remember { mutableStateOf(initial.name) }
     var host by remember { mutableStateOf(initial.host) }
     var port by remember { mutableStateOf(initial.port.toString()) }
@@ -189,9 +216,9 @@ internal fun UsenetProviderSheet(
 
     fun save() {
         val provider = entered()
-        val saved = provider != null && UsenetRepository.updateSources { config ->
+        val saved = provider != null && update { config ->
             config.copy(providers = config.providers.replaceOrAdd(provider) { it.id })
-        }.isSuccess
+        }
         if (saved) close() else invalid = true
     }
 
@@ -315,11 +342,11 @@ internal fun UsenetProviderSheet(
                 onCancelDelete = { confirmDelete = false },
                 onConfirmDelete = {
                     confirmDelete = false
-                    UsenetRepository.updateSources { config -> config.copy(providers = config.providers.filterNot { it.id == initial.id }) }
-                    close()
+                    val deleted = update { config -> config.copy(providers = config.providers.filterNot { it.id == initial.id }) }
+                    if (deleted) close() else invalid = true
                 },
                 onMove = { direction ->
-                    UsenetRepository.updateSources { config ->
+                    update { config ->
                         config.copy(providers = config.providers.moveWithinPriority(initial.id, direction, { it.id }, { it.priority }))
                     }
                 },
@@ -328,7 +355,7 @@ internal fun UsenetProviderSheet(
     }
 
     if (tuning) {
-        val saved = UsenetRepository.sources().providers.find { it.id == initial.id }
+        val saved = original
         if (saved == null) {
             tuning = false
         } else {
@@ -337,6 +364,14 @@ internal fun UsenetProviderSheet(
                 engine = UsenetRepository.engineSettings(),
                 // The sheet shows what was applied, so its Save keeps it.
                 onApplied = { tuned ->
+                    val applied = update { config ->
+                        config.copy(providers = config.providers.replaceOrAdd(tuned) { it.id })
+                    }
+                    if (!applied) {
+                        invalid = true
+                        return@ProviderTuneDialog
+                    }
+                    original = tuned
                     port = tuned.port.toString()
                     tls = tuned.tls
                     connections = tuned.connections.toString()
@@ -356,7 +391,8 @@ internal fun UsenetIndexerSheet(
     val tokens = MaterialTheme.nuvio
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val initial = existing ?: UsenetIndexer()
+    val update = sourceUpdate(existing, { it.indexers }, onDismiss)
+    val initial = remember { existing ?: UsenetIndexer() }
     var name by remember { mutableStateOf(initial.name) }
     var url by remember { mutableStateOf(initial.apiUrl) }
     var apiPath by remember { mutableStateOf(initial.apiPath.ifEmpty { if (existing == null) DEFAULT_API_PATH else "" }) }
@@ -383,9 +419,9 @@ internal fun UsenetIndexerSheet(
 
     fun save() {
         val indexer = entered()
-        val saved = UsenetRepository.updateSources { config ->
+        val saved = update { config ->
             config.copy(indexers = config.indexers.replaceOrAdd(indexer) { it.id })
-        }.isSuccess
+        }
         if (saved) close() else invalid = true
     }
 
@@ -508,11 +544,11 @@ internal fun UsenetIndexerSheet(
                 onCancelDelete = { confirmDelete = false },
                 onConfirmDelete = {
                     confirmDelete = false
-                    UsenetRepository.updateSources { config -> config.copy(indexers = config.indexers.filterNot { it.id == initial.id }) }
-                    close()
+                    val deleted = update { config -> config.copy(indexers = config.indexers.filterNot { it.id == initial.id }) }
+                    if (deleted) close() else invalid = true
                 },
                 onMove = { direction ->
-                    UsenetRepository.updateSources { config ->
+                    update { config ->
                         config.copy(indexers = config.indexers.moveWithinPriority(initial.id, direction, { it.id }, { it.priority }))
                     }
                 },

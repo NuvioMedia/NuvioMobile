@@ -16,9 +16,9 @@ internal actual object UsenetPlatform {
 
     actual val providerToolsSupported: Boolean = false
 
-    actual fun loadSources(profileId: Int): UsenetSourceConfiguration = UsenetSourceConfiguration()
+    actual fun loadSources(profileId: Int): StoredUsenetSources = StoredUsenetSources()
 
-    actual fun saveSources(profileId: Int, value: UsenetSourceConfiguration) {
+    actual fun saveSources(profileId: Int, value: StoredUsenetSources) {
         throw UnsupportedOperationException("Usenet is not available on this device")
     }
 
