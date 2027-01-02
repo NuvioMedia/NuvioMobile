@@ -122,10 +122,10 @@ internal fun PlayerScreenRuntime.showHorizontalSeekPreview(previewPositionMs: Lo
             Res.string.compose_player_seek_delta_backward
         },
         secondaryMessageArgs = listOf((abs(deltaMs) / 1000f).roundToInt()),
-        secondaryMessageColor = if (direction == PlayerSeekDirection.Forward) {
-            Color(0xFF6EE7A8)
-        } else {
-            Color(0xFFFF9A76)
+        secondaryMessageColor = when {
+            deltaMs == 0L -> Color.White.copy(alpha = 0.85f)
+            direction == PlayerSeekDirection.Forward -> Color(0xFF6EE7A8)
+            else -> Color(0xFFFF9A76)
         },
     )
 }
@@ -433,10 +433,11 @@ internal fun PlayerScreenRuntime.updateSubtitleGesture(zoom: Float, upwardFracti
     subtitleGesturePreviewStyle = subtitleGestureSession.preview
     val fontSize = updated.fontSizeSp
     val bottomOffset = updated.bottomOffset
-    val resizing = fontSize != startFontSize
+    val resizing = zoom != 1f || (upwardFraction == 0f && fontSize != startFontSize)
+    val positionPercent = (bottomOffset * 100f / SUBTITLE_BOTTOM_OFFSET_MAX).roundToInt()
     liveGestureFeedback = GestureFeedbackState(
         messageRes = if (resizing) Res.string.subtitle_gesture_size_level else Res.string.subtitle_gesture_position_level,
-        messageArgs = listOf(if (resizing) fontSize.toString() else bottomOffset.toString()),
+        messageArgs = listOf(if (resizing) "${fontSize}sp" else "$positionPercent%"),
         icon = GestureFeedbackIcon.Subtitles,
     )
 }

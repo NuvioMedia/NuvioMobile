@@ -97,10 +97,11 @@ private fun PlayerGestureFeedback(
     horizontalSafePadding: Dp,
     horizontalPadding: Dp,
 ) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            when (feedback.icon) {
-                GestureFeedbackIcon.Brightness, GestureFeedbackIcon.Volume, GestureFeedbackIcon.VolumeMuted -> {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        when (feedback.icon) {
+            GestureFeedbackIcon.Brightness, GestureFeedbackIcon.Volume, GestureFeedbackIcon.VolumeMuted -> {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(Modifier.fillMaxSize()) {
                     val isBrightness = feedback.icon == GestureFeedbackIcon.Brightness
                     val description = stringResource(
                         if (isBrightness) Res.string.compose_player_brightness else Res.string.compose_player_volume,
@@ -150,8 +151,10 @@ private fun PlayerGestureFeedback(
                             )
                         }
                     }
+                    }
                 }
-                GestureFeedbackIcon.Speed, GestureFeedbackIcon.SeekForward, GestureFeedbackIcon.SeekBackward,
+            }
+            GestureFeedbackIcon.Speed, GestureFeedbackIcon.SeekForward, GestureFeedbackIcon.SeekBackward,
                 GestureFeedbackIcon.Subtitles -> {
                     val message = feedback.messageRes?.let { stringResource(it, *feedback.messageArgs.toTypedArray()) }
                         ?: feedback.message.orEmpty()
@@ -188,7 +191,6 @@ private fun PlayerGestureFeedback(
                         }
                     }
                 }
-            }
         }
     }
 }

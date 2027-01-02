@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.nuvio.app.core.ui.PlatformBackHandler
 
 @Composable
@@ -47,12 +49,17 @@ internal fun PlayerOverlayScaffold(
                     onClick = onDismiss,
                 ),
         ) {
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithCache {
                         val horizontalGradient = Brush.horizontalGradient(
-                            listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent),
+                            if (isRtl) {
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                            } else {
+                                listOf(Color.Black.copy(alpha = 0.88f), Color.Transparent)
+                            },
                         )
                         val verticalGradient = Brush.verticalGradient(
                             colorStops = arrayOf(

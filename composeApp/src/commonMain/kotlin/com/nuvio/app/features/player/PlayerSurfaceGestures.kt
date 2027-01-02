@@ -28,8 +28,11 @@ internal fun Modifier.playerSurfaceTapGestures(
     pointerInput(layoutSize, playbackGesturesEnabled) {
         detectTapGestures(
             onPress = {
-                tryAwaitRelease()
-                deactivateHoldToSpeedState.value()
+                try {
+                    tryAwaitRelease()
+                } finally {
+                    deactivateHoldToSpeedState.value()
+                }
             },
             onTap = { offset -> onSurfaceTap.value(offset) },
             onDoubleTap = if (playbackGesturesEnabled) {
@@ -167,18 +170,20 @@ internal fun Modifier.playerSurfaceDragGestures(
             // Set when a finger lifts during a pinch: a finger put back must not resize or move
             // against the old start (that jumped); the gesture ends with the last finger.
             var subtitleTransformEnded = false
+            var gestureCompletedNormally = false
 
+            try {
             while (true) {
                 val event = awaitPointerEvent()
                 if (playerControlsLockedState.value || !touchGesturesEnabledState.value) {
-                    if (gestureMode == PlayerGestureMode.SubtitleMove || gestureMode == PlayerGestureMode.SubtitleTransform) {
-                        subtitleGestures?.end?.value?.invoke()
-                    }
-                    clearLiveGestureFeedbackState.value()
+                    deactivateHoldToSpeedState.value()
                     return@awaitEachGesture
                 }
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
+                if (!change.pressed) {
+                    gestureCompletedNormally = event.type != androidx.compose.ui.input.pointer.PointerEventType.Cancel && !change.isConsumed
+                    break
+                }
 
                 val delta = change.position - change.previousPosition
                 totalDx += delta.x
@@ -374,13 +379,17 @@ internal fun Modifier.playerSurfaceDragGestures(
                 change.consume()
             }
 
-            if (gestureMode == PlayerGestureMode.SubtitleMove || gestureMode == PlayerGestureMode.SubtitleTransform) {
-                subtitleGestures?.end?.value?.invoke()
-            }
-            lastBrightness?.let { controller?.commitBrightness(it) }
-            if (gestureMode == PlayerGestureMode.HorizontalSeek && !isHoldToSpeedGestureActiveState.value) {
-                commitHorizontalSeekState.value(horizontalSeekPreviewMs)
-                clearLiveGestureFeedbackState.value()
+            } finally {
+                if (gestureMode == PlayerGestureMode.SubtitleMove || gestureMode == PlayerGestureMode.SubtitleTransform) {
+                    subtitleGestures?.end?.value?.invoke()
+                }
+                lastBrightness?.let { controller?.commitBrightness(it) }
+                if (gestureCompletedNormally && gestureMode == PlayerGestureMode.HorizontalSeek && !isHoldToSpeedGestureActiveState.value) {
+                    commitHorizontalSeekState.value(horizontalSeekPreviewMs)
+                    clearLiveGestureFeedbackState.value()
+                } else if (gestureMode == PlayerGestureMode.HorizontalSeek) {
+                    clearLiveGestureFeedbackState.value()
+                }
             }
         }
     }

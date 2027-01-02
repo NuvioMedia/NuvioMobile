@@ -193,7 +193,7 @@ internal fun SubtitleAppearanceSettings(
         }
         SubtitleColorDialog(
             title = stringResource(title),
-            colors = SubtitleColorSwatches + Color.Black,
+            colors = SubtitleColorSwatches,
             selectedColor = color.copy(alpha = 1f),
             onColorSelected = {
                 val selected = it.copy(alpha = color.alpha)
