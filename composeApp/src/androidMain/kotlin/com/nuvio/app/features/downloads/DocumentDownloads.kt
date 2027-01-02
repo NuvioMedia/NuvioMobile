@@ -198,11 +198,14 @@ internal object DocumentDownloads {
         val lines = listFile.readLines().filter { it.isNotBlank() }
         val kept = mutableListOf<String>()
         var removed = false
+        val suffixPattern = if (normalizedExt.isNotBlank()) {
+            Regex("""\.${Regex.escape(normalizedLang)}(\.\d+)?\.${Regex.escape(normalizedExt)}$""")
+        } else {
+            Regex("""\.${Regex.escape(normalizedLang)}(\.\d+)?\.[a-z0-9]+$""")
+        }
         for (uri in lines) {
             val name = if (!removed) DownloadDocuments.displayName(context, uri)?.lowercase() else null
-            val matches = name != null &&
-                (normalizedExt.isBlank() || name.endsWith(".$normalizedExt")) &&
-                (name.contains(".$normalizedLang.") || name.endsWith(".$normalizedLang.$normalizedExt"))
+            val matches = name != null && suffixPattern.containsMatchIn(name)
             if (matches) {
                 DownloadDocuments.delete(context, uri)
                 removed = true
