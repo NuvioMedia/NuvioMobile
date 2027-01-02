@@ -2,6 +2,7 @@ package com.nuvio.app.features.player
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.URLEncoder
@@ -232,7 +233,9 @@ internal data class TvAction(val type: TvCommand, val index: Int = -1, val episo
 
     companion object {
         fun read(input: DataInputStream): TvAction {
-            val type = TvCommand.valueOf(readBoundedUtf(input, 64))
+            val rawName = readBoundedUtf(input, 64)
+            val type = TvCommand.entries.firstOrNull { it.name == rawName }
+                ?: throw IOException("Unknown TvCommand: $rawName")
             return when {
                 type == TvCommand.AUDIO || type == TvCommand.EPISODE || type == TvCommand.SUBTITLE_TRACK ||
                     type == TvCommand.SMART_SYNC || type == TvCommand.SWITCH_ENGINE ||

@@ -120,7 +120,18 @@ internal class TvLanServer(
                     client.close()
                     break
                 }
-                if (clients.size >= 16 || (onlyPeer != null && onlyPeer != client.inetAddress)) {
+                if (onlyPeer != null && onlyPeer != client.inetAddress) {
+                    client.close()
+                    continue
+                }
+                if (clients.size >= 16) {
+                    runCatching {
+                        client.soTimeout = 1_000
+                        client.getOutputStream().write(
+                            "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                .toByteArray(),
+                        )
+                    }
                     client.close()
                     continue
                 }
@@ -396,6 +407,13 @@ internal class TvLanServer(
             writeSimpleResponse(output, 400, "Bad Request", "text/plain; charset=utf-8", ByteArray(0), headOnly)
             return
         }
+        val entryHost = entry.videoUri.toHttpUrlOrNull()?.host
+        if (PlayerPlaybackNetworking.isLocalNetworkHost(parsed.host) &&
+            !parsed.host.equals(entryHost, ignoreCase = true)
+        ) {
+            writeSimpleResponse(output, 403, "Forbidden", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+            return
+        }
         relayHttpUrl(entry, entryIndex, targetUrl, rangeHeader, output, headOnly)
     }
 
@@ -437,7 +455,8 @@ internal class TvLanServer(
             }
         }
         if (!hasUa) reqBuilder.header("User-Agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
-        if (!headOnly && !rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
+        val isManifestPath = targetHttp?.encodedPath?.endsWith(".m3u8", ignoreCase = true) == true
+        if (!headOnly && !isManifestPath && !rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
         var started = false
         runCatching {
             relayClient.tvRequest(reqBuilder.build()).use { resp ->
