@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.autosync.SubtitleCharsetDetector
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
@@ -51,7 +52,7 @@ internal fun readEditorResults(stream: InputStream, name: String): Map<String, S
             require(budget >= 0 && bytes.size() + count <= 1_000_000)
             bytes.write(buffer, 0, count)
         }
-        return bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+        return SubtitleCharsetDetector.decode(bytes.toByteArray(), languageHint = "ar")
     }
 
     fun readBundleTxt(input: InputStream, fallbackName: String) {

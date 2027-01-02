@@ -49,6 +49,12 @@ object DownloadsRepository {
     }
 
     fun onProfileChanged() {
+        val previousHandles = synchronized(stateLock) {
+            val copy = activeHandles.values.toList()
+            activeHandles.clear()
+            copy
+        }
+        previousHandles.forEach(DownloadsTaskHandle::detach)
         loadFromDisk()
     }
 

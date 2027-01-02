@@ -48,6 +48,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
     val store = AndroidDownloadStore(File(context.filesDir, "download-transfers"))
     val directory = File(context.filesDir, "downloads")
     private val locks = ConcurrentHashMap<String, Mutex>()
+    private val executingTransfers = ConcurrentHashMap.newKeySet<String>()
     private val adoptedTransfers = Channel<AndroidDownloadTransfer>(Channel.UNLIMITED)
     private val waitingHosts = AtomicInteger(0)
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -128,6 +129,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 item.copy(status = DownloadStatus.Paused, errorMessage = null)
             } else item
         if (transfer.item.status == DownloadStatus.Downloading && Build.VERSION.SDK_INT >= 34 &&
+            transfer.item.fileName !in executingTransfers &&
             jobScheduler().getPendingJob(transfer.jobId) == null) {
             pause(item.fileName)
             transfer = store.get(item.fileName) ?: transfer
@@ -235,6 +237,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
     ): Boolean = lock(transfer.item.fileName).withLock {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
+        executingTransfers.add(fileName)
         val destination = File(directory, fileName)
         val syncProfile = transfer.item.profileId ?: com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
         suspend fun afterCompletion() {
@@ -332,6 +335,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
             else fail(transfer, error)
             retry
         } finally {
+            executingTransfers.remove(fileName)
             if (network != null) withContext(NonCancellable + Dispatchers.IO) { client.connectionPool.evictAll() }
         }
     }
