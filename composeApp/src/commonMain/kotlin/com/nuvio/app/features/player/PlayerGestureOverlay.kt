@@ -107,7 +107,7 @@ private fun PlayerGestureFeedback(
                         if (isBrightness) Res.string.compose_player_brightness else Res.string.compose_player_volume,
                     )
                     val level = feedback.level?.coerceIn(0f, 1f) ?: 0f
-                    val trackHeight = minOf(maxHeight / 4, 104.dp)
+                    val trackHeight = minOf(this@BoxWithConstraints.maxHeight / 4, 104.dp)
                     val animatedLevel by animateFloatAsState(level, tween(80), label = "playerGestureLevel")
                     val percent = (level * 100f).roundToInt()
                     Column(

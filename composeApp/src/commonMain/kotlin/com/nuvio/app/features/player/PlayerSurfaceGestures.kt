@@ -181,7 +181,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                 }
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) {
-                    gestureCompletedNormally = event.type != androidx.compose.ui.input.pointer.PointerEventType.Cancel && !change.isConsumed
+                    gestureCompletedNormally = event.type == androidx.compose.ui.input.pointer.PointerEventType.Release && !change.isConsumed
                     break
                 }
 

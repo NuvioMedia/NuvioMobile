@@ -2819,10 +2819,11 @@ private class NuvioLibmpvView(
                 node.nodeString("title") ?: node.nodeString("external-filename")?.substringAfterLast('/')
             }
             val language = replaced?.nodeString("lang")
+            val addMode = if (replaced?.nodeBoolean("selected") != false) "select" else "cached"
             when {
-                title != null && language != null -> mpv.command("sub-add", path, "cached", title, language)
-                title != null -> mpv.command("sub-add", path, "cached", title)
-                else -> mpv.command("sub-add", path, "cached")
+                title != null && language != null -> mpv.command("sub-add", path, addMode, title, language)
+                title != null -> mpv.command("sub-add", path, addMode, title)
+                else -> mpv.command("sub-add", path, addMode)
             }
             externalSubtitleTracks()
                 .filter { node ->
