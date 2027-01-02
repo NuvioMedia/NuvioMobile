@@ -9,6 +9,7 @@ import android.provider.DocumentsContract.Document
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import java.io.FileNotFoundException
@@ -128,23 +129,28 @@ internal actual fun rememberDownloadFolderPicker(
     onResult: (Result<PickedDownloadFolder>) -> Unit,
 ): (() -> Unit)? {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val latestResult = rememberUpdatedState(onResult)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val result = runCatching {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(uri, flags)
-            // Make sure the folder is writable before saving it as the target.
-            val probe = DownloadDocuments.createFile(
-                context,
-                DownloadDocuments.ensureFolder(context, uri.toString(), null),
-                ".nuvio-write-test",
-                "application/octet-stream",
-            )
-            DocumentsContract.deleteDocument(context.contentResolver, probe)
-            PickedDownloadFolder(uri = uri.toString(), label = DownloadDocuments.readableLabel(context, uri))
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    context.contentResolver.takePersistableUriPermission(uri, flags)
+                    // Make sure the folder is writable before saving it as the target.
+                    val probe = DownloadDocuments.createFile(
+                        context,
+                        DownloadDocuments.ensureFolder(context, uri.toString(), null),
+                        ".nuvio-write-test",
+                        "application/octet-stream",
+                    )
+                    DocumentsContract.deleteDocument(context.contentResolver, probe)
+                    PickedDownloadFolder(uri = uri.toString(), label = DownloadDocuments.readableLabel(context, uri))
+                }
+            }
+            latestResult.value(result)
         }
-        latestResult.value(result)
     }
     return { launcher.launch(null) }
 }

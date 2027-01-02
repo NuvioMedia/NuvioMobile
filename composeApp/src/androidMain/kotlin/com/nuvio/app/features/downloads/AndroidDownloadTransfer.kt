@@ -12,15 +12,45 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import okhttp3.Call
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+
+private const val MAX_DOWNLOAD_REDIRECTS = 10
+
+internal fun followSafeDownloadRedirects(chain: Interceptor.Chain): Response {
+    var request = chain.request()
+    val originalHost = request.url.host
+    var response = chain.proceed(request)
+    var hops = 0
+    while (response.code in setOf(301, 302, 303, 307, 308) && hops < MAX_DOWNLOAD_REDIRECTS) {
+        val location = response.header("Location") ?: break
+        val nextUrl = request.url.resolve(location) ?: break
+        if (!nextUrl.scheme.equals("https", ignoreCase = true) && !nextUrl.scheme.equals("http", ignoreCase = true)) break
+        val crossHost = !nextUrl.host.equals(originalHost, ignoreCase = true)
+        val schemeDowngrade = request.url.isHttps && !nextUrl.isHttps
+        response.close()
+        val nextBuilder = request.newBuilder().url(nextUrl)
+        if (crossHost || schemeDowngrade) {
+            nextBuilder.removeHeader("Authorization")
+            nextBuilder.removeHeader("Proxy-Authorization")
+            nextBuilder.removeHeader("Cookie")
+        }
+        request = nextBuilder.build()
+        response = chain.proceed(request)
+        hops += 1
+    }
+    return response
+}
 
 internal val downloadHttpClient = OkHttpClient.Builder()
     .connectTimeout(60, TimeUnit.SECONDS)
     .readTimeout(60, TimeUnit.SECONDS)
     .writeTimeout(60, TimeUnit.SECONDS)
-    .followRedirects(true)
-    .followSslRedirects(true)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .addInterceptor(::followSafeDownloadRedirects)
     .build()
 
 internal class DownloadHttpException(val statusCode: Int) : IOException("Download failed: HTTP $statusCode")

@@ -67,6 +67,8 @@ data class DownloadItem(
     val wifiOnly: Boolean = false,
     /** Snapshot at enqueue time; null preserves the behavior of pre-Build-19 downloads. */
     val subtitlePolicy: DownloadSubtitlePolicy? = null,
+    /** Profile that enqueued this download; null for legacy records. */
+    val profileId: Int? = null,
 ) {
     val isEpisode: Boolean
         get() = seasonNumber != null && episodeNumber != null

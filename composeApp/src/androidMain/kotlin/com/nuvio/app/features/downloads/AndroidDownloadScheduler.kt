@@ -236,7 +236,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
         val destination = File(directory, fileName)
-        val syncProfile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
+        val syncProfile = transfer.item.profileId ?: com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
         fun afterCompletion() {
             runCatching {
                 val done = store.get(fileName)?.takeIf { it.generation == transfer.generation } ?: return

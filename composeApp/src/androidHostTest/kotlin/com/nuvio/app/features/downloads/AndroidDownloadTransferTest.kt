@@ -212,6 +212,41 @@ class AndroidDownloadTransferTest {
         assertFalse(shouldRetryAndroidDownload(DownloadHttpException(403), 0))
         assertFalse(shouldRetryAndroidDownload(IOException("connection lost"), 4))
     }
+
+    @Test
+    fun crossHostRedirectStripsAuthorizationAndCookieHeaders(): Unit = runBlocking {
+        MockWebServer().use { origin ->
+            MockWebServer().use { cdn ->
+                val cdnUrl = cdn.url("/file.mkv").newBuilder().host("127.0.0.1").build()
+                val originUrl = origin.url("/redirect").newBuilder().host("localhost").build()
+                origin.enqueue(MockResponse().setResponseCode(302).setHeader("Location", cdnUrl.toString()))
+                cdn.enqueue(MockResponse().setBody("cdn-data"))
+                val directory = temporary.newFolder()
+                val item = downloadItem(originUrl.toString()).copy(
+                    sourceHeaders = mapOf("Authorization" to "Bearer secret", "Cookie" to "sid=123"),
+                )
+                val output = transferAndroidDownload(item, directory, null, onHeaders = { _, _ -> }, onProgress = { _, _ -> })
+                assertEquals("cdn-data", output.readText())
+                val firstReq = origin.takeRequest()
+                assertEquals("Bearer secret", firstReq.getHeader("Authorization"))
+                assertEquals("sid=123", firstReq.getHeader("Cookie"))
+                val secondReq = cdn.takeRequest()
+                assertNull(secondReq.getHeader("Authorization"))
+                assertNull(secondReq.getHeader("Cookie"))
+            }
+        }
+    }
+
+    @Test
+    fun speedTrackerExpiresStalledDownloadSpeed() {
+        val tracker = DownloadSpeedTracker()
+        val base = downloadItem().copy(downloadedBytes = 0L, updatedAtEpochMs = 1_000L)
+        tracker.update(listOf(base), nowEpochMs = 1_000L)
+        tracker.update(listOf(base.copy(downloadedBytes = 2_000_000L, updatedAtEpochMs = 2_000L)), nowEpochMs = 2_000L)
+        assertTrue((tracker.speeds[base.id] ?: 0L) > 0L)
+        tracker.expireStale(nowEpochMs = 6_500L)
+        assertNull(tracker.speeds[base.id])
+    }
 }
 
 internal fun downloadItem(url: String = "https://example.com/video.mkv", id: String = "test-download") = DownloadItem(

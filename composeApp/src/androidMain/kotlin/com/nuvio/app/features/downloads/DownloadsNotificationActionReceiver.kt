@@ -3,6 +3,10 @@ package com.nuvio.app.features.downloads
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class DownloadsNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -10,10 +14,32 @@ class DownloadsNotificationActionReceiver : BroadcastReceiver() {
         val downloadId = intent.getStringExtra(extraDownloadId)?.trim().orEmpty()
         if (downloadId.isBlank()) return
 
-        val scheduler = DownloadsPlatformDownloader.scheduler(context)
-        DownloadsLiveStatusPlatform.initialize(context.applicationContext)
+        val appContext = context.applicationContext
+        val scheduler = DownloadsPlatformDownloader.scheduler(appContext)
+        DownloadsLiveStatusPlatform.initialize(appContext)
         val fileName = intent.getStringExtra(AndroidDownloadScheduler.FILE_NAME)
         val transfer = fileName?.let(scheduler.store::get)?.takeIf { it.item.id == downloadId }
+
+        if (action == actionCancel) {
+            val pending = goAsync()
+            receiverScope.launch {
+                try {
+                    if (transfer != null) {
+                        scheduler.remove(transfer.item.fileName)
+                    }
+                    DownloadsStorage.initialize(appContext)
+                    DownloadsPlatformDownloader.initialize(appContext)
+                    DownloadsLiveStatusPlatform.initialize(appContext)
+                    DownloadsRepository.ensureLoaded()
+                    DownloadsRepository.cancelDownload(downloadId)
+                    DownloadsLiveStatusPlatform.removeNotification(downloadId)
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
+
         if (transfer != null) {
             when (action) {
                 actionPause -> scheduler.pause(transfer.item.fileName)
@@ -29,9 +55,9 @@ class DownloadsNotificationActionReceiver : BroadcastReceiver() {
             return
         }
 
-        DownloadsStorage.initialize(context.applicationContext)
-        DownloadsPlatformDownloader.initialize(context.applicationContext)
-        DownloadsLiveStatusPlatform.initialize(context.applicationContext)
+        DownloadsStorage.initialize(appContext)
+        DownloadsPlatformDownloader.initialize(appContext)
+        DownloadsLiveStatusPlatform.initialize(appContext)
         DownloadsRepository.ensureLoaded()
 
         when (action) {
@@ -41,8 +67,10 @@ class DownloadsNotificationActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         const val actionPause = "com.nuvio.app.downloads.action.PAUSE"
         const val actionResume = "com.nuvio.app.downloads.action.RESUME"
+        const val actionCancel = "com.nuvio.app.downloads.action.CANCEL"
         const val extraDownloadId = "download_id"
     }
 }
