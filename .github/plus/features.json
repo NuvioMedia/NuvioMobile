@@ -773,7 +773,8 @@
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfaces.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeContinueWatchingSection.kt",
-        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDownloadsContent.kt"
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDownloadsContent.kt",
+        "commonMain/kotlin/com/nuvio/app/features/settings/PosterCustomizationSettingsPage.kt"
       ],
       "depends": [
         "bounded-caches"
