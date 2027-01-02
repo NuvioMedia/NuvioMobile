@@ -87,6 +87,13 @@ jobs:
           python3 -I .github/plus/lint-compare.py .github/plus/lint-baseline.xml /repo \
             lint-results.xml "${GITHUB_WORKSPACE}" | tee lint-compare.md || status=$?
           { echo "### Android lint against baseline"; grep -v '^LINT ' lint-compare.md; } >> "${GITHUB_STEP_SUMMARY}"
+          if [[ -f .github/plus/detekt-baseline.xml ]]; then
+            python3 -I .github/plus/lint-compare.py --detekt .github/plus/detekt-baseline.xml /repo \
+              detekt-head.xml "${GITHUB_WORKSPACE}" | tee detekt-compare.md || true
+            { echo ""; echo "### Detekt against baseline"; grep -v '^LINT ' detekt-compare.md; } >> "${GITHUB_STEP_SUMMARY}"
+          else
+            python3 -I -c 'import collections, xml.etree.ElementTree as ET; errs = list(ET.parse("detekt-head.xml").getroot().iter("error")); counts = collections.Counter(e.get("source", "").removeprefix("detekt.") for e in errs); print("\n### Detekt summary (no baseline yet)\n- Total findings: **{}**".format(len(errs))); [print("- `{}`: {}".format(r, c)) for r, c in counts.most_common(10)]' >> "${GITHUB_STEP_SUMMARY}"
+          fi
           exit "${status}"
 
       - name: Keep the log
@@ -94,6 +101,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lint-log
-          path: lint.log
+          path: |
+            lint.log
+            detekt.log
+            detekt-head.xml
           if-no-files-found: ignore
           retention-days: 14
