@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import android.content.Context
+import android.util.Log
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyPair
@@ -11,6 +12,7 @@ import java.security.spec.ECGenParameterSpec
 internal class TvIdentity(context: Context, private val role: String) {
     private val prefs = context.getSharedPreferences("tv-trust", Context.MODE_PRIVATE)
 
+    @Synchronized
     private fun entries(now: Long = System.currentTimeMillis()): LinkedHashMap<String, Long> {
         val map = linkedMapOf<String, Long>()
         val legacyId = prefs.getString(role, null)
@@ -21,13 +23,14 @@ internal class TvIdentity(context: Context, private val role: String) {
         prefs.getString("$role.peers", null)?.lineSequence()?.forEach { row ->
             val id = row.substringBefore(':', "").trim()
             val time = row.substringAfter(':', "").toLongOrNull() ?: 0L
-            if (id.isNotEmpty() && isRecentTv(id, time, id, now)) map[id] = maxOf(map[id] ?: 0L, time)
+            if (id.matches(SHA256_HEX) && isRecentTv(id, time, id, now)) map[id] = maxOf(map[id] ?: 0L, time)
         }
         return map
     }
 
     fun hasTrusted(): Boolean = entries().isNotEmpty()
 
+    @Synchronized
     fun known(id: String): Boolean {
         val now = System.currentTimeMillis()
         val map = entries(now)
@@ -35,6 +38,7 @@ internal class TvIdentity(context: Context, private val role: String) {
         return isRecentTv(id, savedTime, id, now)
     }
 
+    @Synchronized
     fun remember(peer: TvPeer) {
         val now = System.currentTimeMillis()
         val map = entries(now)
@@ -49,6 +53,7 @@ internal class TvIdentity(context: Context, private val role: String) {
             .apply()
     }
 
+    @Synchronized
     fun forget() {
         prefs.edit().remove(role).remove("$role.time").remove("$role.peers").apply()
     }
@@ -64,5 +69,9 @@ internal class TvIdentity(context: Context, private val role: String) {
                 .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
                 .setDigests(KeyProperties.DIGEST_SHA256).build())
         }.generateKeyPair()
-    }.getOrNull()
+    }.onFailure { Log.w("TvIdentity", "Keystore unavailable for $role", it) }.getOrNull()
+
+    private companion object {
+        val SHA256_HEX = Regex("[a-f0-9]{64}")
+    }
 }

@@ -157,12 +157,12 @@ internal data class TvQueue(val port: Int, val token: String, val episodes: List
     companion object {
         fun read(input: DataInputStream, extended: Boolean = false): TvQueue {
             val port = input.readInt()
-            val token = input.readUTF()
+            val token = readBoundedUtf(input, 128)
             val header = input.readInt()
             val withTracks = extended && header == SubtitleQueueMarker
             val count = if (withTracks) input.readInt() else header
             require(count in 1..ReceiverLimit)
-            fun field(limit: Int) = input.readUTF().also { require(it.length <= limit) }
+            fun field(limit: Int) = readBoundedUtf(input, limit * 4).also { require(it.length <= limit) }
             val episodes = List(count) {
                 val item = TvEpisode(field(256), field(512), field(256), field(256), input.readLong())
                 if (!withTracks) item else {
@@ -232,7 +232,7 @@ internal data class TvAction(val type: TvCommand, val index: Int = -1, val episo
 
     companion object {
         fun read(input: DataInputStream): TvAction {
-            val type = TvCommand.valueOf(input.readUTF())
+            val type = TvCommand.valueOf(readBoundedUtf(input, 64))
             return when {
                 type == TvCommand.AUDIO || type == TvCommand.EPISODE || type == TvCommand.SUBTITLE_TRACK ||
                     type == TvCommand.SMART_SYNC || type == TvCommand.SWITCH_ENGINE ||
@@ -379,8 +379,8 @@ internal data class TvSubtitleState(
             val needsCustomFont = input.readBoolean()
             val bufferedMs = input.readLong().coerceAtLeast(0L)
             val subCount = input.readInt().also { require(it in 0..64) }
-            val subtitleNames = List(subCount) { input.readUTF().also { require(it.length <= 120) } }
-            val mediaBadges = input.readUTF().also { require(it.length <= 120) }
+            val subtitleNames = List(subCount) { readBoundedUtf(input, 480).also { require(it.length <= 120) } }
+            val mediaBadges = readBoundedUtf(input, 480).also { require(it.length <= 120) }
             return TvSubtitleState(
                 sizePercent = sizePercent,
                 positionPercent = positionPercent,
@@ -404,6 +404,14 @@ internal data class TvSubtitleState(
             )
         }
     }
+}
+
+internal fun readBoundedUtf(input: DataInputStream, maxBytes: Int): String {
+    val len = input.readUnsignedShort()
+    require(len <= maxBytes) { "Wire UTF field exceeds limit ($len > $maxBytes)" }
+    val bytes = ByteArray(len)
+    input.readFully(bytes)
+    return bytes.decodeToString(throwOnInvalidSequence = true)
 }
 
 internal fun tvFontFingerprint(bytes: ByteArray): String =
