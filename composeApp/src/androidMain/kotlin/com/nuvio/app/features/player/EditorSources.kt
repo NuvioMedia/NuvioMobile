@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import android.content.Context
 import android.net.Uri
 import com.nuvio.app.features.addons.httpRequestRaw
+import com.nuvio.app.features.autosync.SubtitleCharsetDetector
 import com.nuvio.app.features.downloads.*
 import com.nuvio.app.features.streams.StreamSubtitle
 import com.nuvio.app.features.tmdb.*
@@ -102,11 +103,11 @@ internal suspend fun DownloadItem.prepareEditor(
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     val bytes = stream.readBoundedBytes(limit.toInt()) ?: return@optionalReference
                     val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "sub.srt"
-                    add(track.language, bytes.decodeToString(), name)
+                    add(track.language, SubtitleCharsetDetector.decode(bytes, languageHint = track.language), name)
                 }
             } else {
                 val file = File(URI(track.url))
-                if (file.length() in 1L..limit) add(track.language, file.readText(), file.name)
+                if (file.length() in 1L..limit) add(track.language, SubtitleCharsetDetector.decode(file.readBytes(), languageHint = track.language), file.name)
             }
         }
     }
@@ -131,7 +132,7 @@ internal suspend fun DownloadItem.prepareEditor(
                             val limit = minOf(1_000_000, budget)
                             val r = httpRequestRaw(method = "GET", url = track.url, headers = track.headers.orEmpty(),
                                 body = "", maxResponseBodyBytes = limit + 1)
-                            if (r.status in 200..299 && r.bodyBytes.size <= limit) add(code, r.body, track.url)
+                            if (r.status in 200..299 && r.bodyBytes.size <= limit) add(code, SubtitleCharsetDetector.decode(r.bodyBytes, languageHint = code), track.url)
                         }
                     }
                 }
