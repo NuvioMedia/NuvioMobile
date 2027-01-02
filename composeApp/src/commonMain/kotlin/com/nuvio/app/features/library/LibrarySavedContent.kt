@@ -198,7 +198,7 @@ internal fun LazyListScope.libraryVerticalContent(
         val resolvedItems = remember(rowEntries, posterPattern) {
             rowEntries.map { entry ->
                 entry.item.toMetaPreview().let {
-                    if (posterPattern.isNotBlank()) it.withCustomPosterUrl(posterPattern) else it
+                    if (posterPattern.isNotBlank()) it.withCustomPosterUrl(posterPattern, explicitImdbId = entry.item.imdbId) else it
                 }
             }
         }

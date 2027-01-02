@@ -22,7 +22,7 @@ class CustomPosterFallbackInterceptor : Interceptor {
 
         if (result is ErrorResult && hasFallback) {
             val fallbackUrl = extras[FALLBACK_URL_KEY]
-            if (!fallbackUrl.isNullOrBlank()) {
+            if (!fallbackUrl.isNullOrBlank() && fallbackUrl != chain.request.data.toString()) {
                 val fallbackRequest = chain.request.newBuilder()
                     .data(fallbackUrl)
                     .memoryCacheKeyExtras(extras - FALLBACK_URL_KEY)

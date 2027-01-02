@@ -90,6 +90,7 @@ object CustomPosterUrlResolver {
      * - `"kitsu:7442"` -> kitsuId = "7442"
      */
     fun extractIds(metaId: String, explicitImdbId: String? = null): ContentIds {
+        val trimmedId = metaId.trim()
         var imdbId: String? = null
         var tmdbId: String? = null
         var tvdbId: String? = null
@@ -99,21 +100,22 @@ object CustomPosterUrlResolver {
         var anidbId: String? = null
 
         when {
-            metaId.startsWith("tt") -> imdbId = metaId
-            metaId.startsWith("tmdb:") -> tmdbId = metaId.removePrefix("tmdb:")
-            metaId.startsWith("tvdb:") -> tvdbId = metaId.removePrefix("tvdb:")
-            metaId.startsWith("kitsu:") -> kitsuId = metaId.removePrefix("kitsu:")
-            metaId.startsWith("anilist:") -> anilistId = metaId.removePrefix("anilist:")
-            metaId.startsWith("mal:") -> malId = metaId.removePrefix("mal:")
-            metaId.startsWith("anidb:") -> anidbId = metaId.removePrefix("anidb:")
+            trimmedId.startsWith("tt") -> imdbId = trimmedId.substringBefore(':')
+            trimmedId.startsWith("tmdb:") -> tmdbId = trimmedId.removePrefix("tmdb:").substringBefore(':')
+            trimmedId.startsWith("tvdb:") -> tvdbId = trimmedId.removePrefix("tvdb:").substringBefore(':')
+            trimmedId.startsWith("kitsu:") -> kitsuId = trimmedId.removePrefix("kitsu:").substringBefore(':')
+            trimmedId.startsWith("anilist:") -> anilistId = trimmedId.removePrefix("anilist:").substringBefore(':')
+            trimmedId.startsWith("mal:") -> malId = trimmedId.removePrefix("mal:").substringBefore(':')
+            trimmedId.startsWith("anidb:") -> anidbId = trimmedId.removePrefix("anidb:").substringBefore(':')
         }
 
-        if (!explicitImdbId.isNullOrBlank()) {
-            imdbId = explicitImdbId
+        val trimmedExplicitImdb = explicitImdbId?.trim()?.substringBefore(':')
+        if (!trimmedExplicitImdb.isNullOrBlank()) {
+            imdbId = trimmedExplicitImdb
         }
 
         return ContentIds(
-            id = metaId,
+            id = trimmedId,
             imdbId = imdbId,
             tmdbId = tmdbId,
             tvdbId = tvdbId,
@@ -201,7 +203,7 @@ object CustomPosterUrlResolver {
                     return true
                 }
             }
-            return false
+            return token.optional
         }
         val value = lookup(token.keys[0], ids, rawId, rawIdType, typedId, type, shape)
         if (value == null) {
@@ -325,8 +327,13 @@ object CustomPosterUrlResolver {
         "btttr.cc"
     )
 
-    private fun isRpdbFamily(pattern: String): Boolean =
-        RPDB_DOMAINS.any { domain -> domain in pattern }
+    private fun isRpdbFamily(pattern: String): Boolean {
+        val afterScheme = pattern.substringAfter("://", "")
+        if (afterScheme.isEmpty()) return false
+        val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        val host = authority.substringAfterLast('@').substringBefore(':').lowercase()
+        return RPDB_DOMAINS.any { domain -> host == domain || host.endsWith(".$domain") }
+    }
 
     private fun decodePatternPlaceholders(pattern: String): String {
         if ('%' !in pattern) return pattern
@@ -365,28 +372,34 @@ object CustomPosterUrlResolver {
                     .replace("{imdb_id}", "$typePrefix-${ids.tvdbId}")
             }
         } else if ("{tmdb_id}" in pattern || "{type}-{tmdb_id}" in pattern) {
+            val hasExplicitTypePrefix = "{type}-{tmdb_id}" in pattern || "$typePrefix-{tmdb_id}" in pattern
             if (!ids.imdbId.isNullOrBlank()) {
                 fallbacks += pattern
                     .replace("/tmdb/", "/imdb/")
+                    .replace("{type}-{tmdb_id}", ids.imdbId)
                     .replace("$typePrefix-{tmdb_id}", ids.imdbId)
                     .replace("{tmdb_id}", ids.imdbId)
             }
             if (!ids.tvdbId.isNullOrBlank()) {
+                val replacement = if (hasExplicitTypePrefix) ids.tvdbId else "$typePrefix-${ids.tvdbId}"
                 fallbacks += pattern
                     .replace("/tmdb/", "/tvdb/")
-                    .replace("{tmdb_id}", ids.tvdbId)
+                    .replace("{tmdb_id}", replacement)
             }
         } else if ("{tvdb_id}" in pattern || "{type}-{tvdb_id}" in pattern) {
+            val hasExplicitTypePrefix = "{type}-{tvdb_id}" in pattern || "$typePrefix-{tvdb_id}" in pattern
             if (!ids.imdbId.isNullOrBlank()) {
                 fallbacks += pattern
                     .replace("/tvdb/", "/imdb/")
+                    .replace("{type}-{tvdb_id}", ids.imdbId)
                     .replace("$typePrefix-{tvdb_id}", ids.imdbId)
                     .replace("{tvdb_id}", ids.imdbId)
             }
             if (!ids.tmdbId.isNullOrBlank()) {
+                val replacement = if (hasExplicitTypePrefix) ids.tmdbId else "$typePrefix-${ids.tmdbId}"
                 fallbacks += pattern
                     .replace("/tvdb/", "/tmdb/")
-                    .replace("{tvdb_id}", ids.tmdbId)
+                    .replace("{tvdb_id}", replacement)
             }
         }
 

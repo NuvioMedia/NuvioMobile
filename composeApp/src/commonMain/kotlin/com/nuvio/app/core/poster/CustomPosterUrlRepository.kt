@@ -34,7 +34,7 @@ object CustomPosterUrlRepository {
         if (_pattern.value == trimmed) return
         _pattern.value = trimmed
         CustomPosterUrlStorage.savePattern(trimmed.ifBlank { null })
-        com.nuvio.app.features.home.HomeRepository.applyCurrentSettings()
+        notifyPatternChanged()
     }
 
     fun clearPattern() {
@@ -42,7 +42,7 @@ object CustomPosterUrlRepository {
         if (_pattern.value.isBlank()) return
         _pattern.value = ""
         CustomPosterUrlStorage.savePattern(null)
-        com.nuvio.app.features.home.HomeRepository.applyCurrentSettings()
+        notifyPatternChanged()
     }
 
     fun patternForScreen(screen: CustomPosterScreen): String {
@@ -57,6 +57,11 @@ object CustomPosterUrlRepository {
         if (updated == current) return
         _enabledScreens.value = updated
         CustomPosterUrlStorage.saveEnabledScreens(CustomPosterScreen.toKeys(updated))
+        notifyPatternChanged()
+    }
+
+    private fun notifyPatternChanged() {
+        com.nuvio.app.features.details.MetaDetailsRepository.clear()
         com.nuvio.app.features.home.HomeRepository.applyCurrentSettings()
     }
 
