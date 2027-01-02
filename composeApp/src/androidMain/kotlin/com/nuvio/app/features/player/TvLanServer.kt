@@ -91,7 +91,7 @@ internal class TvLanServer(
     private val videoLookup = entries.associateBy { it.videoFileName }
     private val assLookup = entries.associateBy { it.assFileName }
     private val srtLookup = entries.associateBy { it.srtFileName }
-    private val executor: ExecutorService = Executors.newFixedThreadPool(8) { runnable ->
+    private val executor: ExecutorService = Executors.newFixedThreadPool(16) { runnable ->
         Thread(runnable, "nuvio-tv-lan").apply { isDaemon = true }
     }
 
@@ -180,7 +180,7 @@ internal class TvLanServer(
                     return
                 }
                 val subPath = rawPath.removePrefix(prefix).trimStart('/')
-                val decodedName = runCatching { URLDecoder.decode(subPath, "UTF-8") }.getOrDefault(subPath)
+                val decodedName = runCatching { URLDecoder.decode(subPath.replace("+", "%2B"), "UTF-8") }.getOrDefault(subPath)
                 when {
                     decodedName.isEmpty() -> {
                         val html = buildDirectoryHtml().encodeToByteArray()
@@ -226,12 +226,21 @@ internal class TvLanServer(
                             writeSimpleResponse(output, 200, "OK", "application/x-subrip; charset=utf-8", bytes, headOnly)
                         }
                     }
+                    decodedName.startsWith("hls/") && onlyPeer == socket.inetAddress -> {
+                        serveHlsProxy(decodedName.removePrefix("hls/"), headers["range"], output, headOnly)
+                    }
                     decodedName in videoLookup -> {
                         val entry = videoLookup.getValue(decodedName)
                         serveVideo(entry, headers["range"], output, headOnly)
                     }
                     else -> {
                         writeSimpleResponse(output, 404, "Not Found", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+                    }
+                }
+            }.onFailure { err ->
+                if (err is IllegalArgumentException) {
+                    runCatching {
+                        writeSimpleResponse(BufferedOutputStream(s.getOutputStream(), 4096), 400, "Bad Request", "text/plain; charset=utf-8", ByteArray(0), headOnly = false)
                     }
                 }
             }
@@ -292,7 +301,7 @@ internal class TvLanServer(
     private fun buildM3uPlaylist(): String = buildString {
         appendLine("#EXTM3U")
         for (entry in entries) {
-            appendLine("#EXTINF:-1,${entry.title.replace("\n", " ")}")
+            appendLine("#EXTINF:-1,${entry.title.replace(Regex("[\r\n]+"), " ")}")
             primarySubtitleUrl(entry)?.let { subUrl ->
                 appendLine("#EXTVLCOPT:sub-file=$subUrl")
             }
@@ -367,33 +376,96 @@ internal class TvLanServer(
         output.flush()
     }
 
+    private fun serveHlsProxy(
+        rest: String,
+        rangeHeader: String?,
+        output: OutputStream,
+        headOnly: Boolean,
+    ) {
+        val slash = rest.indexOf('/')
+        val entryIndex = if (slash > 0) rest.substring(0, slash).toIntOrNull() else null
+        val encodedTarget = if (slash > 0) rest.substring(slash + 1) else ""
+        val entry = entryIndex?.let { entries.getOrNull(it) }
+        if (entry == null || onlyPeer == null || entry.owner != ProfileRepository.activeProfileId) {
+            writeSimpleResponse(output, 403, "Forbidden", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+            return
+        }
+        val targetUrl = decodeHlsTarget(encodedTarget)
+        val parsed = targetUrl?.toHttpUrlOrNull()
+        if (targetUrl == null || parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) {
+            writeSimpleResponse(output, 400, "Bad Request", "text/plain; charset=utf-8", ByteArray(0), headOnly)
+            return
+        }
+        relayHttpUrl(entry, entryIndex, targetUrl, rangeHeader, output, headOnly)
+    }
+
     private fun relayHttpVideo(
         entry: TvServedEntry,
         rangeHeader: String?,
         output: OutputStream,
         headOnly: Boolean,
     ) {
+        val entryIndex = entries.indexOf(entry)
+        relayHttpUrl(entry, entryIndex, entry.videoUri, rangeHeader, output, headOnly)
+    }
+
+    private fun relayHttpUrl(
+        entry: TvServedEntry,
+        entryIndex: Int,
+        targetUrl: String,
+        rangeHeader: String?,
+        output: OutputStream,
+        headOnly: Boolean,
+    ) {
+        val targetHttp = targetUrl.toHttpUrlOrNull()
+        val entryHttp = entry.videoUri.toHttpUrlOrNull()
+        val sameOrigin = targetHttp != null && entryHttp != null &&
+            targetHttp.scheme == entryHttp.scheme &&
+            targetHttp.host == entryHttp.host &&
+            targetHttp.port == entryHttp.port
         val safeHeaders = sanitizePlaybackHeaders(entry.sourceHeaders)
-        val reqBuilder = okhttp3.Request.Builder().url(entry.videoUri)
+        val reqBuilder = okhttp3.Request.Builder().url(targetUrl)
         if (headOnly) reqBuilder.head() else reqBuilder.get()
         var hasUa = false
         safeHeaders.forEach { (k, v) ->
-            if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
-            reqBuilder.header(k, v)
+            if (k.equals("Accept-Encoding", ignoreCase = true)) return@forEach
+            if (k.equals("User-Agent", ignoreCase = true)) {
+                hasUa = true
+                reqBuilder.header(k, v)
+            } else if (sameOrigin) {
+                reqBuilder.header(k, v)
+            }
         }
         if (!hasUa) reqBuilder.header("User-Agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
-        if (!rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
+        if (!headOnly && !rangeHeader.isNullOrBlank()) reqBuilder.header("Range", rangeHeader)
         var started = false
         runCatching {
             relayClient.tvRequest(reqBuilder.build()).use { resp ->
                 val code = resp.code
                 if (!resp.isSuccessful) {
                     started = true
-                    writeSimpleResponse(output, code, "Upstream error", "text/plain", ByteArray(0), headOnly)
+                    val errExtra = if (code == 416) {
+                        resp.header("Content-Range")?.takeIf { it.isNotBlank() }?.let { "Content-Range: $it\r\n" }.orEmpty()
+                    } else ""
+                    writeSimpleResponse(output, code, "Upstream error", "text/plain", ByteArray(0), headOnly, extraHeaders = errExtra)
                     return
                 }
                 val msg = resp.message.ifBlank { if (code == 206) "Partial Content" else "OK" }
                 val cType = resp.header("Content-Type") ?: guessVideoMime(entry.videoFileName)
+                val isHlsManifest = cType.contains("mpegurl", ignoreCase = true) ||
+                    resp.request.url.encodedPath.endsWith(".m3u8", ignoreCase = true)
+                if (isHlsManifest && entryIndex >= 0 && !headOnly) {
+                    val body = resp.body
+                    val source = body?.source()
+                    if (source != null && !source.request(MaxHlsManifestBytes.toLong() + 1L)) {
+                        val rawManifest = source.readUtf8()
+                        val rewritten = rewriteHlsManifest(rawManifest, resp.request.url, entryIndex)
+                        val bytes = rewritten.encodeToByteArray()
+                        started = true
+                        writeSimpleResponse(output, 200, "OK", "application/vnd.apple.mpegurl; charset=utf-8", bytes, headOnly = false)
+                        return
+                    }
+                }
                 val cLen = resp.header("Content-Length")
                 val cRange = resp.header("Content-Range")
                 val header = buildString {
@@ -422,6 +494,26 @@ internal class TvLanServer(
         }.onFailure {
             // A second HTTP status in the middle of a Remux would corrupt the media bytes.
             if (!started) runCatching { writeSimpleResponse(output, 502, "Bad Gateway", "text/plain; charset=utf-8", ByteArray(0), headOnly) }
+        }
+    }
+
+    private fun rewriteHlsManifest(manifest: String, manifestUrl: okhttp3.HttpUrl, entryIndex: Int): String {
+        fun proxyUrl(rawRef: String): String {
+            val resolved = manifestUrl.resolve(rawRef.trim()) ?: return rawRef
+            if (resolved.scheme != "http" && resolved.scheme != "https") return rawRef
+            return "$baseUrl/hls/$entryIndex/${encodeHlsTarget(resolved.toString())}"
+        }
+        val uriAttrRegex = Regex("URI=\"([^\"]+)\"")
+        return manifest.lineSequence().joinToString("\n") { rawLine ->
+            val line = rawLine.trimEnd('\r')
+            val trimmed = line.trim()
+            when {
+                trimmed.isEmpty() -> line
+                trimmed.startsWith("#") -> uriAttrRegex.replace(line) { m ->
+                    "URI=\"${proxyUrl(m.groupValues[1])}\""
+                }
+                else -> proxyUrl(trimmed)
+            }
         }
     }
 
@@ -555,7 +647,11 @@ internal class TvLanServer(
 
     override fun close() {
         closed = true
-        if (relayHolder.isInitialized()) relayClient.dispatcher.cancelAll()
+        if (relayHolder.isInitialized()) {
+            relayClient.dispatcher.cancelAll()
+            runCatching { relayClient.connectionPool.evictAll() }
+            runCatching { relayClient.dispatcher.executorService.shutdown() }
+        }
         runCatching { serverSocket.close() }
         clients.forEach { runCatching { it.close() } }
         runCatching { executor.shutdownNow() }
@@ -637,13 +733,16 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
         val ordered = sources.sortedByDescending { it == best }.take(TvSubtitleLimit)
         val selected = if (internal || off || best == null) -1 else 0
         val legacy = PlayerTrackPreferenceStorage.loadDeviceSubtitle(target.videoId)
-        val delay = if (best != null && best.url == personalUrl && selected >= 0) {
-            PlayerTrackPreferenceStorage.loadSubtitleDelayMs("personal/" + target.preferenceKey + "/" + best.url.substringAfterLast('/'))
-        } else PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
-            ?: if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null
+        val delay = if (best != null && selected >= 0) {
+            PlayerTrackPreferenceStorage.loadSubtitleDelayMs(tvTrackDelayKey(target, best.url))
+                ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
+                ?: if (legacy == null || target.ownsLegacyPreference(legacy)) PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.videoId) else null
+        } else null
+        val subSourceName = best?.name
+        val subText = best?.let { readLocalSubtitleText(it.url, context, it.language) }
         val effectiveDelay = if (delay != null && delay != 0 && best != null && selected >= 0) {
             val cache = timingFiles(target, rawUri, best.url)
-            val copy = if (cache.hasCopy()) readLocalSubtitleText(best.url, context, best.language)?.let(cache::find) else null
+            val copy = if (cache.hasCopy()) subText?.let(cache::find) else null
             resolvePostSmartDelayMs(copy, delay)
         } else 0
         val tracks = TvSubtitles(ordered.mapIndexed { n, t ->
@@ -653,8 +752,6 @@ internal suspend fun prepareTvServedEntries(context: Context, items: List<Downlo
             if (internal) saved?.subtitleLanguage.orEmpty().take(32) else "",
             if (internal) saved?.subtitleName.orEmpty().take(96) else "")
         check(ProfileRepository.activeProfileId == profileId)
-        val subSourceName = best?.name
-        val subText = best?.let { readLocalSubtitleText(it.url, context, it.language) }
         val displayTitle = if (item.isEpisode) {
             val code = "S${item.seasonNumber.toString().padStart(2, '0')}E${item.episodeNumber.toString().padStart(2, '0')}"
             listOfNotNull(item.title, code, item.episodeTitle?.takeIf { it.isNotBlank() }).joinToString(" - ")
@@ -739,9 +836,12 @@ private fun findLocalLanIpv4Address(): String? = runCatching {
         val nif = interfaces.nextElement()
         if (!nif.isUp || nif.isLoopback || nif.isVirtual) continue
         val name = nif.name.lowercase()
+        if (name.startsWith("tun") || name.startsWith("tap") || name.startsWith("ppp") ||
+            name.startsWith("wg") || name.startsWith("rmnet") || name.startsWith("ccmni") ||
+            name.startsWith("veth") || name.startsWith("dummy")) continue
         val priority = when {
             name.startsWith("eth") -> 0
-            name.startsWith("wlan") -> 1
+            name.startsWith("wlan") || name.startsWith("ap") || name.startsWith("swlan") -> 1
             else -> 2
         }
         val addrs = nif.inetAddresses
@@ -787,6 +887,23 @@ private fun escapeHtml(value: String): String = buildString(value.length) {
     }
 }
 
+private const val MaxHlsManifestBytes = 2 * 1024 * 1024
+
+private fun encodeHlsTarget(url: String): String =
+    url.encodeToByteArray().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+private fun decodeHlsTarget(hex: String): String? {
+    if (hex.isEmpty() || hex.length > 8192 || hex.length % 2 != 0) return null
+    val bytes = ByteArray(hex.length / 2)
+    for (i in bytes.indices) {
+        val hi = Character.digit(hex[i * 2], 16)
+        val lo = Character.digit(hex[i * 2 + 1], 16)
+        if (hi < 0 || lo < 0) return null
+        bytes[i] = ((hi shl 4) or lo).toByte()
+    }
+    return bytes.decodeToString()
+}
+
 private fun guessVideoMime(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
     "mkv" -> "video/x-matroska"
     "mp4", "m4v" -> "video/mp4"
@@ -794,6 +911,8 @@ private fun guessVideoMime(fileName: String): String = when (fileName.substringA
     "mov" -> "video/quicktime"
     "avi" -> "video/x-msvideo"
     "ts" -> "video/mp2t"
+    "m3u8" -> "application/vnd.apple.mpegurl"
+    "mpd" -> "application/dash+xml"
     else -> "application/octet-stream"
 }
 
@@ -813,7 +932,7 @@ private fun readAsciiLine(input: InputStream): String? {
         if (b < 0) return if (out.isEmpty()) null else out.toString()
         if (b == '\n'.code) break
         if (b != '\r'.code) out.append(b.toChar())
-        if (out.length > 8192) break
+        if (out.length > 8192) throw IllegalArgumentException("Header line too long")
     }
     return out.toString()
 }
@@ -855,6 +974,15 @@ internal fun okhttp3.OkHttpClient.tvRequest(initial: okhttp3.Request): okhttp3.R
     throw IOException("Redirect limit")
 }
 
+private val sharedRemoteSubtitleClient: okhttp3.OkHttpClient by lazy {
+    okhttp3.OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+}
+
 internal fun readRemoteSubtitleText(
     url: String,
     headers: Map<String, String> = emptyMap(),
@@ -862,12 +990,7 @@ internal fun readRemoteSubtitleText(
     languageHint: String? = null,
 ): String? = runCatching {
     if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return null
-    val http = client ?: okhttp3.OkHttpClient.Builder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-        .build()
+    val http = client ?: sharedRemoteSubtitleClient
     val builder = okhttp3.Request.Builder().url(url).get()
     sanitizePlaybackHeaders(headers).forEach { (k, v) -> builder.header(k, v) }
     http.tvRequest(builder.build()).use { resp ->
@@ -933,11 +1056,8 @@ internal suspend fun prepareTvServedEntryForStream(
     val ordered = sources.sortedByDescending { it == best }.take(TvSubtitleLimit)
     val selected = if (internal || off || best == null) -1 else 0
     val delay = if (target != null && best != null && selected >= 0) {
-        if (best.url == personalUrl) {
-            PlayerTrackPreferenceStorage.loadSubtitleDelayMs("personal/" + target.preferenceKey + "/" + best.url.substringAfterLast('/'))
-        } else {
-            PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
-        }
+        PlayerTrackPreferenceStorage.loadSubtitleDelayMs(tvTrackDelayKey(target, best.url))
+            ?: PlayerTrackPreferenceStorage.loadSubtitleDelayMs(target.preferenceKey)
     } else null
     val rawBestText = best?.let { readLocalSubtitleText(it.url, context, it.language) ?: readRemoteSubtitleText(it.url, it.headers, languageHint = it.language) }
     val effectiveDelay = if (target != null && delay != null && delay != 0 && best != null && selected >= 0) {

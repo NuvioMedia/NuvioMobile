@@ -121,7 +121,7 @@ internal fun SubtitleAppearanceControls(
         }
         if (style.outlineEnabled) {
             SubtitleColorControl(stringResource(Res.string.compose_player_outline_color), style.outlineColor) {
-                onStyleChanged(style.copy(outlineColor = it))
+                onStyleChanged(style.copy(outlineColor = it.copy(alpha = style.outlineColor.alpha)))
             }
             SubtitleValueControl(
                 stringResource(Res.string.subtitle_outline_width), style.outlineWidth, subtitleOutlineWidthRange, 1,

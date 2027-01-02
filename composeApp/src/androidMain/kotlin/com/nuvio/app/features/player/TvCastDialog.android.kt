@@ -45,7 +45,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.downloads.DownloadItem
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
@@ -143,12 +145,13 @@ internal fun TvCastDialog(
     var networkTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     DisposableEffect(context) {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) { networkTick++ }
-            override fun onLost(network: android.net.Network) { networkTick++ }
+            override fun onAvailable(network: android.net.Network) { mainHandler.post { networkTick++ } }
+            override fun onLost(network: android.net.Network) { mainHandler.post { networkTick++ } }
             override fun onLinkPropertiesChanged(network: android.net.Network, linkProperties: android.net.LinkProperties) {
-                networkTick++
+                mainHandler.post { networkTick++ }
             }
         }
         val registered = cm != null && runCatching { cm.registerDefaultNetworkCallback(callback); true }.getOrDefault(false)
@@ -156,12 +159,16 @@ internal fun TvCastDialog(
     }
 
     LaunchedEffect(items, streamRequest, networkTick) {
+        if (server != null && TvSession.current?.server === server) return@LaunchedEffect
         if (server != null && server?.host != "127.0.0.1") {
             val freshHost = withContext(Dispatchers.IO) { findPreferredLanHost() }
             if (freshHost == null || freshHost == server?.host) return@LaunchedEffect
         }
-        server?.close()
+        val oldServer = server
         server = null
+        if (oldServer != null && TvSession.current?.server !== oldServer) {
+            withContext(Dispatchers.IO) { runCatching { oldServer.close() } }
+        }
         failed = false
         val created = withContext(Dispatchers.IO) {
             runCatching {
@@ -192,7 +199,12 @@ internal fun TvCastDialog(
     }
 
     DisposableEffect(Unit) {
-        onDispose { if (TvSession.current?.server !== server) server?.close() }
+        onDispose {
+            val dying = server
+            if (dying != null && TvSession.current?.server !== dying) {
+                CoroutineScope(Dispatchers.IO).launch { runCatching { dying.close() } }
+            }
+        }
     }
 
     val copiedText = stringResource(Res.string.tv_cast_copied)
@@ -355,11 +367,13 @@ internal fun TvCastDialog(
                                     sourceUrl = activeServer.videoUrl(first),
                                     title = first.title,
                                     subtitles = subUrl?.let {
+                                        val subLang = first.sources.getOrNull(first.tracks.selected)?.language
+                                            ?.takeIf { l -> l.isNotBlank() } ?: "ar"
                                         listOf(
                                             SubtitleInput(
                                                 url = it,
                                                 name = if (preferAss) first.assFileName else first.srtFileName,
-                                                lang = "ar",
+                                                lang = subLang,
                                             ),
                                         )
                                     },

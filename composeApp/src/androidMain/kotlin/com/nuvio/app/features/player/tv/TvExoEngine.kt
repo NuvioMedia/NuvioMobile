@@ -16,14 +16,19 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import android.os.Looper
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.ForwardingRenderer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.text.TextOutput
 import okhttp3.OkHttpClient
 import java.util.Locale
 
@@ -48,8 +53,9 @@ internal class TvExoEngine(
     private var lastAudioPref = TvAudioPreference()
     private var appliedAudio = false
     private var seeking = false
-    private var rebufferCount = 0
-    private var droppedVideoFrames = 0
+    @Volatile private var subtitleDelayMs = 0
+    @Volatile private var rebufferCount = 0
+    @Volatile private var droppedVideoFrames = 0
 
     init {
         videoHost.removeAllViews()
@@ -61,6 +67,26 @@ internal class TvExoEngine(
                     val adapter = delegate.createAdapter(config)
                     if (config.codecInfo.mimeType.startsWith("video/")) decoderMime = config.codecInfo.mimeType
                     adapter
+                }
+            }
+
+            override fun buildTextRenderers(
+                context: Context,
+                output: TextOutput,
+                outputLooper: Looper,
+                extensionRendererMode: Int,
+                out: ArrayList<Renderer>,
+            ) {
+                val startIndex = out.size
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                for (i in startIndex until out.size) {
+                    val base = out[i]
+                    out[i] = object : ForwardingRenderer(base) {
+                        override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+                            val adjusted = (positionUs - subtitleDelayMs.toLong() * 1000L).coerceAtLeast(0L)
+                            super.render(adjusted, elapsedRealtimeUs)
+                        }
+                    }
                 }
             }
         }.setEnableDecoderFallback(true)
@@ -111,12 +137,18 @@ internal class TvExoEngine(
                         if (!appliedAudio) {
                             val choices = audioTracks()
                             if (choices.isNotEmpty()) {
-                                appliedAudio = true
                                 val idx = lastAudioPref.choose(choices.map { it.sound })
-                                if (idx != null && !choices[idx].selected) selectAudio(idx)
+                                if (idx != null) {
+                                    appliedAudio = true
+                                    if (!choices[idx].selected) selectAudio(idx)
+                                }
                             }
                         }
                         callbacks.onTracksChanged()
+                    }
+
+                    override fun onCues(cueGroup: CueGroup) {
+                        callbacks.onCueTextChanged(formatCues(cueGroup))
                     }
 
                     override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -143,7 +175,9 @@ internal class TvExoEngine(
 
                     override fun onPlayerError(error: PlaybackException) {
                         lastError = error.errorCodeName
-                        val recoverable = error.errorCode in 2000..2999
+                        val httpStatus = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+                        val terminalHttp = httpStatus in setOf(401, 403, 404, 410)
+                        val recoverable = error.errorCode in 2000..2999 && !terminalHttp
                         callbacks.onError(error.errorCodeName, recoverable)
                     }
                 })
@@ -153,9 +187,11 @@ internal class TvExoEngine(
     fun fitSurface(size: VideoSize? = player?.videoSize) {
         val video = size ?: return
         if (video.height <= 0 || video.width <= 0 || videoHost.width == 0 || videoHost.height == 0) return
-        val aspect = video.width * video.pixelWidthHeightRatio / video.height
-        val width = minOf(videoHost.width, (videoHost.height * aspect).toInt())
-        val height = (width / aspect).toInt()
+        val par = video.pixelWidthHeightRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val aspect = video.width * par / video.height
+        if (!aspect.isFinite() || aspect <= 0f) return
+        val width = minOf(videoHost.width, (videoHost.height * aspect).toInt()).coerceAtLeast(1)
+        val height = minOf(videoHost.height, (width / aspect).toInt()).coerceAtLeast(1)
         if (surface.layoutParams.width != width || surface.layoutParams.height != height) {
             surface.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
         }
@@ -165,7 +201,7 @@ internal class TvExoEngine(
     override val isBuffering: Boolean get() = player?.playbackState == Player.STATE_BUFFERING
     override val playWhenReady: Boolean get() = player?.playWhenReady == true
     override val currentPositionMs: Long get() = player?.currentPosition ?: 0L
-    override val durationMs: Long get() = player?.duration ?: 0L
+    override val durationMs: Long get() = (player?.duration ?: 0L).coerceAtLeast(0L)
     override val bufferedDurationMs: Long get() = player?.totalBufferedDuration ?: 0L
     override val isSeekable: Boolean get() = player?.isCurrentMediaItemSeekable == true
     override val errorCodeName: String? get() = lastError
@@ -290,10 +326,16 @@ internal class TvExoEngine(
         exo.trackSelectionParameters = builder.build()
     }
 
-    override fun setSubtitleDelayMs(delayMs: Int) = Unit
+    override fun setSubtitleDelayMs(delayMs: Int) {
+        subtitleDelayMs = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
+    }
 
-    override fun currentCueText(): String =
-        player?.currentCues?.cues.orEmpty().mapNotNull { it.text?.toString() }.joinToString("\n")
+    private fun formatCues(group: CueGroup?): String =
+        group?.cues.orEmpty()
+            .mapNotNull { cue -> PlayerSubtitleRtlFix.fixCueText(cue, isBuiltInSubtitle = true).text?.toString() }
+            .joinToString("\n")
+
+    override fun currentCueText(): String = formatCues(player?.currentCues)
 
     @Suppress("DEPRECATION")
     override fun telemetry(): TvVideoTelemetry {

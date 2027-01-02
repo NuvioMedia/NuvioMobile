@@ -296,7 +296,7 @@ private fun String.needsRightToLeftMark(): Boolean =
 private fun Char.isDirectionMark(): Boolean = this in '‎'..'‏' || this in '‪'..'‮' || this in '⁦'..'⁩'
 
 private fun Char.isRightToLeftLetter(): Boolean =
-    this in '֐'..'ࣿ' || this in 'יִ'..'﷿' || this in 'ﹰ'..'﻿'
+    this in '֐'..'ࣿ' || this in 'יִ'..'﷿' || this in 'ﹰ'..'ﻼ'
 
 internal fun subtitleFileColor(color: Color, textAlpha: Float): Color =
     color.copy(alpha = color.alpha * textAlpha)

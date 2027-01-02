@@ -543,7 +543,10 @@
         "commonMain/composeResources/values-sk/strings.xml",
         "commonMain/composeResources/values-in/strings.xml",
         "commonMain/composeResources/values-ta/strings.xml",
-        "commonMain/composeResources/values-nb/strings.xml"
+        "commonMain/composeResources/values-nb/strings.xml",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerOverlayScaffold.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/PlayerSidePanel.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/skip/NextEpisodeCard.kt"
       ],
       "depends": [],
       "data": "none",

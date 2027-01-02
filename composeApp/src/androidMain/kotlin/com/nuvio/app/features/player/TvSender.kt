@@ -82,7 +82,7 @@ class TvPlaybackService : Service() {
         } else {
             if (ar) "إيقاف" else "Pause"
         }
-        startForeground(7626, Notification.Builder(this, channel)
+        val notification = Notification.Builder(this, channel)
             .setContentTitle(title)
             .setContentText(if (ar) "البث على Google TV" else "Casting on Google TV")
             .setSmallIcon(android.R.drawable.ic_media_play)
@@ -91,7 +91,11 @@ class TvPlaybackService : Service() {
             .addAction(Notification.Action.Builder(null, toggleLabel, actionIntent("toggle", 2)).build())
             .addAction(Notification.Action.Builder(null, "+10s", actionIntent("forward", 3)).build())
             .addAction(Notification.Action.Builder(null, if (ar) "إنهاء" else "Stop", actionIntent("stop", 0)).build())
-            .build())
+            .build()
+        val fgsType = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else 0
+        androidx.core.app.ServiceCompat.startForeground(this, 7626, notification, fgsType)
         when (intent?.action) {
             "stop" -> {
                 live?.end(byUser = true)
@@ -129,7 +133,9 @@ class TvPlaybackService : Service() {
     override fun onDestroy() {
         wake?.let { if (it.isHeld) it.release() }
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
-        owner?.end(byUser = true)
+        val bound = owner
+        owner = null
+        if (bound != null && TvSession.current === bound) bound.end(byUser = true)
         super.onDestroy()
     }
 }
@@ -640,15 +646,18 @@ internal class TvSession(
     private var syncJob: Job? = null
     private var requestId = 0
     private var lastSyncMode = -1
-    private var pendingCustomFont: SubtitleFont? = null
-    private var fontUploadTriggered = false
+    @Volatile private var pendingCustomFont: SubtitleFont? = null
+    @Volatile private var fontUploadTriggered = false
 
     private fun syncRequest(id: Int, track: Int, mode: Int) {
-        if (requestId == id) return
+        if (id <= 0) {
+            syncJob?.cancel()
+            return
+        }
+        if (changing || requestId == id) return
         requestId = id
         lastSyncMode = mode
         syncJob?.cancel()
-        if (id <= 0 || changing) return
         val currentServer = server
         val index = episode
         val entry = server.entries.getOrNull(index) ?: return
@@ -796,29 +805,34 @@ internal class TvSession(
             disconnectedServiceName = null
         }
         current = null
+        val dyingPhone = phone
+        val dyingPending = pending?.server
+        val dyingServer = server
         if (byUser) {
             val queued = commands.trySend(QueuedCommand(TvAction(TvCommand.STOP))).isSuccess
             if (queued) {
                 CoroutineScope(Dispatchers.IO).launch {
                     withTimeoutOrNull(180L) { stopDispatched.await() }
+                    runCatching { dyingPhone.close() }
+                    runCatching { dyingPending?.close() }
+                    runCatching { dyingServer.close() }
                     withContext(Dispatchers.Main) {
                         commands.close()
-                        runCatching { phone.close() }
-                        pending?.server?.close()
-                        server.close()
                         scope.cancel()
-                        app.stopService(service)
+                        if (current == null) app.stopService(service)
                     }
                 }
                 return
             }
         }
         commands.close()
-        runCatching { phone.close() }
-        pending?.server?.close()
-        server.close()
         scope.cancel()
-        app.stopService(service)
+        if (current == null) app.stopService(service)
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { dyingPhone.close() }
+            runCatching { dyingPending?.close() }
+            runCatching { dyingServer.close() }
+        }
     }
 
     fun start(input: DataInputStream, output: DataOutputStream, pairing: TvPairing) {
@@ -1120,6 +1134,8 @@ private suspend fun trySilentTvReconnect(
                                 }
                                 check(entries.isNotEmpty())
                                 val fontNames = SubtitleFonts.installed().associate { it.id to it.name }
+                                val localHost = socket.localAddress?.hostAddress
+                                    ?.takeIf { it.isNotBlank() && it != "0.0.0.0" && !it.startsWith("127.") && !it.contains(':') }
                                 server = TvLanServer(
                                     context = context.applicationContext,
                                     entries = entries.mapIndexed { index, entry ->
@@ -1128,6 +1144,7 @@ private suspend fun trySilentTvReconnect(
                                     },
                                     styleProvider = { PlayerSettingsRepository.uiState.value.subtitleStyle },
                                     fontNameProvider = { fontId -> fontNames[fontId] },
+                                    hostAddress = localHost,
                                 )
                                 listOf(input, output, verified, pairing)
                             }
@@ -1449,11 +1466,15 @@ private fun TvRemote(session: TvSession) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("${tvTime(shownPos)}  /  ${tvTime(duration)}", style = MaterialTheme.typography.bodySmall)
                                     if (session.ux1 && sub.bufferedMs >= 1000L) {
-                                        Text(
-                                            text = if (ar) "مخزّن ${sub.bufferedMs / 1000} ث" else "${sub.bufferedMs / 1000}s buf",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
+                                        CompositionLocalProvider(
+                                            LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                                        ) {
+                                            Text(
+                                                text = if (ar) "مخزّن ${sub.bufferedMs / 1000} ث" else "${sub.bufferedMs / 1000}s buf",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
                                     }
                                 }
                             }
