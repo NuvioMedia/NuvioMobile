@@ -99,6 +99,7 @@ fun SearchScreen(
 ) {
     val focusRequester = remember { FocusRequester() }
     var isSearchFocused by remember { mutableStateOf(false) }
+    var handledSearchFocusRequestCount by rememberSaveable { mutableStateOf(searchFocusRequestCount) }
 
     ScreenActivityEffect(listState) { screenActive ->
         if (!screenActive) {
@@ -108,7 +109,10 @@ fun SearchScreen(
     }
 
     ScreenActivityEffect(searchFocusRequestCount) { screenActive ->
-        if (screenActive && searchFocusRequestCount > 0) {
+        if (searchFocusRequestCount == 0) {
+            handledSearchFocusRequestCount = 0
+        } else if (screenActive && searchFocusRequestCount != handledSearchFocusRequestCount) {
+            handledSearchFocusRequestCount = searchFocusRequestCount
             focusRequester.requestFocus()
         }
     }
