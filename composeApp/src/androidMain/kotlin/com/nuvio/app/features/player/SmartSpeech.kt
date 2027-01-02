@@ -130,7 +130,7 @@ internal object SmartSpeech {
                 fit.shiftMs + 4000,
             ) ?: return@mapNotNull null
             if (test.peak < 0.28 || abs(test.shiftMs - fit.shiftMs) > MAX_LOCAL_DRIFT_MS) return@mapNotNull null
-            val videoMidMs = ((seg.fromFrame + seg.toFrame) * SpeechTimeline.FRAME_DURATION_MS) / 2L
+            val videoMidMs = (((seg.fromFrame + seg.toFrame) * SpeechTimeline.FRAME_DURATION_MS) / 2.0).roundToLong()
             val subMidMs = ((videoMidMs - test.shiftMs) / fit.scale).roundToLong().coerceAtLeast(0L)
             Pair(seg, Triple(subMidMs, videoMidMs, test.peak.toDouble()))
         }
