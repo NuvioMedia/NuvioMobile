@@ -217,12 +217,6 @@ internal fun DownloadedEpisodeRow(
                 color = MaterialTheme.nuvio.colors.textMuted)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (item.isPlayable) IconButton(onClick = onPlay) {
-                Icon(Icons.Rounded.PlayArrow,
-                    stringResource(if (watchStatus.progress > 0f) Res.string.action_resume else Res.string.action_play),
-                    tint = colors.textPrimary,
-                )
-            }
             CastButton(item, cast, castPlaylist, castIndex)
             MoreActionsButton(onClick = onOpenActions)
         }

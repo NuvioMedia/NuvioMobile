@@ -1044,12 +1044,16 @@ private fun ManageEpisodes(
             title = { Text(heading) },
             text = {
                 Text(
-                    stringResource(
-                        Res.string.plus_confirm,
-                        frozen.size,
-                        formatBytes(frozen.sumOf { it.sizeOnDiskBytes }),
-                        stopIds.size,
-                    ),
+                    if (frozen.isEmpty() && stopIds.isNotEmpty()) {
+                        stringResource(Res.string.plus_stop_waiting, stopIds.size)
+                    } else {
+                        stringResource(
+                            Res.string.plus_confirm,
+                            frozen.size,
+                            formatBytes(frozen.sumOf { it.sizeOnDiskBytes }),
+                            stopIds.size,
+                        )
+                    },
                 )
             },
             confirmButton = {
