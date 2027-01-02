@@ -92,17 +92,7 @@ jobs:
               detekt-head.xml "${GITHUB_WORKSPACE}" | tee detekt-compare.md || true
             { echo ""; echo "### Detekt against baseline"; grep -v '^LINT ' detekt-compare.md; } >> "${GITHUB_STEP_SUMMARY}"
           else
-            python3 -I - << 'PY' >> "${GITHUB_STEP_SUMMARY}"
-import collections, xml.etree.ElementTree as ET
-counts = collections.Counter()
-total = 0
-for err in ET.parse("detekt-head.xml").getroot().iter("error"):
-    total += 1
-    counts[err.get("source", "").removeprefix("detekt.")] += 1
-print(f"\n### Detekt summary (no baseline yet)\n- Total findings: **{total}**")
-for rule, count in counts.most_common(10):
-    print(f"- `{rule}`: {count}")
-PY
+            python3 -I -c 'import collections, xml.etree.ElementTree as ET; errs = list(ET.parse("detekt-head.xml").getroot().iter("error")); counts = collections.Counter(e.get("source", "").removeprefix("detekt.") for e in errs); print("\n### Detekt summary (no baseline yet)\n- Total findings: **{}**".format(len(errs))); [print("- `{}`: {}".format(r, c)) for r, c in counts.most_common(10)]' >> "${GITHUB_STEP_SUMMARY}"
           fi
           exit "${status}"
 
