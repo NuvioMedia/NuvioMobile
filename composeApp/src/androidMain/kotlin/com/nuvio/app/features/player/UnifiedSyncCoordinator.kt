@@ -1,7 +1,6 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.features.autosync.AutoSyncPlayerController
-import com.nuvio.app.features.autosync.isRemoteAutoSyncSubtitle
 
 internal enum class SyncEngineRoute {
     /**
