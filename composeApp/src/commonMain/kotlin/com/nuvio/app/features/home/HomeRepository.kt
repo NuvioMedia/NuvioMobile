@@ -25,11 +25,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.absoluteValue
 import kotlin.random.Random
 
@@ -101,13 +104,12 @@ object HomeRepository {
                         settingsSnapshot.preferences[definition.key]?.heroSourceEnabled != false
                 }
                 .mapTo(mutableSetOf(), HomeCatalogDefinition::cacheKey)
-            val attemptedKeys = mutableSetOf<String>()
-            var heroSourcesPublished = false
+            val (heroRequests, rowRequests) = prioritizedRequests.partition { it.cacheKey in heroSourceKeys }
+            val resultsMutex = Mutex()
+            var heroSourcesResolved = heroRequests.isEmpty()
             var firstErrorMessage: String? = null
-            var batchIndex = 0
 
-            prioritizedRequests.chunked(HOME_CATALOG_FETCH_BATCH_SIZE).forEach { batch ->
-                if (activeRequestKey != requestKey) return@launch
+            suspend fun load(batch: List<HomeCatalogDefinition>, isHeroBatch: Boolean, publish: Boolean) {
                 val results = batch.map { request ->
                     async {
                         request to runCatching {
@@ -116,35 +118,43 @@ object HomeRepository {
                     }
                 }.awaitAll()
 
-                if (activeRequestKey != requestKey) return@launch
+                resultsMutex.withLock {
+                    if (activeRequestKey != requestKey) return
 
-                results.mapNotNull { (request, result) ->
-                    result.getOrNull()?.let { section -> request.cacheKey to section }
-                }.forEach { (cacheKey, section) ->
-                    loadedSections[cacheKey] = section
-                }
-                if (firstErrorMessage == null) {
-                    firstErrorMessage = results.firstNotNullOfOrNull { (_, result) ->
-                        result.exceptionOrNull()?.message
+                    results.forEach { (request, result) ->
+                        result.getOrNull()?.let { section -> loadedSections[request.cacheKey] = section }
+                    }
+                    if (firstErrorMessage == null) {
+                        firstErrorMessage = results.firstNotNullOfOrNull { (_, result) ->
+                            result.exceptionOrNull()?.message
+                        }
+                    }
+                    if (isHeroBatch) heroSourcesResolved = true
+                    cachedSections = loadedSections.toMap()
+                    lastErrorMessage = firstErrorMessage
+                    if (publish) {
+                        publishCurrentState(
+                            isLoading = true,
+                            requestKey = requestKey,
+                            heroSourcesResolved = heroSourcesResolved,
+                        )
                     }
                 }
-                batch.mapTo(attemptedKeys, HomeCatalogDefinition::cacheKey)
-                val heroSourcesResolved = attemptedKeys.containsAll(heroSourceKeys)
-                cachedSections = loadedSections.toMap()
-                lastErrorMessage = firstErrorMessage
-                if (
-                    batchIndex == 0 ||
-                    (batchIndex + 1) % HOME_CATALOG_PUBLISH_INTERVAL == 0 ||
-                    (heroSourcesResolved && !heroSourcesPublished)
-                ) {
-                    publishCurrentState(
-                        isLoading = true,
-                        requestKey = requestKey,
-                        heroSourcesResolved = heroSourcesResolved,
-                    )
-                    heroSourcesPublished = heroSourcesResolved
+            }
+
+            // Loaded apart from the rows, so a slow catalog in either one doesn't hold back the other.
+            coroutineScope {
+                if (heroRequests.isNotEmpty()) {
+                    launch { load(heroRequests, isHeroBatch = true, publish = true) }
                 }
-                batchIndex++
+                rowRequests.chunked(HOME_CATALOG_FETCH_BATCH_SIZE).forEachIndexed { batchIndex, batch ->
+                    if (activeRequestKey != requestKey) return@forEachIndexed
+                    load(
+                        batch = batch,
+                        isHeroBatch = false,
+                        publish = batchIndex == 0 || (batchIndex + 1) % HOME_CATALOG_PUBLISH_INTERVAL == 0,
+                    )
+                }
             }
 
             if (activeRequestKey != requestKey) return@launch
