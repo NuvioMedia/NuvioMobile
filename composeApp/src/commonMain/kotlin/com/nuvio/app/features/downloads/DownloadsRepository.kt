@@ -712,8 +712,8 @@ private fun buildFileName(
 
 private fun String.sanitizeFileName(): String =
     trim()
-        .replace(Regex("[\\/:*?"<>|\u0000-\u001f]"), "_")
-        .replace(Regex("\s+"), " ")
+        .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_")
+        .replace(Regex("\\s+"), " ")
         .trim('.', ' ')
 
 private fun String.fileExtensionFromUrl(): String? {
