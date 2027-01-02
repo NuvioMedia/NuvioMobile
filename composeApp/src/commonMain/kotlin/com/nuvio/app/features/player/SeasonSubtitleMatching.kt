@@ -26,7 +26,9 @@ internal fun matchSeasonSubtitleFiles(
         val name = path.substringAfterLast('/').substringAfterLast('\\')
         fun reject(reason: SeasonSubtitleRejection) = SeasonSubtitleMatch(index, name, null, reason)
         val extension = name.substringAfterLast('.', "").lowercase()
-        if (extension !in LocalSubtitleExtensions) return@mapIndexed reject(SeasonSubtitleRejection.UnsupportedFormat)
+        if (extension !in LocalSubtitleExtensions && extension != "txt") {
+            return@mapIndexed reject(SeasonSubtitleRejection.UnsupportedFormat)
+        }
         val stem = name.substringBeforeLast('.')
         val numbers = (seasonEpisodePattern.findAll(stem) + crossEpisodePattern.findAll(stem)).toList()
         val number = numbers.singleOrNull() ?: return@mapIndexed reject(SeasonSubtitleRejection.MissingOrAmbiguousNumber)

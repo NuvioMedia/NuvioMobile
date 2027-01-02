@@ -873,11 +873,26 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         },
     )
     val deviceSubtitleSourceLabel = stringResource(Res.string.subtitle_device_source)
+    val deviceSubtitleErrorEmpty = stringResource(Res.string.subtitle_load_from_device_empty)
+    val deviceSubtitleErrorTooLarge = stringResource(Res.string.subtitle_load_from_device_too_large)
+    val deviceSubtitleErrorUnsupported = stringResource(Res.string.subtitle_load_from_device_unsupported)
+    val deviceSubtitleErrorInvalid = stringResource(Res.string.subtitle_load_from_device_invalid)
+    val deviceSubtitleErrorEmptyArchive = stringResource(Res.string.subtitle_load_from_device_empty_archive)
     val deviceSubtitleLoadFailed = stringResource(Res.string.subtitle_load_from_device_failed)
     val pickDeviceSubtitle = rememberLocalSubtitlePicker(localSubtitleTarget) { result ->
         result
             .onSuccess { picked -> attachDeviceSubtitle(picked.toAddonSubtitle(deviceSubtitleSourceLabel)) }
-            .onFailure { showGestureMessage(deviceSubtitleLoadFailed) }
+            .onFailure { error ->
+                val message = when ((error as? LocalSubtitleImportException)?.reason) {
+                    LocalSubtitleImportReason.Empty -> deviceSubtitleErrorEmpty
+                    LocalSubtitleImportReason.TooLarge -> deviceSubtitleErrorTooLarge
+                    LocalSubtitleImportReason.UnsupportedFormat -> deviceSubtitleErrorUnsupported
+                    LocalSubtitleImportReason.InvalidContent -> deviceSubtitleErrorInvalid
+                    LocalSubtitleImportReason.EmptyArchive -> deviceSubtitleErrorEmptyArchive
+                    LocalSubtitleImportReason.ReadError, null -> deviceSubtitleLoadFailed
+                }
+                showGestureMessage(message)
+            }
     }
     val personalSubtitleSourceLabel = stringResource(Res.string.personal_subtitle_source)
     val pickSeasonSubtitles = rememberSeasonSubtitlePicker(

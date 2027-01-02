@@ -32,6 +32,8 @@ import java.io.ByteArrayOutputStream
 private data class ImportRequest(val season: PersonalSubtitleSeason, val generation: Long, val fallbackLanguage: String)
 private data class ImportPreview(val request: ImportRequest, val entries: List<PreparedPersonalSubtitle>, val rejected: List<String>)
 
+private const val MaxSeasonFolderDepth = 4
+
 @Composable
 internal actual fun rememberSeasonSubtitlePicker(
     season: PersonalSubtitleSeason?,
@@ -240,19 +242,36 @@ private fun readDocuments(resolver: ContentResolver, tree: Uri?, selected: List<
         }
     } else {
         val root = DocumentsContract.getTreeDocumentId(tree)
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root)
         val result = mutableListOf<Pair<Uri, String>>()
-        val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
         var count = 0
-        requireNotNull(resolver.query(children, columns, null, null, null)).use { cursor ->
-            while (cursor.moveToNext()) {
-                require(++count <= 500) { "Folder contains too many files" }
-                if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                val name = cursor.getString(1) ?: continue
-                if (name.substringAfterLast('.', "").lowercase() !in LocalSubtitleExtensions) continue
-                require(result.size < MaxSeasonSubtitleDocuments)
-                result += DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)) to name
+        val queue = ArrayDeque<Pair<String, Int>>()
+        queue.addLast(root to 0)
+        while (queue.isNotEmpty()) {
+            val (folderId, depth) = queue.removeFirst()
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
+            resolver.query(children, columns, null, null, null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    require(++count <= 500) { "Folder contains too many files" }
+                    val docId = cursor.getString(0) ?: continue
+                    val name = cursor.getString(1) ?: continue
+                    val mime = cursor.getString(2)
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        if (depth < MaxSeasonFolderDepth && name != "__MACOSX" && !name.startsWith('.')) {
+                            queue.addLast(docId to depth + 1)
+                        }
+                        continue
+                    }
+                    if (name.startsWith("._")) continue
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (!isCandidateLocalSubtitleExtension(ext)) continue
+                    require(result.size < MaxSeasonSubtitleDocuments)
+                    result += DocumentsContract.buildDocumentUriUsingTree(tree, docId) to name
+                }
             }
         }
         result
@@ -264,7 +283,8 @@ private fun readDocuments(resolver: ContentResolver, tree: Uri?, selected: List<
     val documents = mutableListOf<SeasonSubtitleDocument>()
     var total = 0L
     for ((uri, name) in files) {
-        if (name.substringAfterLast('.', "").lowercase() !in LocalSubtitleExtensions) {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (!isCandidateLocalSubtitleExtension(ext)) {
             documents += SeasonSubtitleDocument(name, byteArrayOf())
             continue
         }

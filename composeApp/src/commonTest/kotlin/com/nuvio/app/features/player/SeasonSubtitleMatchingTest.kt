@@ -34,4 +34,10 @@ class SeasonSubtitleMatchingTest {
         assertEquals(SeasonSubtitleRejection.DuplicateEpisode, rows[0].rejection)
         assertEquals(SeasonSubtitleRejection.DuplicateEpisode, rows[1].rejection)
     }
+
+    @Test fun acceptsTxtCandidateWithEpisodeNumberAndRejectsReadmeTxt() {
+        val rows = matchSeasonSubtitleFiles(listOf("Show.S03E17.ar.txt", "README.txt"), 3, setOf(17))
+        assertEquals(listOf(17, null), rows.map { it.episode })
+        assertEquals(SeasonSubtitleRejection.MissingOrAmbiguousNumber, rows[1].rejection)
+    }
 }

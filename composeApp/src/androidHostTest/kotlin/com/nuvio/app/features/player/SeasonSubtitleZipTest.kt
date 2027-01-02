@@ -54,4 +54,16 @@ class SeasonSubtitleZipTest {
         )
         assertEquals(listOf("S03E01.srt"), rows.map { it.fileName })
     }
+
+    @Test fun includesTxtSubtitleCandidatesFromArchive() {
+        val rows = readSeasonSubtitleZip(
+            archive(
+                "season/S03E01.ar.txt" to "1
+00:00:01,000 --> 00:00:02,000
+مرحبا".encodeToByteArray(),
+                "season/notes.pdf" to byteArrayOf(1, 2, 3),
+            ),
+        )
+        assertEquals(listOf("S03E01.ar.txt"), rows.map { it.fileName })
+    }
 }
