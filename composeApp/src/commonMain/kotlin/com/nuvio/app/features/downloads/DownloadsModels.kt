@@ -27,6 +27,8 @@ data class DownloadSubtitlePolicy(
     /** Stream metadata, not a generated local download name. Optional for old records. */
     val videoFileName: String? = null,
     val videoHash: String? = null,
+    /** Preferred languages prioritized ahead of other languages when [languages] is null. */
+    val preferredLanguages: List<String> = emptyList(),
 )
 
 @Serializable

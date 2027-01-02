@@ -1,5 +1,6 @@
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.features.streams.StreamSubtitle
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSString
@@ -34,6 +35,10 @@ internal actual class DownloadSubtitleStorage actual constructor(localVideoUri: 
     actual fun remove() {
         NSFileManager.defaultManager.removeItemAtPath(directory, null)
     }
+
+    actual fun removeExportedTrack(language: String, extension: String) = Unit
+
+    actual fun fallbackSidecarSubtitles(): List<StreamSubtitle> = emptyList()
 
     private fun path(fileName: String): String {
         require(fileName.isNotBlank() && '/' !in fileName && fileName != "." && fileName != "..")

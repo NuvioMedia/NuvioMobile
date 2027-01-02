@@ -1,6 +1,7 @@
 package com.nuvio.app.features.downloads
 
 import com.nuvio.app.features.addons.httpRequestRaw
+import com.nuvio.app.features.autosync.SubtitleCharsetDetector
 import com.nuvio.app.features.player.PlayerSubtitleCueParser
 import com.nuvio.app.features.player.loadAddonSubtitles
 import com.nuvio.app.features.player.languageMatchesPreference
@@ -88,7 +89,10 @@ internal object DownloadSubtitles {
                             if (response == null || response.status in setOf(408, 429) || response.status in 500..599) {
                                 retryOnResume.value = true
                             }
-                            response?.takeIf { it.status in 200..299 && it.bodyBytes.size <= MAX_SUBTITLE_BYTES }?.body?.takeIf { it.isNotBlank() && PlayerSubtitleCueParser.parse(it, subtitle.url).isNotEmpty() }
+                            response
+                                ?.takeIf { it.status in 200..299 && it.bodyBytes.size <= MAX_SUBTITLE_BYTES }
+                                ?.let { SubtitleCharsetDetector.decode(bytes = it.bodyBytes, languageHint = subtitle.language) }
+                                ?.takeIf { it.isNotBlank() && PlayerSubtitleCueParser.parse(it, subtitle.url).isNotEmpty() }
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
                             retryOnResume.value = true
@@ -140,14 +144,23 @@ internal object DownloadSubtitles {
         Unit
     }
 
+    fun isIncomplete(localVideoUri: String): Boolean {
+        if (!localVideoUri.startsWith("file:") && !localVideoUri.startsWith("content:")) return false
+        val storage = DownloadSubtitleStorage(localVideoUri)
+        val manifest = readManifest(storage)
+        if (!manifest.complete) return true
+        return manifest.tracks.any { !isSubtitleFileName(it.fileName) || storage.localFileUri(it.fileName) == null }
+    }
+
     fun localSubtitles(localVideoUri: String): List<StreamSubtitle> {
         if (!localVideoUri.startsWith("file:") && !localVideoUri.startsWith("content:")) return emptyList()
         val storage = DownloadSubtitleStorage(localVideoUri)
-        return readManifest(storage).tracks.distinctBy { it.sourceUrl }.mapNotNull { track ->
+        val fromManifest = readManifest(storage).tracks.distinctBy { it.sourceUrl }.mapNotNull { track ->
             if (!isSubtitleFileName(track.fileName)) return@mapNotNull null
             val uri = storage.localFileUri(track.fileName) ?: return@mapNotNull null
             StreamSubtitle(url = uri, language = track.language, name = track.name)
         }
+        return fromManifest.ifEmpty { storage.fallbackSidecarSubtitles() }
     }
 
     /** The caller supplies a completed download belonging to the active profile. */
@@ -155,10 +168,13 @@ internal object DownloadSubtitles {
         require(videoUri.startsWith("file:") || videoUri.startsWith("content:"))
         val storage = DownloadSubtitleStorage(videoUri)
         val manifest = readManifest(storage)
-        val track = manifest.tracks.single { isSubtitleFileName(it.fileName) && storage.localFileUri(it.fileName) == url }
+        val track = manifest.tracks.firstOrNull {
+            isSubtitleFileName(it.fileName) && storage.localFileUri(it.fileName) == url
+        } ?: return
         val kept = manifest.tracks.filterNot { it.fileName == track.fileName }
         storage.write("manifest.json", json.encodeToString(manifest.copy(tracks = kept)))
         storage.removeOrphans(kept.map { it.fileName }.toSet())
+        storage.removeExportedTrack(track.language, track.fileName.substringAfterLast('.', ""))
     }
 
     private fun readManifest(storage: DownloadSubtitleStorage): SubtitleManifest =
@@ -213,8 +229,17 @@ internal fun rankDownloadSubtitles(
             }) return 1
         return 0
     }
-    // Compute metadata score once per candidate rather than at every sort comparison.
-    return candidates.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }
+    val preferred = if (policy.languages == null) policy.preferredLanguages else emptyList()
+    fun preferredRank(candidate: StreamSubtitle): Int {
+        if (preferred.isEmpty()) return 0
+        val normalized = normalizeLanguageCode(candidate.language) ?: return 0
+        return if (preferred.any { languageMatchesPreference(normalized, it) }) 1 else 0
+    }
+    // Compute priority + metadata score once per candidate rather than at every sort comparison.
+    return candidates
+        .map { candidate -> Triple(candidate, preferredRank(candidate), score(candidate)) }
+        .sortedWith(compareByDescending<Triple<StreamSubtitle, Int, Int>> { it.second }.thenByDescending { it.third })
+        .map { it.first }
 }
 
 private fun subtitleMatchStem(value: String): String =
@@ -263,4 +288,6 @@ internal expect class DownloadSubtitleStorage(localVideoUri: String) {
     fun localFileUri(fileName: String): String?
     fun removeOrphans(keep: Set<String>)
     fun remove()
+    fun removeExportedTrack(language: String, extension: String)
+    fun fallbackSidecarSubtitles(): List<StreamSubtitle>
 }
