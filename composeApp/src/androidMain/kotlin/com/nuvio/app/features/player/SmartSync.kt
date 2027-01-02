@@ -409,10 +409,24 @@ internal object SmartSync {
         } finally { extractor.release() }
     }
 
+
+    private fun isSameOrigin(a: String, b: String): Boolean {
+        if (a == b) return true
+        val ua = runCatching { Uri.parse(a) }.getOrNull() ?: return false
+        val ub = runCatching { Uri.parse(b) }.getOrNull() ?: return false
+        val hostA = ua.host?.lowercase() ?: return false
+        val hostB = ub.host?.lowercase() ?: return false
+        val schemeA = ua.scheme?.lowercase() ?: return false
+        val schemeB = ub.scheme?.lowercase() ?: return false
+        val portA = ua.port.takeIf { it > 0 } ?: if (schemeA == "https") 443 else 80
+        val portB = ub.port.takeIf { it > 0 } ?: if (schemeB == "https") 443 else 80
+        return schemeA == schemeB && hostA == hostB && portA == portB
+    }
+
     private fun audioMap(context: Context, source: SmartSource, cues: List<SubtitleSyncCue>, job: Job): SmartShift? {
         val remote = isRemoteAutoSyncSubtitle(source.audio)
         if (!remote && Uri.parse(source.audio).scheme !in setOf("file", "content", null)) return null
-        val headers = if (source.audio == source.video) source.headers else emptyMap()
+        val headers = if (isSameOrigin(source.audio, source.video)) source.headers else emptyMap()
         val factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers))
         var remaining = if (remote) 160L shl 20 else 640L shl 20
         val bounded = DataSource.Factory {
@@ -449,7 +463,8 @@ internal object SmartSync {
             val sink = AudioSyncDecoder(analyzer, analyzer, allowVendorDecoders = true)
             decoder = sink
             val buf = ByteBuffer.allocate(256 * 1024)
-            val dialogueCues = AutoSyncSdhCueFilter.dialogueCues(cues)
+            val dialogueCues = AutoSyncSdhCueFilter.dialogueCues(cues).ifEmpty { cues }
+            if (dialogueCues.isEmpty()) return null
             val points = listOf(8, 22, 38, 54, 72, 88).map { pct ->
                 val idx = (pct * dialogueCues.size / 100).coerceIn(0, dialogueCues.lastIndex)
                 (dialogueCues[idx].startTimeMs - 3500).coerceAtLeast(0)
