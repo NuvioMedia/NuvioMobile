@@ -717,16 +717,26 @@ internal class AudioSyncFallback private constructor(
  * player's extractors and audio output are created before the fallback, so they look it up here.
  */
 internal object AudioSyncTaps {
+    private data class SmartTap(val sourceUrl: String, val listener: PlaybackPcmListener)
+
     @Volatile
     private var active: AudioSubtitleSyncController? = null
 
     @Volatile
-    private var smartListener: PlaybackPcmListener? = null
+    private var smartTap: SmartTap? = null
 
     @Volatile
     private var attachedSinkRef: java.lang.ref.WeakReference<AudioSink>? = null
 
+    @Volatile
+    private var attachedSourceProvider: (() -> String)? = null
+
     fun hasAttachedSink(): Boolean = attachedSinkRef?.get() != null
+
+    fun hasAttachedSinkFor(sourceUrl: String): Boolean =
+        sourceUrl.isNotBlank() &&
+            attachedSinkRef?.get() != null &&
+            attachedSourceProvider?.invoke() == sourceUrl
 
     fun attach(controller: AudioSubtitleSyncController) {
         active = controller
@@ -736,12 +746,12 @@ internal object AudioSyncTaps {
         if (active === controller) active = null
     }
 
-    fun attachSmart(listener: PlaybackPcmListener) {
-        smartListener = listener
+    fun attachSmart(sourceUrl: String, listener: PlaybackPcmListener) {
+        smartTap = SmartTap(sourceUrl, listener)
     }
 
     fun detachSmart(listener: PlaybackPcmListener) {
-        if (smartListener === listener) smartListener = null
+        if (smartTap?.listener === listener) smartTap = null
     }
 
     /** Copies the audio of [sourceKey]'s stream while it is demuxed (look-ahead). */
@@ -761,16 +771,23 @@ internal object AudioSyncTaps {
         })
 
     /** Hears the player's own decoded audio where the look-ahead copy can't be decoded. */
-    fun wrapAudioSink(sink: AudioSink): AudioSink {
+    fun wrapAudioSink(sink: AudioSink, sourceUrlProvider: () -> String = { "" }): AudioSink {
         attachedSinkRef = java.lang.ref.WeakReference(sink)
+        attachedSourceProvider = sourceUrlProvider
         return PlaybackAudioTap(sink, object : PlaybackPcmListener {
+            private fun matchingSmartListener(): PlaybackPcmListener? {
+                val tap = smartTap ?: return null
+                val activeUrl = sourceUrlProvider()
+                return tap.listener.takeIf { activeUrl.isNotBlank() && tap.sourceUrl == activeUrl }
+            }
+
             override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
                 active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true ||
-                    smartListener?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true
+                    matchingSmartListener()?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true
 
             override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
                 active?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
-                smartListener?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+                matchingSmartListener()?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
             }
         })
     }

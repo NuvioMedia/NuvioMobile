@@ -236,7 +236,7 @@ internal object SmartSync {
                 }
                 null
             }
-            direct ?: attempt { livePlaybackAudioMap(cues, job) }
+            direct ?: attempt { livePlaybackAudioMap(source.video, cues, job) }
         } else null
         job.ensureActive()
         if (refs.isEmpty() && speech == null) {
@@ -387,15 +387,21 @@ internal object SmartSync {
         return SmartSpeech.fit(timeline, cues)
     }
 
-    private suspend fun livePlaybackAudioMap(cues: List<SubtitleSyncCue>, job: Job): SmartShift? {
-        if (!AudioSyncTaps.hasAttachedSink()) return null
+    private class LivePcmChunk(
+        val mono: FloatArray,
+        val frames: Int,
+        val sampleRate: Int,
+        val mediaTimeUs: Long,
+    )
+
+    private suspend fun livePlaybackAudioMap(sourceUrl: String, cues: List<SubtitleSyncCue>, job: Job): SmartShift? {
+        if (!AudioSyncTaps.hasAttachedSinkFor(sourceUrl)) return null
         val timeline = SpeechTimeline()
         val analyzer = SpeechAnalyzer(SileroVad(SileroVadBundle.load()), timeline)
-        val pcmLock = Any()
+        val queue = java.util.concurrent.ArrayBlockingQueue<LivePcmChunk>(64)
         val firstPcmNs = java.util.concurrent.atomic.AtomicLong(0L)
         val capturedSamples = java.util.concurrent.atomic.AtomicLong(0L)
         val discontinuity = java.util.concurrent.atomic.AtomicBoolean(false)
-        var lastMediaTimeUs = -1L
         val listener = object : PlaybackPcmListener {
             override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
                 job.isActive && !discontinuity.get() && capturedSamples.get() < 18L * 48_000L
@@ -403,33 +409,43 @@ internal object SmartSync {
             override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
                 if (!job.isActive || discontinuity.get() || frames <= 0 || sampleRate <= 0) return
                 firstPcmNs.compareAndSet(0L, System.nanoTime())
-                synchronized(pcmLock) {
-                    if (lastMediaTimeUs >= 0L && (mediaTimeUs < lastMediaTimeUs - 500_000L || mediaTimeUs > lastMediaTimeUs + 2_500_000L)) {
-                        discontinuity.set(true)
-                        return
-                    }
-                    lastMediaTimeUs = mediaTimeUs + (frames.toLong() * 1_000_000L) / sampleRate
-                    analyzer.accept(mono, frames, sampleRate, mediaTimeUs)
-                    capturedSamples.addAndGet((frames.toLong() * 48_000L) / sampleRate)
-                }
+                // Copy off the audio playback thread immediately; SileroVad runs on the worker coroutine.
+                val copyLen = minOf(frames, mono.size)
+                if (copyLen <= 0) return
+                queue.offer(LivePcmChunk(mono.copyOf(copyLen), copyLen, sampleRate, mediaTimeUs))
             }
         }
-        AudioSyncTaps.attachSmart(listener)
+        AudioSyncTaps.attachSmart(sourceUrl, listener)
+        var lastMediaTimeUs = -1L
         try {
             val startedNs = System.nanoTime()
             while (job.isActive) {
                 if (discontinuity.get()) return null
+                var drained = false
+                while (job.isActive) {
+                    val chunk = queue.poll() ?: break
+                    drained = true
+                    if (lastMediaTimeUs >= 0L && (chunk.mediaTimeUs < lastMediaTimeUs - 500_000L || chunk.mediaTimeUs > lastMediaTimeUs + 2_500_000L)) {
+                        discontinuity.set(true)
+                        return null
+                    }
+                    lastMediaTimeUs = chunk.mediaTimeUs + (chunk.frames.toLong() * 1_000_000L) / chunk.sampleRate
+                    analyzer.accept(chunk.mono, chunk.frames, chunk.sampleRate, chunk.mediaTimeUs)
+                    capturedSamples.addAndGet((chunk.frames.toLong() * 48_000L) / chunk.sampleRate)
+                    if (capturedSamples.get() >= 18L * 48_000L) break
+                }
                 val now = System.nanoTime()
                 if (firstPcmNs.get() == 0L && now - startedNs > 1_500_000_000L) return null
                 if (capturedSamples.get() >= 18L * 48_000L) break
                 if (now - startedNs > 22_000_000_000L) break
-                delay(200)
+                if (!AudioSyncTaps.hasAttachedSinkFor(sourceUrl)) return null
+                if (!drained) delay(30)
             }
         } finally {
             AudioSyncTaps.detachSmart(listener)
         }
         if (discontinuity.get()) return null
         job.ensureActive()
-        return synchronized(pcmLock) { SmartSpeech.fitLive(timeline, cues) }
+        return SmartSpeech.fitLive(timeline, cues)
     }
 }

@@ -35,6 +35,18 @@ class LocalSubtitleSyncCuesTest {
     }
 
     @Test
+    fun aWindows1256ArabicLocalSubtitleDecodesCleanly() {
+        val arabicSrt = "1\n00:00:01,000 --> 00:00:02,500\nمرحبا بكم في الفيلم\n\n2\n00:00:03,000 --> 00:00:04,000\nالسلام عليكم\n"
+        val file = File.createTempFile("arabic-cp1256", ".srt").apply {
+            writeBytes(arabicSrt.toByteArray(java.nio.charset.Charset.forName("windows-1256")))
+            deleteOnExit()
+        }
+        val body = runBlocking { httpGetTextWithHeaders("file://${file.absolutePath}", emptyMap()) }
+        val cues = PlayerSubtitleCueParser.parse(body, "file://${file.absolutePath}")
+        assertEquals(listOf("مرحبا بكم في الفيلم", "السلام عليكم"), cues.map { it.text })
+    }
+
+    @Test
     fun addOnSubtitlesNeedTheNetwork() {
         assertTrue(subtitleCuesNeedNetwork("https://subs.example.com/a.srt"))
         assertTrue(subtitleCuesNeedNetwork("http://10.0.0.2:8080/a.vtt"))

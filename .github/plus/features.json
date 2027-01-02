@@ -206,7 +206,8 @@
         "commonMain/composeResources/values/plus_tv_cast_strings.xml",
         "commonMain/composeResources/values-ar/plus_tv_cast_strings.xml",
         "commonMain/kotlin/com/nuvio/app/features/player/ExternalPlayerLaunchCoordinator.kt",
-        "androidMain/kotlin/com/nuvio/app/features/player/ExternalPlayerPlatform.android.kt"
+        "androidMain/kotlin/com/nuvio/app/features/player/ExternalPlayerPlatform.android.kt",
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/player/SubtitleFontImportTest.kt"
       ],
       "depends": [
         "player-engines"
