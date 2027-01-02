@@ -239,7 +239,7 @@ internal fun Modifier.playerSurfaceDragGestures(
                             abs(totalDy) > abs(totalDx) * PlayerVerticalGestureDominanceRatio
 
                     gestureMode = when {
-                        horizontalDominant && !subtitleGesturesActive && PlayerGestureOption.Seek.enabled(gestureOptions) -> {
+                        horizontalDominant && !inSystemGestureZone && PlayerGestureOption.Seek.enabled(gestureOptions) -> {
                             deactivateHoldToSpeedState.value()
                             // The distance needed to recognise the swipe does not count, so the
                             // time does not jump by it when the seek starts.

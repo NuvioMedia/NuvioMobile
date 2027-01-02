@@ -36,8 +36,9 @@ internal class SubtitleCuePresenter(private val style: () -> SubtitleStyleState)
         // overlay, cues with authored positions, bitmaps or rich spans stay in Media3's renderer.
         val requiresNativeLayout = lastCues.any { cue ->
             val spans = cue.text as? Spanned
-            cue.text != null && (cue.line != Cue.DIMEN_UNSET || cue.position != Cue.DIMEN_UNSET ||
-                spans?.getSpans(0, spans.length, android.text.style.CharacterStyle::class.java)?.isNotEmpty() == true)
+            val hasUnsupportedSpan = spans?.getSpans(0, spans.length, android.text.style.CharacterStyle::class.java)
+                ?.any { it !is StyleSpan && it !is UnderlineSpan && it !is ForegroundColorSpan } == true
+            cue.text != null && (cue.line != Cue.DIMEN_UNSET || cue.position != Cue.DIMEN_UNSET || hasUnsupportedSpan)
         }
         if (!canStyle || (!style().usesStyledOverlay && requiresNativeLayout)) {
             cues = StyledSubtitleCues()

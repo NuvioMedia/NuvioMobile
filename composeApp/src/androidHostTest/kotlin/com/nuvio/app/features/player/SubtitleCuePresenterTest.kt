@@ -91,6 +91,19 @@ class SubtitleCuePresenterTest {
     }
 
     @Test
+    fun italicAndColoredCuesReachTheOverlayWithDefaultAppearance() {
+        val presenter = SubtitleCuePresenter { SubtitleStyleState.DEFAULT }
+        val italic = SpannableString("Italic default").apply {
+            setSpan(StyleSpan(Typeface.ITALIC), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val cue = Cue.Builder().setText(italic).build()
+
+        assertTrue(presenter.present(listOf(cue)).isEmpty())
+        assertEquals("Italic default", presenter.cues.bottomText.text)
+        assertEquals(FontStyle.Italic, presenter.cues.bottomText.spanStyles.single().item.fontStyle)
+    }
+
+    @Test
     fun positionedCuesStayNativeWithoutAStyledAppearance() {
         val presenter = SubtitleCuePresenter { SubtitleStyleState.DEFAULT }
         val sign = Cue.Builder().setText("Sign").setLine(0.08f, Cue.LINE_TYPE_FRACTION).build()

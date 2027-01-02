@@ -2607,10 +2607,10 @@ private class NuvioLibmpvView(
             override fun applyAudioLanguagePreferences(languages: List<String>) {
                 executeMpv {
                     mpv.setPropertyString("alang", languages.joinToString(","))
-                    mpv.getPropertyString("aid")?.takeIf { it.toIntOrNull() != null }?.let { currentId ->
-                        mpv.setPropertyString("aid", currentId)
+                    val currentId = mpv.getPropertyString("aid")?.takeIf { it.toIntOrNull() != null }
+                    if (currentId == null) {
+                        mpv.setPropertyString("aid", "auto")
                     }
-                    mpv.setPropertyString("aid", "auto")
                 }
             }
 
@@ -2854,6 +2854,7 @@ private class NuvioLibmpvView(
                 delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS) / 1000.0,
             )
         }
+        updateStyledSubtitle()
     }
 
     /**

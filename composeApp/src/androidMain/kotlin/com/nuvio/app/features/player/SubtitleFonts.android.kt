@@ -17,6 +17,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 internal actual object SubtitleFontStorage {
+    private val ioLock = Any()
     private val fontCache = ConcurrentHashMap<String, FontFamily>()
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
 
@@ -28,26 +29,39 @@ internal actual object SubtitleFontStorage {
         return File(context.filesDir, "subtitle-fonts").resolve(name)
     }
 
-    actual fun read(name: String): ByteArray? = file(name).takeIf {
-        it.isFile && it.length() <= MaxSubtitleFontBytes
-    }?.readBytes()
+    actual fun read(name: String): ByteArray? = synchronized(ioLock) {
+        file(name).takeIf {
+            it.isFile && it.length() <= MaxSubtitleFontBytes
+        }?.readBytes()
+    }
 
     actual fun write(name: String, bytes: ByteArray) {
-        val target = file(name)
-        target.parentFile?.mkdirs()
-        val temporary = File(target.path + ".tmp")
-        temporary.writeBytes(bytes)
-        check(temporary.renameTo(target))
-        fontCache.remove(name)
-        typefaceCache.remove("$name|false")
-        typefaceCache.remove("$name|true")
+        synchronized(ioLock) {
+            val target = file(name)
+            target.parentFile?.mkdirs()
+            val temporary = File(target.path + ".tmp")
+            try {
+                temporary.writeBytes(bytes)
+                if (!temporary.renameTo(target)) {
+                    target.delete()
+                    check(temporary.renameTo(target))
+                }
+            } finally {
+                if (temporary.exists()) temporary.delete()
+            }
+            fontCache.remove(name)
+            typefaceCache.remove("$name|false")
+            typefaceCache.remove("$name|true")
+        }
     }
 
     actual fun remove(name: String) {
-        file(name).delete()
-        fontCache.remove(name)
-        typefaceCache.remove("$name|false")
-        typefaceCache.remove("$name|true")
+        synchronized(ioLock) {
+            file(name).delete()
+            fontCache.remove(name)
+            typefaceCache.remove("$name|false")
+            typefaceCache.remove("$name|true")
+        }
     }
 
     actual fun fontFamily(id: String): FontFamily? {
