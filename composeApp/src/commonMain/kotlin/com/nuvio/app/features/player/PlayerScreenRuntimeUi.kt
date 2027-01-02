@@ -464,7 +464,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         )
                         if (tapSyncState.previousDelayMs != null) {
                             SubtitleTextAction(
-                                text = stringResource(Res.string.subtitle_tap_sync_undo),
+                                label = stringResource(Res.string.subtitle_tap_sync_undo),
                                 onClick = {
                                     val res = tapSyncState.undo()
                                     tapSyncState = res.state
@@ -473,14 +473,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                             )
                         }
                         SubtitleTextAction(
-                            text = stringResource(Res.string.compose_player_reset),
+                            label = stringResource(Res.string.compose_player_reset),
                             onClick = {
                                 tapSyncState = SubtitleTapSyncState()
                                 setSubtitleDelay(0)
                             },
                         )
                         SubtitleTextAction(
-                            text = stringResource(Res.string.action_close),
+                            label = stringResource(Res.string.action_close),
                             onClick = {
                                 tapSyncState = SubtitleTapSyncState()
                                 showQuickSubtitleDelay = false
