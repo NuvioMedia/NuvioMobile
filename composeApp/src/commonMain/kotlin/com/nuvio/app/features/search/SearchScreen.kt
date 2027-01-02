@@ -109,7 +109,9 @@ fun SearchScreen(
     }
 
     ScreenActivityEffect(searchFocusRequestCount) { screenActive ->
-        if (screenActive && searchFocusRequestCount > handledSearchFocusRequestCount) {
+        if (searchFocusRequestCount == 0) {
+            handledSearchFocusRequestCount = 0
+        } else if (screenActive && searchFocusRequestCount != handledSearchFocusRequestCount) {
             handledSearchFocusRequestCount = searchFocusRequestCount
             focusRequester.requestFocus()
         }
