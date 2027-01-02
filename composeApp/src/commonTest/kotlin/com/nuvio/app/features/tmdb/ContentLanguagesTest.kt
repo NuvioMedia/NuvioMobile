@@ -109,5 +109,53 @@ class ContentLanguagesTest {
         assertTrue(isPlaceholderEpisodeName("", 1))
         assertFalse(isPlaceholderEpisodeName("Pilot", 1))
         assertFalse(isPlaceholderEpisodeName("Episode 3", 4))
+        assertTrue(isPlaceholderEpisodeName("Episode: 3", 3))
+        assertTrue(isPlaceholderEpisodeName("الحلقة #3", 3))
+        assertFalse(isPlaceholderEpisodeName("Episode 1 (2024)", 1))
+    }
+
+    @Test
+    fun regionalTagsAndVotesAreRespectedInTranslationsAndImages() {
+        val translations = listOf(
+            translation("pt", "PT", title = "Portugal Title"),
+            translation("pt", "BR", title = "Brazil Title"),
+        )
+        assertEquals("Brazil Title", translations.textIn(listOf("pt-BR")) { it.title })
+        assertEquals("Portugal Title", translations.textIn(listOf("pt-PT")) { it.title })
+
+        val posters = listOf(
+            TmdbImage("/low.jpg", "ar", voteAverage = 2.0, voteCount = 1),
+            TmdbImage("/best.jpg", "ar", voteAverage = 8.0, voteCount = 25),
+            TmdbImage("/pt-pt.jpg", "pt", "PT", voteAverage = 9.0),
+            TmdbImage("/pt-br.jpg", "pt", "BR", voteAverage = 5.0),
+        )
+        assertEquals("/best.jpg", posters.selectByLanguages(listOf("ar")))
+        assertEquals("/pt-br.jpg", posters.selectByLanguages(listOf("pt-BR")))
+    }
+
+    @Test
+    fun selectByLanguagesPrefersOriginalOrEnglishOverRandomLanguage() {
+        val posters = listOf(
+            TmdbImage("/ru.jpg", "ru", voteAverage = 9.0),
+            TmdbImage("/ko.jpg", "ko", voteAverage = 5.0),
+            TmdbImage("/en.jpg", "en", voteAverage = 6.0),
+        )
+        assertEquals("/ko.jpg", posters.selectByLanguages(listOf("ar"), originalLanguage = "ko"))
+        assertEquals("/en.jpg", posters.selectByLanguages(listOf("ar"), originalLanguage = "ja"))
+    }
+
+    @Test
+    fun tmdbLanguageCodeValidationRejectsInvalidValuesAndNormalizesValidOnes() {
+        assertTrue(isValidTmdbLanguageCode("en"))
+        assertTrue(isValidTmdbLanguageCode("ar-SA"))
+        assertTrue(isValidTmdbLanguageCode("pt_br"))
+        assertTrue(isValidTmdbLanguageCode("es-419"))
+        assertFalse(isValidTmdbLanguageCode(""))
+        assertFalse(isValidTmdbLanguageCode("arabic"))
+        assertFalse(isValidTmdbLanguageCode("123"))
+
+        assertEquals("pt-BR", normalizeLanguage("pt_br"))
+        assertEquals("es-MX", normalizeLanguage("es-419"))
+        assertEquals("", normalizeLanguage("arabic"))
     }
 }

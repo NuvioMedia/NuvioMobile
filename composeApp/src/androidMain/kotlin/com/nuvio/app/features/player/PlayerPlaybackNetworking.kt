@@ -43,15 +43,8 @@ internal object PlayerPlaybackNetworking {
         "User-Agent" to DEFAULT_USER_AGENT,
     )
 
-    private val trustAllManager = object : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-
-        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-    }
-
-    private val playbackHostnameVerifier = HostnameVerifier { _, _ -> true }
+    // Public hosts always verify server certificates and host names (matching libmpv tls-verify=yes);
+    // loopback and private RFC1918 LAN hosts keep self-signed leniency via TokenSafeTrustManager.
 
     internal const val FALLBACK_USER_AGENT = "NuvioPlayer/1.0"
     internal val UA_REJECTION_CODES = setOf(428, 403)
@@ -69,17 +62,9 @@ internal object PlayerPlaybackNetworking {
 
     internal val userAgentFallbackInterceptor: Interceptor = UserAgentFallbackInterceptor()
 
-    private val sslContext: SSLContext by lazy {
-        SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf<TrustManager>(trustAllManager), SecureRandom())
-        }
-    }
-
-    // Nuvio Plus (B15-SEC-04): a request that carries credentials (Authorization, cookies, API keys
-    // or tokens in headers) is sent only to a server whose certificate and host name check out, as
-    // libmpv already does for every stream (tls-verify=yes). Hosts on the device or the local
-    // network keep the old leniency (home servers often use self-signed certificates). Requests
-    // without credentials are unchanged, so no source that plays today stops playing for this.
+    // Public HTTPS streams and subtitle fetches verify certificates and host names (matching
+    // libmpv tls-verify=yes). Loopback and RFC1918 private LAN hosts keep self-signed leniency
+    // for home media servers (Plex/Jellyfin/local P2P).
     private val systemTrustManager: X509TrustManager by lazy {
         TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             .apply { init(null as KeyStore?) }
@@ -106,18 +91,30 @@ internal object PlayerPlaybackNetworking {
     internal val playbackHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(IPv4FirstDns())
-            .sslSocketFactory(sslContext.socketFactory, trustAllManager)
-            .hostnameVerifier(playbackHostnameVerifier)
+            .sslSocketFactory(tokenSafeSslContext.socketFactory, tokenSafeTrustManager)
+            .hostnameVerifier(tokenSafeHostnameVerifier)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            .addNetworkInterceptor(httpsDowngradeGuard)
             .addInterceptor(userAgentFallbackInterceptor)
             .addInterceptor(NetworkErrorInterceptor())
             .addInterceptor(SentryNetworkBreadcrumbInterceptor())
             .build()
+    }
+
+    private val httpsDowngradeGuard = Interceptor { chain ->
+        val request = chain.request()
+        val origin = chain.call().request().url
+        if (origin.isHttps && !request.url.isHttps &&
+            (urlCarriesCredentials(origin) || urlCarriesCredentials(request.url))
+        ) {
+            throw java.io.IOException("Refusing HTTPS to HTTP downgrade for credentialed URL")
+        }
+        chain.proceed(request)
     }
 
     private val loopbackPlaybackHttpClient: OkHttpClient by lazy {
@@ -292,7 +289,7 @@ internal object PlayerPlaybackNetworking {
         val origin = url.toHttpUrlOrNull()
         val credentials = carriesCredentials(mergedHeaders) || (origin != null && urlCarriesCredentials(origin))
         if (!credentials || origin == null) {
-            return connect(url, mergedHeaders, credentials, method, connectTimeoutMs, readTimeoutMs, range, followRedirects = true)
+            return connect(url, mergedHeaders, method, connectTimeoutMs, readTimeoutMs, range, followRedirects = true)
         }
         // With credentials, redirects are followed here so the same rule as the player applies.
         var current: HttpUrl = origin
@@ -302,11 +299,16 @@ internal object PlayerPlaybackNetworking {
             } else {
                 mergedHeaders.filterKeys { !isCredentialHeader(it) }
             }
-            val verify = carriesCredentials(sendHeaders) || urlCarriesCredentials(current)
-            val connection = connect(current.toString(), sendHeaders, verify, method, connectTimeoutMs, readTimeoutMs, range, followRedirects = false)
+            val connection = connect(current.toString(), sendHeaders, method, connectTimeoutMs, readTimeoutMs, range, followRedirects = false)
             val code = connection.responseCode
             val next = connection.getHeaderField("Location")?.let { current.resolve(it) }
             if (code !in 300..399 || next == null) return connection
+            if (current.isHttps && !next.isHttps &&
+                (urlCarriesCredentials(current) || urlCarriesCredentials(next))
+            ) {
+                connection.disconnect()
+                throw java.io.IOException("Refusing HTTPS to HTTP downgrade for credentialed URL")
+            }
             connection.disconnect()
             current = next
         }
@@ -318,7 +320,6 @@ internal object PlayerPlaybackNetworking {
     private fun connect(
         url: String,
         headers: Map<String, String>,
-        verifyCertificate: Boolean,
         method: String,
         connectTimeoutMs: Int,
         readTimeoutMs: Int,
@@ -327,13 +328,8 @@ internal object PlayerPlaybackNetworking {
     ): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             if (this is HttpsURLConnection) {
-                if (verifyCertificate) {
-                    sslSocketFactory = tokenSafeSslContext.socketFactory
-                    hostnameVerifier = tokenSafeHostnameVerifier
-                } else {
-                    sslSocketFactory = sslContext.socketFactory
-                    hostnameVerifier = playbackHostnameVerifier
-                }
+                sslSocketFactory = tokenSafeSslContext.socketFactory
+                hostnameVerifier = tokenSafeHostnameVerifier
             }
             instanceFollowRedirects = followRedirects
             connectTimeout = connectTimeoutMs
@@ -487,8 +483,9 @@ internal object PlayerPlaybackNetworking {
         val ipv4 = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").matchEntire(host)
         if (ipv4 != null) {
             val (a, b) = ipv4.destructured.toList().take(2).map { it.toInt() }
+            // Exclude 100.64.0.0/10 (RFC 6598 CGNAT): shared ISP address space is not a trusted LAN.
             return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
-                (a == 169 && b == 254) || (a == 100 && b in 64..127)
+                (a == 169 && b == 254)
         }
         if (':' in host) {
             return host == "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")

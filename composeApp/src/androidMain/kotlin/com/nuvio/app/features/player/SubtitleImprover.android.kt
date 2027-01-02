@@ -492,8 +492,11 @@ internal fun EditorDialog(video: LibraryVideo, player: PlayerScreenRuntime?, sou
             }
         },
         confirmButton = {
-            if (apiKey.isNotBlank() && job == null && files.isNotEmpty()) {
-                Button(onClick = { start(null) }) { Text(stringResource(Res.string.editor_apply)) }
+            if (job == null && files.isNotEmpty()) {
+                Button(
+                    enabled = apiKey.isNotBlank(),
+                    onClick = { start(null) },
+                ) { Text(stringResource(Res.string.editor_apply)) }
             }
         },
         dismissButton = { TextButton(onClick = { dismiss() }) {

@@ -75,7 +75,7 @@ object TmdbSettingsRepository {
 
     fun setLanguage(value: String) {
         ensureLoaded()
-        val normalized = normalizeLanguage(value)
+        val normalized = normalizeLanguage(value).ifBlank { return }
         if (language == normalized) return
         language = normalized
         publish()
@@ -186,12 +186,12 @@ object TmdbSettingsRepository {
 
     private fun loadFromDisk() {
         val wasLoaded = hasLoaded
-        val previousApiKey = apiKey
+        val previousSettings = _uiState.value
         hasLoaded = true
         enabled = TmdbSettingsStorage.loadEnabled() ?: false
         apiKey = TmdbSettingsStorage.loadApiKey()?.trim().orEmpty()
         val storedLanguage = TmdbSettingsStorage.loadLanguage()
-        language = if (storedLanguage == null) "en" else normalizeLanguage(storedLanguage)
+        language = if (storedLanguage == null) "en" else normalizeLanguage(storedLanguage).ifBlank { "en" }
         useTrailers = TmdbSettingsStorage.loadUseTrailers() ?: true
         useArtwork = TmdbSettingsStorage.loadUseArtwork() ?: true
         useBasicInfo = TmdbSettingsStorage.loadUseBasicInfo() ?: true
@@ -203,10 +203,9 @@ object TmdbSettingsRepository {
         useSeasonPosters = TmdbSettingsStorage.loadUseSeasonPosters() ?: true
         useMoreLikeThis = TmdbSettingsStorage.loadUseMoreLikeThis() ?: true
         useCollections = TmdbSettingsStorage.loadUseCollections() ?: true
-        val previousContentLanguages = contentLanguages
         contentLanguages = ContentLanguagePreferences.decode(TmdbSettingsStorage.loadContentLanguages())
         publish()
-        if (wasLoaded && (previousApiKey != apiKey || previousContentLanguages != contentLanguages)) {
+        if (wasLoaded && previousSettings != _uiState.value) {
             invalidateMetadata()
         }
     }
@@ -232,13 +231,22 @@ object TmdbSettingsRepository {
     }
 
     private fun invalidateMetadata() {
+        TmdbMetadataService.clearCaches()
         MetaDetailsRepository.clear()
         ContinueWatchingEnrichmentCache.clearAll(ProfileRepository.activeProfileId)
         CatalogContentLanguages.clear() // Nuvio Plus
     }
 }
 
+private val tmdbLanguageCodeRegex = Regex("^[a-zA-Z]{2}(?:-[a-zA-Z0-9]{2,3})?$")
+
+internal fun isValidTmdbLanguageCode(value: String?): Boolean {
+    val trimmed = value?.trim()?.replace('_', '-') ?: return false
+    return trimmed.isNotBlank() && tmdbLanguageCodeRegex.matches(trimmed)
+}
+
 internal fun normalizeLanguage(value: String?): String {
     val trimmed = value?.trim()?.replace('_', '-') ?: return ""
-    return trimmed.takeIf { it.isNotBlank() } ?: ""
+    if (!tmdbLanguageCodeRegex.matches(trimmed)) return ""
+    return normalizeTmdbLanguage(trimmed)
 }

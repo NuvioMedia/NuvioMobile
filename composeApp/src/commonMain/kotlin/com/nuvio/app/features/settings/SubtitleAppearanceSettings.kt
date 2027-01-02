@@ -193,10 +193,15 @@ internal fun SubtitleAppearanceSettings(
         }
         SubtitleColorDialog(
             title = stringResource(title),
-            colors = SubtitleColorSwatches + Color.Black,
+            colors = SubtitleColorSwatches,
             selectedColor = color.copy(alpha = 1f),
             onColorSelected = {
-                val selected = it.copy(alpha = color.alpha)
+                val resolvedAlpha = if (target == "background" && it.alpha > 0f && color.alpha == 0f) {
+                    0.5f
+                } else {
+                    color.alpha
+                }
+                val selected = it.copy(alpha = resolvedAlpha)
                 onStyleChanged(when (target) {
                     "background" -> style.copy(backgroundColor = selected)
                     "outline" -> style.copy(outlineColor = selected)

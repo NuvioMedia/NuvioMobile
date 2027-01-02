@@ -88,7 +88,9 @@ internal fun buildTvMpvOptions(
     put("hwdec", settings.hardwareDecoding.mpvValue)
     put("cache", "yes")
     put("demuxer-max-bytes", safeBuffer.toString())
-    put("demuxer-max-back-bytes", (safeBuffer / 2L).coerceAtLeast(16L * 1024L * 1024L).toString())
+    val backFloor = if (safeBuffer < 32L * 1024L * 1024L) 8L * 1024L * 1024L else 16L * 1024L * 1024L
+    put("demuxer-max-back-bytes", (safeBuffer / 2L).coerceAtLeast(backFloor).toString())
+    put("network-timeout", "15")
     put("interpolation", if (settings.interpolation) "yes" else "no")
     put("deband", if (settings.debanding) "yes" else "no")
     put("osc", "no")
@@ -128,7 +130,7 @@ internal object TvEngineSelector {
         if (media.failedOnExo && !media.failedOnMpv && device.supportsMpvVideo) return TvEngineType.MPV
         if (media.failedOnMpv && !media.failedOnExo && device.supportsExoVideo) return TvEngineType.EXO
         return when {
-            media.hasDolbyVision && device.supportsDolbyVision && !media.failedOnExo -> TvEngineType.EXO
+            media.hasDolbyVision && device.supportsDolbyVision && device.supportsExoVideo && !media.failedOnExo -> TvEngineType.EXO
             media.isHdr && device.supportsExoVideo && !media.failedOnExo -> TvEngineType.EXO
             media.hasComplexAss && device.supportsMpvVideo && !media.isHdr && !media.failedOnMpv -> TvEngineType.MPV
             device.supportsExoVideo && !media.failedOnExo -> TvEngineType.EXO

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.tmdb.TmdbSettings
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.isValidTmdbLanguageCode
 import com.nuvio.app.features.tmdb.normalizeLanguage
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.plus_content_languages_page
@@ -279,6 +280,7 @@ private fun TmdbLanguageRow(
     val horizontalPadding = if (isTablet) 20.dp else 16.dp
     val verticalPadding = if (isTablet) 16.dp else 14.dp
     var draft by rememberSaveable(value) { mutableStateOf(value) }
+    val isValidDraft = isValidTmdbLanguageCode(draft)
     val normalizedDraft = normalizeLanguage(draft)
 
     Column(
@@ -307,6 +309,7 @@ private fun TmdbLanguageRow(
                 draft = it
             },
             enabled = enabled,
+            isError = draft.isNotBlank() && !isValidDraft,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(stringResource(Res.string.settings_tmdb_language_code_label)) },
@@ -325,7 +328,7 @@ private fun TmdbLanguageRow(
                     draft = normalizedDraft
                     onLanguageCommitted(normalizedDraft)
                 },
-                enabled = enabled && normalizedDraft != value,
+                enabled = enabled && isValidDraft && normalizedDraft != value,
             ) {
                 Text(stringResource(Res.string.action_save))
             }

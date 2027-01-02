@@ -460,11 +460,63 @@ internal fun settingsSearchEntries(
         title = posterStylePage,
         description = stringResource(Res.string.settings_appearance_poster_customization_description),
     )
+    val contentLanguagesPage = stringResource(Res.string.plus_content_languages_page)
+    val contentLanguagesSection = stringResource(Res.string.plus_content_languages_title)
     addPage( // Nuvio Plus
         page = SettingsPage.ContentLanguages,
         key = "content-languages",
-        title = stringResource(Res.string.plus_content_languages_page),
+        title = contentLanguagesPage,
         description = stringResource(Res.string.plus_content_languages_page_description),
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-titles",
+        title = stringResource(Res.string.plus_content_languages_titles),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-descriptions",
+        title = stringResource(Res.string.plus_content_languages_descriptions),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-episode-titles",
+        title = stringResource(Res.string.plus_content_languages_episode_titles),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-genres",
+        title = stringResource(Res.string.plus_content_languages_genres),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-posters",
+        title = stringResource(Res.string.plus_content_languages_posters),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-backdrops",
+        title = stringResource(Res.string.plus_content_languages_backdrops),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-fallback",
+        title = stringResource(Res.string.plus_content_languages_fallback),
+        description = stringResource(Res.string.plus_content_languages_fallback_description),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
     )
 
     addPage(
@@ -626,6 +678,18 @@ internal fun settingsSearchEntries(
             PlaybackSearchRow("subtitle-shadow", stringResource(Res.string.subtitle_shadow), stringResource(Res.string.subtitle_shadow_description)),
             PlaybackSearchRow("preferred-subtitles", stringResource(Res.string.settings_playback_preferred_subtitle_language)),
             PlaybackSearchRow("secondary-subtitles", stringResource(Res.string.settings_playback_secondary_subtitle_language)),
+            PlaybackSearchRow("subtitle-strip-sdh", stringResource(Res.string.settings_playback_subtitle_strip_sdh), stringResource(Res.string.settings_playback_subtitle_strip_sdh_description)),
+            PlaybackSearchRow("subtitle-use-forced", stringResource(Res.string.settings_playback_subtitle_use_forced), stringResource(Res.string.settings_playback_subtitle_use_forced_description)),
+            PlaybackSearchRow("subtitle-show-preferred-only", stringResource(Res.string.settings_playback_subtitle_show_preferred_only), stringResource(Res.string.settings_playback_subtitle_show_preferred_only_description)),
+            PlaybackSearchRow("subtitle-auto-sync", stringResource(Res.string.settings_playback_subtitle_auto_sync), stringResource(Res.string.settings_playback_subtitle_auto_sync_description)),
+            PlaybackSearchRow("subtitle-audio-sync", stringResource(Res.string.audio_sync_setting_title), stringResource(Res.string.audio_sync_setting_description)),
+            PlaybackSearchRow("subtitle-size", stringResource(Res.string.settings_playback_subtitle_size)),
+            PlaybackSearchRow("subtitle-bold", stringResource(Res.string.settings_playback_subtitle_bold)),
+            PlaybackSearchRow("subtitle-text-color", stringResource(Res.string.settings_playback_subtitle_text_color)),
+            PlaybackSearchRow("subtitle-brightness", stringResource(Res.string.subtitle_brightness)),
+            PlaybackSearchRow("subtitle-background-color", stringResource(Res.string.settings_playback_subtitle_background_color)),
+            PlaybackSearchRow("subtitle-outline", stringResource(Res.string.settings_playback_subtitle_outline)),
+            PlaybackSearchRow("subtitle-vertical-offset", stringResource(Res.string.settings_playback_subtitle_vertical_offset)),
         ),
     )
     addPlaybackRows(

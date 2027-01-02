@@ -210,31 +210,29 @@ private fun readResponseBody(body: ResponseBody?): String =
  * `file:` URL; read those straight from disk instead of going through OkHttp.
  */
 private suspend fun readLocalTextFileOrNull(url: String): String? = withContext(Dispatchers.IO) {
-    when {
+    val bytes = when {
         url.startsWith("content:", ignoreCase = true) -> {
             runCatching {
                 AddonHttpClientProvider.appContext?.contentResolver
                     ?.openInputStream(android.net.Uri.parse(url))
-                    ?.use { stream ->
-                        val readResult = readAtMostBytes(stream, API_RESPONSE_MAX_BYTES)
-                        String(readResult.bytes, Charsets.UTF_8)
-                    }
+                    ?.use { stream -> readAtMostBytes(stream, API_RESPONSE_MAX_BYTES).bytes }
             }.getOrNull()
         }
         url.startsWith("/") -> {
-            File(url).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+            File(url).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readBytes()
         }
         url.startsWith("file:", ignoreCase = true) -> {
             val path = android.net.Uri.parse(url).path
             if (!path.isNullOrBlank()) {
-                File(path).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+                File(path).takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readBytes()
             } else {
                 runCatching { File(java.net.URI(url)) }.getOrNull()
-                    ?.takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readText(Charsets.UTF_8)
+                    ?.takeIf { it.isFile && it.length() <= API_RESPONSE_MAX_BYTES }?.readBytes()
             }
         }
         else -> null
-    }
+    } ?: return@withContext null
+    com.nuvio.app.features.autosync.SubtitleCharsetDetector.decode(bytes)
 }
 
 private suspend fun executeTextRequest(

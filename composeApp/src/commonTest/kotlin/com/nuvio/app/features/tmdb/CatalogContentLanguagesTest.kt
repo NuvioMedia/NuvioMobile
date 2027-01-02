@@ -127,7 +127,7 @@ class CatalogContentLanguagesTest {
         assertEquals("Squid Game", localized.title)
         assertEquals("وصف", localized.description)
         assertEquals("https://image.tmdb.org/t/p/w500/en.jpg", localized.poster)
-        assertEquals("https://image.tmdb.org/t/p/original/logo-en.png", localized.logo)
+        assertEquals("https://image.tmdb.org/t/p/w500/logo-en.png", localized.logo)
         assertNull(localized.backdrop)
     }
 

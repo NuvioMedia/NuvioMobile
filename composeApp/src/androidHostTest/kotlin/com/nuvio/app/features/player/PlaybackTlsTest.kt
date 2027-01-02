@@ -40,9 +40,9 @@ class PlaybackTlsTest {
     @Test
     fun localNetworkHostsAreRecognised() {
         listOf("localhost", "127.0.0.1", "10.0.0.5", "172.16.1.1", "172.31.255.1", "192.168.1.20", "169.254.3.3",
-            "100.64.0.1", "nas.local", "media.lan", "box.home.arpa", "[::1]", "fd12::1", "fe80::1")
+            "nas.local", "media.lan", "box.home.arpa", "[::1]", "fd12::1", "fe80::1")
             .forEach { assertTrue(it, PlayerPlaybackNetworking.isLocalNetworkHost(it)) }
-        listOf("real-debrid.com", "8.8.8.8", "172.32.0.1", "192.169.0.1", "cdn.example.org", "2001:db8::1", "local.example.com")
+        listOf("100.64.0.1", "100.127.255.254", "real-debrid.com", "8.8.8.8", "172.32.0.1", "192.169.0.1", "cdn.example.org", "2001:db8::1", "local.example.com")
             .forEach { assertFalse(it, PlayerPlaybackNetworking.isLocalNetworkHost(it)) }
     }
 
@@ -62,12 +62,11 @@ class PlaybackTlsTest {
     }
 
     @Test
-    fun onlyRequestsWithCredentialsUseTheVerifyingClient() {
+    fun allPublicPlaybackRequestsUseTheVerifyingClient() {
         val plain = PlayerPlaybackNetworking.httpClientFor(mapOf("User-Agent" to "x"), useLongReadTimeout = false)
         val withToken = PlayerPlaybackNetworking.httpClientFor(mapOf("Authorization" to "Bearer t"), useLongReadTimeout = false)
         assertSame(plain, PlayerPlaybackNetworking.httpClientFor(emptyMap(), useLongReadTimeout = false))
-        assertNotSame(plain, withToken)
-        assertNotSame(plain.x509TrustManager, withToken.x509TrustManager)
+        assertTrue(plain.x509TrustManager is PlayerPlaybackNetworking.TokenSafeTrustManager)
         assertTrue(withToken.x509TrustManager is PlayerPlaybackNetworking.TokenSafeTrustManager)
         assertNotSame(withToken, PlayerPlaybackNetworking.httpClientFor(mapOf("Cookie" to "s=1"), useLongReadTimeout = true))
     }
@@ -101,7 +100,7 @@ class PlaybackTlsTest {
             PlayerPlaybackNetworking.httpClientFor(headers, useLongReadTimeout = false)
                 .newCall(Request.Builder().url(url).build()).execute().use { it.code }
         val token = mapOf("Authorization" to "Bearer test")
-        assertEquals(200, get("https://self-signed.badssl.com/", emptyMap()))
+        assertThrows(SSLHandshakeException::class.java) { get("https://self-signed.badssl.com/", emptyMap()) }
         assertThrows(SSLHandshakeException::class.java) { get("https://self-signed.badssl.com/", token) }
         assertThrows(Exception::class.java) { get("https://wrong.host.badssl.com/", token) }
         assertEquals(200, get("https://badssl.com/", token))

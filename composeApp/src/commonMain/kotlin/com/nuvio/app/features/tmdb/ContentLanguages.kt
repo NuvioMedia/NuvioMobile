@@ -73,10 +73,6 @@ data class ContentLanguagePreferences(
 }
 
 /**
- * The TMDB language code to ask for: Auto is the user's TMDB language, Original the title's own
- * language (known only once its details are loaded; null before).
- */
-/**
  * The language of a request that returns a list of titles at once (TMDB rails and collection
  * sources): the titles choice when it names a language, otherwise the TMDB language as before.
  * "Original" differs per title, so one list request cannot honour it and keeps the TMDB language.
@@ -90,8 +86,8 @@ internal fun ContentLanguage.resolve(baseLanguage: String, originalLanguage: Str
     else -> tmdbCode
 }
 
-/** Primary language codes to try in order: the choice, then the fallback, then the base language. */
-internal fun languageOrder(
+/** Full normalized BCP-47 tags to try in order: the choice, then the fallback, then the base language. */
+internal fun languageTagOrder(
     choice: ContentLanguage,
     prefs: ContentLanguagePreferences,
     baseLanguage: String,
@@ -101,7 +97,18 @@ internal fun languageOrder(
         choice.resolve(baseLanguage, originalLanguage),
         prefs.fallback.resolve(baseLanguage, originalLanguage),
         normalizeTmdbLanguage(baseLanguage),
-    ).map { it.substringBefore('-').lowercase() }.distinct()
+    ).distinct()
+
+/** Primary language codes to try in order: the choice, then the fallback, then the base language. */
+internal fun languageOrder(
+    choice: ContentLanguage,
+    prefs: ContentLanguagePreferences,
+    baseLanguage: String,
+    originalLanguage: String?,
+): List<String> =
+    languageTagOrder(choice, prefs, baseLanguage, originalLanguage)
+        .map { it.substringBefore('-').lowercase() }
+        .distinct()
 
 @Serializable
 internal data class TmdbTranslationsResponse(
@@ -131,9 +138,15 @@ internal fun List<TmdbTranslation>.textIn(
     languages: List<String>,
     select: (TmdbTranslationData) -> String?,
 ): String? {
-    for (language in languages) {
-        val candidates = filter { it.iso6391.equals(language, ignoreCase = true) }
-            .sortedByDescending { it.iso31661 == preferredRegion(language) }
+    for (languageTag in languages) {
+        val primary = languageTag.substringBefore('-').lowercase()
+        val explicitRegion = languageTag.substringAfter('-', "").uppercase().takeIf { it.length == 2 }
+        val targetRegion = explicitRegion ?: defaultRegionForLanguage(primary)
+        val candidates = filter { it.iso6391.equals(primary, ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<TmdbTranslation> { targetRegion != null && it.iso31661.equals(targetRegion, ignoreCase = true) }
+                    .thenByDescending { it.iso31661 == null },
+            )
         candidates.firstNotNullOfOrNull { translation ->
             translation.data?.let(select)?.trim()?.takeIf(String::isNotBlank)
         }?.let { return it }
@@ -141,24 +154,42 @@ internal fun List<TmdbTranslation>.textIn(
     return null
 }
 
-private fun preferredRegion(language: String): String? = when (language) {
-    "en" -> "US"
-    "pt" -> "PT"
-    "es" -> "ES"
-    else -> null
-}
-
 /**
- * Image choice of §4.6: the requested languages in order, then an image without text
- * (no language), then any image.
+ * Image choice of §4.6: the requested languages in order (ranking exact region, neutral region,
+ * votes and resolution), then an image without text (no language), then original language /
+ * English, then the highest-voted remaining image.
  */
-internal fun List<TmdbImage>.selectByLanguages(languages: List<String>): String? {
+internal fun List<TmdbImage>.selectByLanguages(
+    languages: List<String>,
+    originalLanguage: String? = null,
+): String? {
     val usable = filter { !it.filePath.isNullOrBlank() }
     if (usable.isEmpty()) return null
-    for (language in languages) {
-        usable.firstOrNull { it.iso6391.equals(language, ignoreCase = true) }?.let { return it.filePath?.trim() }
+    for (languageTag in languages) {
+        val primary = languageTag.substringBefore('-').lowercase()
+        val explicitRegion = languageTag.substringAfter('-', "").uppercase().takeIf { it.length == 2 }
+        val targetRegion = explicitRegion ?: defaultRegionForLanguage(primary)
+        val match = usable
+            .filter { it.iso6391.equals(primary, ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<TmdbImage> { targetRegion != null && it.iso31661.equals(targetRegion, ignoreCase = true) }
+                    .thenByDescending { it.iso31661 == null }
+                    .thenByDescending { it.voteAverage }
+                    .thenByDescending { it.voteCount }
+                    .thenByDescending { it.width.toLong() * it.height.toLong() },
+            )
+            .firstOrNull()
+        if (match != null) return match.filePath?.trim()
     }
-    return (usable.firstOrNull { it.iso6391 == null } ?: usable.first()).filePath?.trim()
+    val original = originalLanguage?.substringBefore('-')?.trim()?.lowercase()?.takeIf(String::isNotBlank)
+    return usable.sortedWith(
+        compareByDescending<TmdbImage> { it.iso6391 == null }
+            .thenByDescending { original != null && it.iso6391.equals(original, ignoreCase = true) }
+            .thenByDescending { it.iso6391.equals("en", ignoreCase = true) }
+            .thenByDescending { it.voteAverage }
+            .thenByDescending { it.voteCount }
+            .thenByDescending { it.width.toLong() * it.height.toLong() },
+    ).first().filePath?.trim()
 }
 
 /** Every language an images request must include for [languages] plus text-free images. */
@@ -180,7 +211,8 @@ internal fun titleFor(
 ): String? {
     val original = originalLanguage?.substringBefore('-')?.lowercase()
     for (language in languages) {
-        val text = if (language == original) {
+        val primary = language.substringBefore('-').lowercase()
+        val text = if (primary == original) {
             originalTitle?.trim()?.takeIf(String::isNotBlank)
                 ?: translations.textIn(listOf(language)) { it.title ?: it.name }
         } else {
@@ -203,7 +235,8 @@ internal fun descriptionFor(
 ): String? {
     val requested = detailsLanguage.substringBefore('-').lowercase()
     for (language in languages) {
-        val text = if (language == requested) {
+        val primary = language.substringBefore('-').lowercase()
+        val text = if (primary == requested) {
             detailsOverview?.trim()?.takeIf(String::isNotBlank)
                 ?: translations.textIn(listOf(language)) { it.overview }
         } else {
@@ -218,9 +251,11 @@ internal fun descriptionFor(
 internal fun isPlaceholderEpisodeName(name: String?, episodeNumber: Int): Boolean {
     val text = name?.trim().orEmpty()
     if (text.isEmpty()) return true
-    val digits = text.filter(Char::isDigit)
-    val words = text.filterNot(Char::isDigit).trim().lowercase()
-    return digits == episodeNumber.toString() && words in placeholderEpisodeWords
+    val match = placeholderEpisodeRegex.matchEntire(text) ?: return false
+    val word = match.groupValues[1].trim().lowercase()
+    val number = match.groupValues[2].toIntOrNull() ?: return false
+    return number == episodeNumber && word in placeholderEpisodeWords
 }
 
-private val placeholderEpisodeWords = setOf("episode", "الحلقة", "حلقة", "épisode", "episodio", "folge", "bölüm")
+private val placeholderEpisodeRegex = Regex("""^([^\d:#.\-]+?)[\s:#.\-]+(\d+)$""")
+private val placeholderEpisodeWords = setOf("episode", "ep", "الحلقة", "حلقة", "épisode", "episodio", "folge", "bölüm")
