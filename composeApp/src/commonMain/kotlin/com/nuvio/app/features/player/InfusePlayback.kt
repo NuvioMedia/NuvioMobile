@@ -21,19 +21,35 @@ internal data class InfusePlaybackSession(
     val failed: Boolean = false,
     val startPositionMs: Long = 0L,
     val contentEndSeconds: Double? = null,
+    val runtimeEstimateMs: Long? = null,
 ) {
     fun playbackResult(): ExternalPlaybackResult? = returnedPositionMs?.let {
         ExternalPlaybackResult(
             it,
             durationMs,
-            endedByUser = true,
+            // Infuse returns only a position. Without a stored duration (a first play) the
+            // metadata runtime is the only length known: a return this close to its end is a
+            // finished playback, so the title is marked watched and Next Up moves on (#3299).
+            endedByUser = !reachedEstimatedEnd(it),
             playbackSession = playbackSession,
             callbackId = id,
             startPositionMs = startPositionMs,
             contentEndSeconds = contentEndSeconds,
         )
     }
+
+    private fun reachedEstimatedEnd(positionMs: Long): Boolean {
+        if (durationMs != null) return false
+        val estimateMs = runtimeEstimateMs?.takeIf { it > 0L } ?: return false
+        return positionMs >= estimateMs * INFUSE_ESTIMATED_END_PERCENT / 100
+    }
 }
+
+/**
+ * Share of the metadata runtime a duration-less Infuse return must reach to count as finished.
+ * Higher than the usual completion bar because the runtime is only an estimate of the file.
+ */
+internal const val INFUSE_ESTIMATED_END_PERCENT = 90L
 
 internal class InfusePlaybackCallbacks(
     private val load: () -> String?,
@@ -56,6 +72,8 @@ internal class InfusePlaybackCallbacks(
             durationMs = request.durationMs?.takeIf { it > 0L },
             startPositionMs = request.resumePositionMs.coerceAtLeast(0L),
             contentEndSeconds = request.contentEndSeconds,
+            runtimeEstimateMs = request.runtimeEstimateMs
+                ?.takeIf { it > 0L && request.durationMs?.takeIf { d -> d > 0L } == null },
         )
         save(json.encodeToString(session))
         pending.value = null

@@ -104,8 +104,9 @@ internal suspend fun PlayerLaunch.toExternalPlayerPlaybackRequest(): ExternalPla
     )?.durationMs?.takeIf { it > 0L }
     val hasOnlyFraction = initialPositionMs <= 0L && (initialProgressFraction ?: 0f) > 0f
     // The runtime from the metadata is only close to the length of the file, so it sets the start
-    // position but is not passed on as the duration, which decides when playback counts as watched.
-    val resumeDurationMs = durationMs ?: if (hasOnlyFraction) {
+    // position but is not passed on as the duration. On a first play nothing is stored yet, so it
+    // also goes along as runtimeEstimateMs, which lets Infuse's return count as watched near the end.
+    val runtimeMs = if (durationMs == null) {
         try {
             withTimeoutOrNull(ExternalPlayerRuntimeLookupTimeoutMs) {
                 MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId)
@@ -118,6 +119,7 @@ internal suspend fun PlayerLaunch.toExternalPlayerPlaybackRequest(): ExternalPla
     } else {
         null
     }
+    val resumeDurationMs = durationMs ?: runtimeMs?.takeIf { hasOnlyFraction }
     return ExternalPlayerPlaybackRequest(
         sourceUrl = sourceUrl,
         title = title,
@@ -129,6 +131,7 @@ internal suspend fun PlayerLaunch.toExternalPlayerPlaybackRequest(): ExternalPla
             durationMs = resumeDurationMs,
         ),
         durationMs = durationMs,
+        runtimeEstimateMs = runtimeMs,
         playbackSession = externalPlaybackSession(),
         season = seasonNumber,
         episode = episodeNumber,

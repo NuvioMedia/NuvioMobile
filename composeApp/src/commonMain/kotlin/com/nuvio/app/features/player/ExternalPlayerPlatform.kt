@@ -30,6 +30,10 @@ data class ExternalPlayerPlaybackRequest(
     val contentEndSeconds: Double? = null,
     val durationMs: Long? = null,
     val playbackSession: WatchProgressPlaybackSession? = null,
+    // Runtime from the metadata, sent only when no real duration is known. It is close to the
+    // length of the file but not exact, so it never stands in for durationMs; players that return
+    // no duration (Infuse) use it only to tell a finished playback from a stopped one.
+    val runtimeEstimateMs: Long? = null,
 ) {
     /**
      * Builds a display title for external players.

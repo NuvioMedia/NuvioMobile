@@ -93,6 +93,39 @@ class InfusePlaybackTest {
     }
 
     @Test
+    fun firstPlayNearTheMetadataRuntimeCountsAsFinished() {
+        val launch = Url(callbacks().prepare(request.copy(durationMs = null, runtimeEstimateMs = 2_700_000L)))
+        val restored = callbacks()
+        assertTrue(restored.handleUrl(success(launch, "2500")))
+        val result = assertNotNull(restored.results.value?.playbackResult())
+        assertNull(result.durationMs)
+        assertFalse(result.endedByUser)
+        assertTrue(isProgressComplete(result.positionMs, 0L, !result.endedByUser))
+    }
+
+    @Test
+    fun firstPlayStoppedEarlyStaysResumable() {
+        val callbacks = callbacks()
+        val launch = Url(callbacks.prepare(request.copy(durationMs = null, runtimeEstimateMs = 2_700_000L)))
+        callbacks.handleUrl(success(launch, "1800"))
+        val result = assertNotNull(callbacks.results.value?.playbackResult())
+        assertTrue(result.endedByUser)
+        assertFalse(isProgressComplete(result.positionMs, 0L, !result.endedByUser))
+    }
+
+    @Test
+    fun storedDurationTakesPriorityOverTheRuntimeEstimate() {
+        val callbacks = callbacks()
+        // 2500 s is past 90% of the 45-minute estimate but not of the real 60-minute duration.
+        val launch = Url(callbacks.prepare(request.copy(runtimeEstimateMs = 2_700_000L)))
+        callbacks.handleUrl(success(launch, "2500"))
+        val result = assertNotNull(callbacks.results.value?.playbackResult())
+        assertEquals(3_600_000L, result.durationMs)
+        assertTrue(result.endedByUser)
+        assertFalse(isProgressComplete(result.positionMs, result.durationMs!!, !result.endedByUser))
+    }
+
+    @Test
     fun pendingResultSurvivesRestartUntilConsumed() {
         val initial = callbacks()
         val launch = Url(initial.prepare(request))
