@@ -187,6 +187,7 @@
         "androidMain/kotlin/com/nuvio/app/features/player/TvWebSocketTransport.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SmartSync.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SyncReferenceRegistry.kt",
+        "androidMain/kotlin/com/nuvio/app/features/player/UnifiedSyncCoordinator.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SmartSpeech.kt",
         "androidMain/kotlin/com/nuvio/app/features/audiosync/AudioSyncDecoder.kt",
         "androidMain/kotlin/com/nuvio/app/features/audiosync/AudioSyncFallback.kt",

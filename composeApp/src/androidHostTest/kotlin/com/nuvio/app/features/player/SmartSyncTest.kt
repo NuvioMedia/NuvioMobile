@@ -371,4 +371,65 @@ class SmartSyncTest {
         assertTrue(abs(refined.mapStartMs(600_000L) - 600_500L) <= 20L)
         assertTrue(abs(refined.mapStartMs(2_250_000L) - 2_251_700L) <= 20L)
     }
+
+    @Test fun unifiedCoordinatorRoutesOnlineVsLocalAndManualCorrectly() {
+        assertEquals(
+            SyncEngineRoute.NUVIO_LIVE_CONTINUOUS,
+            UnifiedSyncCoordinator.decideRoute(
+                sourceUrl = "https://cdn.example/video.mkv",
+                subtitleUrl = "https://subs.example/ar.srt",
+                isExplicitManualReference = false,
+                mode = SmartMode.AUTO,
+            ),
+        )
+        assertEquals(
+            SyncEngineRoute.SMART_LOCAL_OR_MANUAL,
+            UnifiedSyncCoordinator.decideRoute(
+                sourceUrl = "https://cdn.example/video.mkv",
+                subtitleUrl = "file:///storage/emulated/0/ar.srt",
+                isExplicitManualReference = false,
+                mode = SmartMode.AUTO,
+            ),
+        )
+        assertEquals(
+            SyncEngineRoute.SMART_LOCAL_OR_MANUAL,
+            UnifiedSyncCoordinator.decideRoute(
+                sourceUrl = "file:///storage/emulated/0/movie.mkv",
+                subtitleUrl = "https://subs.example/ar.srt",
+                isExplicitManualReference = false,
+                mode = SmartMode.AUTO,
+            ),
+        )
+        assertEquals(
+            SyncEngineRoute.SMART_LOCAL_OR_MANUAL,
+            UnifiedSyncCoordinator.decideRoute(
+                sourceUrl = "https://cdn.example/video.mkv",
+                subtitleUrl = "https://subs.example/ar.srt",
+                isExplicitManualReference = true,
+                mode = SmartMode.AUTO,
+            ),
+        )
+        assertEquals(
+            SyncEngineRoute.SMART_LOCAL_OR_MANUAL,
+            UnifiedSyncCoordinator.decideRoute(
+                sourceUrl = "https://cdn.example/video.mkv",
+                subtitleUrl = "https://subs.example/ar.srt",
+                isExplicitManualReference = false,
+                mode = SmartMode.AUDIO,
+            ),
+        )
+    }
+
+    @Test fun unifiedCoordinatorGroupsBuiltInBeforeExternalReferences() {
+        val choices = listOf(
+            SmartReferenceChoice(id = "emb:0", display = "Japanese · Built-in", language = "ja", track = SmartText("nuvio-embedded://0", language = "ja"), isEmbedded = true, isLocal = false),
+            SmartReferenceChoice(id = "ext:1", display = "Arabic", language = "ar", track = SmartText("https://subs.example/ar.srt", language = "ar"), isEmbedded = false, isLocal = false),
+            SmartReferenceChoice(id = "emb:1", display = "English · Built-in", language = "en", track = SmartText("nuvio-embedded://1", language = "en"), isEmbedded = true, isLocal = false),
+        )
+        val grouped = UnifiedSyncCoordinator.groupReferences(choices)
+        assertEquals(2, grouped.builtIn.size)
+        assertEquals(1, grouped.external.size)
+        assertTrue(grouped.builtIn.all { it.isEmbedded })
+        assertTrue(grouped.external.none { it.isEmbedded })
+    }
 }

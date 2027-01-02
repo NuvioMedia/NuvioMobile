@@ -55,7 +55,7 @@ class TvReceiverActivity : Activity() {
     private var syncRequest = 0
     private var syncMode = 0
     private val smartAvailable get() = queue?.episodes?.firstOrNull()?.id == "sync1-0"
-    private val firstTrack get() = if (smartAvailable) 6 else 2
+    private val firstTrack get() = if (smartAvailable) 4 else 2
     private var selectedText = -1
     private var embedded = false
     private var autoText = false
@@ -1455,9 +1455,7 @@ class TvReceiverActivity : Activity() {
                 tr("مدمجة", "Embedded") + " ${n + 1} · " + tvIsolate("${t.language} ${t.name}".trim())
             }
             val sync = if (smartAvailable) listOf(
-                if (syncRequest > 0) tr("إلغاء المزامنة…", "Cancel sync…") else tr("مزامنة ذكية", "Smart sync"),
-                tr("مزامنة مع الصوت", "Sync with audio"),
-                tr("مزامنة مع ترجمة أخرى", "Sync with subtitles"),
+                if (syncRequest > 0) tr("إلغاء المزامنة…", "Cancel sync…") else tr("مزامنة تلقائية", "Auto sync"),
                 tr("استعادة توقيت الأصل", "Restore original timing"),
             ) else emptyList()
             listOf(tr("إعدادات الترجمة", "Subtitle settings"), tr("إيقاف", "Off")) + sync + names
@@ -1802,7 +1800,7 @@ class TvReceiverActivity : Activity() {
                                 show(tr("اختر ملف ترجمة أولًا", "Select an external subtitle first"))
                             choice == 2 && syncRequest > 0 -> { syncRequest = 0; panel.visibility = View.GONE }
                             else -> {
-                                syncMode = choice - 2
+                                syncMode = if (choice == 2) 0 else 3
                                 syncRequest = ++syncCounter
                                 show(tr("جارٍ ضبط التوقيت على جهاز الإرسال…", "Checking timing on sender…"))
                             }

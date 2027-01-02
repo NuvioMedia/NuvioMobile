@@ -1895,7 +1895,7 @@ private fun TvRemote(session: TvSession) {
                                     } else Text(tr("اختر ترجمة أولًا", "Select a subtitle first"))
                                 }
                                 if (subtitleTab == 2 && session.ux1) {
-                                    Text(tr("المزامنة الذكية", "Smart sync"), style = MaterialTheme.typography.labelLarge)
+                                    Text(tr("مزامنة الترجمة", "Subtitle sync"), style = MaterialTheme.typography.labelLarge)
                                     val unavailable = when {
                                         !session.smart -> tr("حدّث مستقبل التلفزيون لاستخدام المزامنة", "Update the TV receiver to use sync")
                                         !sub.captionsEnabled || sub.selectedSubtitleTrack < 0 ->
@@ -1905,11 +1905,21 @@ private fun TvRemote(session: TvSession) {
                                         else -> null
                                     }
                                     if (unavailable != null) Text(unavailable, style = MaterialTheme.typography.bodySmall)
-                                    else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 0) }) { Text(tr("مزامنة ذكية", "Auto sync")) }
-                                        OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 1) }) { Text(tr("مع الصوت", "Audio sync")) }
-                                        OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 2) }) { Text(tr("مع ترجمة أخرى", "Reference sync")) }
-                                        OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 3) }) { Text(tr("استعادة الأصل", "Restore")) }
+                                    else {
+                                        var showAdvancedTvSync by remember(session.episode, sub.selectedSubtitleTrack) { mutableStateOf(false) }
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 0) }) { Text(tr("مزامنة تلقائية", "Auto sync")) }
+                                            OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 3) }) { Text(tr("استعادة الأصل", "Restore")) }
+                                            TextButton(onClick = { showAdvancedTvSync = !showAdvancedTvSync }) {
+                                                Text(if (showAdvancedTvSync) tr("خيارات متقدمة ▴", "Advanced ▴") else tr("خيارات متقدمة ▾", "Advanced ▾"))
+                                            }
+                                        }
+                                        if (showAdvancedTvSync) {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 1) }) { Text(tr("الصوت فقط", "Audio only")) }
+                                                OutlinedButton(onClick = { session.send(TvCommand.SMART_SYNC, 2) }) { Text(tr("المراجع فقط", "References only")) }
+                                            }
+                                        }
                                     }
                                 }
                                 if (!session.ux1 || subtitleTab == 1) {
