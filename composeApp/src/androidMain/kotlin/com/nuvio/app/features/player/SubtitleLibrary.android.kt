@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -359,7 +358,6 @@ private fun LibraryDetails(
 ) {
     val target = video.target
     val context = LocalContext.current
-    val openTvCast = rememberTvCastOpener()
     val downloadsSnapshot = DownloadsRepository.uiState.collectAsState().value.items
     val matchingDownload = remember(downloadsSnapshot, target) {
         downloadsSnapshot.firstOrNull {
@@ -621,26 +619,11 @@ private fun LibraryDetails(
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 SmartPanel(player, video, matchingDownload, downloadsSnapshot)
-                if (uri != null || season != null || pickFile != null || addSeason != null || matchingDownload != null) {
+                if (uri != null || season != null || pickFile != null || addSeason != null) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (matchingDownload != null && openTvCast != null) {
-                            FilledTonalButton(
-                                enabled = !busy,
-                                onClick = {
-                                    val hadActiveTvSession = TvSession.current != null
-                                    openTvCast(listOf(matchingDownload))
-                                    if (hadActiveTvSession) close()
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(Res.string.tv_cast_action))
-                            }
-                        }
                         if (uri != null || season != null) {
                             FilledTonalButton(
                                 enabled = !busy,
