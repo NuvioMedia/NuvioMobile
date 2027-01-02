@@ -58,6 +58,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.nuvioCardDepth
 import com.nuvio.app.core.ui.posterCardClickable
@@ -184,7 +187,7 @@ internal fun LazyListScope.libraryDownloadsContent(
         LibraryDownloadsSummary(
             entries = entries,
             canPauseAll = entries.any { it.active.isNotEmpty() } || queue.isNotEmpty(),
-            allPaused = holds.allPausedProfiles.isNotEmpty(),
+            allPaused = holds.allPaused(com.nuvio.app.features.profiles.ProfileRepository.activeProfileId),
             onSettingsClick = onSettingsClick,
             modifier = libraryContentTransitionModifier().padding(horizontal = 16.dp),
         )
@@ -209,15 +212,17 @@ internal fun LazyListScope.libraryDownloadsContent(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = MaterialTheme.nuvio.colors.surfaceCard,
             ) {
-                ActiveDownloadRow(
-                    item = item,
-                    speedBytesPerSecond = speeds[item.id],
-                    inShowPage = false,
-                    onToggle = { onToggleTransfer(item) },
-                    onOpenActions = { onItemActions(item) },
-                )
+                Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    ActiveDownloadRow(
+                        item = item,
+                        speedBytesPerSecond = speeds[item.id],
+                        inShowPage = false,
+                        onToggle = { onToggleTransfer(item) },
+                        onOpenActions = { onItemActions(item) },
+                    )
+                }
             }
         }
     }
@@ -247,8 +252,10 @@ internal fun LazyListScope.libraryDownloadsContent(
         }
         return
     }
-    val movieEntries = if (groupByMediaType) entries.filterNot { it.isSeries } else emptyList()
-    val seriesEntries = if (groupByMediaType) entries.filter { it.isSeries } else emptyList()
+    val activeKeys = activeDownloads.mapTo(mutableSetOf()) { it.parentMetaType to it.parentMetaId }
+    val gridEntries = entries.filter { it.completed.isNotEmpty() || (it.metaType to it.metaId) !in activeKeys }
+    val movieEntries = if (groupByMediaType) gridEntries.filterNot { it.isSeries } else emptyList()
+    val seriesEntries = if (groupByMediaType) gridEntries.filter { it.isSeries } else emptyList()
     if (groupByMediaType && movieEntries.isNotEmpty() && seriesEntries.isNotEmpty()) {
         libraryDownloadPosterGrid(
             statuses = statuses,
@@ -282,11 +289,11 @@ internal fun LazyListScope.libraryDownloadsContent(
             onEntryLongClick = onEntryLongClick,
             onCast = onCast,
         )
-    } else {
+    } else if (gridEntries.isNotEmpty()) {
         libraryDownloadPosterGrid(
             statuses = statuses,
             sectionKey = "all",
-            sectionEntries = entries,
+            sectionEntries = gridEntries,
             columns = columns,
             headerLabel = null,
             onEntryClick = onEntryClick,
@@ -384,10 +391,7 @@ private fun LibraryDownloadsSummary(
                 Text(stringResource(if (allPaused) Res.string.downloads_resume_all else Res.string.downloads_pause_all))
             }
         }
-        val openLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
-        if (openLibrary != null) {
-            TextButton(onClick = openLibrary) { Text(stringResource(Res.string.plus_library), maxLines = 1) }
-        }
+
         IconButton(onClick = onSettingsClick) {
             Icon(
                 imageVector = Icons.Rounded.Settings,
@@ -438,7 +442,7 @@ private fun DownloadPosterTile(
                 .background(MaterialTheme.colorScheme.surface)
                 .nuvioCardDepth(shape = shape, surface = NuvioCardDepthSurface.Posters)
                 .posterCardClickable(
-                    onClick = if (entry.isSeries) onClick else onLongClick,
+                    onClick = onClick,
                     onLongClick = onLongClick,
                     zoomImageUrl = entry.poster,
                     zoomCornerRadius = style.cornerRadiusDp.dp,
@@ -447,9 +451,22 @@ private fun DownloadPosterTile(
                 // the state, not only the badge's icon or colour.
                 .semantics { contentDescription = "${entry.title}, $detail" },
         ) {
-            if (entry.poster != null) {
+            val posterPattern by com.nuvio.app.core.poster.CustomPosterUrlRepository.pattern.collectAsStateWithLifecycle()
+            val posterScreens by com.nuvio.app.core.poster.CustomPosterUrlRepository.enabledScreens.collectAsStateWithLifecycle()
+            val resolvedPoster = androidx.compose.runtime.remember(entry.metaId, entry.metaType, entry.poster, posterPattern, posterScreens) {
+                val activePattern = if (com.nuvio.app.core.poster.CustomPosterScreen.LIBRARY in posterScreens) posterPattern else ""
+                val custom = if (activePattern.isBlank()) null else {
+                    com.nuvio.app.core.poster.CustomPosterUrlResolver.resolve(
+                        pattern = activePattern,
+                        ids = com.nuvio.app.core.poster.CustomPosterUrlResolver.extractIds(entry.metaId),
+                        type = if (entry.metaType.equals("movie", ignoreCase = true)) "movie" else "series",
+                    )
+                }
+                custom ?: entry.poster
+            }
+            if (resolvedPoster != null) {
                 AsyncImage(
-                    model = entry.poster,
+                    model = resolvedPoster,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
@@ -495,24 +512,16 @@ private fun DownloadPosterTile(
                     )
                 }
             }
-            if (entry.playableMovie != null) {
-                IconButton(onClick = onClick, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 8.dp)) {
-                    Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.76f), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.PlayArrow, stringResource(if (watching > 0f) Res.string.action_resume else Res.string.action_play),
-                            tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                }
-            }
             if (badge == null) NuvioAnimatedWatchedBadge(
                 isVisible = finished, modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
             if (watching > 0f && state == null) NuvioProgressBar(
                 progress = watching, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp),
             )
-            if (onCast != null && (entry.playableMovie != null || entry.isSeries && entry.completed.any { it.isPlayable })) {
+            if (onCast != null && state == null && (entry.playableMovie != null || entry.isSeries && entry.completed.any { it.isPlayable })) {
                 IconButton(
-                    onClick = { onCast(entry.completed.filter { it.isPlayable }) },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp),
+                    onClick = { onCast(entry.completed.filter { it.isPlayable }.sortedForSeriesDownloads()) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = if (watching > 0f) 14.dp else 6.dp),
                 ) {
                     Box(Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.76f), CircleShape), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Tv, stringResource(if (entry.isSeries) Res.string.tv_cast_season_action else Res.string.tv_cast_action),

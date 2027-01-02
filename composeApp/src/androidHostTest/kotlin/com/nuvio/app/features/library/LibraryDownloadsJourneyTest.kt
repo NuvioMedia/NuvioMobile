@@ -102,7 +102,7 @@ class LibraryDownloadsJourneyTest {
         showRecorded()
         openDownloadsTab()
 
-        poster("Film One").performClick()
+        poster("Film One").performTouchInput { longClick() }
         compose.waitForIdle()
         compose.runOnIdle { assertTrue(navigated.isEmpty()) }
         compose.onNode(hasText("Play") and hasClickAction()).performClick()
@@ -120,7 +120,7 @@ class LibraryDownloadsJourneyTest {
         seed(movie("film-one", "Film One", DownloadStatus.Completed, videoFile("quick.mkv")))
         showRecorded()
         openDownloadsTab()
-        compose.onNodeWithContentDescription("Play").performClick()
+        poster("Film One").performClick()
         compose.runOnIdle { assertIs<PlayerRoute>(navigated.single()) }
     }
 
@@ -183,9 +183,10 @@ class LibraryDownloadsJourneyTest {
 
         // The paused transfer counts as running on the tab's label.
         compose.onNode(hasText("Downloads · 1") and hasClickAction()).assertIsDisplayed()
-        val paused = posterDescription("Paused Film")
-        assertTrue("Paused" in paused && "70%" in paused, paused)
-        assertTrue(posterDescription("Broken Film").endsWith("Failed"), posterDescription("Broken Film"))
+        compose.onNodeWithText("Paused Film").assertIsDisplayed()
+        compose.onNodeWithText("Paused • 70 B / 100 B").assertIsDisplayed()
+        compose.onNodeWithText("Broken Film").assertIsDisplayed()
+        compose.onNodeWithText("Server closed the connection").assertIsDisplayed()
 
         poster("Lost Film").performClick()
         compose.runOnIdle {
@@ -198,7 +199,7 @@ class LibraryDownloadsJourneyTest {
         showRecorded()
         openDownloadsTab()
 
-        poster("Paused Film").performClick()
+        compose.onNodeWithText("Paused Film").performClick()
         compose.waitForIdle()
 
         compose.onNode(hasText("Resume") and hasClickAction()).assertIsDisplayed()
@@ -217,11 +218,11 @@ class LibraryDownloadsJourneyTest {
         showRecorded()
         openDownloadsTab()
 
-        val cut = posterDescription("Cut Film")
-        assertTrue("Paused" in cut && "40%" in cut, cut)
+        compose.onNodeWithText("Cut Film").assertIsDisplayed()
+        compose.onNodeWithText("Paused • 40 B / 100 B").assertIsDisplayed()
         assertEquals(DownloadStatus.Paused, storedItems().single { it.id == "cut-film" }.status)
 
-        poster("Cut Film").performClick()
+        compose.onNodeWithText("Cut Film").performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertTrue(navigated.none { it is PlayerRoute }, "routes asked for: $navigated") }
     }
@@ -252,7 +253,7 @@ class LibraryDownloadsJourneyTest {
         )
         showLocal()
         openDownloadsTab()
-        poster("Broken Film").assertIsDisplayed()
+        compose.onNodeWithText("Broken Film").assertIsDisplayed()
 
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         // A change made while the app is away (here: the failed download is removed).
@@ -261,7 +262,7 @@ class LibraryDownloadsJourneyTest {
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Broken Film, ", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Broken Film").assertDoesNotExist()
         poster("Film One").assertIsDisplayed()
     }
 
@@ -287,7 +288,8 @@ class LibraryDownloadsJourneyTest {
 
         compose.onNodeWithContentDescription("Download settings").assertIsDisplayed()
         assertEquals("Film One, Movie", posterDescription("Film One"))
-        assertTrue("Paused" in posterDescription("Paused Film"), posterDescription("Paused Film"))
+        compose.onNodeWithText("Paused Film").assertIsDisplayed()
+        compose.onNodeWithText("Paused", substring = true).assertIsDisplayed()
         assertTrue("2 episodes" in posterDescription("Series One"), posterDescription("Series One"))
         assertTrue(file.exists())
     }
