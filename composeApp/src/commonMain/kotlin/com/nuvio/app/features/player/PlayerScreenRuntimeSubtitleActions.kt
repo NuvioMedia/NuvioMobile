@@ -114,7 +114,7 @@ internal fun PlayerScreenRuntime.loadSubtitleAutoSyncCues(force: Boolean = false
                     url = subtitle.url,
                     headers = emptyMap(),
                     maxResponseBodyBytes = 4 * 1024 * 1024,
-                    languageHint = subtitle.lang.takeIf { it.isNotBlank() },
+                    languageHint = subtitle.language.takeIf { it.isNotBlank() },
                 )
                 if (response.status !in 200..299) error("HTTP ${response.status}")
                 response.body
