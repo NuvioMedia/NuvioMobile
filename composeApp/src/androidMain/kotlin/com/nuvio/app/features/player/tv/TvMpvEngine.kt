@@ -2,6 +2,9 @@ package com.nuvio.app.features.player
 
 import android.app.ActivityManager
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.view.Display
 import android.view.Gravity
@@ -25,6 +28,48 @@ internal class TvMpvEngine(
     private val arabic: Boolean,
 ) : TvPlaybackEngine {
     override val type: TvEngineType = TvEngineType.MPV
+
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            pause()
+        }
+    }
+    private val audioFocusRequest: AudioFocusRequest? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener(audioFocusListener)
+            .build()
+    } else null
+
+    @Suppress("DEPRECATION")
+    private fun requestAudioFocus() {
+        val manager = audioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { manager.requestAudioFocus(it) }
+            } else {
+                manager.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonAudioFocus() {
+        val manager = audioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { manager.abandonAudioFocusRequest(it) }
+            } else {
+                manager.abandonAudioFocus(audioFocusListener)
+            }
+        }
+    }
 
     @Volatile private var playingState = false
     @Volatile private var bufferingState = true
@@ -381,16 +426,19 @@ internal class TvMpvEngine(
         posMs = startPositionMs
         durMs = 0L
         appliedAudio = false
+        if (playWhenReady) requestAudioFocus()
         view.load(url, startPositionMs, playWhenReady)
     }
 
     override fun play() {
         playWhenReadyState = true
+        requestAudioFocus()
         view.runCommand { view.mpv.setPropertyBoolean("pause", false) }
     }
 
     override fun pause() {
         playWhenReadyState = false
+        abandonAudioFocus()
         view.runCommand { view.mpv.setPropertyBoolean("pause", true) }
     }
 
@@ -475,6 +523,7 @@ internal class TvMpvEngine(
     }
 
     override fun release() {
+        abandonAudioFocus()
         runCatching { view.mpv.removeObserver(observer) }
         view.releaseMpv()
         videoHost.removeAllViews()

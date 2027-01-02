@@ -90,6 +90,13 @@ internal class TvExoEngine(
                 }
             }
         }.setEnableDecoderFallback(true)
+            .setMapDV7ToHevc(
+                if (Build.VERSION.SDK_INT >= 24) {
+                    @Suppress("DEPRECATION")
+                    windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes
+                        ?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) != true
+                } else true,
+            )
         player = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client.newBuilder()
                 .followRedirects(true).followSslRedirects(true)
