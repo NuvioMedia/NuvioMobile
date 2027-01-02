@@ -508,7 +508,8 @@
         "commonMain/kotlin/com/nuvio/app/features/auth/ServerConnectionDialogs.kt",
         "commonMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.kt",
         "iosMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.ios.kt",
-        "androidMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.android.kt"
+        "androidMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.android.kt",
+        "androidMain/kotlin/com/nuvio/app/core/storage/PlatformLocalAccountDataCleaner.android.kt"
       ],
       "depends": [],
       "data": "account session; synced settings (see subtitle-style outline repair)",
@@ -609,7 +610,8 @@
       "since": "Build 14",
       "files": [
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/addons/AddonLinkConfirmation.kt",
-        "composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt"
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt",
+        "composeApp/src/androidMain/kotlin/com/nuvio/app/LinkActivity.kt"
       ],
       "depends": [],
       "data": "none (nothing stored until the user confirms)",

@@ -37,6 +37,11 @@ internal class AddonLinkConfirmation {
             runCatching { Url(manifestUrl) }.getOrNull()
                 ?.let { url -> if (url.specifiedPort > 0 && url.specifiedPort != url.protocol.defaultPort) "${url.host}:${url.specifiedPort}" else url.host }
                 ?.takeIf { it.isNotBlank() }
-                ?: manifestUrl.take(80)
+                ?: manifestUrl.substringAfter("://", manifestUrl)
+                    .substringBefore('/')
+                    .substringBefore('?')
+                    .substringBefore('#')
+                    .substringAfterLast('@')
+                    .take(80)
     }
 }

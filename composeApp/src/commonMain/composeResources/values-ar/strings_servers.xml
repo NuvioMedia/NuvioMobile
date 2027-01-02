@@ -49,7 +49,7 @@
     <string name="library_server_title_unsupported">لا يمكن إضافة العناوين من خادم الوسائط إلى هذه المكتبة. فعّل خيار «استخدام بيانات الإضافات الوصفية» للخادم لحفظها هنا.</string>
     <string name="library_source_servers">الخوادم</string>
     <string name="library_servers_empty_title">لم يتم اختيار أي مكتبات</string>
-    <string name="library_servers_empty_message">اختر المكتبات التي تريد عرضها من الإعدادات، ضمن المحتوى والاستكشاف &amp; ثم خوادم الوسائط.</string>
+    <string name="library_servers_empty_message">اختر المكتبات التي تريد عرضها من الإعدادات، ضمن المحتوى والاستكشاف، ثم خوادم الوسائط.</string>
     <string name="library_server_load_failed">تعذّر تحميل %1$s</string>
     <string name="servers_audio_switch_failed">تعذر تبديل المسار الصوتي.</string>
     <string name="servers_subtitle_switch_failed">تعذر تبديل مسار الترجمة.</string>
