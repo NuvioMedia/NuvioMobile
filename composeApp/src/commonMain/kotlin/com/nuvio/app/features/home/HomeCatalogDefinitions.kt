@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.home_catalog_default_title
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.getSystemResourceEnvironment
 
 data class HomeCatalogDefinition(
     val key: String,
@@ -45,34 +46,45 @@ fun buildAddonCatalogRefreshSignature(addons: List<ManagedAddon>): List<String> 
         signature.value()
     }.sorted()
 
-fun buildHomeCatalogDefinitions(addons: List<ManagedAddon>): List<HomeCatalogDefinition> =
-    addons.enabledAddons().mapNotNull { addon ->
+fun buildHomeCatalogDefinitions(addons: List<ManagedAddon>): List<HomeCatalogDefinition> {
+    val catalogs = addons.enabledAddons().mapNotNull { addon ->
         val manifest = addon.manifest ?: return@mapNotNull null
         addon to manifest
     }.flatMap { (addon, manifest) ->
         manifest.catalogs
             .filter { catalog -> catalog.shouldShowOnHome() }
-            .map { catalog ->
-                HomeCatalogDefinition(
-                    key = "${manifest.id}:${catalog.type}:${catalog.id}",
-                    defaultTitle = runBlocking {
-                        getString(
-                            Res.string.home_catalog_default_title,
-                            catalog.name,
-                            localizedMediaTypeLabel(catalog.type),
-                        )
-                    },
-                    catalogName = catalog.name,
-                    addonName = addon.displayTitle,
-                    manifestUrl = addon.manifestUrl,
-                    type = catalog.type,
-                    catalogId = catalog.id,
-                    supportsPagination = catalog.supportsPagination(),
-                    descriptorSignature = buildHomeCatalogDescriptorSignature(addon, manifest, catalog),
-                    genre = catalog.requiredGenreDefault(),
-                )
-            }
+            .map { catalog -> Triple(addon, manifest, catalog) }
+    }
+    val typeLabels = catalogs.map { (_, _, catalog) -> catalog.type }.distinct()
+        .associateWith(::localizedMediaTypeLabel)
+    // One resource environment for every title: getString without one asks the platform for the
+    // locale, theme and screen density on each call, which on desktop waits on the UI toolkit.
+    val defaultTitles = runBlocking {
+        val environment = getSystemResourceEnvironment()
+        catalogs.map { (_, _, catalog) ->
+            getString(
+                environment,
+                Res.string.home_catalog_default_title,
+                catalog.name,
+                typeLabels.getValue(catalog.type),
+            )
+        }
+    }
+    return catalogs.mapIndexed { index, (addon, manifest, catalog) ->
+        HomeCatalogDefinition(
+            key = "${manifest.id}:${catalog.type}:${catalog.id}",
+            defaultTitle = defaultTitles[index],
+            catalogName = catalog.name,
+            addonName = addon.displayTitle,
+            manifestUrl = addon.manifestUrl,
+            type = catalog.type,
+            catalogId = catalog.id,
+            supportsPagination = catalog.supportsPagination(),
+            descriptorSignature = buildHomeCatalogDescriptorSignature(addon, manifest, catalog),
+            genre = catalog.requiredGenreDefault(),
+        )
     }.distinctBy(HomeCatalogDefinition::key) + ServerCatalog.homeDefinitions()
+}
 
 private fun buildHomeCatalogDescriptorSignature(
     addon: ManagedAddon,
