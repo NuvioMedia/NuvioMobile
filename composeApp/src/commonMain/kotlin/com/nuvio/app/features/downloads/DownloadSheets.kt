@@ -46,7 +46,10 @@ import org.jetbrains.compose.resources.stringResource
 /** Download location, Wi-Fi only and subtitle languages, in a sheet instead of a separate page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DownloadSettingsSheet(onDismiss: () -> Unit) {
+internal fun DownloadSettingsSheet(
+    onDismiss: () -> Unit,
+    showSubtitleLibraryAction: Boolean = true,
+) {
     val preferences by remember {
         DownloadPreferences.ensureLoaded()
         DownloadPreferences.state
@@ -80,6 +83,7 @@ internal fun DownloadSettingsSheet(onDismiss: () -> Unit) {
             DownloadSettingsCard(
                 preferences = preferences,
                 onChooseFolder = pickDownloadFolder,
+                showSubtitleLibraryAction = showSubtitleLibraryAction,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }

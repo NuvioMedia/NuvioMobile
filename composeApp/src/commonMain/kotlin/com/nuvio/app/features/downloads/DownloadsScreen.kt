@@ -251,7 +251,7 @@ fun DownloadsScreen(
     }
 
     if (showSettings) {
-        DownloadSettingsSheet(onDismiss = { showSettings = false })
+        DownloadSettingsSheet(onDismiss = { showSettings = false }, showSubtitleLibraryAction = selectedShowId != null)
     }
 
     val actionsItem = actionsItemId?.let { id -> uiState.items.firstOrNull { it.id == id } }
@@ -459,6 +459,7 @@ internal fun LazyListScope.downloadsSettingsContent(
 internal fun DownloadSettingsCard(
     preferences: DownloadPreferencesState,
     onChooseFolder: (() -> Unit)?,
+    showSubtitleLibraryAction: Boolean = true,
     modifier: Modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
 ) {
     Surface(
@@ -564,7 +565,10 @@ internal fun DownloadSettingsCard(
                 }
                 Switch(checked = preferences.allSubtitleLanguages, onCheckedChange = null)
             }
-            val openSubtitleLibrary = com.nuvio.app.features.player.rememberSubtitleLibrary(null)
+            com.nuvio.app.features.player.DownloadAutoSyncSettingRow()
+            val openSubtitleLibrary = if (showSubtitleLibraryAction) {
+                com.nuvio.app.features.player.rememberSubtitleLibrary(null)
+            } else null
             if (openSubtitleLibrary != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(

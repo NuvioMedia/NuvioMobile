@@ -1751,12 +1751,6 @@ private fun TvRemote(session: TvSession) {
                                     }
                                 }
                             }
-                            OutlinedButton(
-                                onClick = { session.send(TvCommand.INFO) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(tr("إظهار معلومات التشغيل على التلفزيون", "Show playback info on TV"))
-                            }
                         }
                         else -> {
                             @Composable fun control(label: String, cmd: TvCommand) {
@@ -1841,14 +1835,13 @@ private fun TvRemote(session: TvSession) {
                                         }
                                     }
                                 }
+                                var showSessionOptions by remember(session) { mutableStateOf(false) }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilledTonalButton(onClick = { page = 4 }) { Text(tr("الترجمة", "Subtitles")) }
+                                    if (session.modern) OutlinedButton(onClick = { page = 2 }) { Text(tr("الصوت", "Audio")) }
                                     if (server.entries.size > 1 && session.modern) {
                                         OutlinedButton(onClick = { page = 1 }) { Text(tr("الحلقات", "Episodes")) }
                                     }
-                                    if (session.modern) OutlinedButton(onClick = { page = 2 }) { Text(tr("الصوت", "Audio")) }
-                                    FilledTonalButton(onClick = { page = 4 }) { Text(tr("الترجمة", "Subtitles")) }
-                                    if (session.ux1) OutlinedButton(onClick = { page = 6 }) { Text(tr("المحرك", "Engine")) }
-                                    if (session.extended) OutlinedButton(onClick = { page = 5 }) { Text(tr("تغيير الفيديو", "Change video")) }
                                 }
                                 if (session.ux1) {
                                     FilledTonalButton(
@@ -1863,7 +1856,16 @@ private fun TvRemote(session: TvSession) {
                                         "Basic controls. Update both devices for track selection and seeking."),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                                TextButton(onClick = { session.send(TvCommand.INFO) }) { Text(tr("إظهار التفاصيل على التلفزيون", "Show details on TV")) }
+                                TextButton(onClick = { showSessionOptions = !showSessionOptions }) {
+                                    Text(if (showSessionOptions) tr("إعدادات الجلسة ▴", "Session options ▴") else tr("إعدادات الجلسة ▾", "Session options ▾"))
+                                }
+                                if (showSessionOptions) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (session.ux1) OutlinedButton(onClick = { page = 6 }) { Text(tr("المحرك", "Engine")) }
+                                        if (session.extended) OutlinedButton(onClick = { page = 5 }) { Text(tr("تغيير الفيديو", "Change video")) }
+                                        OutlinedButton(onClick = { session.send(TvCommand.INFO) }) { Text(tr("معلومات التشغيل على التلفزيون", "Playback info on TV")) }
+                                    }
+                                }
                             } else {
                                 val tabs = listOf(tr("المسارات", "Tracks"), tr("المظهر", "Style"), tr("التوقيت والمزامنة", "Timing & sync"))
                                 if (session.ux1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1934,38 +1936,46 @@ private fun TvRemote(session: TvSession) {
                                     .replace("\u2068", "").replace("\u2069", "")
                                     .substringBefore("•").trim()
                                     .removePrefix(tr("الحدود", "Outline")).trim()
+                                var showStyleDetails by remember(session) { mutableStateOf(false) }
                                 adjust(tr("الحجم", "Size"), sizeVal, TvCommand.SMALLER, TvCommand.BIGGER)
                                 adjust(tr("الارتفاع", "Position"), posVal, TvCommand.LOWER, TvCommand.HIGHER)
-                                adjust(tr("السطوع", "Brightness"), lightVal, TvCommand.DIMMER, TvCommand.LIGHTER)
-                                if (session.modern) adjust(tr("الحدود", "Outline"), outlineVal, TvCommand.THINNER, TvCommand.THICKER)
-                                if (session.ux1) {
-                                    Text(tr("الخط العربي والنظام", "Fonts"), style = MaterialTheme.typography.labelLarge)
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf(
-                                            4 to "Noto Arabic",
-                                            5 to "Noto Bold",
-                                            6 to "Cairo",
-                                            7 to "Cairo Bold",
-                                            0 to tr("الافتراضي", "Sans"),
-                                        ).forEach { (idx, label) ->
-                                            FilterChip(
-                                                selected = sub.fontIndex == idx,
-                                                onClick = { session.selectBuiltinFont(idx) },
-                                                label = { Text(label) },
-                                            )
-                                        }
-                                    }
-                                }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     control(tr("إظهار أو إخفاء", "Toggle captions"), TvCommand.CAPTIONS)
-                                    control(tr("الخط", "Font"), TvCommand.FONT)
-                                    if (session.ux1) control(tr("لون النص", "Color"), TvCommand.TONE)
-                                    if (session.modern) {
-                                        OutlinedButton(onClick = { page = 3 }) { Text(tr("خط مخصص", "Send font")) }
-                                        control(tr("الخلفية", "Box"), TvCommand.BOX)
-                                        control(tr("الظل", "Shadow"), TvCommand.SHADOW)
+                                    TextButton(onClick = { showStyleDetails = !showStyleDetails }) {
+                                        Text(if (showStyleDetails) tr("الخط والسطوع والحدود ▴", "Font, brightness & outline ▴") else tr("الخط والسطوع والحدود ▾", "Font, brightness & outline ▾"))
                                     }
-                                    control(tr("ضبط المظهر", "Reset style"), TvCommand.RESET)
+                                }
+                                if (showStyleDetails) {
+                                    adjust(tr("السطوع", "Brightness"), lightVal, TvCommand.DIMMER, TvCommand.LIGHTER)
+                                    if (session.modern) adjust(tr("الحدود", "Outline"), outlineVal, TvCommand.THINNER, TvCommand.THICKER)
+                                    if (session.ux1) {
+                                        Text(tr("الخط العربي والنظام", "Fonts"), style = MaterialTheme.typography.labelLarge)
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf(
+                                                4 to "Noto Arabic",
+                                                5 to "Noto Bold",
+                                                6 to "Cairo",
+                                                7 to "Cairo Bold",
+                                                0 to tr("الافتراضي", "Sans"),
+                                            ).forEach { (idx, label) ->
+                                                FilterChip(
+                                                    selected = sub.fontIndex == idx,
+                                                    onClick = { session.selectBuiltinFont(idx) },
+                                                    label = { Text(label) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        control(tr("الخط", "Font"), TvCommand.FONT)
+                                        if (session.ux1) control(tr("لون النص", "Color"), TvCommand.TONE)
+                                        if (session.modern) {
+                                            OutlinedButton(onClick = { page = 3 }) { Text(tr("خط مخصص", "Send font")) }
+                                            control(tr("الخلفية", "Box"), TvCommand.BOX)
+                                            control(tr("الظل", "Shadow"), TvCommand.SHADOW)
+                                        }
+                                        control(tr("ضبط المظهر", "Reset style"), TvCommand.RESET)
+                                    }
                                 }
                                 }
                             }

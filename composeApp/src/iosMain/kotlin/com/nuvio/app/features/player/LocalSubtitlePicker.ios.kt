@@ -30,6 +30,9 @@ internal actual fun rememberPlayerSmartSyncContent(
 ): (@Composable () -> Unit)? = null
 
 @Composable
+internal actual fun DownloadAutoSyncSettingRow() = Unit
+
+@Composable
 internal actual fun rememberTvCastOpener(): ((List<com.nuvio.app.features.downloads.DownloadItem>) -> Unit)? = null
 
 @Composable
