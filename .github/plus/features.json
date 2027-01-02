@@ -729,7 +729,8 @@
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/ImdbEpisodeRatingsRepository.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListRatingsRepository.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ParentalGuideRepository.kt",
-        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/skip/SkipIntroRepository.kt"
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/skip/SkipIntroRepository.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/skip/SimklIdResolver.kt"
       ],
       "depends": [],
       "data": "none (memory only)",
