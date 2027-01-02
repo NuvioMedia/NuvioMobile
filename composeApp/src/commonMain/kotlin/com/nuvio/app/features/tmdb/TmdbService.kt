@@ -2,7 +2,10 @@ package com.nuvio.app.features.tmdb
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -19,19 +22,27 @@ object TmdbService {
 
     // Nuvio Plus: IMDb -> TMDB ids never change, so they are kept on the device; a title seen
     // once needs one TMDB request (details) instead of two (find, then details).
+    @kotlin.concurrent.Volatile
     private var savedIdsLoaded = false
+    private val loadIdsMutex = Mutex()
     private var saveIdsJob: kotlinx.coroutines.Job? = null
-    private val idScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    private val idScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
     private const val MAX_SAVED_IDS = 5_000
 
-    /** Call with [cacheMutex] held. */
-    private fun loadSavedIdsLocked() {
+    private suspend fun ensureSavedIdsLoaded() {
         if (savedIdsLoaded) return
-        savedIdsLoaded = true
-        val saved = runCatching {
-            TmdbSettingsStorage.loadTmdbIdMap()?.let { json.decodeFromString<Map<String, String>>(it) }
-        }.getOrNull().orEmpty()
-        saved.forEach { (key, value) -> if (key !in imdbToTmdbCache) imdbToTmdbCache[key] = value }
+        loadIdsMutex.withLock {
+            if (savedIdsLoaded) return
+            val saved = withContext(Dispatchers.Default) {
+                runCatching {
+                    TmdbSettingsStorage.loadTmdbIdMap()?.let { json.decodeFromString<Map<String, String>>(it) }
+                }.getOrNull().orEmpty()
+            }
+            cacheMutex.withLock {
+                saved.forEach { (key, value) -> if (key !in imdbToTmdbCache) imdbToTmdbCache[key] = value }
+            }
+            savedIdsLoaded = true
+        }
     }
 
     /** Call with [cacheMutex] held. */
@@ -101,8 +112,8 @@ object TmdbService {
     private suspend fun imdbToTmdb(imdbId: String, mediaType: String, apiKey: String): String? {
         val normalizedType = normalizeMediaType(mediaType)
         val cacheKey = "$imdbId:$normalizedType"
+        ensureSavedIdsLoaded()
         cacheMutex.withLock {
-            loadSavedIdsLocked()
             imdbToTmdbCache[cacheKey]?.let { return it }
         }
 
@@ -137,11 +148,14 @@ object TmdbService {
         query: Map<String, String> = emptyMap(),
     ): T? {
         val url = buildTmdbUrl(endpoint = endpoint, apiKey = apiKey, query = query)
-        return runCatching {
+        return try {
             json.decodeFromString<T>(httpGetText(url))
-        }.onFailure { error ->
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
             log.w { "TMDB request failed for $endpoint: ${error.message}" }
-        }.getOrNull()
+            null
+        }
     }
 
     internal fun normalizeMediaType(mediaType: String): String =
@@ -168,7 +182,24 @@ internal fun buildTmdbUrl(
         append(endpoint.removePrefix("/"))
         if (params.isNotEmpty()) {
             append("?")
-            append(params.entries.joinToString("&") { (key, value) -> "$key=$value" })
+            append(params.entries.joinToString("&") { (key, value) -> "${encodeTmdbQueryComponent(key)}=${encodeTmdbQueryComponent(value)}" })
+        }
+    }
+}
+
+private fun encodeTmdbQueryComponent(value: String): String = buildString(value.length) {
+    for (byte in value.encodeToByteArray()) {
+        val c = byte.toInt() and 0xFF
+        val isUnreserved = (c in 'A'.code..'Z'.code) ||
+            (c in 'a'.code..'z'.code) ||
+            (c in '0'.code..'9'.code) ||
+            c == '-'.code || c == '_'.code || c == '.'.code || c == '~'.code || c == ','.code
+        if (isUnreserved) {
+            append(c.toChar())
+        } else {
+            append('%')
+            append("0123456789ABCDEF"[(c ushr 4) and 0x0F])
+            append("0123456789ABCDEF"[c and 0x0F])
         }
     }
 }

@@ -186,7 +186,7 @@ object TmdbSettingsRepository {
 
     private fun loadFromDisk() {
         val wasLoaded = hasLoaded
-        val previousApiKey = apiKey
+        val previousSettings = _uiState.value
         hasLoaded = true
         enabled = TmdbSettingsStorage.loadEnabled() ?: false
         apiKey = TmdbSettingsStorage.loadApiKey()?.trim().orEmpty()
@@ -203,10 +203,9 @@ object TmdbSettingsRepository {
         useSeasonPosters = TmdbSettingsStorage.loadUseSeasonPosters() ?: true
         useMoreLikeThis = TmdbSettingsStorage.loadUseMoreLikeThis() ?: true
         useCollections = TmdbSettingsStorage.loadUseCollections() ?: true
-        val previousContentLanguages = contentLanguages
         contentLanguages = ContentLanguagePreferences.decode(TmdbSettingsStorage.loadContentLanguages())
         publish()
-        if (wasLoaded && (previousApiKey != apiKey || previousContentLanguages != contentLanguages)) {
+        if (wasLoaded && previousSettings != _uiState.value) {
             invalidateMetadata()
         }
     }
@@ -232,6 +231,7 @@ object TmdbSettingsRepository {
     }
 
     private fun invalidateMetadata() {
+        TmdbMetadataService.clearCaches()
         MetaDetailsRepository.clear()
         ContinueWatchingEnrichmentCache.clearAll(ProfileRepository.activeProfileId)
         CatalogContentLanguages.clear() // Nuvio Plus
