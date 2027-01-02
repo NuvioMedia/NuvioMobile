@@ -44,7 +44,8 @@ internal fun readSeasonSubtitleZip(input: InputStream): List<SeasonSubtitleDocum
             val normalizedPath = entry.name.replace('\\', '/')
             require(!normalizedPath.startsWith('/') && normalizedPath.split('/').none { it == ".." } && ':' !in normalizedPath) { "Unsafe archive entry" }
             val name = normalizedPath.substringAfterLast('/')
-            val supported = !entry.isDirectory && name.substringAfterLast('.', "").lowercase() in LocalSubtitleExtensions
+            val isMacOsMetadata = normalizedPath.split('/').any { it == "__MACOSX" } || name.startsWith("._")
+            val supported = !entry.isDirectory && !isMacOsMetadata && name.substringAfterLast('.', "").lowercase() in LocalSubtitleExtensions
             val output = if (supported) ByteArrayOutputStream() else null
             var size = 0L
             while (true) {

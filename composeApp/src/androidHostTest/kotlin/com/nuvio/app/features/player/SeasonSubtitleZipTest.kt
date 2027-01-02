@@ -43,4 +43,15 @@ class SeasonSubtitleZipTest {
         val entries = (1..501).map { "$it.txt" to byteArrayOf(1) }.toTypedArray()
         assertFailsWith<IllegalArgumentException> { readSeasonSubtitleZip(archive(*entries)) }
     }
+
+    @Test fun ignoresMacOsMetadataEntries() {
+        val rows = readSeasonSubtitleZip(
+            archive(
+                "__MACOSX/season/._S03E01.srt" to byteArrayOf(0, 5, 22, 7),
+                "season/._S03E01.srt" to byteArrayOf(0, 5, 22, 7),
+                "season/S03E01.srt" to "1\n00:00:01,000 --> 00:00:02,000\nHello".encodeToByteArray(),
+            ),
+        )
+        assertEquals(listOf("S03E01.srt"), rows.map { it.fileName })
+    }
 }

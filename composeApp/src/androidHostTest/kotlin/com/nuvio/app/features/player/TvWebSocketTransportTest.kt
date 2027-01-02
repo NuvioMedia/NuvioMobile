@@ -79,6 +79,7 @@ class TvWebSocketTransportTest {
             isPlaying = true,
             isBuffering = false,
             hasError = false,
+            waitingForPlay = true,
             episode = 2,
             positionMs = 123_456L,
             durationMs = 3_600_000L,
@@ -114,10 +115,11 @@ class TvWebSocketTransportTest {
         assertTrue(decoded.isPlaying)
         assertFalse(decoded.isBuffering)
         assertFalse(decoded.hasError)
+        assertTrue(decoded.waitingForPlay)
     }
 
     @Test
-    fun structuredJsonCommandRoundTripsActionAndQueueAndRejectsUnknownCommand() {
+    fun structuredJsonCommandRoundTripsActionAndQueueAndIgnoresUnknownCommand() {
         val queue = TvQueue(
             port = 8442,
             token = "AbCdEf1234567890",
@@ -139,13 +141,30 @@ class TvWebSocketTransportTest {
             action = TvAction(TvCommand.REPLACE_AT, index = 0, episode = 0, value = 45_000L),
             queue = queue,
         )
-        val decoded = TvWsCommand.fromJson(cmd.toJson())
+        val decoded = requireNotNull(TvWsCommand.fromJson(cmd.toJson()))
         assertEquals(7L, decoded.seq)
         assertEquals(cmd.action, decoded.action)
         assertEquals(queue, decoded.queue)
 
-        assertFailsWith<IOException> {
-            TvWsCommand.fromJson("""{"kind":"cmd","seq":9,"type":"FUTURE_UNKNOWN_CMD"}""")
-        }
+        assertNull(TvWsCommand.fromJson("""{"kind":"cmd","seq":9,"type":"FUTURE_UNKNOWN_CMD"}"""))
+    }
+
+    @Test
+    fun rejectsInterleavedTextFrameDuringFragmentation() {
+        val raw = java.io.ByteArrayOutputStream()
+        // Frame 1: non-final OP_TEXT ("ab")
+        raw.write(0x01)
+        raw.write(0x02)
+        raw.write("ab".encodeToByteArray())
+        // Frame 2: interleaved final OP_TEXT ("cd") while fragmentation is open -> must throw IOException
+        raw.write(0x81)
+        raw.write(0x02)
+        raw.write("cd".encodeToByteArray())
+        val channel = TvWebSocketChannel(
+            input = DataInputStream(java.io.ByteArrayInputStream(raw.toByteArray())),
+            output = DataOutputStream(java.io.ByteArrayOutputStream()),
+            isClient = true,
+        )
+        assertFailsWith<IOException> { channel.readTextMessage() }
     }
 }
