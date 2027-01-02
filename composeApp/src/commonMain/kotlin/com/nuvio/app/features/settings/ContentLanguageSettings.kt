@@ -69,6 +69,7 @@ internal fun LazyListScope.contentLanguageSettingsContent(
     settings: TmdbSettings,
 ) {
     val prefs = settings.contentLanguages
+    val controlsEnabled = settings.enabled
     item {
         SettingsSection(
             title = stringResource(Res.string.plus_content_languages_title),
@@ -84,11 +85,13 @@ internal fun LazyListScope.contentLanguageSettingsContent(
                     Chip(
                         label = stringResource(Res.string.plus_content_languages_auto),
                         selected = prefs.isDefault,
+                        enabled = controlsEnabled,
                         onClick = { TmdbSettingsRepository.setContentLanguages(ContentLanguagePreferences()) },
                     )
                     Chip(
                         label = stringResource(Res.string.plus_content_languages_preset_english_arabic),
                         selected = prefs == ContentLanguagePreferences.EnglishTitlesArabicInfo,
+                        enabled = controlsEnabled,
                         onClick = {
                             TmdbSettingsRepository.setContentLanguages(ContentLanguagePreferences.EnglishTitlesArabicInfo)
                         },
@@ -97,26 +100,27 @@ internal fun LazyListScope.contentLanguageSettingsContent(
                         Chip(
                             label = stringResource(Res.string.plus_content_languages_custom),
                             selected = true,
+                            enabled = false,
                             onClick = {},
                         )
                     }
                 }
-                ContentLanguageRow(isTablet, Res.string.plus_content_languages_titles, prefs.titles) {
+                ContentLanguageRow(isTablet, Res.string.plus_content_languages_titles, prefs.titles, enabled = controlsEnabled) {
                     prefs.copy(titles = it)
                 }
-                ContentLanguageRow(isTablet, Res.string.plus_content_languages_descriptions, prefs.descriptions) {
+                ContentLanguageRow(isTablet, Res.string.plus_content_languages_descriptions, prefs.descriptions, enabled = controlsEnabled) {
                     prefs.copy(descriptions = it)
                 }
-                ContentLanguageRow(isTablet, Res.string.plus_content_languages_episode_titles, prefs.episodeTitles) {
+                ContentLanguageRow(isTablet, Res.string.plus_content_languages_episode_titles, prefs.episodeTitles, enabled = controlsEnabled) {
                     prefs.copy(episodeTitles = it)
                 }
-                ContentLanguageRow(isTablet, Res.string.plus_content_languages_genres, prefs.genres) {
+                ContentLanguageRow(isTablet, Res.string.plus_content_languages_genres, prefs.genres, enabled = controlsEnabled) {
                     prefs.copy(genres = it)
                 }
-                ContentLanguageRow(isTablet, Res.string.plus_content_languages_posters, prefs.posters) {
+                ContentLanguageRow(isTablet, Res.string.plus_content_languages_posters, prefs.posters, enabled = controlsEnabled) {
                     prefs.copy(posters = it)
                 }
-                ContentLanguageRow(isTablet, Res.string.plus_content_languages_backdrops, prefs.backdropsAndLogos) {
+                ContentLanguageRow(isTablet, Res.string.plus_content_languages_backdrops, prefs.backdropsAndLogos, enabled = controlsEnabled) {
                     prefs.copy(backdropsAndLogos = it)
                 }
                 ContentLanguageRow(
@@ -124,6 +128,7 @@ internal fun LazyListScope.contentLanguageSettingsContent(
                     title = Res.string.plus_content_languages_fallback,
                     selected = prefs.fallback,
                     description = Res.string.plus_content_languages_fallback_description,
+                    enabled = controlsEnabled,
                 ) { prefs.copy(fallback = it) }
             }
         }
@@ -136,6 +141,7 @@ private fun ContentLanguageRow(
     title: StringResource,
     selected: ContentLanguage,
     description: StringResource = Res.string.plus_content_languages_choose,
+    enabled: Boolean = true,
     choices: List<ContentLanguage> = ContentLanguage.entries,
     update: (ContentLanguage) -> ContentLanguagePreferences,
 ) {
@@ -149,6 +155,7 @@ private fun ContentLanguageRow(
             Chip(
                 label = stringResource(choice.labelRes()),
                 selected = selected == choice,
+                enabled = enabled,
                 onClick = { TmdbSettingsRepository.setContentLanguages(update(choice)) },
             )
         }

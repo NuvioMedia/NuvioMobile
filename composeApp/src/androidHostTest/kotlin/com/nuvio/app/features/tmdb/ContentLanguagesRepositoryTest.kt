@@ -58,8 +58,19 @@ class ContentLanguagesRepositoryTest {
     }
 
     @Test
-    fun contentLanguagesStayOutOfTheAccountSync() {
+    fun contentLanguagesRoundTripThroughAccountSync() {
         TmdbSettingsRepository.setContentLanguages(ContentLanguagePreferences.EnglishTitlesArabicInfo)
-        assertNull(TmdbSettingsStorage.exportToSyncPayload()["plus_content_languages"])
+        val payload = TmdbSettingsStorage.exportToSyncPayload()
+        assertTrue(payload["plus_content_languages"] != null)
+
+        TmdbSettingsRepository.setContentLanguages(ContentLanguagePreferences())
+        assertTrue(TmdbSettingsRepository.snapshot().contentLanguages.isDefault)
+
+        TmdbSettingsStorage.replaceFromSyncPayload(payload)
+        TmdbSettingsRepository.onProfileChanged()
+        assertEquals(
+            ContentLanguagePreferences.EnglishTitlesArabicInfo,
+            TmdbSettingsRepository.snapshot().contentLanguages,
+        )
     }
 }

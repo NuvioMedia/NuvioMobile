@@ -207,9 +207,16 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val trimmedPattern = editingPattern.trim()
+                    val isPatternValid = trimmedPattern.isEmpty() || (
+                        (trimmedPattern.startsWith("https://", ignoreCase = true) ||
+                            trimmedPattern.startsWith("http://", ignoreCase = true)) &&
+                            ('{' in trimmedPattern || "%7B" in trimmedPattern.uppercase())
+                        )
                     OutlinedTextField(
                         value = editingPattern,
                         onValueChange = { editingPattern = it },
+                        isError = !isPatternValid,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
@@ -228,9 +235,10 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                     ) {
                         Button(
                             onClick = {
-                                CustomPosterUrlRepository.setPattern(editingPattern)
+                                editingPattern = trimmedPattern
+                                CustomPosterUrlRepository.setPattern(trimmedPattern)
                             },
-                            enabled = editingPattern.trim() != currentPattern,
+                            enabled = isPatternValid && trimmedPattern != currentPattern,
                         ) {
                             Text(text = stringResource(Res.string.settings_custom_poster_save))
                         }
@@ -416,9 +424,9 @@ private fun CardDepthFineTuneSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var draftEdge by remember { mutableFloatStateOf(initialEdgeStrength.toFloat()) }
-    var draftSheen by remember { mutableFloatStateOf(initialSheenStrength.toFloat()) }
-    var draftCoverage by remember { mutableFloatStateOf(initialEdgeCoverage.toFloat()) }
+    var draftEdge by remember(initialEdgeStrength) { mutableFloatStateOf(initialEdgeStrength.toFloat()) }
+    var draftSheen by remember(initialSheenStrength) { mutableFloatStateOf(initialSheenStrength.toFloat()) }
+    var draftCoverage by remember(initialEdgeCoverage) { mutableFloatStateOf(initialEdgeCoverage.toFloat()) }
 
     fun commitDraft() {
         CardDepthStyleRepository.setEdgeStrength(draftEdge.roundToInt())

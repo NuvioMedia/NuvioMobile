@@ -110,4 +110,19 @@ class ContentLanguagesTest {
         assertFalse(isPlaceholderEpisodeName("Pilot", 1))
         assertFalse(isPlaceholderEpisodeName("Episode 3", 4))
     }
+
+    @Test
+    fun tmdbLanguageCodeValidationRejectsInvalidValuesAndNormalizesValidOnes() {
+        assertTrue(isValidTmdbLanguageCode("en"))
+        assertTrue(isValidTmdbLanguageCode("ar-SA"))
+        assertTrue(isValidTmdbLanguageCode("pt_br"))
+        assertTrue(isValidTmdbLanguageCode("es-419"))
+        assertFalse(isValidTmdbLanguageCode(""))
+        assertFalse(isValidTmdbLanguageCode("arabic"))
+        assertFalse(isValidTmdbLanguageCode("123"))
+
+        assertEquals("pt-BR", normalizeLanguage("pt_br"))
+        assertEquals("es-MX", normalizeLanguage("es-419"))
+        assertEquals("", normalizeLanguage("arabic"))
+    }
 }
