@@ -30,4 +30,13 @@ actual object AuthStorage {
     actual fun saveFlag(key: String, value: Boolean) {
         preferences?.edit()?.putBoolean(key, value)?.apply()
     }
+
+    actual fun loadString(key: String): String? =
+        preferences?.getString(key, null)
+
+    actual fun saveString(key: String, value: String?) {
+        val editor = preferences?.edit() ?: return
+        if (value == null) editor.remove(key) else editor.putString(key, value)
+        editor.apply()
+    }
 }
