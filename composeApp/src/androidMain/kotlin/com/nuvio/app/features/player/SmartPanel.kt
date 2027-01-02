@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.downloads.DownloadItem
@@ -180,6 +182,47 @@ internal actual fun rememberPlayerSmartSyncContent(
     player: PlayerScreenRuntime,
 ): (@Composable () -> Unit)? = {
     PlayerSmartSyncSection(player)
+}
+
+@Composable
+internal actual fun DownloadAutoSyncSettingRow() {
+    val context = LocalContext.current.applicationContext
+    val ar = LocalContext.current.resources.configuration.locales[0].language == "ar"
+    val profileId = ProfileRepository.activeProfileId
+    var enabled by remember(profileId) {
+        mutableStateOf(runCatching { autoSmart(context, profileId) }.getOrDefault(false))
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(
+        modifier = Modifier.toggleable(
+            value = enabled,
+            role = Role.Switch,
+            onValueChange = { next ->
+                runCatching {
+                    context.getSharedPreferences("smart-subtitles", Context.MODE_PRIVATE).edit()
+                        .putBoolean("auto-$profileId", next).apply()
+                }
+                enabled = next
+            },
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = if (ar) "مزامنة الترجمة تلقائيًا بعد التنزيل" else "Auto-sync subtitles after download",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.nuvio.colors.textPrimary,
+            )
+            Text(
+                text = if (ar) "يفحص توقيت الترجمة المحفوظة تلقائيًا فور اكتمال تنزيل الفيلم أو الحلقة."
+                else "Automatically aligns saved subtitles once a download finishes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.nuvio.colors.textSecondary,
+            )
+        }
+        Switch(checked = enabled, onCheckedChange = null)
+    }
 }
 
 internal fun smartSyncDiagnosticMessage(reason: SmartSyncReason?, ar: Boolean): String = when (reason) {
@@ -518,7 +561,6 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
     var message by remember(target, selected?.url, sourceUrl) { mutableStateOf("") }
     var task by remember(target, selected?.url, sourceUrl) { mutableStateOf<Job?>(null) }
     var copyRevision by remember(target, selected?.url, sourceUrl) { mutableIntStateOf(0) }
-    var auto by remember(target.profileId) { mutableStateOf(autoSmart(context, target.profileId)) }
     val hasSyncedCopy by produceState(false, target, selected?.url, sourceUrl, copyRevision) {
         value = if (selected != null && !sourceUrl.isNullOrBlank()) {
             withContext(Dispatchers.IO) {
@@ -715,14 +757,6 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                         showAdvanced = false
                         message = tr("أُضيفت ${episodes.size} حلقة للتحليل في الخلفية", "Queued ${episodes.size} downloaded episodes")
                     }) { Text(tr("مزامنة الموسم المحمّل", "Sync downloaded season")) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("مزامنة بعد التنزيل", "Sync after download"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    Switch(checked = auto, onCheckedChange = {
-                        context.getSharedPreferences("smart-subtitles", Context.MODE_PRIVATE).edit()
-                            .putBoolean("auto-${target.profileId}", it).apply()
-                        auto = it
-                    })
                 }
             }
         }

@@ -85,3 +85,6 @@ internal expect fun EditorReturnHost(profile: Int)
 internal expect fun rememberPlayerSmartSyncContent(
     player: PlayerScreenRuntime,
 ): (@Composable () -> Unit)?
+
+@Composable
+internal expect fun DownloadAutoSyncSettingRow()
