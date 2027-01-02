@@ -1,6 +1,19 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.DialogButton
+import com.nuvio.app.core.ui.DialogButtons
+import com.nuvio.app.core.ui.DialogOption
+import com.nuvio.app.core.ui.DialogSurface
+import nuvio.composeapp.generated.resources.action_done
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,24 +82,51 @@ internal fun AutoSyncPlaybackSettingsRows(
         onCheckedChange = AutoSyncPreferencesRepository::setAggressiveMode,
     )
     SettingsGroupDivider(isTablet = isTablet)
+    var showToleranceDialog by remember { mutableStateOf(false) }
+    val toleranceLabel = if (syncToleranceMs > 0) {
+        stringResource(Res.string.settings_playback_auto_sync_tolerance_value, syncToleranceMs)
+    } else {
+        stringResource(Res.string.settings_playback_auto_sync_tolerance_off)
+    }
     SettingsNavigationRow(
-        title = stringResource(
-            Res.string.settings_playback_auto_sync_tolerance,
-            if (syncToleranceMs > 0) {
-                stringResource(Res.string.settings_playback_auto_sync_tolerance_value, syncToleranceMs)
-            } else {
-                stringResource(Res.string.settings_playback_auto_sync_tolerance_off)
-            },
-        ),
-        description = stringResource(
-            Res.string.settings_playback_auto_sync_tolerance_description,
-        ),
+        title = stringResource(Res.string.settings_playback_auto_sync_tolerance, toleranceLabel),
+        description = stringResource(Res.string.settings_playback_auto_sync_tolerance_description),
         enabled = enabled,
         isTablet = isTablet,
-        onClick = {
-            val options = AutoSyncPreferencesRepository.syncToleranceOptionsMs
-            val next = options[(options.indexOf(syncToleranceMs) + 1) % options.size]
-            AutoSyncPreferencesRepository.setSyncToleranceMs(next)
-        },
+        onClick = { showToleranceDialog = true },
     )
+    if (showToleranceDialog) {
+        DialogSurface(
+            onDismissRequest = { showToleranceDialog = false },
+            title = stringResource(Res.string.settings_playback_auto_sync_tolerance, toleranceLabel),
+            message = stringResource(Res.string.settings_playback_auto_sync_tolerance_description),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AutoSyncPreferencesRepository.syncToleranceOptionsMs.forEach { optionMs ->
+                    val optionText = if (optionMs > 0) {
+                        stringResource(Res.string.settings_playback_auto_sync_tolerance_value, optionMs)
+                    } else {
+                        stringResource(Res.string.settings_playback_auto_sync_tolerance_off)
+                    }
+                    DialogOption(
+                        text = optionText,
+                        selected = optionMs == syncToleranceMs,
+                        onClick = {
+                            AutoSyncPreferencesRepository.setSyncToleranceMs(optionMs)
+                            showToleranceDialog = false
+                        },
+                    )
+                }
+            }
+            DialogButtons {
+                DialogButton(
+                    text = stringResource(Res.string.action_done),
+                    onClick = { showToleranceDialog = false },
+                )
+            }
+        }
+    }
 }

@@ -678,6 +678,18 @@ internal fun settingsSearchEntries(
             PlaybackSearchRow("subtitle-shadow", stringResource(Res.string.subtitle_shadow), stringResource(Res.string.subtitle_shadow_description)),
             PlaybackSearchRow("preferred-subtitles", stringResource(Res.string.settings_playback_preferred_subtitle_language)),
             PlaybackSearchRow("secondary-subtitles", stringResource(Res.string.settings_playback_secondary_subtitle_language)),
+            PlaybackSearchRow("subtitle-strip-sdh", stringResource(Res.string.settings_playback_subtitle_strip_sdh), stringResource(Res.string.settings_playback_subtitle_strip_sdh_description)),
+            PlaybackSearchRow("subtitle-use-forced", stringResource(Res.string.settings_playback_subtitle_use_forced), stringResource(Res.string.settings_playback_subtitle_use_forced_description)),
+            PlaybackSearchRow("subtitle-show-preferred-only", stringResource(Res.string.settings_playback_subtitle_show_preferred_only), stringResource(Res.string.settings_playback_subtitle_show_preferred_only_description)),
+            PlaybackSearchRow("subtitle-auto-sync", stringResource(Res.string.settings_playback_subtitle_auto_sync), stringResource(Res.string.settings_playback_subtitle_auto_sync_description)),
+            PlaybackSearchRow("subtitle-audio-sync", stringResource(Res.string.audio_sync_setting_title), stringResource(Res.string.audio_sync_setting_description)),
+            PlaybackSearchRow("subtitle-size", stringResource(Res.string.settings_playback_subtitle_size)),
+            PlaybackSearchRow("subtitle-bold", stringResource(Res.string.settings_playback_subtitle_bold)),
+            PlaybackSearchRow("subtitle-text-color", stringResource(Res.string.settings_playback_subtitle_text_color)),
+            PlaybackSearchRow("subtitle-brightness", stringResource(Res.string.subtitle_brightness)),
+            PlaybackSearchRow("subtitle-background-color", stringResource(Res.string.settings_playback_subtitle_background_color)),
+            PlaybackSearchRow("subtitle-outline", stringResource(Res.string.settings_playback_subtitle_outline)),
+            PlaybackSearchRow("subtitle-vertical-offset", stringResource(Res.string.settings_playback_subtitle_vertical_offset)),
         ),
     )
     addPlaybackRows(

@@ -2725,11 +2725,15 @@ private class NuvioLibmpvView(
                             !language.equals(SubtitleLanguageOption.FORCED, ignoreCase = true)
                     },
                 )
+                val forcedOnly = preferredLanguage.equals(SubtitleLanguageOption.FORCED, ignoreCase = true)
                 executeMpv {
-                    if (languages.isEmpty()) {
-                        mpv.setPropertyString("sid", "no")
-                    } else {
-                        mpv.setPropertyString("slang", languages.joinToString(","))
+                    runCatching {
+                        mpv.setPropertyString("subs-with-matching-audio", if (useForcedSubtitles) "forced" else "no")
+                    }
+                    when {
+                        forcedOnly && useForcedSubtitles -> mpv.setPropertyString("sid", "auto")
+                        languages.isEmpty() -> mpv.setPropertyString("sid", "no")
+                        else -> mpv.setPropertyString("slang", languages.joinToString(","))
                     }
                 }
             }
