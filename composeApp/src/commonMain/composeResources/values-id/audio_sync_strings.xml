@@ -1,0 +1,30 @@
+<resources>
+    <string name="audio_sync_setting_title">Sinkronkan subtitle ke audio</string>
+    <string name="audio_sync_setting_description">Menyelaraskan subtitle dengan dialog saat Sinkron Otomatis tidak menemukan kecocokan yang andal.</string>
+    <string name="audio_sync_model_title">Model ucapan Inggris (%1$d MB)</string>
+    <string name="audio_sync_model_description">Opsional. Mengenali ucapan bahasa Inggris dan mencocokkannya dengan subtitle Inggris eksternal, untuk sinkronisasi yang lebih cepat dan akurat. Menggunakan CPU dan memori lebih banyak.</string>
+    <string name="audio_sync_model_downloading">Mengunduh… %1$d%%</string>
+    <string name="audio_sync_model_ready">Terunduh. Jika pemutaran tersendat, hapus untuk menyinkronkan hanya dengan deteksi ucapan.</string>
+    <string name="audio_sync_model_failed">Unduhan gagal. Pilih untuk mencoba lagi. Deteksi ucapan tetap berfungsi.</string>
+    <string name="audio_sync_model_download">Unduh</string>
+    <string name="audio_sync_model_delete">Hapus</string>
+    <string name="audio_sync_sampling_title">Pengambilan sampel audio</string>
+    <string name="audio_sync_sampling_description">Mendengarkan dialog di depan pemutaran, sehingga sinkronisasi ditemukan lebih cepat.</string>
+    <string name="audio_sync_sampling_off">Mati</string>
+    <string name="audio_sync_sampling_low">Rendah</string>
+    <string name="audio_sync_sampling_high">Tinggi</string>
+    <string name="audio_sync_sampling_off_description">Hanya mendengarkan yang sedang diputar, sehingga sinkronisasi lebih lama. Tidak berfungsi dengan pemutar mpv.</string>
+    <string name="audio_sync_sampling_low_description">Mendengarkan beberapa adegan dialog di depan melalui satu koneksi tambahan, hingga 75 MB per judul. Juga dipakai sebagai pengganti Tinggi di jaringan berkuota.</string>
+    <string name="audio_sync_sampling_high_description">Sinkronisasi tercepat. Mendengarkan lebih banyak adegan di depan melalui beberapa koneksi, biasanya hingga 150 MB per judul, dan menggunakan CPU lebih banyak. Sebagian server membatasi jumlah koneksi.</string>
+    <string name="licenses_attributions_audio_sync_title">Sinkronisasi subtitle audio</string>
+    <string name="licenses_attributions_audio_sync_body">Deteksi ucapan menggunakan bobot Silero VAD v5 (MIT, Silero Team). Pengenalan ucapan opsional menggunakan sherpa-onnx (Apache-2.0, k2-fsa) dan model Zipformer GigaSpeech bahasa Inggris (Apache-2.0).</string>
+    <string name="licenses_attributions_audio_sync_license">Pemberitahuan lengkap disertakan bersama aplikasi di licenses/audio_sync_NOTICE.md.</string>
+    <plurals name="details_season_count">
+        <item quantity="one">%1$d Musim</item>
+        <item quantity="other">%1$d Musim</item>
+    </plurals>
+    <plurals name="entity_browse_title_count">
+        <item quantity="one">%d judul</item>
+        <item quantity="other">%d judul</item>
+    </plurals>
+</resources>
