@@ -17,7 +17,11 @@
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.android.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt",
-        "androidMain/kotlin/com/nuvio/app/features/player/SubtitleCuePresenter.kt"
+        "androidMain/kotlin/com/nuvio/app/features/player/SubtitleCuePresenter.kt",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleTapSync.kt",
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/player/SubtitleTapSyncTest.kt",
+        "composeApp/src/commonMain/composeResources/values/plus_tap_sync_strings.xml",
+        "composeApp/src/commonMain/composeResources/values-ar/plus_tap_sync_strings.xml"
       ],
       "depends": [
         "player-engines"
@@ -813,7 +817,8 @@
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt",
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt",
         "commonTest/kotlin/com/nuvio/app/core/poster/CustomPosterOverlayTest.kt",
-        "commonTest/kotlin/com/nuvio/app/core/poster/CustomPosterUrlResolverTest.kt"
+        "commonTest/kotlin/com/nuvio/app/core/poster/CustomPosterUrlResolverTest.kt",
+        "commonTest/kotlin/com/nuvio/app/features/tmdb/TmdbImagesTest.kt"
       ]
     }
   ]

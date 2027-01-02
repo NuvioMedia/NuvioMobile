@@ -11,10 +11,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
 internal fun PlayerScreenRuntime.fetchAddonSubtitlesForActiveItem() {
-    if ((activeSourceUrl.startsWith("file:") || activeSourceUrl.startsWith("content:")) && externalSubtitles.isNotEmpty()) {
-        SubtitleRepository.clear()
-        return
-    }
     // Without a network the addon lookup can only hang; keep the local state untouched.
     if (isNetworkOffline()) return
     val type = activeAddonSubtitleType.takeIf { it.isNotBlank() } ?: return

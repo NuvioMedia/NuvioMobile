@@ -53,6 +53,7 @@ internal object CatalogContentLanguages {
         val results = BoundedCache<String, CachedValue>(CACHE_SIZE)
         val combinedDetails = TmdbCombinedDetailsCache()
         val diskLock = Mutex()
+        @kotlin.concurrent.Volatile
         var diskLoaded = false
         val disk = LinkedHashMap<String, CachedValue>()
         var writeScheduled = false
@@ -92,6 +93,8 @@ internal object CatalogContentLanguages {
 
     fun clear() {
         synchronized(lock) {
+            prefetchJob?.cancel()
+            prefetchJob = null
             requests = Requests()
             revision.longValue++
         }
@@ -238,12 +241,13 @@ internal object CatalogContentLanguages {
                 else {
                     permits.withPermit {
                         if (synchronized(lock) { requests !== batch }) return@withPermit null
-                        val result = withTimeoutOrNull(6_000L) { lookup(item, settings) }
+                        val result = withTimeoutOrNull(9_000L) { lookup(item, settings) }
+                        if (synchronized(lock) { requests !== batch }) return@withPermit null
                         if (result == null) {
                             batch.retryAfter[key] = TimeSource.Monotonic.markNow() + 15.seconds
                             previous?.value
                         } else {
-                            val entry = CachedValue(result.withMissingFrom(previous?.value), DownloadsClock.nowEpochMs())
+                            val entry = CachedValue(result, DownloadsClock.nowEpochMs())
                             batch.results[key] = entry
                             if (persistent) rememberOnDisk(batch, key, entry)
                             entry.value
@@ -445,13 +449,13 @@ internal fun CardDetails.toLocalized(
     val original = originalLanguage
     val translations = translations?.translations.orEmpty()
     val images = images ?: TmdbImagesResponse()
-    fun order(choice: ContentLanguage) = languageOrder(choice, prefs, baseLanguage, original)
+    fun order(choice: ContentLanguage) = languageTagOrder(choice, prefs, baseLanguage, original)
     return CatalogContentLanguages.Localized(
         title = titleFor(order(prefs.titles), original, originalTitle ?: originalName, translations, title ?: name),
         description = descriptionFor(order(prefs.descriptions), detailsLanguage, overview, translations),
-        poster = images.posters.selectByLanguages(order(prefs.posters)).toImageUrl("w500"),
-        backdrop = images.backdrops.selectByLanguages(order(prefs.backdropsAndLogos)).toImageUrl("w1280"),
-        logo = images.logos.selectByLanguages(order(prefs.backdropsAndLogos)).toImageUrl("original"),
+        poster = images.posters.selectByLanguages(order(prefs.posters), originalLanguage = original).toImageUrl("w500"),
+        backdrop = images.backdrops.selectByLanguages(order(prefs.backdropsAndLogos), originalLanguage = original).toImageUrl("w1280"),
+        logo = images.logos.selectByLanguages(order(prefs.backdropsAndLogos), originalLanguage = original).toImageUrl("w500"),
     )
 }
 
