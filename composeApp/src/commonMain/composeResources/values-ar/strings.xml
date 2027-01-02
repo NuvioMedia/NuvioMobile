@@ -2517,6 +2517,13 @@
     <string name="subtitle_load_from_device">تحميل من الجهاز</string>
     <string name="subtitle_device_source">الجهاز</string>
     <string name="subtitle_load_from_device_failed">تعذّر تحميل ملف الترجمة.</string>
+    <string name="subtitle_load_from_device_empty">ملف الترجمة فارغ.</string>
+    <string name="subtitle_load_from_device_too_large">حجم ملف الترجمة كبير جداً (الحد الأقصى 10 ميجابايت).</string>
+    <string name="subtitle_load_from_device_unsupported">صيغة الترجمة غير مدعومة (استخدم SRT أو VTT أو ASS أو SSA أو TTML أو ZIP).</string>
+    <string name="subtitle_load_from_device_invalid">لا يحتوي هذا الملف على أسطر ترجمة صالحة.</string>
+    <string name="subtitle_load_from_device_empty_archive">لا يحتوي ملف ZIP على ترجمات صالحة.</string>
+    <string name="subtitle_load_from_device_choose_zip_title">اختر ترجمة من الأرشيف</string>
+    <string name="subtitle_load_from_device_choose_zip_message">اختر ملف الترجمة الذي تريد تحميله:</string>
     <string name="subtitle_gesture_size_level">حجم الترجمة %1$s</string>
     <string name="subtitle_gesture_position_level">موضع الترجمة %1$s</string>
     <string name="subtitle_gestures_hint">اسحب لأعلى أو لأسفل في منتصف الشاشة، أو بإصبعين، لتحريك الترجمة. قرّب أو باعد إصبعين لتكبيرها وتصغيرها.</string>

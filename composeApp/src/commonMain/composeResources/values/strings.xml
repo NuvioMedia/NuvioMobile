@@ -2635,6 +2635,13 @@
     <string name="subtitle_load_from_device">Load from device</string>
     <string name="subtitle_device_source">Device</string>
     <string name="subtitle_load_from_device_failed">Could not load this subtitle file.</string>
+    <string name="subtitle_load_from_device_empty">This subtitle file is empty.</string>
+    <string name="subtitle_load_from_device_too_large">This subtitle file is too large (max 10 MB).</string>
+    <string name="subtitle_load_from_device_unsupported">Unsupported subtitle format (use SRT, VTT, ASS, SSA, TTML, or ZIP).</string>
+    <string name="subtitle_load_from_device_invalid">This file contains no readable subtitle lines.</string>
+    <string name="subtitle_load_from_device_empty_archive">This ZIP archive contains no valid subtitle files.</string>
+    <string name="subtitle_load_from_device_choose_zip_title">Choose subtitle from archive</string>
+    <string name="subtitle_load_from_device_choose_zip_message">Select which subtitle file to load:</string>
     <string name="subtitle_gesture_size_level">Subtitle size %1$s</string>
     <string name="subtitle_gesture_position_level">Subtitle position %1$s</string>
     <string name="subtitle_gestures_hint">Swipe up or down in the middle of the screen, or drag with two fingers, to move subtitles. Pinch to resize.</string>

@@ -77,6 +77,19 @@ class SubtitleAppearanceTest {
         assertEquals("", guessLanguageFromSubtitleFileName("Movie.2020.1080p.WEB.srt"))
         assertEquals("", guessLanguageFromSubtitleFileName("subtitle.srt"))
         assertEquals("", guessLanguageFromSubtitleFileName("noextension"))
+        assertEquals("", guessLanguageFromSubtitleFileName("It.2017.1080p.WEB.srt"))
+        assertEquals("", guessLanguageFromSubtitleFileName("No.Time.To.Die.srt"))
+        assertEquals("", guessLanguageFromSubtitleFileName("It.srt"))
+    }
+
+    @Test
+    fun deviceSubtitleFileNamesDetectTrailingLanguageAcrossTagsAndFullNames() {
+        assertEquals("ar", guessLanguageFromSubtitleFileName("Movie.ar.srt"))
+        assertEquals("ar", guessLanguageFromSubtitleFileName("Movie.ar.HI.srt"))
+        assertEquals("ar", guessLanguageFromSubtitleFileName("Movie.arabic.srt"))
+        assertEquals("ar", guessLanguageFromSubtitleFileName("Show.S01E01.Arabic.WEB-DL.1080p.srt"))
+        assertEquals("ar", guessLanguageFromSubtitleFileName("Movie.ara.sdh.forced.srt"))
+        assertEquals("en", guessLanguageFromSubtitleFileName("Movie.en.cc.srt"))
     }
 
     @Test

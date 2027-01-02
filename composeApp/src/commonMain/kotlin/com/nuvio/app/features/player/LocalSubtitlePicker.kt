@@ -1,12 +1,44 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.subtitle_load_from_device_empty
+import nuvio.composeapp.generated.resources.subtitle_load_from_device_empty_archive
+import nuvio.composeapp.generated.resources.subtitle_load_from_device_failed
+import nuvio.composeapp.generated.resources.subtitle_load_from_device_invalid
+import nuvio.composeapp.generated.resources.subtitle_load_from_device_too_large
+import nuvio.composeapp.generated.resources.subtitle_load_from_device_unsupported
+import org.jetbrains.compose.resources.StringResource
 
 /** A subtitle file picked from the device, already copied to app storage as UTF-8. */
 internal data class PickedLocalSubtitle(
     val url: String,
     val fileName: String,
 )
+
+internal enum class LocalSubtitleImportReason {
+    Empty,
+    TooLarge,
+    UnsupportedFormat,
+    InvalidContent,
+    EmptyArchive,
+    ReadError,
+}
+
+internal class LocalSubtitleImportException(
+    val reason: LocalSubtitleImportReason,
+    message: String,
+) : IllegalArgumentException(message)
+
+internal fun localSubtitleImportErrorRes(error: Throwable?): StringResource =
+    when ((error as? LocalSubtitleImportException)?.reason) {
+        LocalSubtitleImportReason.Empty -> Res.string.subtitle_load_from_device_empty
+        LocalSubtitleImportReason.TooLarge -> Res.string.subtitle_load_from_device_too_large
+        LocalSubtitleImportReason.UnsupportedFormat -> Res.string.subtitle_load_from_device_unsupported
+        LocalSubtitleImportReason.InvalidContent -> Res.string.subtitle_load_from_device_invalid
+        LocalSubtitleImportReason.EmptyArchive -> Res.string.subtitle_load_from_device_empty_archive
+        LocalSubtitleImportReason.ReadError, null -> Res.string.subtitle_load_from_device_failed
+    }
 
 internal data class LocalSubtitleTarget(val profileId: Int, val parentMetaId: String, val videoId: String) {
     val preferenceKey: String get() = "work/${parentMetaId.length}/$parentMetaId/$videoId"
@@ -41,19 +73,54 @@ internal fun PickedLocalSubtitle.toAddonSubtitle(sourceLabel: String): AddonSubt
         addonName = sourceLabel,
     )
 
+private val TrailingNonLanguageSubtitleTokens = setOf(
+    "hi", "sdh", "cc", "forced", "default", "full", "complete", "signs", "songs",
+    "web", "dl", "webdl", "webrip", "hd", "hdr", "hdr10", "dv", "sdr",
+    "bluray", "bdrip", "brrip", "dvdrip", "hdtv", "remux", "proper", "repack",
+    "extended", "uncut", "unrated", "directors", "cut", "dub", "dubbed",
+    "sub", "subs", "subtitle", "subtitles", "sync", "synced", "fixed", "final",
+    "x264", "x265", "h264", "h265", "hevc", "avc", "aac", "ac3", "eac3", "dts",
+    "atmos", "nf", "amzn", "dsnp", "hmax", "atvp", "hulu",
+)
+
+private val SubtitleTokenSeparators = charArrayOf('.', '_', '-', ' ', '(', ')', '[', ']')
+
 /**
- * Reads a language tag such as `movie.ar.srt` or `movie.eng.srt` from the file name. Returns an
- * empty string (shown as "Unknown") when the name carries none.
+ * Reads a trailing language tag such as `movie.ar.srt`, `movie.ar.HI.srt`, `movie.arabic.srt`, or
+ * `Show.S01E01.ara.WEB-DL.srt` from the file name. Scans only trailing metadata tokens right-to-left
+ * (skipping known accessibility/release tags) and stops at title words or years so titles like
+ * `It.2017.1080p.WEB.srt` or `No.Time.To.Die.srt` never false-positive as languages.
  */
 internal fun guessLanguageFromSubtitleFileName(fileName: String): String {
     val stem = fileName.substringBeforeLast('.', missingDelimiterValue = fileName)
-    val lastToken = stem.split('.', '_', '-', ' ')
-        .lastOrNull { it.isNotBlank() }
-        ?.lowercase()
-        ?: return ""
-    if (lastToken.length !in 2..3 || !lastToken.all { it in 'a'..'z' }) return ""
-    // Only accept tokens that map to a language the app can name, so "web" or "hd" stay unknown.
-    return normalizeLanguageCode(lastToken)?.takeIf { languageLabelResForCode(it) != null } ?: ""
+    val tokens = stem.split(*SubtitleTokenSeparators).filter { it.isNotBlank() }
+    if (tokens.isEmpty()) return ""
+
+    for (index in tokens.lastIndex downTo 0) {
+        val token = tokens[index].lowercase()
+        if (token in TrailingNonLanguageSubtitleTokens) continue
+        if (token.any { it.isDigit() }) {
+            // Skip technical tokens containing digits (1080p, 720p, 4k, 10bit, 5.1, v2)
+            // but stop at a 4-digit year or S01E01 episode marker because the title starts there.
+            val isYear = token.length == 4 && token.all { it.isDigit() }
+            val isEpisodeCode = token.startsWith("s") && token.contains('e') && token.any { it.isDigit() }
+            if (isYear || isEpisodeCode) break
+            continue
+        }
+        if (!token.all { it in 'a'..'z' }) break
+        val isShortCode = token.length in 2..3
+        val isFullLanguageName = token.length >= 4
+        if (!isShortCode && !isFullLanguageName) break
+        // Avoid treating a bare single-token 2-letter movie title like "It.srt" as Italian.
+        if (token.length == 2 && tokens.size == 1) break
+
+        val normalized = normalizeLanguageCode(token)
+            ?.takeIf { languageLabelResForCode(it) != null }
+        if (normalized != null) return normalized
+        // Hit a regular non-tag, non-language word (e.g. a title word): stop scanning left.
+        break
+    }
+    return ""
 }
 
 /** Extensions the players accept for a subtitle file. */

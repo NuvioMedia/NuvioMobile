@@ -373,7 +373,7 @@ private fun LibraryDetails(
     val personalLabel = stringResource(Res.string.personal_subtitle_source)
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
+    var errorRes by remember { mutableStateOf<org.jetbrains.compose.resources.StringResource?>(null) }
     var rows by remember { mutableStateOf<List<LibraryRow>>(emptyList()) }
     var confirm by remember { mutableStateOf<LibraryRow?>(null) }
     var exportTarget by remember { mutableStateOf<LibraryRow?>(null) }
@@ -396,7 +396,7 @@ private fun LibraryDetails(
         }
     }
     val pickFile = rememberLocalSubtitlePicker(target) { result ->
-        result.onSuccess { use(it) }.onFailure { error = true }
+        result.onSuccess { errorRes = null; use(it) }.onFailure { errorRes = localSubtitleImportErrorRes(it) }
     }
     val addSeason = rememberSeasonSubtitlePicker(season, onImported = {
         if (current()) {
@@ -424,12 +424,12 @@ private fun LibraryDetails(
                     }
                 }
             }
-        } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { error = true }
+        } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { errorRes = Res.string.subtitle_load_from_device_failed }
     }
     fun remove(row: LibraryRow) {
         if (busy || !current()) return
         busy = true
-        error = false
+        errorRes = null
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -458,7 +458,7 @@ private fun LibraryDetails(
                     }
                     refresh++
                 }
-            } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { error = true }
+            } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { errorRes = Res.string.subtitle_load_from_device_failed }
             finally { busy = false }
         }
     }
@@ -499,12 +499,12 @@ private fun LibraryDetails(
                     }
                     context.startActivity(Intent.createChooser(sendIntent, null))
                 } else {
-                    error = true
+                    errorRes = Res.string.subtitle_load_from_device_failed
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                error = true
+                errorRes = Res.string.subtitle_load_from_device_failed
             } finally {
                 busy = false
             }
@@ -539,7 +539,7 @@ private fun LibraryDetails(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                error = true
+                errorRes = Res.string.subtitle_load_from_device_failed
             } finally {
                 busy = false
             }
@@ -611,9 +611,9 @@ private fun LibraryDetails(
         },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (error) {
+                errorRes?.let { res ->
                     Text(
-                        text = stringResource(Res.string.subtitle_load_from_device_failed),
+                        text = stringResource(res),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -755,7 +755,7 @@ private fun LibraryDetails(
                                                         if (DeviceSubtitleStorage.validate(target, row.url)) {
                                                             use(PickedLocalSubtitle(row.url, row.name))
                                                         } else {
-                                                            error = true
+                                                            errorRes = Res.string.subtitle_load_from_device_failed
                                                         }
                                                     }
                                                 },

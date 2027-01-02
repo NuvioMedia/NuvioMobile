@@ -12,6 +12,9 @@ internal const val MaxSeasonSubtitleTotalBytes = 24 * 1024 * 1024
 private const val MaxSeasonArchiveEntries = 500
 private const val MaxSeasonArchiveInputBytes = 32 * 1024 * 1024
 
+internal fun isCandidateLocalSubtitleExtension(extension: String): Boolean =
+    extension in LocalSubtitleExtensions || extension == "txt"
+
 /** Reads selected subtitle files in memory, without extracting archive paths to disk.
  * All entries, including unsupported files, count against decompression limits.
  */
@@ -45,7 +48,8 @@ internal fun readSeasonSubtitleZip(input: InputStream): List<SeasonSubtitleDocum
             require(!normalizedPath.startsWith('/') && normalizedPath.split('/').none { it == ".." } && ':' !in normalizedPath) { "Unsafe archive entry" }
             val name = normalizedPath.substringAfterLast('/')
             val isMacOsMetadata = normalizedPath.split('/').any { it == "__MACOSX" } || name.startsWith("._")
-            val supported = !entry.isDirectory && !isMacOsMetadata && name.substringAfterLast('.', "").lowercase() in LocalSubtitleExtensions
+            val ext = name.substringAfterLast('.', "").lowercase()
+            val supported = !entry.isDirectory && !isMacOsMetadata && isCandidateLocalSubtitleExtension(ext)
             val output = if (supported) ByteArrayOutputStream() else null
             var size = 0L
             while (true) {
