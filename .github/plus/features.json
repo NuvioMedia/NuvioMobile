@@ -18,6 +18,7 @@
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SubtitleCuePresenter.kt",
+        "commonMain/kotlin/com/nuvio/app/features/settings/AutoSyncPlaybackSettings.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleTapSync.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/player/SubtitleTapSyncTest.kt",
         "composeApp/src/commonMain/composeResources/values/plus_tap_sync_strings.xml",
@@ -507,7 +508,8 @@
         "commonMain/kotlin/com/nuvio/app/features/auth/ServerConnectionDialogs.kt",
         "commonMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.kt",
         "iosMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.ios.kt",
-        "androidMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.android.kt"
+        "androidMain/kotlin/com/nuvio/app/features/addons/AddonPlatform.android.kt",
+        "androidMain/kotlin/com/nuvio/app/core/storage/PlatformLocalAccountDataCleaner.android.kt"
       ],
       "depends": [],
       "data": "account session; synced settings (see subtitle-style outline repair)",
@@ -608,7 +610,8 @@
       "since": "Build 14",
       "files": [
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/addons/AddonLinkConfirmation.kt",
-        "composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt"
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/MainAppContent.kt",
+        "composeApp/src/androidMain/kotlin/com/nuvio/app/LinkActivity.kt"
       ],
       "depends": [],
       "data": "none (nothing stored until the user confirms)",
@@ -728,7 +731,8 @@
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/ImdbEpisodeRatingsRepository.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/mdblist/MdbListRatingsRepository.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/ParentalGuideRepository.kt",
-        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/skip/SkipIntroRepository.kt"
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/skip/SkipIntroRepository.kt",
+        "commonMain/kotlin/com/nuvio/app/features/player/skip/SimklIdResolver.kt"
       ],
       "depends": [],
       "data": "none (memory only)",

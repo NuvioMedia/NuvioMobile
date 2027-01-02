@@ -207,6 +207,8 @@ actual object PlayerSettingsStorage {
         stillWatchingEpisodeThresholdKey,
         useLibassKey,
         libassRenderTypeKey,
+        libassRenderScaleKey,
+        libassRenderModeKey,
         iosVideoOutputPresetKey,
         iosToneMappingModeKey,
         iosTargetPrimariesKey,
@@ -1749,6 +1751,8 @@ actual object PlayerSettingsStorage {
         loadStillWatchingEpisodeThreshold()?.let { put(stillWatchingEpisodeThresholdKey, encodeSyncInt(it)) }
         loadUseLibass()?.let { put(useLibassKey, encodeSyncBoolean(it)) }
         loadLibassRenderType()?.let { put(libassRenderTypeKey, encodeSyncString(it)) }
+        loadLibassRenderScale()?.let { put(libassRenderScaleKey, encodeSyncString(it)) }
+        loadLibassRenderMode()?.let { put(libassRenderModeKey, encodeSyncString(it)) }
         loadIosVideoOutputPreset()?.let { put(iosVideoOutputPresetKey, encodeSyncString(it)) }
         loadIosToneMappingMode()?.let { put(iosToneMappingModeKey, encodeSyncString(it)) }
         loadIosTargetPrimaries()?.let { put(iosTargetPrimariesKey, encodeSyncString(it)) }
@@ -1852,6 +1856,8 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncInt(stillWatchingEpisodeThresholdKey)?.let(::saveStillWatchingEpisodeThreshold)
         payload.decodeSyncBoolean(useLibassKey)?.let(::saveUseLibass)
         payload.decodeSyncString(libassRenderTypeKey)?.let(::saveLibassRenderType)
+        payload.decodeSyncString(libassRenderScaleKey)?.let(::saveLibassRenderScale)
+        payload.decodeSyncString(libassRenderModeKey)?.let(::saveLibassRenderMode)
         payload.decodeSyncString(iosVideoOutputPresetKey)?.let(::saveIosVideoOutputPreset)
         payload.decodeSyncString(iosToneMappingModeKey)?.let(::saveIosToneMappingMode)
         payload.decodeSyncString(iosTargetPrimariesKey)?.let(::saveIosTargetPrimaries)

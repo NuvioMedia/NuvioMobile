@@ -108,7 +108,7 @@ internal actual object ExternalPlayerPlatform {
         // Subtitle extras
         val subtitles = request.subtitles
         if (!subtitles.isNullOrEmpty()) {
-            val subtitleUris = subtitles.map { Uri.parse(it.url) }.toTypedArray()
+            val subtitleUris = subtitles.map { it.url.toExternalPlaybackUri(context) ?: Uri.parse(it.url) }.toTypedArray()
             val subtitleNames = subtitles.map { it.name }.toTypedArray()
             val subtitleFilenames = subtitles.map { sub ->
                 val ext = sub.url.substringBefore('?').substringAfterLast('.', missingDelimiterValue = "")
@@ -148,7 +148,7 @@ internal actual object ExternalPlayerPlatform {
             putExtra("subtitles_location", subtitleUris.first())
 
             // Vimu Player
-            putExtra("forcedsrt", subtitles.first().url)
+            putExtra("forcedsrt", subtitleUris.first().toString())
         }
     }
 

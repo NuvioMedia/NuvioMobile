@@ -9,7 +9,7 @@ import kotlinx.coroutines.coroutineScope
 object SkipIntroRepository {
 
     private val cache = BoundedCache<String, List<SkipInterval>>(100) // Nuvio Plus: bounded
-    private val animeSkipShowIdCache = HashMap<String, String>()
+    private val animeSkipShowIdCache = BoundedCache<String, String>(256)
     private const val NO_ID = "__none__"
 
     private val introDbConfigured: Boolean

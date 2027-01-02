@@ -37,5 +37,6 @@ class AddonLinkConfirmationTest {
         assertEquals("addon.example.com", AddonLinkConfirmation.displayAddress(manifest))
         assertEquals("10.0.0.5:7000", AddonLinkConfirmation.displayAddress("http://10.0.0.5:7000/manifest.json"))
         assertEquals("host.example", AddonLinkConfirmation.displayAddress("https://user:pw@host.example/manifest.json"))
+        assertEquals("host.example", AddonLinkConfirmation.displayAddress("https://user:pw@host.example/bad[path?token=123"))
     }
 }

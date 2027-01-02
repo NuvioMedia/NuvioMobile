@@ -134,7 +134,13 @@ internal object AppUpdaterRepository {
                 asset.contentType == "application/vnd.android.package-archive"
         }
         for (abi in supportedAbis) {
-            apkAssets.firstOrNull { it.name.contains(abi, ignoreCase = true) }?.let { return it }
+            apkAssets.firstOrNull { asset ->
+                val name = asset.name
+                name.endsWith("-$abi.apk", ignoreCase = true) ||
+                    name.endsWith("_$abi.apk", ignoreCase = true) ||
+                    name.contains("-$abi-", ignoreCase = true) ||
+                    name.contains("_${abi}_", ignoreCase = true)
+            }?.let { return it }
         }
         return apkAssets.firstOrNull { asset ->
             val name = asset.name.lowercase()
