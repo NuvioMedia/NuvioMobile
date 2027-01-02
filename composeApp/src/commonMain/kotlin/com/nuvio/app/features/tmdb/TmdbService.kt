@@ -152,7 +152,7 @@ object TmdbService {
             json.decodeFromString<T>(httpGetText(url))
         } catch (error: CancellationException) {
             throw error
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             log.w { "TMDB request failed for $endpoint: ${error.message}" }
             null
         }
