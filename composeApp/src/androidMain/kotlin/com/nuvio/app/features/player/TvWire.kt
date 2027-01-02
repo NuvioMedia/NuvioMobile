@@ -14,6 +14,8 @@ internal const val QueueHello = "NuvioTV/4"
 internal const val QueuePinHello = "NuvioTV/4-pin"
 internal const val QueueUxHello = "NuvioTV/6"
 internal const val QueueUxPinHello = "NuvioTV/6-pin"
+internal const val QueueWsHello = "NuvioTV/7"
+internal const val QueueWsPinHello = "NuvioTV/7-pin"
 internal const val ReceiverLimit = 300
 
 internal fun InetAddress.isTvLanAddress() = this is Inet4Address && isSiteLocalAddress && !isLoopbackAddress

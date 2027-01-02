@@ -75,7 +75,7 @@ class TvPlaybackService : Service() {
         manager.createNotificationChannel(NotificationChannel(channel, "Nuvio TV", NotificationManager.IMPORTANCE_LOW))
         val ar = resources.configuration.locales[0].language == "ar"
         val live = TvSession.current
-        val isPaused = live?.status?.startsWith("▶") == false
+        val isPaused = live?.isPlayingNow == false
         val title = live?.server?.entries?.getOrNull(live.episode)?.title?.take(60) ?: "Nuvio TV"
         val toggleLabel = if (isPaused) {
             if (ar) "تشغيل" else "Play"
@@ -341,11 +341,13 @@ internal fun ReceiverControls(
             val extended = modern && info.attributes.containsKey("queue4")
             withContext(Dispatchers.IO) {
                 val ux1 = extended && info.attributes.containsKey("ux2")
+                val ws1 = ux1 && info.attributes.containsKey("ws1")
                 val keys = if (modern && info.attributes.containsKey("remember")) identity.keys() else null
                 phone.soTimeout = 6000
                 val input = DataInputStream(phone.getInputStream().buffered())
                 val output = DataOutputStream(phone.getOutputStream().buffered())
                 output.writeUTF(when {
+                    ws1 -> if (keys != null) QueueWsHello else QueueWsPinHello
                     ux1 -> if (keys != null) QueueUxHello else QueueUxPinHello
                     extended -> if (keys != null) QueueHello else QueuePinHello
                     keys != null -> RememberHello
@@ -391,6 +393,7 @@ internal fun ReceiverControls(
                         multiSubtitles = extended && info.attributes.containsKey("subs1"),
                         smart = extended && info.attributes.containsKey("subs1") && info.attributes.containsKey("sync1"),
                         ux1 = ux1,
+                        ws1 = ws1,
                         initialEpisode = initialEpisode,
                         initialPositionMs = initialPositionMs,
                         replaceAt = ux1 && info.attributes.containsKey("replace1"),
@@ -461,6 +464,7 @@ internal class TvSession(
     private val multiSubtitles: Boolean = false,
     val smart: Boolean = false,
     val ux1: Boolean = false,
+    val ws1: Boolean = false,
     private val initialEpisode: Int = 0,
     private val initialPositionMs: Long = 0L,
     val serviceName: String = "",
@@ -487,6 +491,14 @@ internal class TvSession(
     private var pending: Change? = null
     var changing by mutableStateOf(false)
         private set
+    var structuredPlaying by mutableStateOf<Boolean?>(null)
+        private set
+    var structuredBuffering by mutableStateOf(false)
+        private set
+    var structuredError by mutableStateOf(false)
+        private set
+    val isPlayingNow: Boolean
+        get() = structuredPlaying ?: status.startsWith("▶")
 
     private fun playlist(
         source: TvLanServer,
@@ -875,6 +887,160 @@ internal class TvSession(
                             }
                         }
                     }
+                    if (ws1) {
+                        phone.soTimeout = 0
+                        val ws = TvWebSocketChannel(input, output, isClient = true)
+                        var lastIndex = -1
+                        var lastPosition = 0L
+                        var lastObservedEp = -1
+                        var lastObservedTrack = -1
+                        var lastObservedDelay = Int.MIN_VALUE
+                        var lastSentType = TvCommand.POLL
+                        coroutineScope {
+                            val writer = launch(Dispatchers.IO) {
+                                var seq = 0L
+                                for (next in commands) {
+                                    var action = next.action
+                                    val font = next.font
+                                    withContext(Dispatchers.Main) { check(profile == ProfileRepository.activeProfileId) }
+                                    val bytes = font?.let { SubtitleFontStorage.read(it.id) }
+                                    if (action.type == TvCommand.CUSTOM_FONT && font != null && (bytes == null || !isSupportedSubtitleFont("font.ttf", bytes))) {
+                                        continue
+                                    }
+                                    if (action.type == TvCommand.FONT_CHECK && (font == null || next.fontHash.isBlank())) {
+                                        continue
+                                    }
+                                    var replacementQueue: TvQueue? = null
+                                    if (action.type == TvCommand.REPLACE || action.type == TvCommand.REPLACE_AT) {
+                                        val change = withContext(Dispatchers.Main) { requireNotNull(pending) }
+                                        if (action.type == TvCommand.REPLACE && replaceAt) {
+                                            action = TvAction(TvCommand.REPLACE_AT, episode = change.startEpisode, value = change.startPositionMs)
+                                        }
+                                        replacementQueue = change.queue
+                                    }
+                                    val cmd = TvWsCommand(
+                                        seq = ++seq,
+                                        action = action,
+                                        fontHash = if (action.type == TvCommand.FONT_CHECK) next.fontHash.take(64) else null,
+                                        fontLabel = if (action.type == TvCommand.FONT_CHECK || action.type == TvCommand.CUSTOM_FONT) font?.name?.take(80) else null,
+                                        fontBytes = if (action.type == TvCommand.CUSTOM_FONT) bytes else null,
+                                        queue = replacementQueue,
+                                    )
+                                    lastSentType = action.type
+                                    ws.sendText(cmd.toJson())
+                                    if (action.type == TvCommand.REPLACE || action.type == TvCommand.REPLACE_AT) {
+                                        withContext(Dispatchers.Main) {
+                                            val pendingChange = pending
+                                            if (pendingChange != null) {
+                                                val previous = server
+                                                server = pendingChange.server
+                                                items = pendingChange.items
+                                                streamRequest = pendingChange.streamRequest
+                                                pending = null
+                                                changing = false
+                                                lastIndex = -1
+                                                lastPosition = 0L
+                                                lastObservedEp = -1
+                                                lastObservedTrack = -1
+                                                lastObservedDelay = Int.MIN_VALUE
+                                                previous.close()
+                                                if (action.type == TvCommand.REPLACE && pendingChange.startEpisode in pendingChange.server.entries.indices && pendingChange.startEpisode > 0) {
+                                                    commands.trySend(QueuedCommand(TvAction(TvCommand.EPISODE, pendingChange.startEpisode, 0)))
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (action.type == TvCommand.STOP) {
+                                        stopDispatched.complete(Unit)
+                                        ws.sendClose()
+                                        break
+                                    }
+                                }
+                            }
+                            try {
+                                while (isActive) {
+                                    val rawState = ws.readTextMessage() ?: break
+                                    val state = TvWsState.fromJson(rawState)
+                                    val index = state.episode
+                                    val position = state.positionMs
+                                    val duration = state.durationMs
+                                    val subState = state.subtitle
+                                    withContext(Dispatchers.Main) {
+                                        check(profile == ProfileRepository.activeProfileId)
+                                        if (index !in server.entries.indices) return@withContext
+                                        episode = index
+                                        if (subState != null) subtitleState = subState
+                                        if (smart) syncRequest(state.syncId, state.syncTrack, state.syncMode)
+                                        audio = state.audio
+                                        status = state.report
+                                        structuredPlaying = state.isPlaying
+                                        structuredBuffering = state.isBuffering
+                                        structuredError = state.hasError
+                                        if (subState?.playbackReady == true && !changing) {
+                                            val resume = TvHandoff.confirm(server.entries[index].videoUri)
+                                            if (resume != null && duration > 0 && kotlin.math.abs(resume - position) > 1200L) {
+                                                durationMs = duration
+                                                seekTo(resume)
+                                            }
+                                        }
+                                        positionMs = position
+                                        durationMs = duration
+                                        if (pendingSeekMs >= 0L) {
+                                            val elapsed = android.os.SystemClock.elapsedRealtime() - pendingSeekSentAtMs
+                                            if (kotlin.math.abs(position - pendingSeekMs) <= 2500L || elapsed >= 2500L) {
+                                                pendingSeekMs = -1L
+                                            }
+                                        }
+                                        if (subState != null) {
+                                            if (subState.needsCustomFont && !fontUploadTriggered) {
+                                                pendingCustomFont?.let { font ->
+                                                    fontUploadTriggered = true
+                                                    commands.trySend(QueuedCommand(TvAction(TvCommand.CUSTOM_FONT), font))
+                                                }
+                                            }
+                                            if (smart && state.syncTrack >= 0 && lastObservedEp == index && lastObservedTrack == state.syncTrack &&
+                                                lastObservedDelay != Int.MIN_VALUE && subState.delayMs != lastObservedDelay && !changing &&
+                                                !(lastSentType == TvCommand.SYNCED && lastSyncMode == 3)) {
+                                                persistTvSubtitleDelay(index, state.syncTrack, subState.delayMs)
+                                            }
+                                            if (state.syncTrack >= 0) {
+                                                lastObservedEp = index
+                                                lastObservedTrack = state.syncTrack
+                                                lastObservedDelay = subState.delayMs
+                                            } else {
+                                                lastObservedTrack = -1
+                                                lastObservedDelay = Int.MIN_VALUE
+                                            }
+                                        }
+                                        if (duration in 1L..604800000L && position in 1L..duration &&
+                                            (index != lastIndex || kotlin.math.abs(lastPosition - position) >= 10_000L ||
+                                                ((changing || lastSentType != TvCommand.POLL) && position != lastPosition))) {
+                                            val item = items.getOrNull(index)
+                                            val playback = if (item != null) {
+                                                check(item.id == server.entries[index].id)
+                                                WatchProgressPlaybackSession(profile, item.contentType, item.parentMetaId,
+                                                    item.parentMetaType, item.videoId, item.title, item.logo, item.poster, item.background,
+                                                    item.seasonNumber, item.episodeNumber, item.episodeTitle, item.episodeThumbnail)
+                                            } else streamRequest?.takeIf { it.videoId.isNotBlank() && it.parentMetaId.isNotBlank() }?.let { s ->
+                                                WatchProgressPlaybackSession(profile, s.contentType.orEmpty(), s.parentMetaId,
+                                                    s.parentMetaType, s.videoId, s.title, s.logo, s.poster, s.background,
+                                                    s.seasonNumber, s.episodeNumber, s.episodeTitle, null)
+                                            }
+                                            if (playback != null) {
+                                                WatchProgressRepository.upsertPlaybackProgress(playback, PlayerPlaybackSnapshot(
+                                                    isLoading = false, durationMs = duration, positionMs = position), syncRemote = false)
+                                            }
+                                            lastIndex = index
+                                            lastPosition = position
+                                        }
+                                    }
+                                }
+                            } finally {
+                                writer.cancel()
+                            }
+                        }
+                        return@withContext
+                    }
                     var lastIndex = -1
                     var lastPosition = 0L
                     var lastObservedEp = -1
@@ -1100,6 +1266,7 @@ private suspend fun trySilentTvReconnect(
                 if (info != null && info.attributes.containsKey("controls") && info.attributes.containsKey("remember")) {
                     val extended = info.attributes.containsKey("queue4")
                     val ux1 = extended && info.attributes.containsKey("ux2")
+                    val ws1 = ux1 && info.attributes.containsKey("ws1")
                     val pendingSocket = java.util.concurrent.atomic.AtomicReference<Socket?>()
                     val socket = try {
                         connectTv(info, pendingSocket)
@@ -1116,6 +1283,7 @@ private suspend fun trySilentTvReconnect(
                                 val input = DataInputStream(socket.getInputStream().buffered())
                                 val output = DataOutputStream(socket.getOutputStream().buffered())
                                 output.writeUTF(when {
+                                    ws1 -> QueueWsHello
                                     ux1 -> QueueUxHello
                                     extended -> QueueHello
                                     else -> RememberHello
@@ -1162,6 +1330,7 @@ private suspend fun trySilentTvReconnect(
                                     multiSubtitles = extended && info.attributes.containsKey("subs1"),
                                     smart = extended && info.attributes.containsKey("subs1") && info.attributes.containsKey("sync1"),
                                     ux1 = ux1,
+                                    ws1 = ws1,
                                     initialEpisode = initialEpisode,
                                     initialPositionMs = initialPositionMs,
                                     replaceAt = ux1 && info.attributes.containsKey("replace1"),
@@ -1339,7 +1508,7 @@ private fun TvRemote(session: TvSession) {
                             modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     TextButton(onClick = { session.send(TvCommand.TOGGLE) }) {
-                        Text(if (session.status.startsWith("▶")) tr("إيقاف مؤقت", "Pause") else tr("تشغيل", "Play"))
+                        Text(if (session.isPlayingNow) tr("إيقاف مؤقت", "Pause") else tr("تشغيل", "Play"))
                     }
                 }
             }
@@ -1643,7 +1812,7 @@ private fun TvRemote(session: TvSession) {
                                         }
                                         IconButton(onClick = { session.send(TvCommand.BACKWARD) }) { Text("−10s") }
                                         FilledIconButton(onClick = { session.send(TvCommand.TOGGLE) }, modifier = Modifier.size(56.dp)) {
-                                            val playing = session.status.startsWith("▶")
+                                            val playing = session.isPlayingNow
                                             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                                 if (playing) tr("إيقاف مؤقت", "Pause") else tr("تشغيل", "Play"), Modifier.size(32.dp))
                                         }

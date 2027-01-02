@@ -12,6 +12,7 @@ import android.view.*
 import android.widget.FrameLayout
 import android.widget.TextView
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.*
@@ -42,6 +43,7 @@ class TvReceiverActivity : Activity() {
     @Volatile private var listener: ServerSocket? = null
     @Volatile private var link: Socket? = null
     private var accept: CompletableDeferred<Boolean>? = null
+    private val wsStateWake = Channel<Unit>(Channel.CONFLATED)
     private var queue: TvQueue? = null
     private var episode = 0
     private var captions = true
@@ -221,6 +223,7 @@ class TvReceiverActivity : Activity() {
     }
 
     private fun transport() {
+        wsStateWake.trySend(Unit)
         if (confirmEnd || picker != null || menu >= 0 || infoVisible || waitingForPlay) return
         if (seekPreview != null) { seekJob?.cancel(); seekPreview = null }
         val active = engine ?: return
@@ -437,6 +440,7 @@ class TvReceiverActivity : Activity() {
             it.setAttribute("ux2", "1")
             it.setAttribute("replace1", "1")
             it.setAttribute("adjust1", "1")
+            it.setAttribute("ws1", "1")
             if (keys != null) it.setAttribute("remember", "1")
             it.port = port
         }
@@ -467,11 +471,13 @@ class TvReceiverActivity : Activity() {
         val callbacks = object : TvPlaybackCallbacks {
             override fun onStateChanged() {
                 if (generation != engineGeneration) return
+                wsStateWake.trySend(Unit)
                 updateCue()
             }
 
             override fun onTracksChanged() {
                 if (generation != engineGeneration) return
+                wsStateWake.trySend(Unit)
                 if (autoText && engine?.embeddedTextTracks().orEmpty().isNotEmpty()) restoreEmbedded()
                 if (picker == TvCommand.CAPTIONS) displayPicker()
             }
@@ -486,6 +492,7 @@ class TvReceiverActivity : Activity() {
                 if (generation != engineGeneration) return
                 retries = 0
                 firstFrameRendered = true
+                wsStateWake.trySend(Unit)
                 switchingEngine = false
                 previousEngineForFallback = null
                 if (engineMode == TvEnginePreference.AUTO && engine?.type == TvEngineType.EXO &&
@@ -642,14 +649,16 @@ class TvReceiverActivity : Activity() {
         var modern = false
         var extended = false
         var uxPeer = false
+        var wsPeer = false
         var peerProof: TvPeer? = null
         val code = withContext(Dispatchers.IO) {
             socket.soTimeout = 5000
             val hello = input.readUTF()
-            uxPeer = hello == QueueUxHello || hello == QueueUxPinHello
+            wsPeer = hello == QueueWsHello || hello == QueueWsPinHello
+            uxPeer = wsPeer || hello == QueueUxHello || hello == QueueUxPinHello
             extended = uxPeer || hello == QueueHello || hello == QueuePinHello
             modern = extended || hello == ReceiverControlsHello || hello == RememberHello
-            if (hello == RememberHello || hello == QueueHello || hello == QueueUxHello) {
+            if (hello == RememberHello || hello == QueueHello || hello == QueueUxHello || hello == QueueWsHello) {
                 val peer = identifyTvPeer(requireNotNull(keys), true, input, output, identity::known)
                 peerProof = peer
                 return@withContext peer.code
@@ -719,6 +728,10 @@ class TvReceiverActivity : Activity() {
         play(startEpisode, resumePositionMs.takeIf { it > 0L })
         val timer = scope.launch { while (isActive) { updateCue(); delay(if (engine?.isPlaying == true && captions) 32L else 100L) } }
         try {
+            if (wsPeer) {
+                runWebSocketSession(socket, input, output, modern, extended, uxPeer)
+                return
+            }
             socket.soTimeout = 10000
             while (true) {
                 val action = withContext(Dispatchers.IO) { TvAction.read(input) }
@@ -1168,14 +1181,22 @@ class TvReceiverActivity : Activity() {
         val size = input.readInt()
         require(size in 12..MaxSubtitleFontBytes)
         val bytes = ByteArray(size).also { input.readFully(it) }
-        if (!isSupportedSubtitleFont("font.ttf", bytes)) return null
+        return persistFontBytes(name, bytes)
+    }
+
+    private fun persistFontBytes(rawName: String, bytes: ByteArray): Pair<Typeface, String>? {
+        val name = rawName.take(80).filterNot { it.isISOControl() }
+        if (bytes.size !in 12..MaxSubtitleFontBytes || !isSupportedSubtitleFont("font.ttf", bytes)) return null
         return runCatching {
             if (!savedFontsDir.isDirectory) savedFontsDir.mkdirs()
             val hash = tvFontFingerprint(bytes)
             val target = File(savedFontsDir, "$hash.ttf")
             val tmp = File(savedFontsDir, "$hash.ttf.tmp")
             tmp.writeBytes(bytes)
-            check(tmp.renameTo(target))
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                check(tmp.renameTo(target))
+            }
             // Keep at most 5 saved custom fonts on TV storage
             savedFontsDir.listFiles { f -> f.isFile && f.extension == "ttf" }
                 ?.sortedByDescending { it.lastModified() }
@@ -1185,6 +1206,215 @@ class TvReceiverActivity : Activity() {
             prefs.edit().putString("customFontHash", hash).putString("customFontName", name).apply()
             face?.let { it to name }
         }.getOrNull()
+    }
+
+    private fun snapshotWsState(modern: Boolean, uxPeer: Boolean): TvWsState {
+        val activeEngine = engine
+        val audio = if (modern) audioChoices().map { it.name } else emptyList()
+        val subNames = if (uxPeer) {
+            externalNames() + embeddedChoices().mapIndexed { n, t ->
+                tr("مدمجة", "Embedded") + " ${n + 1} · " + tvIsolate("${t.language} ${t.name}".trim())
+            }
+        } else emptyList()
+        val uxState = if (uxPeer) TvSubtitleState(
+            sizePercent = (look.size * 100 + 23) / 46,
+            positionPercent = look.bottom,
+            brightnessPercent = look.light,
+            delayMs = offset,
+            outlineLevel = look.outline,
+            boxPercent = look.box * 25,
+            shadowLevel = look.shadow,
+            fontIndex = look.font,
+            toneIndex = tone,
+            captionsEnabled = captions,
+            selectedSubtitleTrack = if (captions) selectedText else -1,
+            engineCode = (activeEngine?.type ?: TvEngineType.EXO).code,
+            engineMode = engineMode.mode,
+            mpvPreset = mpvPreset.code,
+            needsCustomFont = needsCustomFont,
+            bufferedMs = activeEngine?.bufferedDurationMs ?: 0L,
+            subtitleNames = subNames,
+            mediaBadges = activeEngine?.telemetry()?.mediaBadges().orEmpty(),
+            playbackReady = firstFrameRendered && activeEngine?.errorCodeName == null,
+        ) else null
+        return TvWsState(
+            report = summary(),
+            isPlaying = activeEngine?.isPlaying == true,
+            isBuffering = activeEngine?.isBuffering == true,
+            hasError = activeEngine?.errorCodeName != null,
+            episode = episode,
+            positionMs = activeEngine?.currentPositionMs ?: 0L,
+            durationMs = activeEngine?.durationMs ?: 0L,
+            audio = audio,
+            syncId = syncRequest,
+            syncTrack = selectedText,
+            syncMode = syncMode,
+            subtitle = uxState,
+        )
+    }
+
+    private suspend fun runWebSocketSession(
+        socket: Socket,
+        input: DataInputStream,
+        output: DataOutputStream,
+        modern: Boolean,
+        extended: Boolean,
+        uxPeer: Boolean,
+    ) = coroutineScope {
+        socket.soTimeout = 0
+        val ws = TvWebSocketChannel(input, output, isClient = false)
+        val pusher = launch {
+            while (isActive) {
+                val stateJson = snapshotWsState(modern, uxPeer).toJson()
+                withContext(Dispatchers.IO) { ws.sendText(stateJson) }
+                withTimeoutOrNull(800L) { wsStateWake.receive() }
+            }
+        }
+        try {
+            while (isActive) {
+                val frame = withContext(Dispatchers.IO) { ws.readTextMessage() } ?: break
+                val cmd = TvWsCommand.fromJson(frame)
+                val action = cmd.action
+                when (action.type) {
+                    TvCommand.SYNCED, TvCommand.NO_FIT, TvCommand.ALIGNED -> {
+                        if (smartAvailable && syncRequest > 0 && action.index == syncRequest && action.episode == episode) {
+                            syncRequest = 0
+                            if (action.type == TvCommand.SYNCED) {
+                                if (syncMode == 3) textDelays.remove(selectedText)
+                                else textDelays[selectedText] = 0
+                                selectText(selectedText)
+                            }
+                            val message = when (action.type) {
+                                TvCommand.NO_FIT -> tr("لم تتوفر مطابقة موثوقة، بقي التوقيت كما هو", "No reliable match. Timing unchanged.")
+                                TvCommand.ALIGNED -> tr("توقيت الأصل متوافق", "Original timing matches")
+                                else -> if (syncMode == 3) tr("استُعيد الأصل", "Original restored") else tr("تمت المزامنة", "Subtitles synced")
+                            }
+                            if (picker == TvCommand.CAPTIONS) displayPicker() else if (!infoVisible) show(message)
+                        }
+                    }
+                    TvCommand.STOP -> {
+                        stoppedBySender = true
+                        withContext(Dispatchers.IO) { ws.sendClose() }
+                        return@coroutineScope
+                    }
+                    TvCommand.REPLACE, TvCommand.REPLACE_AT -> {
+                        require(extended)
+                        val replacement = requireNotNull(cmd.queue)
+                        val start = if (action.type == TvCommand.REPLACE_AT) {
+                            require(uxPeer && action.episode in replacement.episodes.indices)
+                            action.episode
+                        } else 0
+                        queue = replacement
+                        panel.accent(replacement.accent)
+                        manualAudio = null
+                        play(start, action.value.takeIf { it in 1L..604800000L })
+                    }
+                    TvCommand.POLL -> Unit
+                    TvCommand.AUDIO -> if (modern && action.episode == episode) selectAudio(action.index)
+                    TvCommand.EPISODE -> if (modern && action.episode == episode && action.index != episode) {
+                        if (waitingForPlay) {
+                            queue?.episodes?.getOrNull(action.index)?.let {
+                                episode = action.index
+                                panel.ready(it.title, it.resume)
+                            }
+                        } else play(action.index)
+                    }
+                    TvCommand.SEEK_TO -> if (uxPeer && action.episode == episode && !waitingForPlay && !switchingEngine) {
+                        directSeek(action.value)
+                    }
+                    TvCommand.SET_SIZE, TvCommand.SET_POSITION, TvCommand.SET_LIGHT, TvCommand.SET_DELAY -> {
+                        if (uxPeer && action.episode == episode && !switchingEngine) {
+                            when (action.type) {
+                                TvCommand.SET_SIZE -> look = look.copy(size = action.value.coerceIn(22, 86).toInt())
+                                TvCommand.SET_POSITION -> look = look.copy(bottom = action.value.coerceIn(1, 75).toInt())
+                                TvCommand.SET_LIGHT -> look = look.copy(light = action.value.coerceIn(10, 100).toInt())
+                                else -> if (action.index == selectedText && selectedText >= 0 && captions &&
+                                    (!embedded || engine?.type == TvEngineType.MPV)) {
+                                    syncRequest = 0
+                                    offset = action.value.coerceIn(-60000, 60000).toInt()
+                                    if (embedded) engine?.setSubtitleDelayMs(offset) else textDelays[selectedText] = offset
+                                }
+                            }
+                            if (action.type != TvCommand.SET_DELAY) {
+                                prefs.edit().putInt("size", look.size).putInt("bottom", look.bottom).putInt("light", look.light).apply()
+                                style()
+                            }
+                            if (menu >= 0) displayMenu()
+                        }
+                    }
+                    TvCommand.SUBTITLE_TRACK -> if (uxPeer && action.episode == episode) {
+                        selectText(action.index)
+                        if (picker == TvCommand.CAPTIONS) displayPicker()
+                    }
+                    TvCommand.SMART_SYNC -> if (uxPeer && smartAvailable && action.episode == episode &&
+                        selectedText in externalNames().indices && captions && !embedded) {
+                        syncMode = action.index.coerceIn(0, 3)
+                        syncRequest = ++syncCounter
+                        show(tr("جارٍ ضبط التوقيت على جهاز الإرسال…", "Checking timing on sender…"))
+                    }
+                    TvCommand.SWITCH_ENGINE -> if (uxPeer) {
+                        setEngineMode(
+                            TvEnginePreference.fromMode(action.index),
+                            action.episode.takeIf { it in 0..3 }?.let { TvMpvPreset.fromCode(it) },
+                            reportStatus = true,
+                        )
+                    }
+                    TvCommand.FONT_CHECK -> {
+                        require(modern)
+                        val hash = cmd.fontHash.orEmpty()
+                        val fontLabel = cmd.fontLabel.orEmpty()
+                        val cachedFile = if (hash.matches(Regex("[a-f0-9]{64}"))) File(savedFontsDir, "$hash.ttf") else null
+                        val loadedFace = if (cachedFile?.isFile == true) {
+                            runCatching {
+                                if (Build.VERSION.SDK_INT >= 26) Typeface.Builder(cachedFile).build()
+                                else Typeface.createFromFile(cachedFile)
+                            }.getOrNull()
+                        } else null
+                        if (loadedFace != null) {
+                            customFont = loadedFace
+                            customName = fontLabel
+                            needsCustomFont = false
+                            prefs.edit().putString("customFontHash", hash).putString("customFontName", fontLabel).putInt("font", 3).apply()
+                            look = look.copy(font = 3)
+                            style()
+                        } else {
+                            needsCustomFont = true
+                        }
+                    }
+                    TvCommand.BUILTIN_FONT -> if (uxPeer) {
+                        val idx = action.index.coerceIn(0, 7)
+                        if (idx != 3 || customFont != null) {
+                            look = look.copy(font = idx)
+                            if (idx != 3) prefs.edit().putInt("font", idx).apply()
+                            style()
+                        }
+                    }
+                    TvCommand.CUSTOM_FONT -> {
+                        require(modern)
+                        val fontBytes = cmd.fontBytes
+                        val received = if (fontBytes != null) {
+                            withContext(Dispatchers.IO) { persistFontBytes(cmd.fontLabel.orEmpty(), fontBytes) }
+                        } else null
+                        if (received != null) {
+                            customFont = received.first
+                            customName = received.second
+                            needsCustomFont = false
+                            look = look.copy(font = 3)
+                            prefs.edit().putInt("font", 3).apply()
+                            style()
+                            show(tr("تم حفظ الخط: ", "Font saved: ") + customName)
+                        } else {
+                            needsCustomFont = false
+                            show(tr("تعذّر استخدام الخط", "Unsupported font"))
+                        }
+                    }
+                    else -> command(action.type)
+                }
+                wsStateWake.trySend(Unit)
+            }
+        } finally {
+            pusher.cancel()
+        }
     }
 
     private fun audioChoices(): List<TvAudioOption> = engine?.audioTracks().orEmpty()
