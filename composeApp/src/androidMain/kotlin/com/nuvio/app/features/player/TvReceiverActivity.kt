@@ -516,10 +516,12 @@ class TvReceiverActivity : Activity() {
                     if (engineMode == TvEnginePreference.AUTO) {
                         if (activeType == TvEngineType.EXO && !failedOnMpv) {
                             failedOnExo = true
+                            switchingEngine = false
                             switchEngine(TvEngineType.MPV, showNotice = true)
                             return
                         } else if (activeType == TvEngineType.MPV && !failedOnExo) {
                             failedOnMpv = true
+                            switchingEngine = false
                             switchEngine(TvEngineType.EXO, showNotice = true)
                             return
                         }
@@ -543,6 +545,12 @@ class TvReceiverActivity : Activity() {
                         }
                         return
                     }
+                }
+                if (engineMode == TvEnginePreference.AUTO && activeType == TvEngineType.EXO && !failedOnMpv) {
+                    failedOnExo = true
+                    switchingEngine = false
+                    switchEngine(TvEngineType.MPV, showNotice = true)
+                    return
                 }
                 switchingEngine = false
                 show(codeName + tr(" · اضغط موافق للمحاولة", " · Press OK to retry"), true)
@@ -595,33 +603,36 @@ class TvReceiverActivity : Activity() {
         }
         engineSwitchJob?.cancel()
         engineSwitchJob = scope.launch {
-            engineGeneration++
-            prevEngine?.release()
-            engine = null
-            delay(80L)
-            if (!isActive || queue !== list) { switchingEngine = false; return@launch }
-            val next = createEngine(targetType)
-            engine = next
-            val audioPref = if (!snap.audioLanguage.isNullOrBlank() || !snap.audioLabel.isNullOrBlank()) {
-                TvAudioPreference(
-                    languages = listOfNotNull(snap.audioLanguage?.takeIf { it.isNotBlank() }),
-                    track = snap.audioLabel.orEmpty(),
-                    language = snap.audioLanguage.orEmpty(),
-                )
-            } else manualAudio ?: list.audio
-            next.prepare(list.url(peer, item.video), snap.positionMs, audioPref, snap.isPlaying)
-            if (restoreTrack != null) {
-                pendingText = restoreTrack
-                autoText = true
-                restoreEmbedded()
-            } else {
+            try {
+                engineGeneration++
+                prevEngine?.release()
+                engine = null
+                delay(80L)
+                if (!isActive || queue !== list) return@launch
+                val next = createEngine(targetType)
+                engine = next
+                val audioPref = if (!snap.audioLanguage.isNullOrBlank() || !snap.audioLabel.isNullOrBlank()) {
+                    TvAudioPreference(
+                        languages = listOfNotNull(snap.audioLanguage?.takeIf { it.isNotBlank() }),
+                        track = snap.audioLabel.orEmpty(),
+                        language = snap.audioLanguage.orEmpty(),
+                    )
+                } else manualAudio ?: list.audio
+                next.prepare(list.url(peer, item.video), snap.positionMs, audioPref, snap.isPlaying)
                 if (snap.subtitleTrack >= 0) textDelays[snap.subtitleTrack] = snap.subtitleDelayMs
-                selectText(snap.subtitleTrack)
+                if (restoreTrack != null) {
+                    pendingText = restoreTrack
+                    autoText = true
+                    restoreEmbedded()
+                } else {
+                    selectText(snap.subtitleTrack)
+                }
+                offset = snap.subtitleDelayMs
+                next.setSubtitleDelayMs(offset)
+                transport()
+            } finally {
+                switchingEngine = false
             }
-            offset = snap.subtitleDelayMs
-            next.setSubtitleDelayMs(offset)
-            switchingEngine = false
-            transport()
         }
     }
 
@@ -993,7 +1004,7 @@ class TvReceiverActivity : Activity() {
         pendingText = null
         autoText = false
         subtitleJob?.cancel()
-        if (selectedText >= 0 && selectedText != index && !embedded) textDelays[selectedText] = offset
+        if (selectedText >= 0 && selectedText != index) textDelays[selectedText] = offset
         syncRequest = 0
         selectedText = index
         embedded = track != null
@@ -1022,8 +1033,23 @@ class TvReceiverActivity : Activity() {
                     client.newCall(request).execute().use { response ->
                         check(response.isSuccessful)
                         val body = requireNotNull(response.body)
-                        require(body.contentLength() in 1L..10_485_760L)
-                        val parsed = PlayerSubtitleCueParser.parse(body.string(), "track.srt")
+                        val declared = body.contentLength()
+                        require(declared == -1L || declared in 1L..10_485_760L)
+                        val rawBytes = body.byteStream().use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read < 0) break
+                                total += read
+                                require(total <= 10_485_760)
+                                out.write(buf, 0, read)
+                            }
+                            require(total > 0)
+                            out.toByteArray()
+                        }
+                        val parsed = PlayerSubtitleCueParser.parse(rawBytes.decodeToString(), "track.srt")
                         val headerDelay = response.header("X-Nuvio-Delay")?.toIntOrNull()
                         parsed to headerDelay
                     }
@@ -1432,7 +1458,7 @@ class TvReceiverActivity : Activity() {
         if (confirmEnd) {
             when {
                 keyCode == KeyEvent.KEYCODE_BACK || (ok && !endSelected) -> { confirmEnd = false; transport() }
-                ok -> { confirmEnd = false; link?.close() }
+                ok -> { confirmEnd = false; closeLinkAsync() }
                 keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     endSelected = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != arabic
                     panel.confirmEnd(endSelected)
@@ -1441,7 +1467,7 @@ class TvReceiverActivity : Activity() {
             return true
         }
         if (queue == null && link != null && keyCode == KeyEvent.KEYCODE_BACK) {
-            runCatching { link?.close() }
+            closeLinkAsync()
             return true
         }
         if (queue == null && link == null) {
@@ -1497,7 +1523,7 @@ class TvReceiverActivity : Activity() {
         if (waitingForPlay) {
             when {
                 ok || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> play(episode)
-                keyCode == KeyEvent.KEYCODE_BACK -> link?.close()
+                keyCode == KeyEvent.KEYCODE_BACK -> closeLinkAsync()
                 else -> return super.onKeyDown(keyCode, event)
             }
             return true
@@ -1619,6 +1645,8 @@ class TvReceiverActivity : Activity() {
             KeyEvent.KEYCODE_MENU -> command(TvCommand.EPISODE)
             KeyEvent.KEYCODE_CAPTIONS -> openText()
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> command(TvCommand.AUDIO)
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> command(TvCommand.FORWARD)
+            KeyEvent.KEYCODE_MEDIA_REWIND -> command(TvCommand.BACKWARD)
             KeyEvent.KEYCODE_MEDIA_NEXT -> command(TvCommand.NEXT)
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> command(TvCommand.PREVIOUS)
             KeyEvent.KEYCODE_MEDIA_PLAY -> { engine?.play(); transport() }
@@ -1692,15 +1720,26 @@ class TvReceiverActivity : Activity() {
         client.dispatcher.cancelAll()
         super.onStop()
     }
+
+    private fun closeLinkAsync() {
+        val socket = link
+        scope.launch(Dispatchers.IO) { runCatching { socket?.close() } }
+    }
+
+    override fun onDestroy() {
+        client.connectionPool.evictAll()
+        super.onDestroy()
+    }
 }
 
 private class TvCaption(context: android.content.Context) : TextView(context) {
     var outlinePx = 0f
+    private val original = android.text.TextPaint()
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         if (outlinePx > 0 && text.isNotEmpty()) {
             val saved = canvas.save()
-            val original = android.text.TextPaint(paint)
+            original.set(paint)
             try {
                 canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
                 paint.style = android.graphics.Paint.Style.STROKE
