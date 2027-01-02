@@ -773,7 +773,12 @@
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/catalog/CatalogScreen.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfaces.kt",
         "composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeContinueWatchingSection.kt",
-        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDownloadsContent.kt"
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryDownloadsContent.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterFallbackInterceptor.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterOverlay.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterScreen.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterUrlRepository.kt",
+        "commonMain/kotlin/com/nuvio/app/core/poster/CustomPosterUrlResolver.kt"
       ],
       "depends": [
         "bounded-caches"
@@ -806,7 +811,9 @@
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/tmdb/ContentLanguageSurfacesTest.kt",
         "composeApp/src/commonTest/kotlin/com/nuvio/app/features/settings/SettingsNavigationTest.kt",
         "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/settings/SettingsPagesTest.kt",
-        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt"
+        "composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/tmdb/TmdbSettingsRepositoryTest.kt",
+        "commonTest/kotlin/com/nuvio/app/core/poster/CustomPosterOverlayTest.kt",
+        "commonTest/kotlin/com/nuvio/app/core/poster/CustomPosterUrlResolverTest.kt"
       ]
     }
   ]
