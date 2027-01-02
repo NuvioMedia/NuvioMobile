@@ -41,15 +41,36 @@ private data class SmartSyncUiState(
 private object SmartSyncTaskHost {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lock = Any()
-    private val states = mutableMapOf<String, MutableStateFlow<SmartSyncUiState>>()
+    private const val MAX_STATES = 8
+    private val visiblePanels = java.util.concurrent.atomic.AtomicInteger(0)
+    private val states = LinkedHashMap<String, MutableStateFlow<SmartSyncUiState>>()
     private val jobs = mutableMapOf<String, Job>()
 
+    fun onPanelShown() { visiblePanels.incrementAndGet() }
+    fun onPanelHidden() { visiblePanels.updateAndGet { (it - 1).coerceAtLeast(0) } }
+    fun isPanelVisible(): Boolean = visiblePanels.get() > 0
+
+    fun notifyIfHidden(context: Context, message: String) {
+        if (!isPanelVisible() && message.isNotBlank()) {
+            runCatching { android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    private fun getOrCreateStateLocked(key: String): MutableStateFlow<SmartSyncUiState> {
+        states[key]?.let { return it }
+        if (states.size >= MAX_STATES) {
+            val evict = states.keys.firstOrNull { k -> k != key && jobs[k]?.isActive != true }
+            if (evict != null) states.remove(evict)
+        }
+        return MutableStateFlow(SmartSyncUiState()).also { states[key] = it }
+    }
+
     fun stateFlow(key: String): StateFlow<SmartSyncUiState> = synchronized(lock) {
-        states.getOrPut(key) { MutableStateFlow(SmartSyncUiState()) }
+        getOrCreateStateLocked(key)
     }
 
     fun update(key: String, transform: (SmartSyncUiState) -> SmartSyncUiState) {
-        val flow = synchronized(lock) { states.getOrPut(key) { MutableStateFlow(SmartSyncUiState()) } }
+        val flow = synchronized(lock) { getOrCreateStateLocked(key) }
         flow.value = transform(flow.value)
     }
 
@@ -219,6 +240,10 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
     val builtInIndex = player.selectedSubtitleIndex
     val sourceUrl = player.activeSourceUrl
     val taskKey = "${target.profileId}|${target.preferenceKey}|$sourceUrl|${selected?.url.orEmpty()}"
+    DisposableEffect(Unit) {
+        SmartSyncTaskHost.onPanelShown()
+        onDispose { SmartSyncTaskHost.onPanelHidden() }
+    }
     val uiState by remember(taskKey) { SmartSyncTaskHost.stateFlow(taskKey) }.collectAsState()
     var choosing by remember(target, selected?.url) { mutableStateOf(false) }
     val hasSyncedCopy by produceState(false, target, selected?.url, sourceUrl, uiState.copyRevision) {
@@ -318,15 +343,15 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                 val result = outcome.output
                 finished = result == null || !result.changed
                 if (result == null) {
-                    SmartSyncTaskHost.update(taskKey) {
-                        it.copy(isError = true, message = smartSyncDiagnosticMessage(outcome.reason, ar))
-                    }
+                    val msg = smartSyncDiagnosticMessage(outcome.reason, ar)
+                    SmartSyncTaskHost.update(taskKey) { it.copy(isError = true, message = msg) }
+                    SmartSyncTaskHost.notifyIfHidden(context, msg)
                     return@start
                 }
                 if (!result.changed) {
-                    SmartSyncTaskHost.update(taskKey) {
-                        it.copy(isError = false, message = smartSyncDiagnosticMessage(SmartSyncReason.NOT_NEEDED, ar))
-                    }
+                    val msg = smartSyncDiagnosticMessage(SmartSyncReason.NOT_NEEDED, ar)
+                    SmartSyncTaskHost.update(taskKey) { it.copy(isError = false, message = msg) }
+                    SmartSyncTaskHost.notifyIfHidden(context, msg)
                     return@start
                 }
                 val file = withContext(Dispatchers.IO) {
@@ -339,13 +364,11 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
                     player.setSubtitleDelay(0)
                     player.applySmart(Uri.fromFile(file).toString(), original = selected, fallbackBuiltInIndex = builtInIndex)
                     finished = true
+                    val msg = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained.")
                     SmartSyncTaskHost.update(taskKey) {
-                        it.copy(
-                            copyRevision = it.copyRevision + 1,
-                            isError = false,
-                            message = tr("تم حفظ نسخة متزامنة. الأصل محفوظ.", "Synced copy saved. Original retained."),
-                        )
+                        it.copy(copyRevision = it.copyRevision + 1, isError = false, message = msg)
                     }
+                    SmartSyncTaskHost.notifyIfHidden(context, tr("تمت مزامنة الترجمة تلقائيًا", "Subtitle synced automatically"))
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
