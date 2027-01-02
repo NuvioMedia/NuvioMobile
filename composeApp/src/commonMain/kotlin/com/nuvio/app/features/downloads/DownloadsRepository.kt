@@ -5,6 +5,8 @@ import com.nuvio.app.features.player.preferredSubtitleTargetsForSettings
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,12 +26,15 @@ object DownloadsRepository {
     private val _hasUnseenCompleted = MutableStateFlow(false)
     val hasUnseenCompleted: StateFlow<Boolean> = _hasUnseenCompleted.asStateFlow()
 
+    private val stateLock = SynchronizedObject()
     private val activeHandles = mutableMapOf<String, DownloadsTaskHandle>()
     private var hasLoaded = false
     private var nextDownloadOrdinal = 0L
+    private var lastProgressPersistAtEpochMs = 0L
+    private const val PROGRESS_PERSIST_INTERVAL_MS = 15_000L
 
     internal val isLoaded: Boolean
-        get() = hasLoaded
+        get() = synchronized(stateLock) { hasLoaded }
 
     fun ensureLoaded() {
         if (hasLoaded) return
@@ -57,17 +62,22 @@ object DownloadsRepository {
             _hasUnseenCompleted.value = false
             _uiState.value = DownloadsUiState()
         }
-        owned.forEach { activeHandles.remove(it.id)?.cancel() }
+        owned.forEach { synchronized(stateLock) { activeHandles.remove(it.id) }?.cancel() }
         return owned
     }
 
     fun clearLocalState() {
-        activeHandles.values.forEach(DownloadsTaskHandle::cancel)
-        activeHandles.clear()
-        deleting.clear()
-        hasLoaded = false
-        _hasUnseenCompleted.value = false
-        _uiState.value = DownloadsUiState()
+        val handles = synchronized(stateLock) {
+            val copy = activeHandles.values.toList()
+            activeHandles.clear()
+            deleting.clear()
+            hasLoaded = false
+            lastProgressPersistAtEpochMs = 0L
+            _hasUnseenCompleted.value = false
+            _uiState.value = DownloadsUiState()
+            copy
+        }
+        handles.forEach(DownloadsTaskHandle::cancel)
         notifyLiveStatusPlatform()
     }
 
@@ -188,7 +198,7 @@ object DownloadsRepository {
         val existing = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
         if (existing != null) {
             replacedExisting = true
-            activeHandles.remove(existing.id)?.cancel()
+            synchronized(stateLock) { activeHandles.remove(existing.id) }?.cancel()
             DownloadsPlatformDownloader.removeFile(playableLocalFileUri(existing) ?: existing.localFileUri)
             DownloadsPlatformDownloader.removePartialFile(existing.fileName)
             currentItems.removeAll { it.id == existing.id }
@@ -246,6 +256,7 @@ object DownloadsRepository {
             targetFolderUri = preferences.folderUri,
             wifiOnly = preferences.wifiOnly,
             subtitlePolicy = subtitlePolicy,
+            profileId = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId,
         )
 
         currentItems.add(0, item)
@@ -269,7 +280,7 @@ object DownloadsRepository {
         val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
         if (item.status != DownloadStatus.Downloading) return
 
-        activeHandles.remove(downloadId)?.cancel()
+        synchronized(stateLock) { activeHandles.remove(downloadId) }?.cancel()
         mutateItem(downloadId) { current ->
             current.copy(
                 status = DownloadStatus.Paused,
@@ -303,7 +314,8 @@ object DownloadsRepository {
     fun resumeDownload(downloadId: String, fromQueue: Boolean = false) {
         ensureLoaded()
         val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
-        if (downloadId in deleting || (item.status != DownloadStatus.Paused && item.status != DownloadStatus.Failed)) return
+        val isDeleting = synchronized(stateLock) { downloadId in deleting }
+        if (isDeleting || (item.status != DownloadStatus.Paused && item.status != DownloadStatus.Failed)) return
         if (!fromQueue && item.status == DownloadStatus.Paused && SeasonDownloadQueue.holdResume(downloadId)) return
         // Resumed on its own, even during "pause all": a later pause of it is the user's own.
         if (!fromQueue) SeasonDownloadQueue.releaseFromPauseAll(downloadId)
@@ -327,7 +339,7 @@ object DownloadsRepository {
     internal fun reattachBackgroundDownload(downloadId: String) {
         if (!hasLoaded) return
         val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
-        activeHandles.remove(downloadId)?.cancel()
+        synchronized(stateLock) { activeHandles.remove(downloadId) }?.cancel()
         val restored = DownloadsPlatformDownloader.restoreItem(item)
         replaceItem(restored)
         persist()
@@ -338,7 +350,9 @@ object DownloadsRepository {
 
     internal fun deleteSelected(items: List<DownloadItem>, pending: Set<String> = emptySet()) {
         val profile = com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
-        val targets = items.distinctBy { it.id }.filter { deleting.add(it.id) }
+        val targets = synchronized(stateLock) {
+            items.distinctBy { it.id }.filter { deleting.add(it.id) }
+        }
         SeasonDownloadQueue.launch {
             try {
                 SeasonDownloadQueue.removePending(profile, pending)
@@ -355,13 +369,16 @@ object DownloadsRepository {
                     } catch (_: Exception) { false }
                     if (profile != com.nuvio.app.features.profiles.ProfileRepository.activeProfileId) break
                     if (deleted) {
-                        publish(uiState.value.items.filterNot { it.id == item.id && it.fileName == item.fileName })
+                        val remaining = synchronized(stateLock) {
+                            _uiState.value.items.filterNot { it.id == item.id && it.fileName == item.fileName }
+                        }
+                        publish(remaining)
                         persist()
                     } else failed++
                 }
                 if (failed > 0) com.nuvio.app.core.ui.NuvioToastController.show(getString(Res.string.plus_delete_failed, failed))
             } finally {
-                deleting.removeAll(targets.map { it.id }.toSet())
+                synchronized(stateLock) { deleting.removeAll(targets.map { it.id }.toSet()) }
             }
         }
     }
@@ -370,7 +387,7 @@ object DownloadsRepository {
         ensureLoaded()
         val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
 
-        activeHandles.remove(downloadId)?.cancel()
+        synchronized(stateLock) { activeHandles.remove(downloadId) }?.cancel()
         DownloadsPlatformDownloader.removeFile(playableLocalFileUri(item) ?: item.localFileUri)
         DownloadsPlatformDownloader.removePartialFile(item.fileName)
 
@@ -415,12 +432,21 @@ object DownloadsRepository {
         val handle = DownloadsPlatformDownloader.start(
             request = request,
             onProgress = { downloadedBytes, totalBytes ->
-                mutateItem(item.id) { current ->
-                    current.withTransferProgress(downloadedBytes, totalBytes, DownloadsClock.nowEpochMs())
+                val now = DownloadsClock.nowEpochMs()
+                val shouldPersist = synchronized(stateLock) {
+                    if (now - lastProgressPersistAtEpochMs >= PROGRESS_PERSIST_INTERVAL_MS) {
+                        lastProgressPersistAtEpochMs = now
+                        true
+                    } else {
+                        false
+                    }
+                }
+                mutateItem(item.id, persistNow = shouldPersist) { current ->
+                    current.withTransferProgress(downloadedBytes, totalBytes, now)
                 }
             },
             onSuccess = { localFileUri, totalBytes ->
-                activeHandles.remove(item.id)
+                synchronized(stateLock) { activeHandles.remove(item.id) }
                 mutateItem(item.id) { current ->
                     if (current.status != DownloadStatus.Downloading) return@mutateItem current
                     current.copy(
@@ -438,7 +464,7 @@ object DownloadsRepository {
                 }
             },
             onFailure = { message ->
-                activeHandles.remove(item.id)
+                synchronized(stateLock) { activeHandles.remove(item.id) }
                 mutateItem(item.id) { current ->
                     if (current.status != DownloadStatus.Downloading) {
                         current
@@ -452,7 +478,7 @@ object DownloadsRepository {
                 }
             },
             onPaused = {
-                activeHandles.remove(item.id)
+                synchronized(stateLock) { activeHandles.remove(item.id) }
                 mutateItem(item.id) { current ->
                     if (current.status != DownloadStatus.Downloading) return@mutateItem current
                     current.copy(status = DownloadStatus.Paused, errorMessage = null)
@@ -460,40 +486,51 @@ object DownloadsRepository {
             },
         )
 
-        activeHandles[item.id] = handle
+        synchronized(stateLock) { activeHandles[item.id] = handle }
     }
 
-    private fun mutateItem(downloadId: String, transform: (DownloadItem) -> DownloadItem) {
-        var changed = false
-        val updated = _uiState.value.items.map { item ->
-            if (item.id == downloadId) {
-                transform(item).also { if (it != item) changed = true }
-            } else {
-                item
+    private fun mutateItem(
+        downloadId: String,
+        persistNow: Boolean = true,
+        transform: (DownloadItem) -> DownloadItem,
+    ) {
+        val updated = synchronized(stateLock) {
+            var changed = false
+            val next = _uiState.value.items.map { item ->
+                if (item.id == downloadId) {
+                    transform(item).also { if (it != item) changed = true }
+                } else {
+                    item
+                }
             }
+            if (changed) next else null
         }
 
-        if (changed) {
+        if (updated != null) {
             publish(updated)
-            persist()
+            if (persistNow) persist()
         }
     }
 
     private fun replaceItem(item: DownloadItem) {
-        val updated = _uiState.value.items.map { existing ->
-            if (existing.id == item.id) item else existing
+        val updated = synchronized(stateLock) {
+            _uiState.value.items.map { existing ->
+                if (existing.id == item.id) item else existing
+            }
         }
         publish(updated)
     }
 
     private fun publish(items: List<DownloadItem>) {
-        val previousStatuses = _uiState.value.items.associate { it.id to it.status }
-        if (items.any { it.status == DownloadStatus.Completed && previousStatuses[it.id].let { status -> status != null && status != DownloadStatus.Completed } }) {
-            _hasUnseenCompleted.value = true
+        synchronized(stateLock) {
+            val previousStatuses = _uiState.value.items.associate { it.id to it.status }
+            if (items.any { it.status == DownloadStatus.Completed && previousStatuses[it.id].let { status -> status != null && status != DownloadStatus.Completed } }) {
+                _hasUnseenCompleted.value = true
+            }
+            _uiState.value = DownloadsUiState(
+                items = items,
+            )
         }
-        _uiState.value = DownloadsUiState(
-            items = items,
-        )
         notifyLiveStatusPlatform()
     }
 
@@ -509,9 +546,9 @@ object DownloadsRepository {
         )
     }
 
-    private fun nextDownloadId(nowEpochMs: Long): String {
+    private fun nextDownloadId(nowEpochMs: Long): String = synchronized(stateLock) {
         nextDownloadOrdinal += 1L
-        return buildString {
+        buildString {
             append(nowEpochMs.toString(36))
             append('_')
             append(nextDownloadOrdinal.toString(36))
