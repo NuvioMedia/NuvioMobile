@@ -177,14 +177,38 @@ internal object SmartSync {
             if (!result.confident || result.targetCoverage < 0.65 || result.referenceCoverage < 0.50) return null
             return AutoSyncTimelineTimeMapper(result)
         }
-        if (mode != SmartMode.AUDIO && manual == null) {
+        val manualEmbedded = manual?.embeddedTarget()
+        if (mode != SmartMode.AUDIO && (manual == null || manualEmbedded != null)) {
             progress(SyncStage.EMBEDDED)
             val indexed = attempt {
-                if (online) EmbeddedSubtitleTimelineLoader.load(source.video, safeHeaders)?.tracks.orEmpty()
-                    .filterNot { it.sampled }
-                    .sortedByDescending { languageMatchesPreference(it.language, source.original.orEmpty()) }
-                    .take(3).map { it.cues }
-                else localReferences(context, source, job)
+                if (online) {
+                    val rawTracks = EmbeddedSubtitleTimelineLoader.load(source.video, safeHeaders)?.tracks.orEmpty()
+                    if (manualEmbedded != null) {
+                        val lang = manualEmbedded.language.orEmpty()
+                        val label = manualEmbedded.label.orEmpty()
+                        val matched = rawTracks.sortedWith(
+                            compareByDescending<ReferenceTrack> {
+                                label.isNotBlank() && it.label.orEmpty().equals(label, ignoreCase = true)
+                            }.thenByDescending {
+                                lang.isNotBlank() && languageMatchesPreference(it.language, lang)
+                            }.thenBy { it.sampled }
+                                .thenBy { SyncReferenceRegistry.rankEmbeddedLanguage(it.language, source.original) },
+                        )
+                        val exact = matched.filter {
+                            (lang.isBlank() || languageMatchesPreference(it.language, lang)) &&
+                                (label.isBlank() || it.label.isNullOrBlank() || it.label.equals(label, ignoreCase = true))
+                        }
+                        (exact.ifEmpty { matched }).take(6).map { it.cues }
+                    } else {
+                        val ranked = rawTracks.sortedWith(
+                            compareBy<ReferenceTrack> { it.sampled }
+                                .thenBy { SyncReferenceRegistry.rankEmbeddedLanguage(it.language, source.original) },
+                        )
+                        ranked.take(6).map { it.cues }
+                    }
+                } else {
+                    localReferences(context, source, job, manualEmbedded)
+                }
             }.orEmpty()
             if (indexed.isNotEmpty()) {
                 referenceAvailable = true
@@ -198,7 +222,7 @@ internal object SmartSync {
             }
         }
         val anchored = refs.isNotEmpty()
-        if (mode != SmartMode.AUDIO && !anchored) {
+        if (mode != SmartMode.AUDIO && !anchored && manualEmbedded == null) {
             progress(SyncStage.REFERENCES)
             val tried = mutableSetOf<List<Pair<Long, Long>>>()
             val options = selectReferenceCandidates(target, alternatives, source.original, manual)
@@ -381,16 +405,29 @@ internal object SmartSync {
         return if (bestSupport >= 1) best else null
     }
 
-    private fun localReferences(context: Context, source: SmartSource, job: Job): List<List<SubtitleSyncCue>> {
+    private fun localReferences(
+        context: Context,
+        source: SmartSource,
+        job: Job,
+        preferred: EmbeddedReferenceTarget? = null,
+    ): List<List<SubtitleSyncCue>> {
         val started = System.nanoTime()
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, Uri.parse(source.video), null)
-            val tracks = (0 until extractor.trackCount).filter {
+            val subtitleTrackIndices = (0 until extractor.trackCount).filter {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) in listOf(
                     "application/x-subrip", "text/vtt", "text/x-ssa", "application/x-quicktime-tx3g")
-            }.sortedByDescending { languageMatchesPreference(extractor.getTrackFormat(it)
-                .getString(MediaFormat.KEY_LANGUAGE), source.original.orEmpty()) }.take(3)
+            }
+            val tracks = subtitleTrackIndices.sortedWith(
+                compareByDescending<Int> { idx ->
+                    val lang = extractor.getTrackFormat(idx).getString(MediaFormat.KEY_LANGUAGE)
+                    preferred?.language?.let { languageMatchesPreference(lang, it) } == true
+                }.thenBy { idx ->
+                    val lang = extractor.getTrackFormat(idx).getString(MediaFormat.KEY_LANGUAGE)
+                    SyncReferenceRegistry.rankEmbeddedLanguage(lang, source.original)
+                },
+            ).take(6)
             if (tracks.isEmpty()) return emptyList()
             tracks.forEach { extractor.selectTrack(it) }
             val starts = tracks.associateWith { mutableListOf<Long>() }
