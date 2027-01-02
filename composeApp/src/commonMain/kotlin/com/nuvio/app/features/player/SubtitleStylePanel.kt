@@ -50,6 +50,7 @@ import nuvio.composeapp.generated.resources.compose_player_reset
 import nuvio.composeapp.generated.resources.compose_player_select_addon_subtitle_first
 import nuvio.composeapp.generated.resources.compose_player_style
 import nuvio.composeapp.generated.resources.compose_player_subtitle_delay
+import nuvio.composeapp.generated.resources.settings_playback_subtitle_strip_sdh
 import nuvio.composeapp.generated.resources.subtitle_reset_appearance
 import nuvio.composeapp.generated.resources.subtitle_stepper_decrease
 import nuvio.composeapp.generated.resources.subtitle_stepper_increase
@@ -104,6 +105,14 @@ fun SubtitleStylePanel(
                         (subtitleDelayMs + SUBTITLE_DELAY_STEP_MS).coerceAtMost(SUBTITLE_DELAY_MAX_MS),
                     )
                 },
+                onDecreaseHold = { heldMs ->
+                    val step = if (heldMs > 1200L) 500 else SUBTITLE_DELAY_STEP_MS
+                    onSubtitleDelayChanged((subtitleDelayMs - step).coerceAtLeast(SUBTITLE_DELAY_MIN_MS))
+                },
+                onIncreaseHold = { heldMs ->
+                    val step = if (heldMs > 1200L) 500 else SUBTITLE_DELAY_STEP_MS
+                    onSubtitleDelayChanged((subtitleDelayMs + step).coerceAtMost(SUBTITLE_DELAY_MAX_MS))
+                },
             )
             SubtitleTextAction(
                 label = stringResource(Res.string.compose_player_reset),
@@ -116,6 +125,12 @@ fun SubtitleStylePanel(
             spacing = sectionGap,
             supportsAssStyleCustomization = supportsAssStyleCustomization,
             onStyleChanged = onStyleChanged,
+        )
+
+        SubtitleStyleToggleRow(
+            title = stringResource(Res.string.settings_playback_subtitle_strip_sdh),
+            checked = style.stripSdh,
+            onCheckedChange = { onStyleChanged(style.copy(stripSdh = it)) },
         )
 
         SubtitleAutoSyncSection(
