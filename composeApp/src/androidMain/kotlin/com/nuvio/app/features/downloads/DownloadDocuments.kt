@@ -75,7 +75,7 @@ internal object DownloadDocuments {
     fun size(context: Context, document: String): Long? =
         runCatching {
             context.contentResolver.query(Uri.parse(document), arrayOf(Document.COLUMN_SIZE), null, null, null)
-                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+                ?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null }
         }.getOrNull()
 
     /** Null means the provider could not answer. Never treat loss of permission as deletion. */
