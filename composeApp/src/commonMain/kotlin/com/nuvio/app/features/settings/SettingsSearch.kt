@@ -460,11 +460,63 @@ internal fun settingsSearchEntries(
         title = posterStylePage,
         description = stringResource(Res.string.settings_appearance_poster_customization_description),
     )
+    val contentLanguagesPage = stringResource(Res.string.plus_content_languages_page)
+    val contentLanguagesSection = stringResource(Res.string.plus_content_languages_title)
     addPage( // Nuvio Plus
         page = SettingsPage.ContentLanguages,
         key = "content-languages",
-        title = stringResource(Res.string.plus_content_languages_page),
+        title = contentLanguagesPage,
         description = stringResource(Res.string.plus_content_languages_page_description),
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-titles",
+        title = stringResource(Res.string.plus_content_languages_titles),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-descriptions",
+        title = stringResource(Res.string.plus_content_languages_descriptions),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-episode-titles",
+        title = stringResource(Res.string.plus_content_languages_episode_titles),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-genres",
+        title = stringResource(Res.string.plus_content_languages_genres),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-posters",
+        title = stringResource(Res.string.plus_content_languages_posters),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-backdrops",
+        title = stringResource(Res.string.plus_content_languages_backdrops),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
+    )
+    addRow(
+        page = SettingsPage.ContentLanguages,
+        key = "content-languages-fallback",
+        title = stringResource(Res.string.plus_content_languages_fallback),
+        description = stringResource(Res.string.plus_content_languages_fallback_description),
+        pageLabel = contentLanguagesPage,
+        section = contentLanguagesSection,
     )
 
     addPage(

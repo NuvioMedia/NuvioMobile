@@ -143,4 +143,19 @@ class ContentLanguagesTest {
         assertEquals("/ko.jpg", posters.selectByLanguages(listOf("ar"), originalLanguage = "ko"))
         assertEquals("/en.jpg", posters.selectByLanguages(listOf("ar"), originalLanguage = "ja"))
     }
+
+    @Test
+    fun tmdbLanguageCodeValidationRejectsInvalidValuesAndNormalizesValidOnes() {
+        assertTrue(isValidTmdbLanguageCode("en"))
+        assertTrue(isValidTmdbLanguageCode("ar-SA"))
+        assertTrue(isValidTmdbLanguageCode("pt_br"))
+        assertTrue(isValidTmdbLanguageCode("es-419"))
+        assertFalse(isValidTmdbLanguageCode(""))
+        assertFalse(isValidTmdbLanguageCode("arabic"))
+        assertFalse(isValidTmdbLanguageCode("123"))
+
+        assertEquals("pt-BR", normalizeLanguage("pt_br"))
+        assertEquals("es-MX", normalizeLanguage("es-419"))
+        assertEquals("", normalizeLanguage("arabic"))
+    }
 }
