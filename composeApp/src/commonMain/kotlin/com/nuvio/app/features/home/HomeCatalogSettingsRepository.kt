@@ -17,6 +17,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.getSystemResourceEnvironment
 
 data class HomeCatalogSettingsItem(
     val key: String,
@@ -723,16 +724,25 @@ internal fun visibleCollectionsWithUniqueIds(collections: List<Collection>): Lis
         .filter { collection -> collection.folders.isNotEmpty() }
         .distinctBy(Collection::id)
 
-internal fun buildCollectionDefinitions(collections: List<Collection>): List<CollectionCatalogDefinition> =
-    visibleCollectionsWithUniqueIds(collections).map { collection ->
+internal fun buildCollectionDefinitions(collections: List<Collection>): List<CollectionCatalogDefinition> {
+    val visible = visibleCollectionsWithUniqueIds(collections)
+    // One resource environment for every subtitle, as in buildHomeCatalogDefinitions.
+    val subtitles = runBlocking {
+        val environment = getSystemResourceEnvironment()
+        visible.map { collection ->
+            getString(environment, Res.string.collections_folder_count, collection.folders.size)
+        }
+    }
+    return visible.mapIndexed { index, collection ->
         CollectionCatalogDefinition(
             key = "collection_${collection.id}",
             collectionId = collection.id,
             title = collection.title,
-            subtitle = runBlocking { getString(Res.string.collections_folder_count, collection.folders.size) },
+            subtitle = subtitles[index],
             isPinnedToTop = collection.pinToTop,
         )
     }
+}
 
 private data class CatalogSyncInput(
     val addons: List<ManagedAddon>,
