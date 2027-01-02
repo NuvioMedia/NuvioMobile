@@ -288,20 +288,12 @@ class SmartSyncTest {
 
     @Test fun negativeShiftClampingEarlyCueToZeroRemainsConsistent() {
         val raw = buildString {
-            append("1
-00:00:00,800 --> 00:00:02,000
-ترجمة تجريبية
-
-")
+            append("1\n00:00:00,800 --> 00:00:02,000\nترجمة تجريبية\n\n")
             var t = 10_000L
             repeat(24) { i ->
                 val s = String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", t / 3600000, t / 60000 % 60, t / 1000 % 60, t % 1000)
                 val e = String.format(Locale.ROOT, "%02d:%02d:%02d,%03d", (t + 2000) / 3600000, (t + 2000) / 60000 % 60, (t + 2000) / 1000 % 60, (t + 2000) % 1000)
-                append("${i + 2}
-$s --> $e
-سطر $i
-
-")
+                append("${i + 2}\n$s --> $e\nسطر $i\n\n")
                 t += 4_000L
             }
         }
