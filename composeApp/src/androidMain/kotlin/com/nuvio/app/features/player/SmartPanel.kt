@@ -255,18 +255,17 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
     }
     val originalLang = MetaDetailsRepository.peek(player.parentMetaType, target.parentMetaId)?.language
     val localRefs = player.externalSubtitles.filter { it.url.isLocalSubtitleUri() }.map { it.toAddonSubtitle() }
-    val references = (player.addonSubtitles + player.deviceSubtitles + localRefs)
-        .filter { it.url != selected?.url }
-        .distinctBy { it.url }
-        .sortedWith(
-            compareByDescending<AddonSubtitle> {
-                !originalLang.isNullOrBlank() && languageMatchesPreference(it.language, originalLang)
-            }.thenByDescending {
-                languageMatchesPreference(it.language, "en")
-            }.thenByDescending {
-                it.url.isLocalSubtitleUri()
-            },
-        )
+    val referenceChoices = SyncReferenceRegistry.buildChoices(
+        embeddedTracks = player.subtitleTracks,
+        addonSubtitles = player.addonSubtitles,
+        deviceSubtitles = player.deviceSubtitles,
+        localRefs = localRefs,
+        selectedUrl = selected?.url,
+        originalLanguage = originalLang,
+        smartTrackOf = { player.smartTrack(it) },
+        embeddedBadge = tr("مدمجة", "Built-in"),
+    )
+    val externalReferenceTracks = referenceChoices.filterNot { it.isEmbedded }.map { it.track }
 
     fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {
         if (sourceUrl.isBlank() || selected == null) {
@@ -293,7 +292,7 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
         val mediaUrl = player.p2pResolvedSourceUrl?.takeIf { player.activeTorrentInfoHash != null && it.isNotBlank() } ?: sourceUrl
         val audio = player.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: mediaUrl
         val live = player.smartTrack(selected)
-        val candidates = references.map { player.smartTrack(it) }
+        val candidates = externalReferenceTracks
         val original = MetaDetailsRepository.peek(player.parentMetaType, target.parentMetaId)?.language
         val interrupted = tr("تغيّر التشغيل أو التوقيت. أعد المحاولة للترجمة الحالية.", "Playback or timing changed. Retry with the current track.")
         var finished = false
@@ -452,10 +451,10 @@ private fun PlayerSmartSyncSection(player: PlayerScreenRuntime) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SubtitleTextAction(tr("اختيار ملف مرجعي من الجهاز", "Choose reference file"),
                     onClick = { referencePicker.launch(arrayOf("*/*")) })
-                references.take(16).forEach { ref ->
+                referenceChoices.take(24).forEach { ref ->
                     SubtitleTextAction(
-                        label = listOf(ref.display, ref.language).filter { it.isNotBlank() }.joinToString(" · "),
-                        onClick = { run(SmartMode.REFERENCE, manual = player.smartTrack(ref)) },
+                        label = ref.display,
+                        onClick = { run(SmartMode.REFERENCE, manual = ref.track) },
                     )
                 }
             }
@@ -503,17 +502,18 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
     }
     val originalLang = MetaDetailsRepository.peek(player?.parentMetaType ?: download?.parentMetaType.orEmpty(), target.parentMetaId)?.language
     val localRefs = player?.externalSubtitles.orEmpty().filter { it.url.isLocalSubtitleUri() }.map { it.toAddonSubtitle() }
-    val references = (player?.addonSubtitles.orEmpty() + player?.deviceSubtitles.orEmpty() + localRefs)
-        .filter { it.url != selected?.url }.distinctBy { it.url }
-        .sortedWith(
-            compareByDescending<AddonSubtitle> {
-                !originalLang.isNullOrBlank() && languageMatchesPreference(it.language, originalLang)
-            }.thenByDescending {
-                languageMatchesPreference(it.language, "en")
-            }.thenByDescending {
-                it.url.isLocalSubtitleUri()
-            },
+    val referenceChoices = if (player != null) {
+        SyncReferenceRegistry.buildChoices(
+            embeddedTracks = player.subtitleTracks,
+            addonSubtitles = player.addonSubtitles,
+            deviceSubtitles = player.deviceSubtitles,
+            localRefs = localRefs,
+            selectedUrl = selected?.url,
+            originalLanguage = originalLang,
+            smartTrackOf = { player.smartTrack(it) },
+            embeddedBadge = tr("مدمجة", "Built-in"),
         )
+    } else emptyList()
     var choosing by remember(target) { mutableStateOf(false) }
     DisposableEffect(target, selected?.url, sourceUrl) { onDispose { task?.cancel() } }
     fun run(mode: SmartMode, undo: Boolean = false, manual: SmartText? = null) {
@@ -535,7 +535,7 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
         val mediaUrl = player?.takeIf { it.activeTorrentInfoHash != null }?.p2pResolvedSourceUrl?.takeIf { it.isNotBlank() } ?: sourceUrl
         val audio = player?.activeSourceAudioUrl?.takeIf { it.isNotBlank() } ?: mediaUrl
         val live = if (player != null && selected != null) player.smartTrack(selected) else null
-        val candidates = player?.let { p -> references.map { p.smartTrack(it) } }.orEmpty()
+        val candidates = referenceChoices.filterNot { it.isEmbedded }.map { it.track }
         val chosen = manual
         val original = MetaDetailsRepository.peek(player?.parentMetaType ?: download?.parentMetaType.orEmpty(), target.parentMetaId)?.language
         val noFit = smartSyncDiagnosticMessage(null, ar)
@@ -628,14 +628,14 @@ internal fun SmartPanel(player: PlayerScreenRuntime?, video: LibraryVideo, downl
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = { run(SmartMode.AUDIO) }) { Text(tr("مع الصوت", "With audio")) }
                     TextButton(onClick = { run(SmartMode.REFERENCE) }) { Text(tr("مع ترجمة أخرى", "With subtitles")) }
-                    if (references.isNotEmpty() || downloadedRefs.isNotEmpty()) TextButton(onClick = { choosing = !choosing }) {
+                    if (referenceChoices.isNotEmpty() || downloadedRefs.isNotEmpty()) TextButton(onClick = { choosing = !choosing }) {
                         Text(tr("تحديد مرجع", "Choose reference"))
                     }
                     TextButton(onClick = { run(SmartMode.AUTO, undo = true) }) { Text(tr("استعادة الأصل", "Restore original")) }
                 }
-                if (choosing) references.take(20).forEach { ref ->
-                    TextButton(onClick = { choosing = false; run(SmartMode.REFERENCE, manual = player?.smartTrack(ref)) }) {
-                        Text(ref.display + " · " + ref.language, maxLines = 2)
+                if (choosing) referenceChoices.take(24).forEach { ref ->
+                    TextButton(onClick = { choosing = false; run(SmartMode.REFERENCE, manual = ref.track) }) {
+                        Text(ref.display, maxLines = 2)
                     }
                 }
                 if (choosing) downloadedRefs.forEach { ref ->

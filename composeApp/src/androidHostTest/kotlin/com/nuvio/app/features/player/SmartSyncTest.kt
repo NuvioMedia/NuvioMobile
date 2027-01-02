@@ -312,4 +312,63 @@ class SmartSyncTest {
         assertSame(rightCutA, SmartSync.choose(cues, listOf(wrongCut, rightCutA, rightCutB), null, trusted = false, mode = SmartMode.REFERENCE))
         assertSame(wrongCut, SmartSync.choose(cues, listOf(wrongCut), rightCutA, trusted = true, mode = SmartMode.AUTO))
     }
+
+    @Test fun referenceRegistryPrioritizesBuiltInOriginalLanguageAboveArabicAddons() {
+        val embedded = listOf(
+            SubtitleTrack(index = 0, id = "emb-ar", label = "Arabic", language = "ar"),
+            SubtitleTrack(index = 1, id = "emb-en", label = "English", language = "en"),
+            SubtitleTrack(index = 2, id = "emb-ja", label = "Japanese", language = "ja"),
+            SubtitleTrack(index = 3, id = "sidecar", label = "Device SRT", language = "ar", localFileKey = "local-1"),
+        )
+        val addons = listOf(
+            AddonSubtitle(id = "a1", url = "https://sub.example/ar1.srt", language = "ar", display = "Arabic 1"),
+            AddonSubtitle(id = "a2", url = "https://sub.example/ar2.srt", language = "ar", display = "Arabic 2"),
+        )
+        val choices = SyncReferenceRegistry.buildChoices(
+            embeddedTracks = embedded,
+            addonSubtitles = addons,
+            deviceSubtitles = emptyList(),
+            localRefs = emptyList(),
+            selectedUrl = "https://sub.example/ar1.srt",
+            originalLanguage = "ja",
+            smartTrackOf = { SmartText(it.url, language = it.language) },
+            embeddedBadge = "Built-in",
+        )
+        assertEquals(4, choices.size)
+        assertTrue(choices[0].isEmbedded)
+        assertEquals("ja", choices[0].language)
+        assertTrue(choices[0].track.isEmbeddedReference())
+        assertEquals(2, choices[0].track.embeddedTarget()?.trackIndex)
+        assertTrue(choices[1].isEmbedded)
+        assertEquals("en", choices[1].language)
+        assertTrue(choices[2].isEmbedded)
+        assertEquals("ar", choices[2].language)
+        assertFalse(choices[3].isEmbedded)
+    }
+
+    @Test fun speechRefineAnchorsEliminatesMicroFpsDriftAcrossFullRuntime() {
+        val trueScale = 1.001
+        val trueShift = 500.0
+        val anchors = listOf(300_000L, 1_200_000L, 2_400_000L, 3_600_000L).map { subMs ->
+            val videoMs = (subMs * trueScale + trueShift).toLong()
+            Triple(subMs, videoMs, 0.85)
+        }
+        val refined = SmartSpeech.refineAnchors(baseScale = 1.0, baseShift = 500.0, anchors = anchors)
+        assertTrue(refined.anchors.isEmpty())
+        assertTrue(abs(refined.mapStartMs(3_600_000L) - 3_604_100L) <= 15L)
+        assertTrue(abs(refined.mapStartMs(1_800_000L) - 1_802_300L) <= 15L)
+    }
+
+    @Test fun speechRefineAnchorsSwitchesToPiecewiseMappingOnSceneCutJump() {
+        val anchors = listOf(
+            Triple(300_000L, 300_500L, 0.90),
+            Triple(900_000L, 900_500L, 0.90),
+            Triple(1_800_000L, 1_801_700L, 0.90),
+            Triple(2_700_000L, 2_701_700L, 0.90),
+        )
+        val refined = SmartSpeech.refineAnchors(baseScale = 1.0, baseShift = 1_100.0, anchors = anchors)
+        assertEquals(4, refined.anchors.size)
+        assertTrue(abs(refined.mapStartMs(600_000L) - 600_500L) <= 20L)
+        assertTrue(abs(refined.mapStartMs(2_250_000L) - 2_251_700L) <= 20L)
+    }
 }
