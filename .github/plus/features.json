@@ -17,7 +17,8 @@
         "androidMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.android.kt",
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt",
-        "androidMain/kotlin/com/nuvio/app/features/player/SubtitleCuePresenter.kt"
+        "androidMain/kotlin/com/nuvio/app/features/player/SubtitleCuePresenter.kt",
+        "commonMain/kotlin/com/nuvio/app/features/settings/AutoSyncPlaybackSettings.kt"
       ],
       "depends": [
         "player-engines"
