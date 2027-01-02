@@ -81,6 +81,11 @@ internal class SidecarSubtitleController(
         if (subtitleView == null && activeSidecarSubtitleKey != null) {
             return
         }
+        if (subtitleView != null) {
+            synchronized(sidecarCursorLock) {
+                lastSidecarCueSignature = null
+            }
+        }
         if (activeSidecarSubtitleKey != null && sidecarTimedCues.isNotEmpty()) {
             renderSidecarCuesAtCurrentPosition()
         }
