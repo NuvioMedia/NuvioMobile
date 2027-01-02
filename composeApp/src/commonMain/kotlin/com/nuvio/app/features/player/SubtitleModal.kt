@@ -228,7 +228,9 @@ fun SubtitleModal(
                         color = Color.White,
                         style = MaterialTheme.typography.headlineMedium,
                     )
-                    SubtitleTextAction(stringResource(Res.string.subtitle_preview), onClick = { previewOpen = !previewOpen })
+                    if (onQuickDelay != null) {
+                        SubtitleTextAction(stringResource(Res.string.compose_player_subtitle_delay), onClick = onQuickDelay)
+                    }
                     if (smartSyncContent != null) {
                         SubtitleTextAction(
                             label = stringResource(Res.string.compose_player_auto_sync),
@@ -236,20 +238,22 @@ fun SubtitleModal(
                             onClick = { syncRequested = !syncRequested },
                         )
                     }
-                    if (onQuickDelay != null) {
-                        SubtitleTextAction(stringResource(Res.string.compose_player_subtitle_delay), onClick = onQuickDelay)
-                    }
+                    SubtitleTextAction(
+                        label = stringResource(Res.string.subtitle_preview),
+                        selected = previewOpen,
+                        onClick = { previewOpen = !previewOpen },
+                    )
                     if (onSubtitleLibrary != null) {
                         SubtitleTextAction(stringResource(Res.string.plus_library), onClick = onSubtitleLibrary)
-                    }
-                    if (onImproveSubtitles != null) {
-                        SubtitleTextAction(stringResource(Res.string.subtitle_improve), onClick = onImproveSubtitles)
                     }
                     if (onLoadFromDevice != null) {
                         LoadSubtitleFromDeviceButton(onClick = onLoadFromDevice)
                     }
                     if (onImportSeasonSubtitles != null) {
                         SubtitleTextAction(stringResource(Res.string.personal_subtitle_import), onClick = onImportSeasonSubtitles)
+                    }
+                    if (onImproveSubtitles != null) {
+                        SubtitleTextAction(stringResource(Res.string.subtitle_improve), onClick = onImproveSubtitles)
                     }
                 }
 
@@ -261,9 +265,6 @@ fun SubtitleModal(
                     if (previewOpen) {
                         SubtitleRail(title = stringResource(Res.string.subtitle_preview), width = 280.dp) {
                             SubtitlePositionPreview(subtitleStyle, onStyleChanged)
-                            SubtitleTextAction(stringResource(Res.string.subtitle_reset_appearance), onClick = {
-                                onStyleChanged(subtitleStyle.resetAppearance())
-                            })
                         }
                     }
                     SubtitleRail(

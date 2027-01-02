@@ -18,7 +18,11 @@
         "commonMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.kt",
         "iosMain/kotlin/com/nuvio/app/features/player/PlayerSettingsStorage.ios.kt",
         "androidMain/kotlin/com/nuvio/app/features/player/SubtitleCuePresenter.kt",
-        "commonMain/kotlin/com/nuvio/app/features/settings/AutoSyncPlaybackSettings.kt"
+        "commonMain/kotlin/com/nuvio/app/features/settings/AutoSyncPlaybackSettings.kt",
+        "composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/SubtitleTapSync.kt",
+        "composeApp/src/commonTest/kotlin/com/nuvio/app/features/player/SubtitleTapSyncTest.kt",
+        "composeApp/src/commonMain/composeResources/values/plus_tap_sync_strings.xml",
+        "composeApp/src/commonMain/composeResources/values-ar/plus_tap_sync_strings.xml"
       ],
       "depends": [
         "player-engines"

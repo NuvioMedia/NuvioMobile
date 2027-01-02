@@ -475,7 +475,7 @@
     <string name="compose_player_subs">الترجمات</string>
     <string name="compose_player_subtitle_delay">تأخير الترجمة</string>
     <string name="compose_player_subtitles">الترجمات</string>
-    <string name="compose_player_text_opacity">شفافية النص</string>
+    <string name="compose_player_text_opacity">عتامة النص</string>
     <string name="compose_player_brightness_level">السطوع %1$s</string>
     <string name="compose_player_volume_level">مستوى الصوت %1$s</string>
     <string name="compose_player_muted">مكتوم</string>
