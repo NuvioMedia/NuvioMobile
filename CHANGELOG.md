@@ -4,7 +4,18 @@ Changes on top of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile) 1.1.
 [`81f836d4`](https://github.com/NuvioMedia/NuvioMobile/commit/81f836d4).
 Newest first.
 
-## Next build — Practical SmartSync, live audio fallback, and Arabic fonts
+## Next build — WebSocket TV control, Tap Sync, and reliability hardening
+
+- ترقية قناة التحكم بالتلفزيون إلى WebSocket ثنائي الاتجاه مع JSON مُهيكل (`NuvioTV/7`) ونبضات اتصال دورية لاستجابة لحظية للأوامر واكتشاف انقطاع الواي فاي سريعاً، مع تراجع تلقائي كامل لـ `NuvioTV/6` للأجهزة الأقدم.
+- إضافة ميزة المزامنة بالضغطة المزدوجة («أسمع صوت / أرى نص») مع زر SDH، وإبقاء التنسيقات (المائل والمسطّر والملوّن) داخل طبقة Compose مع إتاحة السحب الأفقي فوق الترجمة، وإصلاح مسح `aid` وتجمّد تأخير الترجمة في MPV.
+- تفعيل تراجع Dolby Vision Profile 7 إلى HEVC في ExoPlayer على التلفزيون، وإضافة `AudioFocus` كامل لـ MPV، وتشديد أمان وسيط البث المحلي (حماية SSRF وحد 503 ومنع `Range` على `.m3u8`).
+- توسيع نطاق البحث الصوتي في SmartSync إلى `±120s` مع تنويع المراجع متعددة اللغات، ودعم Windows-1256 في المحرر، وتجاهل ملفات `__MACOSX` في أرشيفات المواسم، وتحصين التنزيلات في الخلفية لـ Android 12+ وتبديل السيرفر والبروفايل.
+- Upgrade the TV control channel to full-duplex RFC 6455 WebSocket + structured JSON (`NuvioTV/7`) with periodic keepalive pings and automatic fallback to `NuvioTV/6` for older builds.
+- Add double-tap subtitle sync ("I hear speech / I see text") with SDH toggle, keep styled cues in the Compose overlay while enabling horizontal seek over subtitles, and fix MPV `aid` preservation and subtitle delay refresh.
+- Enable DV7-to-HEVC fallback in TV ExoPlayer, add full `AudioFocus` handling to TV MPV, and harden the LAN HLS proxy against SSRF, thread exhaustion (`503`), and `.m3u8` `Range` requests.
+- Expand SmartSync audio probing to `±120s`, support Windows-1256 in the subtitle editor, skip macOS `__MACOSX` archive metadata, and guard Android 12+ background download foreground-service promotion and account/profile switching.
+
+## Build 42 — Practical SmartSync, live audio fallback, and Arabic fonts
 
 - تستمر المزامنة الذكية في الخلفية عند إغلاق نافذة الترجمة مع إشعار فوري عند اكتمالها، وتعتمد على صوت التشغيل الحي تلقائيًا كبديل في بث HLS/DASH أو الخوادم التي لا تدعم Range.
 - تحسّنت موثوقية المزامنة بتفعيل مفككات ترميز الجهاز، وتوسيع نطاق قراءة الصوت، وقبول المرجع النصي الموثوق في الوضع التلقائي، مع دعم أسطر ASS المتداخلة.
