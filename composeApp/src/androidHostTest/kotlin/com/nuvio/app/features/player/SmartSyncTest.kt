@@ -422,9 +422,9 @@ class SmartSyncTest {
 
     @Test fun unifiedCoordinatorGroupsBuiltInBeforeExternalReferences() {
         val choices = listOf(
-            SmartReferenceChoice(SmartText("nuvio-embedded://0", language = "ja"), "Japanese · Built-in", "ja", isEmbedded = true),
-            SmartReferenceChoice(SmartText("https://subs.example/ar.srt", language = "ar"), "Arabic", "ar", isEmbedded = false),
-            SmartReferenceChoice(SmartText("nuvio-embedded://1", language = "en"), "English · Built-in", "en", isEmbedded = true),
+            SmartReferenceChoice(id = "emb:0", display = "Japanese · Built-in", language = "ja", track = SmartText("nuvio-embedded://0", language = "ja"), isEmbedded = true, isLocal = false),
+            SmartReferenceChoice(id = "ext:1", display = "Arabic", language = "ar", track = SmartText("https://subs.example/ar.srt", language = "ar"), isEmbedded = false, isLocal = false),
+            SmartReferenceChoice(id = "emb:1", display = "English · Built-in", language = "en", track = SmartText("nuvio-embedded://1", language = "en"), isEmbedded = true, isLocal = false),
         )
         val grouped = UnifiedSyncCoordinator.groupReferences(choices)
         assertEquals(2, grouped.builtIn.size)
