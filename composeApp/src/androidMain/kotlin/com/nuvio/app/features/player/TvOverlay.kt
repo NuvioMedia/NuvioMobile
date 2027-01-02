@@ -62,7 +62,7 @@ internal class TvOverlay(context: Context, private val ar: Boolean) : FrameLayou
         val unit = minOf(w / 1280f, h / 720f)
         for (i in 0 until stage.childCount) {
             val view = stage.getChildAt(i)
-            val bounds = view.tag as Bounds
+            val bounds = view.tag as? Bounds ?: continue
             val params = view.layoutParams as LayoutParams
             params.leftMargin = ((w - 1280 * unit) / 2 + bounds.x * unit).roundToInt()
             params.topMargin = ((h - 720 * unit) / 2 + bounds.y * unit).roundToInt()
