@@ -345,7 +345,7 @@ private fun SubtitleAutoSyncSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = cue.text,
+                    text = withRightToLeftLineMarks(cue.text),
                     modifier = Modifier.weight(1f),
                     color = Color.White,
                     style = MaterialTheme.typography.bodySmall,

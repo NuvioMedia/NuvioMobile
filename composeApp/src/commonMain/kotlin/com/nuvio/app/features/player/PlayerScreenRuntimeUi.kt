@@ -7,6 +7,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.BoxScope
@@ -356,7 +360,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         RenderPlayerModals(displayedPositionMs = displayedPositionMs)
         if (showQuickSubtitleDelay && !playerControlsLocked && !isPanelOpen && !isInPip) {
             androidx.compose.material3.Surface(
-                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(8.dp),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top)).padding(8.dp),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.8f),
             ) {

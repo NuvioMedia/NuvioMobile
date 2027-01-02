@@ -47,9 +47,11 @@ internal class TvMpvEngine(
     @Volatile private var audioChannelCount = -1
     @Volatile private var bitrateEstimateBps = 0L
     @Volatile private var firstFrameSent = false
+    @Volatile private var playbackRestarted = false
     @Volatile private var fileLoaded = false
-    private var appliedAudio = false
-    private var preferredAudio = TvAudioPreference()
+    @Volatile private var videoPar = 1f
+    @Volatile private var appliedAudio = false
+    @Volatile private var preferredAudio = TvAudioPreference()
     private val mpvAudioIds = mutableListOf<Int>()
     private val mpvTextIds = mutableListOf<Int>()
 
@@ -64,10 +66,11 @@ internal class TvMpvEngine(
                 preset = preset,
                 availableMemBytes = memInfo.availMem,
             )
+            val caFile = java.io.File(context.filesDir, "cacert.pem")
             val options = buildTvMpvOptions(
                 settings = TvMpvSettings.forPreset(preset),
                 bufferBytes = bufferBytes,
-                caFilePath = "${context.filesDir.path}/cacert.pem",
+                caFilePath = if (caFile.isFile) caFile.path else "",
             )
             options.forEach { (k, v) -> mpv.setOptionString(k, v) }
             mpv.setOptionString("user-agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
@@ -89,6 +92,7 @@ internal class TvMpvEngine(
                 "sub-text" to MPV.mpvFormat.MPV_FORMAT_STRING,
                 "video-params/dw" to MPV.mpvFormat.MPV_FORMAT_INT64,
                 "video-params/dh" to MPV.mpvFormat.MPV_FORMAT_INT64,
+                "video-params/par" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
                 "video-params/gamma" to MPV.mpvFormat.MPV_FORMAT_STRING,
                 "hwdec-current" to MPV.mpvFormat.MPV_FORMAT_STRING,
             )
@@ -105,6 +109,8 @@ internal class TvMpvEngine(
                     videoW = 0
                     videoH = 0
                     firstFrameSent = false
+                    playbackRestarted = false
+                    videoPar = 1f
                     lastErr = null
                     playWhenReadyState = playWhenReady
                     mpv.setPropertyBoolean("pause", !playWhenReady)
@@ -185,7 +191,10 @@ internal class TvMpvEngine(
                         title.take(38).takeIf { it.isNotBlank() && !langName.equals(it, true) },
                     ).distinct().joinToString("  ·  ") { tvIsolate(it) }
                     val mark = if (sel) "✓  " else ""
-                    val sound = TvSound(normLang, title, sel, false, false)
+                    val isDefault = runCatching { node["default"]?.asBoolean() }.getOrNull() == true
+                    val isAlternate = Regex("""(?i)(commentary|description|descriptive|narration|director)""").containsMatchIn(title)
+                    val isDub = Regex("""(?i)dub(bed)?""").containsMatchIn(title)
+                    val sound = TvSound(normLang, title, isDefault, isAlternate, isDub)
                     audioOut.add(TvAudioOption(audioOut.size, "$mark$labelText".take(150), sound, sel))
                     newAudioIds.add(id)
                 } else if (t == "sub" && textOut.size < 64) {
@@ -204,10 +213,13 @@ internal class TvMpvEngine(
                 textList = textOut
             }
             if (!appliedAudio && audioOut.isNotEmpty()) {
-                appliedAudio = true
-                val idx = preferredAudio.choose(audioOut.map { it.sound })
-                if (idx != null && !audioOut[idx].selected) {
-                    newAudioIds.getOrNull(idx)?.let { mpv.setPropertyInt("aid", it) }
+                val pref = preferredAudio
+                val idx = pref.choose(audioOut.map { it.sound })
+                if (idx != null) {
+                    appliedAudio = true
+                    if (!audioOut[idx].selected) {
+                        newAudioIds.getOrNull(idx)?.let { mpv.setPropertyInt("aid", it) }
+                    }
                 }
             }
             if (activeSid > 0) cueText = mpv.getPropertyString("sub-text").orEmpty()
@@ -218,18 +230,23 @@ internal class TvMpvEngine(
     private val view = TvMpvView()
     private val observer = object : MPV.EventObserver {
         override fun eventProperty(property: String) {
-            view.runCommand {
-                view.refreshMetadataNow()
-                if (property == "sub-text") scope.launch(Dispatchers.Main) { callbacks.onCueTextChanged(cueText) }
+            if (property == "sub-text") {
+                cueText = ""
+                if (!nativeCaptions) scope.launch(Dispatchers.Main) { callbacks.onCueTextChanged("") }
             }
         }
 
         override fun eventProperty(property: String, value: Long) {
-            view.runCommand {
-                view.refreshMetadataNow()
-                if (property == "video-params/dw" || property == "video-params/dh") {
-                    scope.launch(Dispatchers.Main) { callbacks.onVideoSizeChanged(videoW, videoH, 1f) }
+            when (property) {
+                "video-params/dw" -> {
+                    videoW = value.toInt().coerceAtLeast(0)
+                    scope.launch(Dispatchers.Main) { callbacks.onVideoSizeChanged(videoW, videoH, videoPar) }
                 }
+                "video-params/dh" -> {
+                    videoH = value.toInt().coerceAtLeast(0)
+                    scope.launch(Dispatchers.Main) { callbacks.onVideoSizeChanged(videoW, videoH, videoPar) }
+                }
+                "sid" -> view.runCommand { view.refreshMetadataNow() }
             }
         }
 
@@ -244,17 +261,32 @@ internal class TvMpvEngine(
         }
 
         override fun eventProperty(property: String, value: String) {
-            view.runCommand {
-                view.refreshMetadataNow()
-                if (property == "sub-text") scope.launch(Dispatchers.Main) { callbacks.onCueTextChanged(cueText) }
+            when (property) {
+                "sub-text" -> {
+                    cueText = value
+                    if (!nativeCaptions) scope.launch(Dispatchers.Main) { callbacks.onCueTextChanged(value) }
+                }
+                "video-params/gamma" -> gammaName = value
+                "hwdec-current" -> hwdecActive = value
             }
         }
 
         override fun eventProperty(property: String, value: Double) {
-            view.runCommand {
-                view.refreshMetadataNow()
-                if (property == "time-pos" || property == "duration") {
+            when (property) {
+                "time-pos" -> {
+                    posMs = (value * 1000.0).toLong().coerceAtLeast(0L)
                     scope.launch(Dispatchers.Main) { callbacks.onStateChanged() }
+                }
+                "duration" -> {
+                    durMs = (value * 1000.0).toLong().coerceAtLeast(0L)
+                    scope.launch(Dispatchers.Main) { callbacks.onStateChanged() }
+                }
+                "demuxer-cache-duration" -> cacheSec = value.coerceAtLeast(0.0)
+                "video-params/par" -> {
+                    videoPar = value.toFloat().takeIf { it.isFinite() && it > 0f } ?: 1f
+                    if (videoW > 0 && videoH > 0) {
+                        scope.launch(Dispatchers.Main) { callbacks.onVideoSizeChanged(videoW, videoH, videoPar) }
+                    }
                 }
             }
         }
@@ -284,9 +316,10 @@ internal class TvMpvEngine(
                 }
                 MPV.mpvEvent.MPV_EVENT_VIDEO_RECONFIG,
                 MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+                    if (eventId == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART) playbackRestarted = true
                     view.runCommand {
                         view.refreshMetadataNow()
-                        val notifyFrame = eventId == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART && !firstFrameSent && videoW > 0 && videoH > 0
+                        val notifyFrame = playbackRestarted && !firstFrameSent && videoW > 0 && videoH > 0
                         if (notifyFrame) firstFrameSent = true
                         scope.launch(Dispatchers.Main) {
                             if (notifyFrame) callbacks.onFirstFrameRendered()
@@ -297,8 +330,11 @@ internal class TvMpvEngine(
                 MPV.mpvEvent.MPV_EVENT_END_FILE -> {
                     val reason = runCatching { data["reason"]?.asString() }.getOrNull()
                     if (reason.equals("error", true)) {
-                        lastErr = "MPV_ERROR"
-                        scope.launch(Dispatchers.Main) { callbacks.onError("MPV_ERROR", true) }
+                        val fileError = runCatching { data["file_error"]?.asString() }.getOrNull().orEmpty()
+                        val code = if (fileError.isNotBlank()) "MPV_ERROR: $fileError" else "MPV_ERROR"
+                        lastErr = code
+                        val recoverable = !fileError.contains("unsupported", ignoreCase = true)
+                        scope.launch(Dispatchers.Main) { callbacks.onError(code, recoverable) }
                     }
                 }
             }

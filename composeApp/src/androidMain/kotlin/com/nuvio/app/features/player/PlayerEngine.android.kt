@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.text.SpannableString
 import android.net.Uri
 import android.util.Log
 import android.util.TypedValue
@@ -2747,6 +2746,15 @@ private class NuvioLibmpvView(
                     mpv.setPropertyInt("sub-font-size", style.toMpvSubtitleFontSize())
                     mpv.setPropertyInt("sub-outline-size", style.toMpvSubtitleOutlineSize())
                     mpv.setPropertyInt("sub-border-size", style.toMpvSubtitleOutlineSize())
+                    if (style.appearance.shadowEnabled) {
+                        mpv.setPropertyInt("sub-shadow-offset", style.appearance.shadowSize.coerceIn(1, 8))
+                        mpv.setPropertyString(
+                            "sub-shadow-color",
+                            androidx.compose.ui.graphics.Color.Black.copy(alpha = (style.appearance.shadowOpacity / 100f * style.textColor.alpha).coerceIn(0f, 1f)).toMpvColor(),
+                        )
+                    } else {
+                        mpv.setPropertyInt("sub-shadow-offset", 0)
+                    }
                     mpv.setPropertyBoolean("sub-filter-sdh", style.stripSdh)
                     mpv.setPropertyBoolean("sub-filter-sdh-harder", style.stripSdh)
                     updateStyledSubtitle()
@@ -2813,10 +2821,11 @@ private class NuvioLibmpvView(
                 node.nodeString("title") ?: node.nodeString("external-filename")?.substringAfterLast('/')
             }
             val language = replaced?.nodeString("lang")
+            val addMode = if (replaced?.nodeBoolean("selected") != false) "select" else "cached"
             when {
-                title != null && language != null -> mpv.command("sub-add", path, "cached", title, language)
-                title != null -> mpv.command("sub-add", path, "cached", title)
-                else -> mpv.command("sub-add", path, "cached")
+                title != null && language != null -> mpv.command("sub-add", path, addMode, title, language)
+                title != null -> mpv.command("sub-add", path, addMode, title)
+                else -> mpv.command("sub-add", path, addMode)
             }
             externalSubtitleTracks()
                 .filter { node ->
@@ -3080,7 +3089,7 @@ private fun SubtitleStyleState.toMpvSubtitleFontSize(): Int =
     )
 
 private fun SubtitleStyleState.toMpvSubtitleOutlineSize(): Int =
-    if (!outlineEnabled) 0 else (normalizeSubtitleOutlineWidth(outlineWidth) * MPV_SUBTITLE_OUTLINE_SIZE_SCALE).toInt().coerceAtLeast(1)
+    if (!outlineEnabled) 0 else (normalizeSubtitleOutlineWidth(outlineWidth) * MPV_SUBTITLE_OUTLINE_SIZE_SCALE).roundToInt().coerceAtLeast(1)
 
 private fun SubtitleStyleState.toMpvSubtitleBorderStyle(): String =
     if (outlineEnabled) {
@@ -3425,8 +3434,18 @@ private fun PlayerView.applySubtitleStyle(style: SubtitleStyleState, pipVideoHei
                 style.textColor.toArgb(),
                 style.backgroundColor.toArgb(),
                 android.graphics.Color.TRANSPARENT,
-                if (style.outlineEnabled) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
-                style.outlineColor.toArgb(),
+                when {
+                    style.outlineEnabled -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                    style.appearance.shadowEnabled -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                    else -> CaptionStyleCompat.EDGE_TYPE_NONE
+                },
+                if (style.outlineEnabled) {
+                    style.outlineColor.toArgb()
+                } else if (style.appearance.shadowEnabled) {
+                    android.graphics.Color.argb((style.appearance.shadowOpacity * 255 / 100).coerceIn(0, 255), 0, 0, 0)
+                } else {
+                    style.outlineColor.toArgb()
+                },
                 SubtitleFontStorage.typeface(style.appearance.fontId, style.bold),
             )
         )
@@ -3976,41 +3995,8 @@ private class CueNormalizingTextOutput(
             .build()
     }
 
-    private fun fixRtlCueText(cue: Cue): Cue {
-        val text = cue.text ?: return cue
-        if (!containsRtlChars(text)) return cue
-        val original = text.toString()
-        val fixed = original.split('\n').joinToString("\n") { line ->
-            moveLeadingRtlPunctuationToEnd(line)
-        }
-        if (fixed == original) return cue
-        return cue.buildUpon().setText(SpannableString(fixed)).build()
-    }
-
-    private fun moveLeadingRtlPunctuationToEnd(line: String): String {
-        if (line.isEmpty()) return line
-        var end = 0
-        while (end < line.length && line[end] in RTL_PUNCTUATION) end++
-        if (end == 0) return line
-        return line.substring(end) + line.substring(0, end)
-    }
-
-    private fun containsRtlChars(text: CharSequence): Boolean {
-        for (char in text) {
-            val directionality = Character.getDirectionality(char)
-            if (
-                directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
-                directionality == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
-            ) {
-                return true
-            }
-        }
-        return false
-    }
-
-    companion object {
-        private val RTL_PUNCTUATION = setOf('.', ',', '?', '!', '-', ':', ';', '…', ')', '(')
-    }
+    private fun fixRtlCueText(cue: Cue): Cue =
+        PlayerSubtitleRtlFix.fixCueText(cue, isBuiltInSubtitle = true)
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)

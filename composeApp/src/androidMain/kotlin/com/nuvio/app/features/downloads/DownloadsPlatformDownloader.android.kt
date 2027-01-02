@@ -101,6 +101,7 @@ internal actual object DownloadsPlatformDownloader {
             return runCatching { DocumentDownloads.deleteDownload(context, localFileUri) }.getOrDefault(false)
         }
         val file = localFileUri.toLocalFileOrNull() ?: return false
+        runCatching { DownloadSubtitleStorage(file.toURI().toString()).remove() }
         return runCatching { file.delete() }.getOrDefault(false)
     }
 

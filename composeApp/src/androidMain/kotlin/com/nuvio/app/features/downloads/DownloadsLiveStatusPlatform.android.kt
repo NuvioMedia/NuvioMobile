@@ -24,6 +24,29 @@ internal actual object DownloadsLiveStatusPlatform {
 
     private var appContext: Context? = null
     private val lastRenderStateById = mutableMapOf<String, RenderState>()
+    @Volatile private var cachedStrings: CachedNotificationStrings? = null
+
+    private fun strings(): CachedNotificationStrings {
+        val localeTag = java.util.Locale.getDefault().toLanguageTag()
+        cachedStrings?.takeIf { it.localeTag == localeTag }?.let { return it }
+        return runBlocking {
+            CachedNotificationStrings(
+                localeTag = localeTag,
+                pause = getString(Res.string.compose_action_pause),
+                resume = getString(Res.string.action_resume),
+                cancel = getString(Res.string.action_cancel),
+                failed = getString(Res.string.downloads_live_failed),
+                completed = getString(Res.string.downloads_live_completed),
+                byteUnits = arrayOf(
+                    getString(Res.string.unit_bytes_b),
+                    getString(Res.string.unit_bytes_kb),
+                    getString(Res.string.unit_bytes_mb),
+                    getString(Res.string.unit_bytes_gb),
+                    getString(Res.string.unit_bytes_tb),
+                ),
+            )
+        }.also { cachedStrings = it }
+    }
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -85,7 +108,9 @@ internal actual object DownloadsLiveStatusPlatform {
         if (!canPostNotifications(context)) return
         val manager = NotificationManagerCompat.from(context)
         if (item.status == DownloadStatus.Completed) {
-            removeNotification(item.id)
+            manager.cancel(notificationId(item.id))
+            manager.cancel(notificationId("inactive:${item.id}"))
+            manager.notify(notificationId("completed:${item.id}"), buildNotification(context, item))
         } else {
             val active = item.status == DownloadStatus.Downloading
             manager.cancel(notificationId(if (active) "inactive:${item.id}" else item.id))
@@ -98,6 +123,7 @@ internal actual object DownloadsLiveStatusPlatform {
         NotificationManagerCompat.from(context).apply {
             cancel(notificationId(downloadId))
             cancel(notificationId("inactive:$downloadId"))
+            cancel(notificationId("completed:$downloadId"))
         }
     }
 
@@ -127,6 +153,7 @@ internal actual object DownloadsLiveStatusPlatform {
             .setContentIntent(launchPendingIntent)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
 
+        val labels = strings()
         when (item.status) {
             DownloadStatus.Downloading -> {
                 notificationBuilder
@@ -134,10 +161,20 @@ internal actual object DownloadsLiveStatusPlatform {
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .addAction(
                         0,
-                        runBlocking { getString(Res.string.compose_action_pause) },
+                        labels.pause,
                         buildActionPendingIntent(
                             context = context,
                             action = DownloadsNotificationActionReceiver.actionPause,
+                            downloadId = item.id,
+                            fileName = item.fileName,
+                        ),
+                    )
+                    .addAction(
+                        0,
+                        labels.cancel,
+                        buildActionPendingIntent(
+                            context = context,
+                            action = DownloadsNotificationActionReceiver.actionCancel,
                             downloadId = item.id,
                             fileName = item.fileName,
                         ),
@@ -151,9 +188,17 @@ internal actual object DownloadsLiveStatusPlatform {
                 }
             }
 
+            DownloadStatus.Completed -> {
+                notificationBuilder
+                    .setOngoing(false)
+                    .setAutoCancel(true)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setProgress(0, 0, false)
+            }
+
             DownloadStatus.Paused,
             DownloadStatus.Failed,
-            DownloadStatus.Completed,
             -> {
                 notificationBuilder
                     .setOngoing(false)
@@ -168,10 +213,20 @@ internal actual object DownloadsLiveStatusPlatform {
                     .setProgress(0, 0, false)
                     .addAction(
                         0,
-                        runBlocking { getString(Res.string.action_resume) },
+                        labels.resume,
                         buildActionPendingIntent(
                             context = context,
                             action = DownloadsNotificationActionReceiver.actionResume,
+                            downloadId = item.id,
+                            fileName = item.fileName,
+                        ),
+                    )
+                    .addAction(
+                        0,
+                        labels.cancel,
+                        buildActionPendingIntent(
+                            context = context,
+                            action = DownloadsNotificationActionReceiver.actionCancel,
                             downloadId = item.id,
                             fileName = item.fileName,
                         ),
@@ -196,22 +251,14 @@ internal actual object DownloadsLiveStatusPlatform {
             }
 
             DownloadStatus.Paused -> runBlocking { getString(Res.string.downloads_live_paused, detail) }
-            DownloadStatus.Failed -> item.errorMessage?.takeIf { it.isNotBlank() } ?: runBlocking { getString(Res.string.downloads_live_failed) }
-            DownloadStatus.Completed -> runBlocking { getString(Res.string.downloads_live_completed) }
+            DownloadStatus.Failed -> item.errorMessage?.takeIf { it.isNotBlank() } ?: strings().failed
+            DownloadStatus.Completed -> strings().completed
         }
     }
 
     private fun formatBytes(bytes: Long): String {
         val safe = bytes.coerceAtLeast(0L).toDouble()
-        val units = runBlocking {
-            arrayOf(
-                getString(Res.string.unit_bytes_b),
-                getString(Res.string.unit_bytes_kb),
-                getString(Res.string.unit_bytes_mb),
-                getString(Res.string.unit_bytes_gb),
-                getString(Res.string.unit_bytes_tb),
-            )
-        }
+        val units = strings().byteUnits
         var value = safe
         var unitIndex = 0
         while (value >= 1024.0 && unitIndex < units.lastIndex) {
@@ -287,6 +334,16 @@ internal actual object DownloadsLiveStatusPlatform {
         context.getSharedPreferences(notificationsPrefName, Context.MODE_PRIVATE)
 
     internal fun notificationId(downloadId: String): Int = (downloadId.hashCode() and Int.MAX_VALUE).coerceAtLeast(1)
+
+    private data class CachedNotificationStrings(
+        val localeTag: String,
+        val pause: String,
+        val resume: String,
+        val cancel: String,
+        val failed: String,
+        val completed: String,
+        val byteUnits: Array<String>,
+    )
 
     private data class RenderState(
         val status: DownloadStatus,

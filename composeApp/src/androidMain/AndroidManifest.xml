@@ -17,6 +17,8 @@
         <activity
             android:name="com.nuvio.app.features.player.TvReceiverActivity"
             android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|locale|layoutDirection"
             android:banner="@drawable/nuvio_tv_banner"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
             <intent-filter>

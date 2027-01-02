@@ -27,6 +27,18 @@ class DownloadsTransferWorker(context: Context, parameters: WorkerParameters) : 
             }
             val retry = scheduler.execute(transfer) { DownloadsLiveStatusPlatform.notifyTransfer(it.item) }
             scheduler.notifyCurrent(fileName)
+            if (!retry) {
+                try {
+                    when (chainStepAfter(scheduler.store.get(fileName)?.item?.status)) {
+                        ChainStep.Finished -> SeasonDownloadQueue.continueInBackground(finishedDownloadId = transfer.item.id)
+                        ChainStep.SkipPaused -> SeasonDownloadQueue.continueInBackground(finishedDownloadId = null, pausedDownloadId = transfer.item.id)
+                        ChainStep.Stop -> Unit
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                }
+            }
             return if (retry) Result.retry() else Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

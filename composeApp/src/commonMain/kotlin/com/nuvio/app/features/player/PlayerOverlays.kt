@@ -41,7 +41,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -166,17 +168,16 @@ internal fun PauseMetadataOverlay(
     var logoLoadError by remember(logo) { mutableStateOf(false) }
     val logoUrl = logo?.takeIf { it.isNotBlank() }
 
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scrimColors = listOf(
+        Color.Black.copy(alpha = 0.85f),
+        Color.Black.copy(alpha = 0.45f),
+        Color.Transparent,
+    ).let { if (isRtl) it.asReversed() else it }
+
     BoxWithConstraints(
         modifier = modifier
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.85f),
-                        Color.Black.copy(alpha = 0.45f),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
+            .background(Brush.horizontalGradient(colors = scrimColors)),
     ) {
         val compactHeight = maxHeight < 420.dp
         val veryCompactHeight = maxHeight < 340.dp
