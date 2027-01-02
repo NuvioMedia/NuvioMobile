@@ -593,10 +593,26 @@ internal class AudioSyncFallback private constructor(
             SyncLog.debugEnabled = (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
             val preferences = appContext.getSharedPreferences("nuvio_audio_sync_settings", Context.MODE_PRIVATE)
             AudioSyncSettings.installPersistence(
-                load = { key -> if (preferences.contains(key)) preferences.getBoolean(key, false) else null },
-                save = { key, value -> preferences.edit().putBoolean(key, value).apply() },
-                loadString = { key -> preferences.getString(key, null) },
-                saveString = { key, value -> preferences.edit().putString(key, value).apply() },
+                load = { key ->
+                    val scoped = com.nuvio.app.features.profiles.ProfileScopedKey.of(key)
+                    when {
+                        preferences.contains(scoped) -> preferences.getBoolean(scoped, false)
+                        preferences.contains(key) -> preferences.getBoolean(key, false)
+                        else -> null
+                    }
+                },
+                save = { key, value ->
+                    val scoped = com.nuvio.app.features.profiles.ProfileScopedKey.of(key)
+                    preferences.edit().putBoolean(scoped, value).apply()
+                },
+                loadString = { key ->
+                    val scoped = com.nuvio.app.features.profiles.ProfileScopedKey.of(key)
+                    preferences.getString(scoped, null) ?: preferences.getString(key, null)
+                },
+                saveString = { key, value ->
+                    val scoped = com.nuvio.app.features.profiles.ProfileScopedKey.of(key)
+                    preferences.edit().putString(scoped, value).apply()
+                },
             )
             AsrModel.initialize(appContext)
         }
