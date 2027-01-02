@@ -186,11 +186,12 @@ object DownloadsRepository {
         val preferences = DownloadPreferences.current()
         PlayerSettingsRepository.ensureLoaded()
         val subtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints, sourceUrl)
+        val preferredTargets = preferredSubtitleTargetsForSettings(PlayerSettingsRepository.uiState.value).take(2)
         val subtitlePolicy = DownloadSubtitlePolicy(
-            languages = if (preferences.allSubtitleLanguages) null else
-                preferredSubtitleTargetsForSettings(PlayerSettingsRepository.uiState.value).take(2),
+            languages = if (preferences.allSubtitleLanguages) null else preferredTargets,
             videoFileName = subtitleExtras?.filename,
             videoHash = subtitleExtras?.videoHash,
+            preferredLanguages = preferredTargets,
         )
         val now = DownloadsClock.nowEpochMs()
         val logicalKey = buildLogicalKey(
@@ -710,7 +711,10 @@ private fun buildFileName(
 }
 
 private fun String.sanitizeFileName(): String =
-    trim().replace(Regex("[^A-Za-z0-9._ -]"), "_")
+    trim()
+        .replace(Regex("[\\/:*?"<>|\u0000-\u001f]"), "_")
+        .replace(Regex("\s+"), " ")
+        .trim('.', ' ')
 
 private fun String.fileExtensionFromUrl(): String? {
     val withoutQuery = substringBefore('?').substringBefore('#')

@@ -237,9 +237,20 @@ internal class AndroidDownloadScheduler(val context: Context) {
         if (!isActive(transfer)) return@withLock false
         val destination = File(directory, fileName)
         val syncProfile = transfer.item.profileId ?: com.nuvio.app.features.profiles.ProfileRepository.activeProfileId
-        fun afterCompletion() {
+        suspend fun afterCompletion() {
+            val done = store.get(fileName)?.takeIf { it.generation == transfer.generation } ?: return
+            val completedUri = done.item.localFileUri
+            if (!completedUri.isNullOrBlank() && DownloadSubtitles.isIncomplete(completedUri)) {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                        DownloadSubtitles.prepare(done.item, completedUri)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                }
+            }
             runCatching {
-                val done = store.get(fileName)?.takeIf { it.generation == transfer.generation } ?: return
                 com.nuvio.app.features.player.scheduleSmart(context, done.item, true, syncProfile)
             }
         }

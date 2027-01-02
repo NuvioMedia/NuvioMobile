@@ -2,6 +2,9 @@ package com.nuvio.app.features.downloads
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import com.nuvio.app.features.streams.StreamSubtitle
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -117,25 +120,34 @@ internal object DocumentDownloads {
         val videoStem = videoName.substringBeforeLast('.')
         val usedNames = mutableSetOf<String>()
         val exported = mutableListOf<String>()
-        tracks.forEach { track ->
-            val source = runCatching { File(java.net.URI(track.url)) }.getOrNull()?.takeIf { it.isFile } ?: return@forEach
-            val extension = source.extension.ifBlank { "srt" }
-            val language = track.language.trim().lowercase().replace(Regex("[^a-z0-9-]"), "").ifBlank { "und" }
-            var name = "$videoStem.$language.$extension"
-            var index = 2
-            while (!usedNames.add(name)) {
-                name = "$videoStem.$language.$index.$extension"
-                index++
+        try {
+            tracks.forEach { track ->
+                val source = runCatching { File(java.net.URI(track.url)) }.getOrNull()?.takeIf { it.isFile } ?: return@forEach
+                val extension = source.extension.ifBlank { "srt" }
+                val language = track.language.trim().lowercase().replace(Regex("[^a-z0-9-]"), "").ifBlank { "und" }
+                var name = "$videoStem.$language.$extension"
+                var index = 2
+                while (!usedNames.add(name)) {
+                    name = "$videoStem.$language.$index.$extension"
+                    index++
+                }
+                val document = DownloadDocuments.createFile(context, folder, name, subtitleMimeType(extension))
+                // Track immediately so partial failures are still cleaned up on deletion.
+                exported += document.toString()
+                // Streamed: an ASS file with embedded fonts can be large.
+                context.contentResolver.openOutputStream(document, "wt")?.use { output ->
+                    source.inputStream().use { it.copyTo(output) }
+                }
             }
-            val document = DownloadDocuments.createFile(context, folder, name, "application/octet-stream")
-            // Streamed: an ASS file with embedded fonts can be large.
-            context.contentResolver.openOutputStream(document, "wt")?.use { output ->
-                source.inputStream().use { it.copyTo(output) }
+        } finally {
+            if (exported.isNotEmpty()) {
+                val subDir = subtitleDirectory(context, documentUri)
+                subDir.mkdirs()
+                val listFile = File(subDir, EXPORTED_LIST)
+                val existing = if (listFile.isFile) listFile.readLines().toMutableSet() else mutableSetOf()
+                existing.addAll(exported)
+                listFile.writeText(existing.joinToString("\n"))
             }
-            exported += document.toString()
-        }
-        if (exported.isNotEmpty()) {
-            File(subtitleDirectory(context, documentUri), EXPORTED_LIST).writeText(exported.joinToString("\n"))
         }
     }
 
@@ -160,8 +172,9 @@ internal object DocumentDownloads {
         val videoName = item.localFileUri?.let { DownloadDocuments.displayName(context, it) } ?: displayName(item)
         val videoStem = videoName.substringBeforeLast('.').ifBlank { "video" }
         val targetName = DownloadDocuments.sanitizeDocumentName("$videoStem$suffixWithDot")
+        val extension = targetName.substringAfterLast('.', "")
         val document = DownloadDocuments.findChild(context.contentResolver, tree, folder, targetName)
-            ?: DownloadDocuments.createFile(context, folder, targetName, "application/octet-stream")
+            ?: DownloadDocuments.createFile(context, folder, targetName, subtitleMimeType(extension))
         context.contentResolver.openOutputStream(document, "wt")?.use { output ->
             output.write(content.encodeToByteArray())
         } ?: return null
@@ -175,6 +188,69 @@ internal object DocumentDownloads {
             }
         }
         return document
+    }
+
+    fun removeExportedTrack(context: Context, documentUri: String, language: String, extension: String) {
+        val listFile = File(subtitleDirectory(context, documentUri), EXPORTED_LIST)
+        if (!listFile.isFile) return
+        val normalizedLang = language.trim().lowercase().replace(Regex("[^a-z0-9-]"), "").ifBlank { "und" }
+        val normalizedExt = extension.trim().lowercase()
+        val lines = listFile.readLines().filter { it.isNotBlank() }
+        val kept = mutableListOf<String>()
+        var removed = false
+        for (uri in lines) {
+            val name = if (!removed) DownloadDocuments.displayName(context, uri)?.lowercase() else null
+            val matches = name != null &&
+                (normalizedExt.isBlank() || name.endsWith(".$normalizedExt")) &&
+                (name.contains(".$normalizedLang.") || name.endsWith(".$normalizedLang.$normalizedExt"))
+            if (matches) {
+                DownloadDocuments.delete(context, uri)
+                removed = true
+            } else {
+                kept += uri
+            }
+        }
+        if (removed) {
+            if (kept.isEmpty()) listFile.delete() else listFile.writeText(kept.joinToString("\n"))
+        }
+    }
+
+    fun findBesideVideoSubtitles(context: Context, documentUri: String): List<StreamSubtitle> {
+        val parsed = Uri.parse(documentUri)
+        val treeId = runCatching { DocumentsContract.getTreeDocumentId(parsed) }.getOrNull() ?: return emptyList()
+        val videoName = DownloadDocuments.displayName(context, documentUri) ?: return emptyList()
+        val videoStem = videoName.substringBeforeLast('.').lowercase().takeIf { it.isNotBlank() } ?: return emptyList()
+        val docId = runCatching { DocumentsContract.getDocumentId(parsed) }.getOrNull() ?: return emptyList()
+        val parentDocId = docId.substringBeforeLast('/', missingDelimiterValue = treeId).ifBlank { treeId }
+        val treeUri = DocumentsContract.buildTreeDocumentUri(parsed.authority, treeId)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val supportedExts = setOf("srt", "vtt", "ass", "ssa")
+        val results = mutableListOf<StreamSubtitle>()
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME),
+            null, null, null,
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val childId = cursor.getString(0) ?: continue
+                val childName = cursor.getString(1) ?: continue
+                val lower = childName.lowercase()
+                val ext = lower.substringAfterLast('.', "")
+                if (ext !in supportedExts || !lower.startsWith("$videoStem.")) continue
+                val middle = lower.removePrefix("$videoStem.").removeSuffix(".$ext")
+                val lang = middle.substringBefore('.').takeIf { it.matches(Regex("[a-z]{2,3}(-[a-z0-9]{2,4})?")) } ?: "und"
+                val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId).toString()
+                results += StreamSubtitle(url = childUri, language = lang, name = childName)
+            }
+        }
+        return results
+    }
+
+    private fun subtitleMimeType(extension: String): String = when (extension.trim().lowercase()) {
+        "srt" -> "application/x-subrip"
+        "vtt" -> "text/vtt"
+        "ass", "ssa" -> "text/plain"
+        else -> "application/octet-stream"
     }
 
     private fun sha256(value: String): String =
